@@ -4,6 +4,11 @@ name: Build Unsigned IPA
 on:
   workflow_dispatch:
     inputs:
+      runner:
+        description: Build machine (macos-15 when no macos-26 machine is free)
+        type: choice
+        options: [macos-26, macos-15]
+        default: macos-26
       regenerate_audio:
         description: Generate the starter sounds again
         type: boolean
@@ -15,12 +20,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-ipa
+  group: build-ipa-${{ inputs.runner || 'macos-26' }}
   cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -48,10 +53,16 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$TEST_RUNNER_KADR_SCREENSHOTS"
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys
-          found=[d for r,l in sorted(json.load(sys.stdin)["devices"].items()) if "iOS" in r for d in l if d["name"].startswith("iPad")]
+          # Newest iPad simulator that this Xcode can use.
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,re,sys
+          sdk=[int(x) for x in sys.argv[1].split(".")][:2]
+          version=lambda r: [int(x) for x in re.findall(r"\d+", r.split("iOS-")[1])][:2]
+          systems=json.load(sys.stdin)["devices"]
+          names=sorted((r for r in systems if "iOS-" in r and version(r)<=sdk), key=version)
+          found=[d for r in names for d in systems[r] if d["name"].startswith("iPad")]
           air=[d for d in found if "Air" in d["name"]]
-          print((air or found)[-1]["udid"])')
+          print((air or found)[-1]["udid"])' "$SDK")
           xcodebuild test -project Kadr.xcodeproj -scheme Kadr -destination "platform=iOS Simulator,id=$DEVICE" \
             -derivedDataPath build/DerivedData -skipMacroValidation -skipPackagePluginValidation \
             -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
