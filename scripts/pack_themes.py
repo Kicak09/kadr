@@ -237,7 +237,7 @@ THEMES = {
                   ("Montserrat", "Montserrat", "sans"), ("LeagueSpartan", "League Spartan", "sans"), ("CaveatBrush-Regular", "Caveat Brush", "handwritten"), ("PatrickHand-Regular", "Patrick Hand", "handwritten")],
         "styles": [
             {"base": "productivity", "id": "explain", "name": "Krok po kroku", "summary": "Mocny biały tekst z obrysem, wyróżnione słowa na żółto.", "look": "studio", "musicSound": "lofi_70",
-             "captionStyle": text("Poppins ExtraBold", 0.064, y=0.72, animation="activeWordGlow", accent="Caveat Brush", outline=0.05, maxWordsPerCue=4),
+             "captionStyle": text("Poppins ExtraBold", 0.064, y=0.72, animation="popWord", accent="Caveat Brush", outline=0.05, maxWordsPerCue=4),
              "titleStyle": text("Archivo Black", 0.105, y=0.24, animation="baselineReveal", accent="Caveat Brush", outline=0.04)},
             {"base": "productivity", "id": "label", "name": "Żółta etykieta", "summary": "Czarny tekst na żółtym pasku, dobrze widoczny na każdym tle.", "look": "focus", "musicSound": "lofi_scoop",
              "captionStyle": text("Montserrat", 0.056, BLACK, y=0.74, weight=800, box=YELLOW, maxWordsPerCue=5), "titleStyle": text("Montserrat", 0.085, BLACK, y=0.26, weight=800, box=YELLOW, upper=True)},

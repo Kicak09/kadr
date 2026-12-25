@@ -2,26 +2,11 @@
 
 // MARK: Primary correction
 
-static float3 whiteBalance(float3 c, float temperature, float tint) {
-    // Gains in stops per channel, then the original luminance is restored.
-    float3 gain = pow(float3(2.0), float3(0.55 * temperature + 0.18 * tint, -0.35 * tint, -0.70 * temperature + 0.18 * tint));
-    float3 balanced = c * gain;
-    float before = luminance(c);
-    return balanced * (before / max(luminance(balanced), 1e-5));
-}
-
 static float3 shadowsAndHighlights(float3 c, float shadows, float highlights) {
     float y = sqrt(saturate(luminance(c)));  // roughly perceptual
     float shadowMask = 1.0 - smoothstep(0.0, 0.55, y);
     float highlightMask = smoothstep(0.45, 1.0, y);
     return c * pow(2.0, shadows * 1.6 * shadowMask + highlights * 1.2 * highlightMask);
-}
-
-static float3 contrastAroundGrey(float3 c, float contrast) {
-    // A power around 0.18 keeps black at black and does not shift mid grey.
-    float y = max(luminance(c), 1e-5);
-    float target = 0.18 * pow(y / 0.18, contrast);
-    return c * (target / y);
 }
 
 static float3 splitTone(float3 c, float shadowWarmth, float highlightWarmth) {

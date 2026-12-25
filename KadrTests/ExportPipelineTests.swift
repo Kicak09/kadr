@@ -119,6 +119,52 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertLessThan(late, 0.02, "faded out at source second 2, film second 1")
     }
 
+    /// Paper white stays white and mid grey stays grey without a filter; the correction of one shot is visible.
+    func testNeutralPictureStaysNeutral() async throws {
+        func render(_ value: CGFloat) async throws -> Float {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let picture = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64), format: format).image { context in
+                UIColor(red: value, green: value, blue: value, alpha: 1).setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+            }
+            let rendered = await LookThumbnailer.shared.render(Unchecked(try XCTUnwrap(picture.cgImage)), look: .neutral, width: 64, height: 64)
+            let pixels = AutoLookAnalyzer.linearPixels(of: try XCTUnwrap(rendered).value)
+            let linear = pixels.map(\.y).reduce(0, +) / Float(max(pixels.count, 1))
+            return (1.055 * pow(linear, 1 / 2.4) - 0.055) * 255
+        }
+        let white = try await render(1)
+        XCTAssertGreaterThan(white, 248)
+        let grey = try await render(0.5)
+        XCTAssertEqual(grey, 127.5, accuracy: 2)
+
+        var document = try await Self.sampleProject()
+        document.captionsVisible = false
+        document.titles = []
+        document.overlays = []
+        document.look = .neutral
+        let url = AppFolders.exports.appendingPathComponent("shot.mp4")
+        try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .h264), to: url) { _ in }
+        let before = try await Self.brightness(of: url, at: 0.8)
+        for index in document.clips.indices { document.clips[index].color = ClipColor(exposure: -1) }
+        try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .h264), to: url) { _ in }
+        let after = try await Self.brightness(of: url, at: 0.8)
+        XCTAssertLessThan(after, before * 0.9)
+    }
+
+    /// Voice, music and boosts together must not clip.
+    func testLoudMixIsLimited() async throws {
+        var document = try await Self.sampleProject()
+        document.voice.volume = 1.5
+        for index in document.clips.indices { document.clips[index].volume = 2 }
+        let url = AppFolders.exports.appendingPathComponent("loud.mp4")
+        try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .h264), to: url) { _ in }
+        var peak: Float = 0
+        try await AudioFileReader.read(url, sampleRate: 48_000, channels: 2) { samples in peak = max(peak, samples.map(abs).max() ?? 0) }
+        XCTAssertGreaterThan(peak, 0.2)
+        XCTAssertLessThan(peak, 1.0)
+    }
+
     /// Red circle on a green screen: the green goes, the red stays, inserts and backdrops show through.
     func testGreenScreenAndBackdrop() async throws {
         let size = 240

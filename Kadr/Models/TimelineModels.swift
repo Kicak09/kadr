@@ -50,6 +50,8 @@ struct TranscriptWord: Codable, Sendable, Equatable, Identifiable {
     var end: Double
     var isCut = false
     var isEmphasized = false
+    /// Spoken, but not shown in the captions
+    var isHidden: Bool?
 }
 
 /// A separately recorded voice track (e.g. PreSonus Studio 24c) that replaces the camera sound.
@@ -83,6 +85,8 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
     var colorFormat: SourceColorFormat = .sdr
     /// Cinematic mode of iPhone 13 (1080p 30, with a disparity track)
     var isCinematic = false
+    /// Apple Log, which Kadr shows without its conversion
+    var isLog: Bool?
     var hasAudio = false
     var transcript: [TranscriptWord] = []
     var pauseCuts: [TimeSpan] = []
@@ -133,6 +137,18 @@ struct VideoClip: Codable, Sendable, Equatable, Identifiable {
     var cutout = Cutout()
     var backdrop = Backdrop()
     var stabilization = Stabilization()
+    /// Correction of this shot alone, below the look of the film
+    var color: ClipColor?
+}
+
+/// Brings one shot in line with its neighbours.
+struct ClipColor: Codable, Sendable, Equatable {
+    /// Stops
+    var exposure = 0.0
+    var temperature = 0.0
+    var tint = 0.0
+    var contrast = 1.0
+    var saturation = 1.0
 }
 
 enum OverlayLayout: String, Codable, CaseIterable, Sendable, Identifiable {
@@ -187,6 +203,8 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var animation: ElementAnimation?
     /// One colour for the whole shape; light and dark parts stay. `nil` = as drawn
     var tint: RGBAColor?
+    /// Placed by a film template; the next one replaces it.
+    var isFromTemplate: Bool?
     var speed = ClipSpeed()
     var transform = TransformTrack()
     var cutout = Cutout()
@@ -202,4 +220,6 @@ struct TimelineMarker: Codable, Sendable, Equatable, Identifiable {
     var id = UUID()
     var time: Double
     var title: String = ""
+    /// Belongs to the music, not to the picture
+    var isBeat: Bool?
 }

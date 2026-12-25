@@ -293,7 +293,7 @@ MORE = {
         "fonts": [("Anton-Regular", "Anton", "sans"), ("ArchivoBlack-Regular", "Archivo Black", "sans"), ("BebasNeue-Regular", "Bebas Neue", "sans"), ("BarlowCondensed-ExtraBoldItalic", "Barlow Condensed ExtraBold Italic", "sans"), ("Bangers-Regular", "Bangers", "sans"), ("Montserrat", "Montserrat", "sans"), ("Oswald", "Oswald", "sans")],
         "styles": [
             {"base": "productivity", "id": "loud", "name": "Na cały głos", "summary": "Duże żółte słowa z grubym obrysem.", "look": "punch", "musicSound": "funk_jam",
-             "captionStyle": text("Anton", 0.085, y=0.72, animation="activeWordGlow", accent_color=YELLOW, outline=0.06, upper=True, maxWordsPerCue=3), "titleStyle": text("Anton", 0.16, YELLOW, y=0.24, outline=0.05, upper=True)},
+             "captionStyle": text("Anton", 0.085, y=0.72, animation="popWord", accent_color=YELLOW, outline=0.06, upper=True, maxWordsPerCue=3), "titleStyle": text("Anton", 0.16, YELLOW, y=0.24, outline=0.05, upper=True)},
             {"base": "cinematicEssay", "id": "serious", "name": "Poważna historia", "summary": "Zimny obraz, wąskie litery, dużo napięcia.", "look": "drama", "musicSound": "calm_score",
              "captionStyle": text("Oswald", 0.058, y=0.78, weight=600, outline=0.02, maxWordsPerCue=5), "titleStyle": text("Bebas Neue", 0.17, y=0.34, animation="trackingCollapse", upper=True)},
         ],
@@ -393,6 +393,10 @@ def details(name: str) -> dict:
     if base == "on": result["animation"] = move("fade", "blink", strength=0.35)
     if base in ("spotlight", "film", "frame", "split"): result.update(animation=move("fade"), scale=1)
     if base in ("spotlight", "film", "frame", "split"): result["isFullscreen"] = True
+    # Small drawings stand beside the speaker, not on the face.
+    beside = {"number": (0.15, -0.36, -0.30), "check": (0.22, 0.32, -0.18), "cross": (0.22, 0.32, -0.18), "gear": (0.22, 0.35, 0.18), "star": (0.18, 0.36, -0.30), "snowflake": (0.18, 0.36, -0.30),
+              "compass": (0.20, 0.36, -0.26), "candle": (0.13, -0.38, 0.05), "stamp": (0.28, 0.30, 0.10), "bauble": (0.14, 0.38, -0.28), "gift": (0.20, 0.35, 0.10), "sticky": (0.24, 0.33, -0.15)}
+    if base in beside: result.update(zip(("scale", "x", "y"), beside[base]))
     if base == "cursor": result["animation"] = move("slideRight", "none", length=0.8)
     if base in ("stamp",): result["animation"] = move("grow", length=0.25)
     if base in ("garland", "bauble", "gift", "candle", "hazard", "fir", "vinyl", "cassette", "sunburst", "stripes", "mountains", "tree", "window", "tile", "sheet", "photo", "film", "battery", "toggle", "versus", "spotlight", "on", "map", "paper", "card"):

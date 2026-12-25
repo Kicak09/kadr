@@ -28,6 +28,7 @@ struct PackBrowser: View {
                 ToggleRow(title: L.Colors.auto, isOn: $state.matchesFilm)
                 if let pack = state.openPack { PackSections(pack: pack, gallery: gallery).id(pack.id) }
                 PackImportButton().buttonStyle(.studio).padding(.top, 8)
+                PackListLink().buttonStyle(.studio)
                 SaveTemplateButton(suggestion: state.document.name, title: L.Templates.save) { state.saveFilmTemplate(named: $0) }.disabled(state.document.clips.isEmpty)
                 Button { state.exportOwnPack() } label: { Label(L.Packs.prepare, systemImage: "shippingbox").frame(maxWidth: .infinity) }.buttonStyle(.studio)
                 if let file = state.ownPackFile {
@@ -186,9 +187,19 @@ struct PackImportButton: View {
     }
 }
 
+/// Opens the public list of packs in Safari; the app itself sends nothing.
+struct PackListLink: View {
+    var body: some View {
+        if let url = URL(string: "https://github.com/Kicak09/kadr/blob/claude/zen-albattani-rw73gt/Packs/README.md") {
+            Link(destination: url) { Label(L.Packs.list, systemImage: "safari").frame(maxWidth: .infinity) }
+        }
+    }
+}
+
 /// List of packs in the settings.
 struct PackSettings: View {
     @Environment(AppState.self) private var state
+    @State private var packToDelete: AssetPack?
 
     var body: some View {
         Section(L.Packs.title) {
@@ -198,10 +209,18 @@ struct PackSettings: View {
                     Text(L.Packs.contents(looks: pack.looks.count, styles: pack.styles.count, titles: pack.titles.count, graphics: pack.visibleGraphics.count, fonts: pack.fonts.count, effects: pack.effects.count, sounds: pack.sounds.count))
                         .font(.caption).foregroundStyle(StudioTheme.secondary)
                 }
-                .swipeActions { Button(L.Common.delete, role: .destructive) { state.deletePack(pack) } }
+                .swipeActions { Button(L.Common.delete) { packToDelete = pack }.tint(StudioTheme.danger) }
             }
             PackImportButton()
-            Text(L.Packs.hint).font(.footnote).foregroundStyle(StudioTheme.secondary)
+            PackListLink()
+            Text(L.Packs.settingsHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
+        }
+        .confirmationDialog(packToDelete.map { $0.id == PackLibrary.ownID ? L.Packs.deleteOwn : L.Packs.deleteQuestion($0.name) } ?? "",
+                            isPresented: Binding(get: { packToDelete != nil }, set: { if !$0 { packToDelete = nil } }), titleVisibility: .visible) {
+            Button(L.Common.delete, role: .destructive) {
+                if let packToDelete { state.deletePack(packToDelete) }
+                packToDelete = nil
+            }
         }
     }
 }

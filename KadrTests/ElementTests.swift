@@ -89,12 +89,95 @@ final class ElementTests: XCTestCase {
         XCTAssertEqual(next.edl.duration, 111, accuracy: 0.01)
         XCTAssertEqual(next.titles[0].start, 107, accuracy: 0.01)
         XCTAssertEqual(next.overlays[0].duration, 111, accuracy: 0.01)
-        // Two shots only: what belongs to the third stays away.
+        // Used once more: nothing is there twice.
+        template.decorate(&next, pack: pack, media: ["p": picture])
+        XCTAssertEqual(next.titles.count, 1)
+        XCTAssertEqual(next.overlays.count, 1)
+        // Two shots only: the closing words stand at the end of the film.
         var short = ProjectDocument(name: "D")
         for shot in new { short.media[shot.id] = shot }
         short.clips = template.clips(for: Array(new.prefix(2)))
         template.decorate(&short, pack: pack, media: ["p": picture])
-        XCTAssertTrue(short.titles.isEmpty)
+        XCTAssertEqual(short.edl.duration, 106, accuracy: 0.01)
+        XCTAssertEqual(short.titles[0].start, 102, accuracy: 0.01)
+        // Two shots more: the last one closes, the others stand before it.
+        let many = new + [MediaItem(kind: .video, fileName: "c.mov", title: "c", duration: 9), MediaItem(kind: .video, fileName: "d.mov", title: "d", duration: 9)]
+        XCTAssertEqual((0..<5).map { template.scene(ofClip: $0, count: many.count) }, [0, 1, 1, 1, 2])
+    }
+
+    func testATemplateKeepsMovementAndSounds() {
+        var film = ProjectDocument(name: "A")
+        let shot = MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: 60)
+        film.media[shot.id] = shot
+        film.clips = [VideoClip(mediaID: shot.id, sourceStart: 10, sourceEnd: 14), VideoClip(mediaID: shot.id, sourceStart: 20, sourceEnd: 25)]
+        film.clips[1].volume = 0.4
+        film.clips[1].transform = CameraMove.pushIn.track(from: 20, to: 25)
+        var music = AudioClip(lane: .music, asset: AudioAssetRef(origin: .user, path: "music/a.m4a", title: "a"))
+        music.volume = 0.2
+        let bell = AudioClip(lane: .sfx, asset: AudioAssetRef(origin: .bundled, path: "SFX/bell.wav", title: "b"), start: 5)
+        film.audioClips = [music, bell]
+        let template = FilmTemplate(from: film, name: "B", about: "") { _ in nil }
+
+        let new = [20.0, 20].map { MediaItem(kind: .video, fileName: "b.mov", title: "b", duration: $0) }
+        var next = ProjectDocument(name: "C")
+        for item in new { next.media[item.id] = item }
+        next.clips = template.clips(for: new)
+        let pack = AssetPack(id: "x", name: "x", version: 1, about: "", looks: [], styles: [], fonts: [], sounds: [], effects: [], titles: [], graphics: [], templates: [template])
+        template.decorate(&next, pack: pack, media: [:])
+        XCTAssertEqual(next.edl.duration, 9, accuracy: 0.01)
+        XCTAssertEqual(next.clips[1].volume, 0.4)
+        XCTAssertEqual(next.clips[1].transform.keys.first?.time ?? 0, next.clips[1].sourceStart, accuracy: 0.01)
+        XCTAssertEqual(next.audioClips.map(\.lane), [.music, .sfx])
+        XCTAssertEqual(next.audioClips[1].start, 5, accuracy: 0.01)
+        XCTAssertEqual(next.audioClips[0].volume, 0.2)
+    }
+
+    func testAStyleDoesNotRecutAFinishedFilm() {
+        var film = ProjectDocument(name: "A")
+        let long = MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: 60)
+        let other = MediaItem(kind: .video, fileName: "b.mov", title: "b", duration: 60)
+        film.media = [long.id: long, other.id: other]
+        film.clips = [VideoClip(mediaID: long.id, sourceStart: 0, sourceEnd: 10), VideoClip(mediaID: long.id, sourceStart: 12, sourceEnd: 20), VideoClip(mediaID: other.id, sourceStart: 0, sourceEnd: 10)]
+        film.clips[2].transition = ClipTransition(kind: .whipPan, duration: 0.4)
+        XCTAssertFalse(film.isUntouched)
+        let before = film.edl.duration
+        for recipe in EditingRecipePreset.builtIn { film.editTimeline { $0.apply(recipe, catalog: [:]) } }
+        XCTAssertEqual(film.edl.duration, before, accuracy: 0.001)
+        XCTAssertEqual(film.clips[2].transition.kind, .whipPan)
+    }
+
+    func testMusicAndBeatsStayTogether() {
+        var film = ProjectDocument(name: "A")
+        let shot = MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: 60)
+        film.media[shot.id] = shot
+        film.clips = [VideoClip(mediaID: shot.id, sourceStart: 0, sourceEnd: 20), VideoClip(mediaID: shot.id, sourceStart: 30, sourceEnd: 40)]
+        let song = AudioAssetRef(origin: .user, path: "music/a.m4a", title: "a")
+        film.audioClips = [AudioClip(lane: .music, asset: song), AudioClip(lane: .music, asset: song, start: 20), AudioClip(lane: .narration, asset: song, start: 22)]
+        film.markers = [TimelineMarker(time: 21, title: "a"), TimelineMarker(time: 21, title: "b", isBeat: true)]
+        film.editTimeline { $0.clips[0].sourceEnd = 15 }
+        XCTAssertEqual(film.audioClips.map(\.start), [0, 15, 17])
+        XCTAssertEqual(film.markers.map(\.time), [16, 21])
+    }
+
+    func testCutsSurviveANewTranscription() {
+        let old = [TranscriptWord(text: "no", start: 0, end: 0.4, isCut: true), TranscriptWord(text: "yyy", start: 0.45, end: 1, isCut: true), TranscriptWord(text: "witaj", start: 1.2, end: 1.8)]
+        let new = [TranscriptWord(text: "No,", start: 0.02, end: 0.42), TranscriptWord(text: "yyy", start: 0.44, end: 0.95), TranscriptWord(text: "witajcie", start: 1.15, end: 1.8)]
+        XCTAssertEqual(ProjectDocument.carryCuts(from: old, to: new).map(\.isCut), [true, true, false])
+    }
+
+    func testChaptersBeginAtZeroAndKeepTheirDistance() {
+        var film = ProjectDocument(name: "A")
+        film.titles = [("Wstęp", 2.0), ("Za blisko", 6), ("Druga\nczęść", 75), ("Koniec", 3700)].map { TitleClip(text: $0.0, start: $0.1, style: CaptionStyle()) }
+        XCTAssertEqual(film.chapters, "0:00 Wstęp\n1:15 Druga część\n1:01:40 Koniec")
+    }
+
+    func testMatchingColorMovesTowardsTheModel() throws {
+        let warm = try XCTUnwrap(LookStatistics(linearPixels: (0..<400).map { let v = Float($0 % 40) / 100 + 0.05; return SIMD3(v * 1.2, v, v * 0.8) }))
+        let dark = try XCTUnwrap(LookStatistics(linearPixels: (0..<400).map { let v = Float($0 % 40) / 200 + 0.025; return SIMD3(v, v, v) }))
+        let color = ClipColor.matching(dark, to: warm, adjusted: ClipColor())
+        XCTAssertEqual(color.exposure, 1, accuracy: 0.15)
+        XCTAssertGreaterThan(color.temperature, 0.2)
+        XCTAssertEqual(ClipColor.matching(warm, to: warm, adjusted: ClipColor()), ClipColor())
     }
 
     func testAStyleLeavesDrawingsAsTheyAre() {

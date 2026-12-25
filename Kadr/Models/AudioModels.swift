@@ -2,7 +2,11 @@ import Foundation
 
 enum AudioLane: String, Codable, CaseIterable, Sendable, Identifiable {
     case music, ambient, sfx
+    /// Speech recorded separately, for example a commentary
+    case narration
     var id: String { rawValue }
+    /// Fills the film from its start on and may loop
+    var isBed: Bool { self == .music || self == .ambient }
 }
 
 /// Reference to a sound: bundled (`id` from catalog.json) or imported (file in Documents).
@@ -30,6 +34,8 @@ struct AudioClip: Codable, Sendable, Equatable, Identifiable {
     var loops = false
     /// Placed by the auto-SFX planner; replaced whenever the plan is computed again.
     var isAutomatic = false
+    /// Placed by a film template; the next one replaces it.
+    var isFromTemplate: Bool?
 }
 
 struct DuckingSettings: Codable, Sendable, Equatable {

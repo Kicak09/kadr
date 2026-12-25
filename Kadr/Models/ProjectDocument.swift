@@ -84,6 +84,14 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         }
     }
 
+    mutating func hideWords(_ ids: Set<UUID>, _ isHidden: Bool) {
+        for key in Array(media.keys) {
+            for index in media[key]?.transcript.indices ?? 0..<0 where ids.contains(media[key]?.transcript[index].id ?? UUID()) {
+                media[key]?.transcript[index].isHidden = isHidden ? true : nil
+            }
+        }
+    }
+
     // MARK: Recipes
 
     /// Applies a full recipe. Footage, cuts, overlays and manual sounds stay; sounds suggested by the
@@ -94,13 +102,17 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         lookIntensity = 1
         captionStyle = recipe.captionStyle
         titleStyle = recipe.titleStyle
+        // Cuts inside of one recording and transitions chosen by hand stay as they are.
+        let replaced = motion.defaultTransition
+        for index in clips.indices.dropFirst() where clips[index].transition == replaced && clips[index].mediaID != clips[index - 1].mediaID {
+            clips[index].transition = recipe.motion.defaultTransition
+        }
         motion = recipe.motion
         pauses = recipe.pauses
         ducking = recipe.ducking
         sfx = recipe.sfx
         overlayFrame = recipe.overlayFrame
         overlayLayout = recipe.overlayLayout
-        for index in clips.indices.dropFirst() { clips[index].transition = recipe.motion.defaultTransition }
         // Photos and screenshots follow the style; light effects and drawings keep their own frame.
         for index in overlays.indices where overlays[index].blend == nil && overlays[index].animation == nil { overlays[index].frame = recipe.overlayFrame }
 
@@ -109,7 +121,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         slots = recipe.slots
         for index in slots.indices where index < assigned.count { slots[index].mediaID = assigned[index] }
 
-        audioClips.removeAll { $0.isAutomatic && $0.lane != .sfx }
+        audioClips.removeAll { $0.isAutomatic && $0.lane.isBed }
         if let id = recipe.ambientSound, let asset = catalog[id] {
             audioClips.append(AudioClip(lane: .ambient, asset: asset, volume: recipe.ambientVolume,
                                         fadeIn: 1.2, fadeOut: 2, loops: true, isAutomatic: true))
@@ -136,6 +148,40 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             slots: emptySlots)
     }
 
+    /// No cuts, texts or inserts yet: a style may still set the pace.
+    var isUntouched: Bool {
+        titles.isEmpty && overlays.isEmpty && Set(clips.map(\.mediaID)).count == clips.count
+            && !media.values.contains { $0.transcript.contains(where: \.isCut) || !$0.pauseCuts.isEmpty }
+    }
+
+    /// Chapters for the description on YouTube, from the titles of the film.
+    var chapters: String {
+        var result: [(time: Double, name: String)] = []
+        for title in titles.sorted(by: { $0.start < $1.start }) where title.start - (result.last?.time ?? -10) >= 10 {
+            result.append((title.start, title.text.replacingOccurrences(of: "\n", with: " ")))
+        }
+        // The list has to begin at zero.
+        if let first = result.first { if first.time < 10 { result[0].time = 0 } else { result.insert((0, L.Export.chapterStart), at: 0) } }
+        return result.map { chapter in
+            let whole = Int(chapter.time)
+            let clock = whole >= 3600 ? String(format: "%d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60) : String(format: "%d:%02d", whole / 60, whole % 60)
+            return clock + " " + chapter.name
+        }.joined(separator: "\n")
+    }
+
+    /// The words of a new transcription, without those that had been cut before.
+    static func carryCuts(from old: [TranscriptWord], to new: [TranscriptWord]) -> [TranscriptWord] {
+        let cut = old.filter(\.isCut).map { TimeSpan(start: $0.start, end: $0.end) }
+        guard !cut.isEmpty else { return new }
+        let spans = TimeSpan.union(cut, joiningGap: 0.12)
+        return new.map { word in
+            var word = word
+            let middle = (word.start + word.end) / 2
+            if spans.contains(where: { middle >= $0.start && middle < $0.end }) { word.isCut = true }
+            return word
+        }
+    }
+
     // MARK: Structural edits
 
     /// Runs an edit that changes the timeline and keeps overlays, titles, sounds and markers attached
@@ -148,8 +194,9 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         func moved(_ time: Double) -> Double { before.remap(time, to: after) }
         for index in overlays.indices { overlays[index].start = moved(overlays[index].start) }
         for index in titles.indices { titles[index].start = moved(titles[index].start) }
-        for index in markers.indices { markers[index].time = moved(markers[index].time) }
-        for index in audioClips.indices where audioClips[index].lane == .sfx {
+        for index in markers.indices where markers[index].isBeat != true { markers[index].time = moved(markers[index].time) }
+        // Music from the first frame on stays; what starts later belongs to its scene.
+        for index in audioClips.indices where !audioClips[index].lane.isBed || audioClips[index].start > 0.05 {
             audioClips[index].start = moved(audioClips[index].start)
         }
     }

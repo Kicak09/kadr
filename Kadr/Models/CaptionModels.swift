@@ -34,6 +34,8 @@ struct RGBAColor: Codable, Sendable, Equatable, Hashable {
 enum CaptionAnimationStyle: String, Codable, CaseIterable, Sendable, Identifiable {
     case fadeLift, baselineReveal, trackingCollapse, typewriterSoft, activeWordGlow
     case activeWordUnderline, handDrawnUnderline, markerHighlight, editorialItalicSwap
+    /// Words jump in one by one, exactly when they are spoken
+    case popWord
     case behindSpeakerChapter
 
     var id: String { rawValue }
@@ -42,7 +44,7 @@ enum CaptionAnimationStyle: String, Codable, CaseIterable, Sendable, Identifiabl
     var decoratesWord: Bool {
         switch self {
         case .activeWordGlow, .activeWordUnderline, .handDrawnUnderline, .markerHighlight,
-             .editorialItalicSwap: true
+             .editorialItalicSwap, .popWord: true
         default: false
         }
     }
@@ -141,6 +143,8 @@ struct TitleClip: Codable, Sendable, Equatable, Identifiable {
     var loop: ElementLoop?
     /// The number in the text runs up from zero.
     var countsUp: Bool?
+    /// Placed by a film template; the next one replaces it.
+    var isFromTemplate: Bool?
 
     /// A title behaves like a cue whose words appear at once.
     var cue: CaptionCue {

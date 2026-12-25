@@ -3,14 +3,18 @@ import SwiftUI
 struct AudioTabView: View {
     @Environment(AppState.self) private var state
     @State private var isPickingMic = false
+    @State private var isPickingNarration = false
+    /// Middle of the slider for the manual correction: it stays while the slider moves.
+    @State private var offsetCenter: (id: UUID, value: Double)?
 
     var body: some View {
         voice
+        narration
         external
         ducking
         InspectorSection(title: L.Audio.library) {
             Button { state.showBrowser(.sounds) } label: { Text(L.Audio.libraryOpen).frame(maxWidth: .infinity) }.buttonStyle(.studio)
-            ForEach(state.document.audioClips.filter { $0.lane != .sfx }) { clip in
+            ForEach(state.document.audioClips.filter { $0.lane.isBed }) { clip in
                 ParameterSlider(title: "\(L.Audio.lane(clip.lane)): \(clip.asset.title)", value: Binding(
                     get: { state.document.audioClips.first { $0.id == clip.id }?.volume ?? clip.volume },
                     set: { value in state.edit("volume-\(clip.id)") { $0.audioClips.update(clip.id) { $0.volume = value } } }),
@@ -49,6 +53,23 @@ struct AudioTabView: View {
         }
     }
 
+    private func offsetRange(_ offset: Double, _ id: UUID) -> ClosedRange<Double> {
+        let center = offsetCenter.flatMap { $0.id == id && abs($0.value - offset) <= 0.25 ? $0.value : nil } ?? offset
+        return (center - 0.25)...(center + 0.25)
+    }
+
+    private var narration: some View {
+        InspectorSection(title: L.Audio.narration, hint: L.Audio.narrationHint) {
+            Button { state.toggleRecording() } label: { Label(state.recorder == nil ? L.Audio.record : L.Audio.stopRecording, systemImage: state.recorder == nil ? "mic.circle" : "stop.circle").frame(maxWidth: .infinity) }
+                .buttonStyle(.studio).disabled(state.document.clips.isEmpty)
+            Button { isPickingNarration = true } label: { Label(L.Audio.narrationFile, systemImage: "folder").frame(maxWidth: .infinity) }
+                .buttonStyle(.studio).disabled(state.document.clips.isEmpty)
+        }
+        .fileImporter(isPresented: $isPickingNarration, allowedContentTypes: [.audio]) { result in
+            if case .success(let url) = result { state.importNarration(url) }
+        }
+    }
+
     private var external: some View {
         InspectorSection(title: L.Audio.external, hint: L.Audio.externalHint) {
             if let item = state.currentVideo, let link = item.externalAudio {
@@ -56,8 +77,9 @@ struct AudioTabView: View {
                 ParameterSlider(title: L.Audio.externalOffset, value: Binding(
                     get: { state.document.media[item.id]?.externalAudio?.offset ?? link.offset },
                     set: { value in state.edit("sync-offset") { $0.media[item.id]?.externalAudio?.offset = value } }),
-                    range: (link.offset - 0.25)...(link.offset + 0.25)) { String(format: "%.3f s", $0) }
+                    range: offsetRange(link.offset, item.id)) { String(format: "%.3f s", $0) }
                     .id(link.fileName)
+                    .onAppear { offsetCenter = (item.id, link.offset) }
                 Button { state.edit { $0.media[item.id]?.externalAudio = nil } } label: { Text(L.Audio.externalRemove).frame(maxWidth: .infinity) }.buttonStyle(.studio)
             }
             Button { isPickingMic = true } label: { Label(L.Audio.externalAdd, systemImage: "mic").frame(maxWidth: .infinity) }

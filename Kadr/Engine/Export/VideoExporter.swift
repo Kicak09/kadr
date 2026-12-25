@@ -1,7 +1,7 @@
 import AVFoundation
 
-struct ExportSettings: Sendable, Equatable {
-    enum Codec: String, CaseIterable, Sendable, Identifiable {
+struct ExportSettings: Codable, Sendable, Equatable {
+    enum Codec: String, Codable, CaseIterable, Sendable, Identifiable {
         case hevc, h264
         var id: String { rawValue }
     }
@@ -63,7 +63,6 @@ enum VideoExporter {
                 AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
             ])
             output.audioMix = build.audioMix
-            output.alwaysCopiesSampleData = false
             reader.add(output)
             let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
                 AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 256_000,
@@ -87,7 +86,7 @@ enum VideoExporter {
             }
             async let audio: Void = {
                 guard let tracks = sound.value else { return }
-                await pump(Unchecked(tracks.output), into: Unchecked(tracks.input), label: "kadr.export.audio") { _ in }
+                await pump(Unchecked(tracks.output), into: Unchecked(tracks.input), label: "kadr.export.audio", limiter: MasterLimiter()) { _ in }
             }()
             _ = await (video, audio)
             try Task.checkCancellation()
@@ -105,7 +104,7 @@ enum VideoExporter {
         progress(1)
     }
 
-    private static func pump(_ output: Unchecked<some AVAssetReaderOutput>, into input: Unchecked<AVAssetWriterInput>, label: String,
+    private static func pump(_ output: Unchecked<some AVAssetReaderOutput>, into input: Unchecked<AVAssetWriterInput>, label: String, limiter: MasterLimiter? = nil,
                              onSample: @escaping @Sendable (Double) -> Void) async {
         let queue = DispatchQueue(label: label, qos: .userInitiated)
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
@@ -115,6 +114,7 @@ enum VideoExporter {
                     let isActive = autoreleasepool { () -> Bool in
                         guard !once.isDone, let sample = output.value.copyNextSampleBuffer() else { return false }
                         let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+                        limiter?.process(sample)
                         guard input.value.append(sample) else { return false }
                         onSample(time)
                         return true
@@ -125,6 +125,26 @@ enum VideoExporter {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Voice, music and effects together may be louder than full scale. This keeps the film below -1 dB without distortion.
+/// Used from one queue only.
+final class MasterLimiter: @unchecked Sendable {
+    private var channels = [PeakLimiter(ceilingDB: -1, rate: 48_000), PeakLimiter(ceilingDB: -1, rate: 48_000)]
+    private var samples: [Float] = []
+
+    /// Changes interleaved stereo samples in place. The delay of 4 ms is far below one frame.
+    func process(_ buffer: CMSampleBuffer) {
+        guard let block = CMSampleBufferGetDataBuffer(buffer) else { return }
+        let length = CMBlockBufferGetDataLength(block)
+        samples = [Float](repeating: 0, count: length / MemoryLayout<Float>.stride)
+        samples.withUnsafeMutableBytes { bytes in
+            guard let base = bytes.baseAddress, CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: bytes.count, destination: base) == noErr else { return }
+            let values = bytes.bindMemory(to: Float.self)
+            for index in values.indices { values[index] = Float(channels[index & 1].process(Double(values[index]))) }
+            CMBlockBufferReplaceDataBytes(with: base, blockBuffer: block, offsetIntoDestination: 0, dataLength: bytes.count)
         }
     }
 }

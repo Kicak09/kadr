@@ -26,9 +26,6 @@ struct TopBar: View {
                     Button { state.showsBrowser.toggle() } label: { Image(systemName: "sidebar.left") }
                         .buttonStyle(.tool(active: state.showsBrowser)).accessibilityLabel(L.Bar.browser)
                 }
-                if isWide {
-                    Button { state.sheet = .scan } label: { Image(systemName: "waveform.path.ecg") }.buttonStyle(.tool).accessibilityLabel(L.Scan.title).help(L.Scan.title)
-                }
                 Button { state.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                     .buttonStyle(.tool).disabled(!state.canUndo).accessibilityLabel(L.Bar.undo)
                 Button { state.redo() } label: { Image(systemName: "arrow.uturn.forward") }
@@ -40,7 +37,7 @@ struct TopBar: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 10)
-        .frame(height: 44)
+        .frame(height: 48)
         .background(StudioTheme.bar)
         .overlay(alignment: .bottom) { StudioTheme.separator.frame(height: 1) }
     }

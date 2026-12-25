@@ -146,16 +146,31 @@ enum CompositionBuilder {
         }
 
         // Music, ambient, SFX
-        let speech = DuckingEnvelope.timelineSpeech(spans: voiceSpans, activity: activity)
+        // A commentary pushes the music back like the voice in the film does.
+        var speech = DuckingEnvelope.timelineSpeech(spans: voiceSpans, activity: activity)
+        for clip in document.audioClips where clip.lane == .narration && clip.volume > 0 {
+            guard let url = AudioLibraryManager.url(for: clip.asset), let spans = try? await AudioAnalyzer.shared.speech(in: url) else { continue }
+            speech += spans.map { TimeSpan(start: clip.start + $0.start - clip.sourceStart, end: min(clip.start + $0.end - clip.sourceStart, clip.duration.map { clip.start + $0 } ?? .infinity)) }
+                .filter { $0.end > max($0.start, clip.start) }
+        }
+        speech = TimeSpan.union(speech)
         func ducking(_ reduction: Double) -> GainCurve {
             guard document.ducking.isEnabled else { return GainCurve(constant: 1) }
             return DuckingEnvelope.curve(speech: speech, duration: edl.duration, reductionDB: reduction,
                                          attackMs: document.ducking.attackMs, releaseMs: document.ducking.releaseMs)
         }
         let curves: [AudioLane: GainCurve] = [.music: ducking(document.ducking.musicReductionDB),
-                                              .ambient: ducking(document.ducking.ambientReductionDB), .sfx: GainCurve(constant: 1)]
+                                              .ambient: ducking(document.ducking.ambientReductionDB), .sfx: GainCurve(constant: 1), .narration: GainCurve(constant: 1)]
         for clip in document.audioClips where clip.start < edl.duration && clip.volume > 0 {
-            guard let url = AudioLibraryManager.url(for: clip.asset), let entry = try? await cache.entry(for: url),
+            guard var url = AudioLibraryManager.url(for: clip.asset) else { continue }
+            if clip.lane == .narration, document.voice.masteringEnabled {
+                // The commentary gets the same treatment as the voice of the film.
+                let (preset, settings) = (document.voice.preset, document.voice.mastering)
+                if requiresMastering { url = (try? await AudioMasteringEngine.shared.master(url, preset: preset, settings: settings)) ?? url } else {
+                    url = AudioMasteringEngine.finishedURL(for: url, preset: preset, settings: settings) ?? url
+                }
+            }
+            guard let entry = try? await cache.entry(for: url),
                   let track = entry.audio, let curve = curves[clip.lane] else { continue }
             try mixer.add(clip, source: track, sourceDuration: entry.audioEnd, filmDuration: edl.duration, ducking: curve)
         }
@@ -196,11 +211,12 @@ enum CompositionBuilder {
     static func pendingMastering(_ document: ProjectDocument) -> [URL] {
         guard document.voice.masteringEnabled else { return [] }
         let used = Set(document.clips.map(\.mediaID))
-        return document.media.values.filter { used.contains($0.id) }.flatMap { item -> [URL] in
+        let narration = document.audioClips.filter { $0.lane == .narration }.compactMap { AudioLibraryManager.url(for: $0.asset) }
+        return (document.media.values.filter { used.contains($0.id) }.flatMap { item -> [URL] in
             var files: [String] = []
             if let link = item.externalAudio { files.append(link.fileName) } else if item.hasAudio { files.append(item.fileName) }
             return files.map { AppFolders.media.appendingPathComponent($0) }
-        }.filter { AudioMasteringEngine.finishedURL(for: $0, preset: document.voice.preset, settings: document.voice.mastering) == nil }
+        } + narration).filter { AudioMasteringEngine.finishedURL(for: $0, preset: document.voice.preset, settings: document.voice.mastering) == nil }
     }
 
     // MARK: Rendering description
@@ -219,6 +235,7 @@ enum CompositionBuilder {
                 segment.transform = live.transform
                 segment.cutout = live.cutout
                 segment.backdrop = live.backdrop
+                segment.color = live.color
                 segment.stabilizer = StabilizerCache.shared.path(for: live.stabilization)
                 segment.backdropURL = live.backdrop.pictureID.flatMap { document.media[$0] }.map { AppFolders.media.appendingPathComponent($0.fileName) }
             }

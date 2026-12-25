@@ -9,6 +9,8 @@ enum WhisperModel: String, CaseIterable, Sendable, Identifiable {
     /// Small download, good for a quick first text
     case quick = "small_216MB"
     var id: String { rawValue }
+    /// Size of the download, rounded
+    var megabytes: Int { switch self { case .accurate: 626; case .turbo: 1600; case .quick: 216 } }
 }
 
 /// On-device transcription. The network is used once, to download the model files.

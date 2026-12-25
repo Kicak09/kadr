@@ -22,6 +22,8 @@ final class PreviewEngine {
     @ObservationIgnored private var isSeeking = false
     @ObservationIgnored private var pendingSeek: Double?
     @ObservationIgnored private var playbackStart: Date?
+    /// Moment to show once the next build is ready
+    @ObservationIgnored private var timeAfterBuild: Double?
 
     init() {
         player.actionAtItemEnd = .pause
@@ -51,9 +53,10 @@ final class PreviewEngine {
 
     func togglePlayback() { isPlaying ? pause() : play() }
 
-    func play() {
+    /// - Parameter isRecording: the microphone is on, so the audio session has to stay as it is
+    func play(isRecording: Bool = false) {
         guard build != nil, duration > 0 else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        if !isRecording { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback) }
         try? AVAudioSession.sharedInstance().setActive(true)
         if currentTime >= duration - 0.05 { seek(to: 0) }
         isPlaying = true
@@ -94,6 +97,11 @@ final class PreviewEngine {
             return
         }
         performSeek(target)
+    }
+
+    /// After an edit: the old tracks still have the old times, so the seek waits for the new ones.
+    func showAfterBuild(_ time: Double) {
+        if isBuilding { timeAfterBuild = max(0, time) } else { seek(to: time) }
     }
 
     private func performSeek(_ time: Double) {
@@ -149,7 +157,8 @@ final class PreviewEngine {
     private func install(_ build: TimelineBuild, document: ProjectDocument, lut: CubeLUT?, options: RenderOptions) {
         self.build = build
         duration = build.duration
-        currentTime = min(currentTime, duration)
+        currentTime = min(timeAfterBuild ?? currentTime, duration)
+        timeAfterBuild = nil
         isBuilding = false
         errorMessage = nil
         let item = AVPlayerItem(asset: build.composition)

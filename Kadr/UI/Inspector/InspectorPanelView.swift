@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 struct InspectorPanelView: View {
@@ -50,6 +51,7 @@ private struct SelectionInspector: View {
         case .clip(let id):
             if let index = state.document.clips.firstIndex(where: { $0.id == id }) {
                 clip(state.document.clips[index], index)
+                ShotColorSection(clip: state.document.clips[index])
                 SpeedSection(clip: state.document.clips[index])
                 StabilizationSection(clip: state.document.clips[index], strength: bind(\.clips, state.document.clips[index], \.stabilization.strength))
                 CutoutSection(cutout: bind(\.clips, state.document.clips[index], \.cutout), backdrop: bind(\.clips, state.document.clips[index], \.backdrop), mediaID: state.document.clips[index].mediaID)
@@ -74,6 +76,12 @@ private struct SelectionInspector: View {
             set: { value in state.edit("\(element.id)-\(String(describing: path))") { $0[keyPath: list].update(element.id) { $0[keyPath: path] = value } } })
     }
 
+    /// Transitions overlap the shots, so everything behind them moves.
+    private func timed<Value>(_ clip: VideoClip, _ path: WritableKeyPath<VideoClip, Value>) -> Binding<Value> {
+        Binding(get: { (state.document.clips.first { $0.id == clip.id } ?? clip)[keyPath: path] },
+                set: { value in state.edit("\(clip.id)-\(String(describing: path))") { $0.editTimeline { $0.clips.update(clip.id) { $0[keyPath: path] = value } } } })
+    }
+
     private func clip(_ clip: VideoClip, _ index: Int) -> some View {
         InspectorSection(title: state.document.media[clip.mediaID]?.title ?? L.Timeline.video) {
             HStack {
@@ -82,10 +90,11 @@ private struct SelectionInspector: View {
             }
             .buttonStyle(.studio)
             Button { state.beginCrop() } label: { Label(L.Crop.title, systemImage: "crop").frame(maxWidth: .infinity) }.buttonStyle(.studio)
+            ShotSource(clip: clip)
             if index > 0 {
-                MenuRow(title: L.Timeline.transition, selection: bind(\.clips, clip, \.transition.kind), options: TransitionKind.allCases, label: L.Motion.transition)
+                MenuRow(title: L.Timeline.transition, selection: timed(clip, \.transition.kind), options: TransitionKind.allCases, label: L.Motion.transition)
                 if clip.transition.kind != .cut {
-                    ParameterSlider(title: L.Timeline.transitionLength, value: bind(\.clips, clip, \.transition.duration), range: 0.15...1.5, neutral: 0.5, format: ParameterSlider.seconds)
+                    ParameterSlider(title: L.Timeline.transitionLength, value: timed(clip, \.transition.duration), range: 0.15...1.5, neutral: 0.5, format: ParameterSlider.seconds)
                 }
                 ParameterSlider(title: L.Timeline.audioOffset, value: bind(\.clips, clip, \.audioOffset), range: -1.5...1.5, neutral: 0) { String(format: "%+.2f s", $0) }
                 Text(L.Timeline.audioOffsetHint).font(.caption).foregroundStyle(StudioTheme.secondary)
@@ -141,7 +150,7 @@ private struct SelectionInspector: View {
             ParameterSlider(title: L.Common.volume, value: manual(audio, \.volume), range: 0...1.5, neutral: 0.5, format: ParameterSlider.percent)
             ParameterSlider(title: L.Timeline.fadeIn, value: manual(audio, \.fadeIn), range: 0...6, neutral: 0, format: ParameterSlider.seconds)
             ParameterSlider(title: L.Timeline.fadeOut, value: manual(audio, \.fadeOut), range: 0...6, neutral: 0, format: ParameterSlider.seconds)
-            if audio.lane != .sfx { ToggleRow(title: L.Timeline.loop, isOn: manual(audio, \.loops)) }
+            if audio.lane.isBed { ToggleRow(title: L.Timeline.loop, isOn: manual(audio, \.loops)) }
         }
     }
 

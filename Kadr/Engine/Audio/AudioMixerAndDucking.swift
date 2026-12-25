@@ -61,6 +61,15 @@ final class AudioMixerAndDucking {
     func add(_ source: AVAssetTrack, sourceEnd: Double, map: TimeMap, start: Double, gain: GainCurve) throws {
         let length = map.sourceEnd <= sourceEnd ? map.duration : map.time(ofSource: sourceEnd)
         guard length > 0.005 else { return }
+        let curve = gain.multiplied(by: GainCurve(constant: 1), from: start, to: start + length)
+        try add(source, sourceEnd: sourceEnd, map: map, start: start, length: length, curve: curve) { min($0, 1) }
+        // A mix cannot go above 100 %, so the rest comes from a second copy of the same sound.
+        if curve.points.contains(where: { $0.gain > 1.001 }) {
+            try add(source, sourceEnd: sourceEnd, map: map, start: start, length: length, curve: curve) { min(max($0 - 1, 0), 1) }
+        }
+    }
+
+    private func add(_ source: AVAssetTrack, sourceEnd: Double, map: TimeMap, start: Double, length: Double, curve: GainCurve, volume: (Double) -> Double) throws {
         let from = CMTime.timeline(start)
         guard let track = try allocator.insert(source, sourceEnd: sourceEnd, map: map, at: start) else { return }
         let input = parameters[track.trackID] ?? {
@@ -70,20 +79,19 @@ final class AudioMixerAndDucking {
             parameters[track.trackID] = input
             return input
         }()
-        let curve = gain.multiplied(by: GainCurve(constant: 1), from: start, to: start + length)
-        input.setVolume(Float(min(curve.points[0].gain, 1)), at: from)
+        input.setVolume(Float(volume(curve.points[0].gain)), at: from)
         for (a, b) in zip(curve.points, curve.points.dropFirst()) {
             let begin = CMTime.timeline(a.time)
             let end = CMTime.timeline(b.time)
             guard end > begin else { continue }
-            input.setVolumeRamp(fromStartVolume: Float(min(a.gain, 1)), toEndVolume: Float(min(b.gain, 1)), timeRange: CMTimeRange(start: begin, end: end))
+            input.setVolumeRamp(fromStartVolume: Float(volume(a.gain)), toEndVolume: Float(volume(b.gain)), timeRange: CMTimeRange(start: begin, end: end))
         }
     }
 
     /// Adds a music, ambient or SFX clip, looped and ducked.
     func add(_ clip: AudioClip, source: AVAssetTrack, sourceDuration: Double, filmDuration: Double, ducking: GainCurve) throws {
-        let end = min(clip.duration.map { clip.start + $0 } ?? (clip.lane == .sfx ? clip.start + sourceDuration : filmDuration), filmDuration)
-        let isLooped = clip.loops && clip.lane != .sfx
+        let end = min(clip.duration.map { clip.start + $0 } ?? (clip.lane.isBed ? filmDuration : clip.start + sourceDuration), filmDuration)
+        let isLooped = clip.loops && clip.lane.isBed
         let passes = LoopPlanner.passes(start: clip.start, end: end, sourceStart: clip.sourceStart, sourceDuration: sourceDuration, loops: isLooped)
         guard let last = passes.last else { return }
         let envelope = GainCurve.fades(start: clip.start, end: last.start + last.duration, fadeIn: clip.fadeIn, fadeOut: clip.fadeOut, volume: clip.volume)

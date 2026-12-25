@@ -11,7 +11,7 @@ actor AudioMasteringEngine {
     static func targetURL(for source: URL, preset: VoicePreset, settings: MasteringSettings) -> URL {
         let parameters = [settings.highPassHz, settings.deEss, settings.compressorThresholdDB, settings.compressorRatio, settings.presenceDB,
                           settings.noiseReduction, settings.targetLUFS, settings.ceilingDB, settings.isolation.amount].map { String(format: "%.3f", $0) }.joined(separator: "_")
-        let key = AudioAnalyzer.cacheKey(source, "voice2|\(channels(for: preset))|\(parameters)")
+        let key = AudioAnalyzer.cacheKey(source, "voice3|\(channels(for: preset))|\(parameters)")
         return AppFolders.audioCache.appendingPathComponent(key + ".caf")
     }
 
@@ -32,6 +32,8 @@ actor AudioMasteringEngine {
             // Pass 1: the noise floor comes from the shared envelope.
             let envelope = try await AudioAnalyzer.shared.envelope(of: source)
             var noiseFloor = pow(10, envelope.percentile(0.1) / 20)
+            // Speech arrives at one level first, because de-esser and compressor work with fixed thresholds.
+            let before = pow(10, min(max(-20 - envelope.percentile(0.8), -12), 24) / 20)
             var input = source
             // A voice with an instrument is music: isolation would remove the guitar.
             if settings.isolation.amount > 0, preset != .vocalGuitar {
@@ -44,7 +46,7 @@ actor AudioMasteringEngine {
                 }
             }
             defer { if input != source { try? FileManager.default.removeItem(at: input) } }
-            try await Self.render(input, to: target, channels: channels, settings: settings, noiseFloor: noiseFloor)
+            try await Self.render(input, to: target, channels: channels, settings: settings, noiseFloor: noiseFloor * before, before: before)
             return target
         }
         running[target] = task
@@ -52,7 +54,7 @@ actor AudioMasteringEngine {
         return try await task.value
     }
 
-    private static func render(_ source: URL, to target: URL, channels: Int, settings: MasteringSettings, noiseFloor: Double) async throws {
+    private static func render(_ source: URL, to target: URL, channels: Int, settings: MasteringSettings, noiseFloor: Double, before: Double) async throws {
         let raw = target.deletingPathExtension().appendingPathExtension("raw-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: raw) }
         FileManager.default.createFile(atPath: raw.path, contents: nil)
@@ -64,7 +66,7 @@ actor AudioMasteringEngine {
         try await AudioFileReader.read(source, sampleRate: sampleRate, channels: channels) { samples in
             var output = samples
             for channel in 0..<channels {
-                var lane = stride(from: channel, to: samples.count, by: channels).map { samples[$0] }
+                var lane = stride(from: channel, to: samples.count, by: channels).map { samples[$0] * Float(before) }
                 processors[channel].process(&lane)
                 for (index, value) in lane.enumerated() {
                     meters[channel].add(Double(value))

@@ -26,6 +26,9 @@ typedef struct {
     KadrUInt isRGB;             // 1 = first texture is premultiplied RGBA
     KadrUInt mirrorEdges;       // 0 = transparent outside the source
     float opacity;
+    KadrUInt isCorrected;       // 1 = the next two values are used
+    float clipSaturation;
+    simd_float4 correction;     // of one shot: stops, temperature, tint, contrast
 } KadrDecodeUniforms;
 
 typedef struct {

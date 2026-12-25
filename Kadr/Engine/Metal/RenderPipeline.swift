@@ -99,7 +99,7 @@ final class RenderPipeline {
             let place = segment.placement(at: time, aspect: aspect, region: split, motion: snapshot.motion, showsOriginal: snapshot.showsOriginal)
             let placement = place.frame
             let uv = place.texture
-            try decode(frame, uv: place.uv, steady: place.steady, limits: segment.geometry.textureLimits, mirror: !segment.fitsWholeFrame && !placement.movesPicture, opacity: placement.opacity, into: target, encoder: encoder, retained: &retained)
+            try decode(frame, uv: place.uv, steady: place.steady, limits: segment.geometry.textureLimits, mirror: !segment.fitsWholeFrame && !placement.movesPicture, opacity: placement.opacity, color: snapshot.showsOriginal ? nil : segment.color, into: target, encoder: encoder, retained: &retained)
             var layer = target
             if !snapshot.showsOriginal {
                 if segment.cutout.isActive {
@@ -209,7 +209,7 @@ final class RenderPipeline {
         dispatch(.decodeFrame, [placeholder, placeholder, target], size: target, encoder: encoder)
     }
 
-    private func decode(_ buffer: CVPixelBuffer, uv: Affine2D, steady: Affine2D = .identity, limits: (left: Double, top: Double, right: Double, bottom: Double) = (0, 0, 1, 1), mirror: Bool, opacity: Double = 1, into target: any MTLTexture,
+    private func decode(_ buffer: CVPixelBuffer, uv: Affine2D, steady: Affine2D = .identity, limits: (left: Double, top: Double, right: Double, bottom: Double) = (0, 0, 1, 1), mirror: Bool, opacity: Double = 1, color correction: ClipColor? = nil, into target: any MTLTexture,
                         encoder: any MTLComputeCommandEncoder, retained: inout [CVMetalTexture]) throws {
         let color = FrameColor(buffer: buffer)
         let formats = color.planeFormats
@@ -222,6 +222,11 @@ final class RenderPipeline {
         }
         var uniforms = color.uniforms(uv: uv, mirror: mirror)
         uniforms.opacity = Float(opacity)
+        if let correction, correction != ClipColor() {
+            uniforms.isCorrected = 1
+            uniforms.clipSaturation = Float(correction.saturation)
+            uniforms.correction = SIMD4(Float(correction.exposure), Float(correction.temperature), Float(correction.tint), Float(correction.contrast))
+        }
         uniforms.steadyMatrix = SIMD4(Float(steady.a), Float(steady.b), Float(steady.c), Float(steady.d))
         uniforms.steadyOffset = SIMD2(Float(steady.tx), Float(steady.ty))
         uniforms.limits = SIMD4(Float(limits.left), Float(limits.top), Float(limits.right), Float(limits.bottom))

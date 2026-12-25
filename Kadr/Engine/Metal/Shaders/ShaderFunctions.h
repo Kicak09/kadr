@@ -37,21 +37,48 @@ static inline float3 pqToNits(float3 e) {
 
 // MARK: Tone curves
 
-/// Leaves everything below the knee untouched and rolls off above it. The brightest channel drives the
-/// scale, so skin and skies keep their hue instead of turning white.
+/// Leaves everything below the knee untouched. The brightest channel drives the scale, so skin and skies
+/// keep their hue instead of turning white. Paper white stays white: 1.0 becomes 250 of 255.
 static inline float3 rollOffHighlights(float3 c) {
-    const float knee = 0.62, room = 1.0 - knee;
+    const float knee = 0.88, room = 1.0 - knee;
     float peak = max(c.r, max(c.g, c.b));
     if (peak <= knee) { return c; }
-    float mapped = knee + room * (1.0 - exp(-(peak - knee) / (room * 1.9)));
+    float mapped = knee + room * (1.0 - exp(-(peak - knee) / room));
     float3 scaled = c * (mapped / peak);
     // Extreme highlights lose a little colour, like film does.
     return mix(scaled, float3(mapped), smoothstep(2.0, 6.0, peak) * 0.35);
 }
 
+/// Fits the light of HDR recordings (up to 1000 nits = 4.93) into 0...1 with one long shoulder.
+static inline float3 compressHDR(float3 c) {
+    const float knee = 0.7, room = 1.0 - knee, white = (1000.0 / 203.0 - knee) / room;
+    float peak = max(c.r, max(c.g, c.b));
+    if (peak <= knee) { return c; }
+    float t = min((peak - knee) / room, white);
+    float mapped = knee + room * t * (1.0 + t / (white * white)) / (1.0 + t);
+    return mix(c * (mapped / peak), float3(mapped), smoothstep(2.0, 6.0, peak) * 0.35);
+}
+
 /// ACES filmic approximation (Narkowicz 2015).
 static inline float3 acesFilmic(float3 x) {
     return saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
+}
+
+// MARK: Correction
+
+static inline float3 whiteBalance(float3 c, float temperature, float tint) {
+    // Gains in stops per channel, then the original luminance is restored.
+    float3 gain = pow(float3(2.0), float3(0.55 * temperature + 0.18 * tint, -0.35 * tint, -0.70 * temperature + 0.18 * tint));
+    float3 balanced = c * gain;
+    float before = luminance(c);
+    return balanced * (before / max(luminance(balanced), 1e-5));
+}
+
+static inline float3 contrastAroundGrey(float3 c, float contrast) {
+    // A power around 0.18 keeps black at black and does not shift mid grey.
+    float y = max(luminance(c), 1e-5);
+    float target = 0.18 * pow(y / 0.18, contrast);
+    return c * (target / y);
 }
 
 // MARK: Sampling

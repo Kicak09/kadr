@@ -168,7 +168,7 @@ struct EditDecisionList: Sendable, Equatable {
             guard let transcript = media[segment.mediaID]?.transcript else { return [] }
             return transcript.compactMap { word in
                 let middle = (word.start + word.end) / 2
-                guard !word.isCut, middle >= segment.sourceStart, middle < segment.sourceEnd else { return nil }
+                guard !word.isCut, word.isHidden != true, middle >= segment.sourceStart, middle < segment.sourceEnd else { return nil }
                 let start = segment.start + max(0, segment.map.time(ofSource: word.start))
                 let end = segment.start + min(segment.duration, segment.map.time(ofSource: word.end))
                 return CaptionWord(id: word.id, text: word.text, start: start, end: max(end, start + 0.04),

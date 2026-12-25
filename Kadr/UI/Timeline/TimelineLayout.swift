@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 enum TimelineLane: Int, CaseIterable, Identifiable {
-    case titles, captions, overlays, video, voice, music, ambient, sfx
+    case titles, captions, overlays, video, voice, narration, music, ambient, sfx
     var id: Int { rawValue }
 
     var baseHeight: CGFloat {
@@ -10,7 +10,7 @@ enum TimelineLane: Int, CaseIterable, Identifiable {
         case .video: 56
         case .overlays: 36
         case .voice: 36
-        case .titles, .captions, .sfx: 23
+        case .titles, .captions, .sfx, .narration: 23
         case .music, .ambient: 27
         }
     }
@@ -22,6 +22,7 @@ enum TimelineLane: Int, CaseIterable, Identifiable {
         case .overlays: L.Timeline.overlays
         case .video: L.Timeline.video
         case .voice: L.Audio.voice
+        case .narration: L.Audio.narration
         case .music: L.Timeline.music
         case .ambient: L.Timeline.ambient
         case .sfx: L.Timeline.sfx
@@ -36,9 +37,10 @@ enum TimelineLane: Int, CaseIterable, Identifiable {
         case .overlays: "V2"
         case .video: "V1"
         case .voice: "A1"
-        case .music: "A2"
-        case .ambient: "A3"
-        case .sfx: "A4"
+        case .narration: "A2"
+        case .music: "A3"
+        case .ambient: "A4"
+        case .sfx: "A5"
         }
     }
 
@@ -47,6 +49,7 @@ enum TimelineLane: Int, CaseIterable, Identifiable {
         case .music: .music
         case .ambient: .ambient
         case .sfx: .sfx
+        case .narration: .narration
         }
     }
 }
@@ -80,7 +83,7 @@ struct TimelineLayout {
     private var heightScale: CGFloat {
         let total = TimelineLane.allCases.reduce(0) { $0 + $1.baseHeight }
         let free = size.height - Self.rulerHeight - Self.gap * CGFloat(TimelineLane.allCases.count + 1)
-        return min(max(free / total, 0.7), 1.35)
+        return min(max(free / total, 0.62), 1.35)
     }
 
     func rows() -> [(lane: TimelineLane, y: CGFloat, height: CGFloat)] {

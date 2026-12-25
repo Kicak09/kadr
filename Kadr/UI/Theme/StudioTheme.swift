@@ -35,6 +35,7 @@ enum StudioTheme {
         case .voice: (Color(hex: 0x2B4A39), Color(hex: 0x8FD0A6))
         case .music: (Color(hex: 0x3E3B57), Color(hex: 0xA9A2DA))
         case .ambient: (Color(hex: 0x2A4452), Color(hex: 0x80B5CB))
+        case .narration: (Color(hex: 0x4A4A2B), Color(hex: 0xD6D08F))
         case .sfx: (Color(hex: 0x4D3A2F), Color(hex: 0xDDAE8B))
         }
     }
@@ -63,7 +64,7 @@ struct StudioButtonStyle: ButtonStyle {
             .font(kind == .tool ? .system(size: 16) : .system(size: 13, weight: .medium))
             .lineLimit(1)
             .padding(.horizontal, kind == .tool ? 0 : 11)
-            .frame(minWidth: kind == .tool ? 38 : 0, minHeight: kind == .tool ? 40 : 32)
+            .frame(minWidth: kind == .tool ? 38 : 0, minHeight: kind == .tool ? 44 : 36)
             .foregroundStyle(kind == .primary ? StudioTheme.background : isActive ? StudioTheme.accent : StudioTheme.text)
             .background(kind == .primary ? StudioTheme.primary : kind == .tool ? .clear : StudioTheme.raised,
                         in: RoundedRectangle(cornerRadius: StudioTheme.radius))
@@ -94,7 +95,7 @@ struct PanelTabs<Value: Hashable>: View {
                 Button { selection = value } label: {
                     Text(label(value))
                         .font(.system(size: 13, weight: isActive ? .semibold : .regular))
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .lineLimit(1).minimumScaleFactor(0.75)
                         .foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentShape(Rectangle())
@@ -104,7 +105,7 @@ struct PanelTabs<Value: Hashable>: View {
                 .accessibilityAddTraits(isActive ? .isSelected : [])
             }
         }
-        .frame(height: 38)
+        .frame(height: 44)
         .background(StudioTheme.bar)
         .overlay(alignment: .bottom) { StudioTheme.separator.frame(height: 1) }
     }

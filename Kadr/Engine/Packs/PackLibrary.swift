@@ -35,11 +35,18 @@ enum PackLibrary {
         }
         for file in files where !archive.names.contains(file.name) { throw AssetPack.Failure.invalid(file.name) }
 
+        // Unpacked next to the old version first: a full disk must not leave the user with neither.
+        let waiting = FileManager.default.temporaryDirectory.appendingPathComponent("pack-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: waiting, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: waiting) }
+        for (index, file) in files.enumerated() {
+            if let data = try archive.contents(of: file.name) { try data.write(to: waiting.appendingPathComponent("\(index)")) }
+        }
         remove(pack.id)
-        for file in files {
-            guard let data = try archive.contents(of: file.name) else { continue }
+        for (index, file) in files.enumerated() {
             try FileManager.default.createDirectory(at: file.target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: file.target, options: .atomic)
+            try? FileManager.default.removeItem(at: file.target)
+            try FileManager.default.moveItem(at: waiting.appendingPathComponent("\(index)"), to: file.target)
         }
         for index in pack.looks.indices { pack.looks[index].look.lutFileName = pack.looks[index].look.lutFileName.map(pack.installedName) }
         for index in pack.styles.indices {

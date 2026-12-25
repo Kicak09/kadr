@@ -9,7 +9,7 @@ extension AppState {
             message = L.Packs.templateSaved
         } catch {
             DiagnosticLog.shared.add("ERROR", "own pack: \(error)")
-            message = L.Packs.failed
+            message = L.Packs.notSaved(error.localizedDescription)
         }
     }
 
@@ -67,7 +67,7 @@ extension AppState {
                 }
             }
             reloadPacks()
-        } catch { message = L.Packs.failed }
+        } catch { message = L.Packs.notSaved(error.localizedDescription) }
     }
 
     /// Builds the file for the share sheet.

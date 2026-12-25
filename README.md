@@ -30,9 +30,9 @@ Na Macu: `brew install xcodegen && xcodegen generate && open Kadr.xcodeproj`.
 ## Pierwsza rolka
 
 1. **Rolka → Szablon rolki**: wybierz przepis, wrzuć ujęcia do slotów, naciśnij „Zbuduj podgląd”.
-2. **Tekst**: „Transkrybuj” albo „Import / wklej”. Dotknij słowa, żeby wyciąć je z filmu.
-3. **Kolor**: wybierz look albo Auto-Look, który ogląda 6 kadrów i proponuje kolor.
-4. **Eksport**: HEVC lub H.264, 1080p lub 4K, napisy `.srt` / `.vtt`, lista cięć `.fcpxml`.
+2. **Tekst**: „Generuj napisy” albo „Wgraj lub wklej”. Wybierz „Wytnij” i dotknij słowa albo „Zakres” i wskaż pierwsze i ostatnie słowo. Domyślnie dotknięcie poprawia słowo.
+3. **Kolor**: wybierz filtr albo „Dobierz filtr sam”. Ujęcie, które odstaje, zaznacz i naciśnij „Dopasuj do sąsiedniego ujęcia”.
+4. **Eksport**: HEVC lub H.264, 1080p lub 4K, napisy `.srt` / `.vtt`, lista cięć `.fcpxml`, rozdziały do opisu na YouTube.
 
 ## Co jeszcze potrafi
 
@@ -40,6 +40,8 @@ Na Macu: `brew install xcodegen && xcodegen generate && open Kadr.xcodeproj`.
 - **Tekst → Powtórki**: znajduje zdania powiedziane kilka razy i zostawia najlepsze ujęcie.
 - **Ruch** (po zaznaczeniu klipu): tempo z krzywą, klatki kluczowe, stabilizacja, wycinanie osoby, zielony ekran, tło pod spodem.
 - **Przyklej do obiektu**: tytuł lub nakładka podąża za tym, co obrysujesz palcem w podglądzie.
+- **Dźwięk → Lektor**: nagrywa komentarz mikrofonem, gdy film gra bez dźwięku, albo dodaje gotowy plik.
+- **Zaznaczone ujęcie**: inny fragment tego samego nagrania, zamiana nagrania, osobna korekta koloru.
 - **Dźwięk → Izolacja głosu**: oddziela mowę od ulicy, wentylatora i pogłosu.
 
 Skróty: Spacja odtwarza, `S` dzieli, `X` lub Backspace usuwa, `M` stawia znacznik, `⌘Z` / `⇧⌘Z` cofa i ponawia.
@@ -47,7 +49,7 @@ Na osi czasu palec przewija 1:1, a Apple Pencil cztery razy wolniej, klatka po k
 
 ## Paczki
 
-Paczka (`.kadrpack`) dodaje naraz szablony filmów, napisy, animowane grafiki, filtry, style, czcionki, efekty i dźwięki. Dziesięć gotowych jest na [liście paczek](Packs/README.md). Pobierz je na iPadzie, a potem w Kadrze: **Paczki → Wgraj paczkę .kadrpack** (można kilka naraz).
+Paczka (`.kadrpack`) dodaje naraz szablony filmów, napisy, animowane grafiki, filtry, style, czcionki, efekty i dźwięki. Dziesięć gotowych jest na [liście paczek](Packs/README.md). Paczka „Nauka” jest już w aplikacji. Pozostałe pobierz na iPadzie, a potem w Kadrze: **Paczki → Wgraj paczkę .kadrpack** (można kilka naraz).
 
 - **Szablon filmu** ma miejsca na ujęcia, napisy, grafiki, przejścia, styl i proporcje. Tworzy nowy film z wybranych nagrań albo nakłada się na otwarty.
 - **Własne szablony:** cały film, napis, grafikę i wygląd obrazu można zapisać. Trafiają do paczki „Moje”, którą można wysłać jako plik.
@@ -66,6 +68,6 @@ Paczka (`.kadrpack`) dodaje naraz szablony filmów, napisy, animowane grafiki, f
 | `Kadr/Engine/Transcript` | WhisperKit, import napisów, dopasowanie wklejonego tekstu, pauzy. |
 | `Kadr/UI` | Interfejs. Wszystkie teksty są w `UI/Localization/L10n.swift`. |
 
-Eksport jest w SDR Rec.709. Materiał Dolby Vision / HLG jest mapowany tonalnie. Żeby zachować oryginalny Dolby Vision, użyj „Audio Passthrough Remux”.
+Eksport jest w SDR Rec.709. Materiał Dolby Vision / HLG jest mapowany tonalnie. Żeby zachować oryginalny Dolby Vision, użyj „Podmień tylko dźwięk w nagraniu”.
 
 Czcionki: SIL Open Font License, licencje w `Kadr/Resources/Fonts/Licenses`. Dźwięki: [AUDIO_SOURCES.md](AUDIO_SOURCES.md).

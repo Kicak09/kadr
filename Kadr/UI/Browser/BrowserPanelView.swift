@@ -201,7 +201,7 @@ private struct MediaBrowser: View {
         let items = state.document.media.values.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                PhotosPicker(selection: $picked, matching: .any(of: [.videos, .images]), preferredItemEncoding: .current) { Text(L.Common.fromPhotos).frame(maxWidth: .infinity) }
+                PhotosPicker(selection: $picked, selectionBehavior: .ordered, matching: .any(of: [.videos, .images]), preferredItemEncoding: .current) { Text(L.Common.fromPhotos).frame(maxWidth: .infinity) }
                 Button { isPickingFiles = true } label: { Text(L.Common.fromFiles).frame(maxWidth: .infinity) }
             }
             .buttonStyle(.studio)
@@ -216,6 +216,7 @@ private struct MediaBrowser: View {
             }
         }
         .onChange(of: picked) { _, items in
+            guard !items.isEmpty else { return }
             state.importPhotos(items, to: .mainTrack)
             picked = []
         }

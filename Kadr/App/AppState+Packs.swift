@@ -8,7 +8,7 @@ extension AppState {
     }
 
     func importPacks(_ urls: [URL]) {
-        run(L.Packs.importing) { _ in
+        run(L.Packs.importing, waits: true) { _ in
             var names: [String] = []
             var isComplete = true
             for url in urls {
@@ -26,6 +26,17 @@ extension AppState {
                 self.browserTab = .packs
             }
             self.message = isComplete ? L.Packs.installed(names.joined(separator: ", ")) : L.Packs.failed
+        }
+    }
+
+    /// One pack comes with the app, so the first evening does not start with an empty tab.
+    func installStarterPack() {
+        guard !UserDefaults.standard.bool(forKey: "starterPack"), packs.allSatisfy({ $0.id == PackLibrary.ownID }) else { return }
+        guard let file = Bundle.main.url(forResource: "nauka", withExtension: AssetPack.fileExtension) else { return }
+        Task {
+            guard (try? await Task.detached(priority: .utility, operation: { try PackLibrary.install(file) }).value) != nil else { return }
+            UserDefaults.standard.set(true, forKey: "starterPack")
+            reloadPacks()
         }
     }
 

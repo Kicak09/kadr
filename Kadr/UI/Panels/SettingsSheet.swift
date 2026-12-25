@@ -6,6 +6,9 @@ struct SettingsSheet: View {
     @State private var fillers = ""
     @State private var projectToDelete: AppState.ProjectSummary?
     @State private var modelRevision = 0
+    @State private var damaged = 0
+    @State private var unused = 0
+    @State private var asksAboutUnused = false
 
     var body: some View {
         @Bindable var state = state
@@ -26,6 +29,12 @@ struct SettingsSheet: View {
                         }
                         .swipeActions { Button(L.Common.delete) { projectToDelete = project }.tint(StudioTheme.danger) }
                     }
+                }
+                Section(L.Project.storage) {
+                    if damaged > 0 { Text(L.Project.damaged(damaged)).font(.footnote).foregroundStyle(StudioTheme.danger) }
+                    if unused > 0 {
+                        Button(L.Project.unused(ByteCountFormatter.string(fromByteCount: Int64(unused), countStyle: .file)), role: .destructive) { asksAboutUnused = true }
+                    } else { Text(L.Project.allUsed).font(.footnote).foregroundStyle(StudioTheme.secondary) }
                 }
                 PackSettings()
                 Section(L.Settings.transcription) {
@@ -61,7 +70,15 @@ struct SettingsSheet: View {
         .onAppear {
             state.save()
             state.reloadProjects()
+            damaged = AppState.damagedProjects()
+            unused = state.unusedFiles().bytes
             fillers = state.document.fillerWords.joined(separator: ", ")
+        }
+        .confirmationDialog(L.Project.unusedQuestion, isPresented: $asksAboutUnused, titleVisibility: .visible) {
+            Button(L.Common.delete, role: .destructive) {
+                state.deleteUnusedFiles()
+                unused = state.unusedFiles().bytes
+            }
         }
         .onChange(of: fillers) { _, text in
             let words = text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }

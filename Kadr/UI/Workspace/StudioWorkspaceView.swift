@@ -26,13 +26,15 @@ struct StudioWorkspaceView: View {
                     }
                 }
                 TransportBar(isWide: isWide)
-                if !state.isPreviewLarge { BottomPanel().frame(height: min(max(size.height * 0.35, 264), 372)) }
+                if !state.isPreviewLarge { BottomPanel().frame(height: state.bottomMode == .transcript ? max(size.height * 0.5, 300) : min(max(size.height * 0.36, 280), 390)) }
             }
         }
         .background(StudioTheme.background.ignoresSafeArea())
         .foregroundStyle(StudioTheme.text)
         .background { KeyboardShortcuts() }
-        .overlay(alignment: .top) { JobCapsule().padding(.top, 54) }
+        .overlay(alignment: .top) {
+            VStack(spacing: 8) { JobCapsule(); RecordingCapsule(); FinishedExportCapsule() }.padding(.top, 56)
+        }
         .sheet(item: $state.sheet) { sheet in
             Group {
                 switch sheet {
@@ -43,6 +45,7 @@ struct StudioWorkspaceView: View {
                 case .settings: SettingsSheet()
                 case .crop: CropSheet()
                 case .scan: ScanSheet()
+                case .templateTexts: TemplateTextsSheet()
                 }
             }
             .preferredColorScheme(.dark)
@@ -50,6 +53,9 @@ struct StudioWorkspaceView: View {
         .alert(state.message ?? "", isPresented: Binding(get: { state.message != nil && state.sheet == nil }, set: { if !$0 { state.message = nil } })) {
             Button(L.Common.done) { state.message = nil }
         }
+        .confirmationDialog(L.Transcript.againTitle, isPresented: $state.asksForNewTranscript, titleVisibility: .visible) {
+            Button(L.Transcript.againGo, role: .destructive) { state.transcribe(again: true) }
+        } message: { Text(L.Transcript.againText) }
     }
 }
 
@@ -94,7 +100,7 @@ private struct EmptyProjectView: View {
             Text(L.Preview.emptyHint).font(.system(size: 14)).foregroundStyle(StudioTheme.secondary)
             FormatPicker().padding(.vertical, 6)
             HStack(spacing: 10) {
-                PhotosPicker(selection: $picked, matching: .videos, preferredItemEncoding: .current) { Label(L.Preview.addVideo, systemImage: "plus") }
+                PhotosPicker(selection: $picked, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) { Label(L.Preview.addVideo, systemImage: "plus") }
                     .buttonStyle(.studioPrimary)
                 Button { isImportingFiles = true } label: { Label(L.Common.fromFiles, systemImage: "folder") }.buttonStyle(.studio)
                 Button { state.bottomMode = .reel } label: { Label(L.Preview.useTemplate, systemImage: "rectangle.stack") }.buttonStyle(.studio)
@@ -104,6 +110,7 @@ private struct EmptyProjectView: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: picked) { _, items in
+            guard !items.isEmpty else { return }
             state.importPhotos(items, to: .mainTrack)
             picked = []
         }
@@ -138,18 +145,63 @@ private struct JobCapsule: View {
                 if let progress = job.progress { ProgressView(value: progress).frame(width: 130) } else { ProgressView() }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(job.title).font(.subheadline.weight(.medium))
+                    if job.title == L.Jobs.exporting { Text(L.Export.keepOpen).font(.caption).foregroundStyle(StudioTheme.secondary) }
                     if !job.detail.isEmpty { Text(job.detail).font(.caption).foregroundStyle(StudioTheme.secondary).lineLimit(1).frame(maxWidth: 320, alignment: .leading) }
                 }
-                Button { state.cancelJob() } label: { Image(systemName: "xmark").frame(width: 32, height: 32) }
+                Button { state.cancelJob() } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
                     .foregroundStyle(StudioTheme.secondary)
                     .accessibilityLabel(L.Common.cancel)
             }
-            .padding(.leading, 18).padding(.trailing, 8).padding(.vertical, 6)
+            .capsulePanel()
+            .transition(.opacity)
+        }
+    }
+}
+
+/// Stays until the film has been saved or put away, so a finished export is never lost.
+private struct FinishedExportCapsule: View {
+    @Environment(AppState.self) private var state
+    @State private var note: String?
+
+    var body: some View {
+        if let file = state.finishedExport, state.sheet == nil {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(L.Export.ready).font(.subheadline.weight(.medium))
+                    Text(note ?? file.lastPathComponent).font(.caption).foregroundStyle(StudioTheme.secondary).lineLimit(1)
+                }
+                if file.pathExtension == "mp4" || file.pathExtension == "mov" {
+                    Button(L.Export.saveToPhotos) { Task { note = await PhotoSaver.store(file) } }.buttonStyle(.studioPrimary)
+                }
+                ShareLink(item: file) { Text(L.Common.share) }.buttonStyle(.studio)
+                Button { (state.finishedExport, note) = (nil, nil) } label: { Image(systemName: "xmark") }.buttonStyle(.tool).accessibilityLabel(L.Export.dismiss)
+            }
+            .capsulePanel()
+        }
+    }
+}
+
+private struct RecordingCapsule: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        if let recorder = state.recorder {
+            HStack(spacing: 12) {
+                Circle().fill(StudioTheme.playhead).frame(width: 10, height: 10)
+                Text(TimeFormat.short(max(0, state.preview.currentTime - recorder.start))).font(StudioTheme.number(15))
+                Button(L.Audio.stopRecording) { state.toggleRecording() }.buttonStyle(.studioPrimary)
+            }
+            .capsulePanel()
+        }
+    }
+}
+
+private extension View {
+    func capsulePanel() -> some View {
+        padding(.leading, 18).padding(.trailing, 8).padding(.vertical, 6)
             .background(StudioTheme.raised, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
             .overlay(RoundedRectangle(cornerRadius: StudioTheme.radius).strokeBorder(StudioTheme.hairline))
             .shadow(color: .black.opacity(0.4), radius: 16, y: 6)
-            .transition(.opacity)
-        }
     }
 }
 

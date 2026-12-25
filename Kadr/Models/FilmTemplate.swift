@@ -9,6 +9,14 @@ struct FilmTemplate: Codable, Sendable, Equatable, Identifiable {
         /// Seconds on the timeline; 0 = the whole shot
         var duration: Double
         var transition: ClipTransition?
+        /// Movement, speed, crop and volume of the shot; its times and its medium are not used
+        var clip: VideoClip?
+    }
+
+    struct SoundPlace: Codable, Sendable, Equatable {
+        var clip: AudioClip
+        var scene: Int
+        var offset: Double
     }
 
     struct TitlePlace: Codable, Sendable, Equatable {
@@ -42,6 +50,9 @@ struct FilmTemplate: Codable, Sendable, Equatable, Identifiable {
     var styleID: String?
     /// … or the one of the film it was made from
     var recipe: EditingRecipePreset?
+    /// `nil` = only the music of the style
+    var sounds: [SoundPlace]?
+    var captionTransform: FrameTransform?
 }
 
 extension FilmTemplate {
@@ -59,7 +70,7 @@ extension FilmTemplate {
             scenes: document.clips.indices.map { index in
                 // The long main shot may have any length next time.
                 Scene(hint: "", duration: lengths[index] > 20 && lengths[index] == lengths.max() ? 0 : lengths[index],
-                      transition: index == 0 ? nil : document.clips[index].transition)
+                      transition: index == 0 ? nil : document.clips[index].transition, clip: Self.prototype(document.clips[index]))
             },
             titles: document.titles.map { title in
                 let at = place(title.start)
@@ -70,50 +81,116 @@ extension FilmTemplate {
                 let at = place(clip.start)
                 return GraphicPlace(graphicID: id, clip: clip, scene: at.scene, offset: at.offset, duration: clip.duration >= edl.duration - 0.2 ? 0 : clip.duration)
             },
-            styleID: nil, recipe: document.makeRecipe(named: name))
+            styleID: nil, recipe: document.makeRecipe(named: name),
+            sounds: document.audioClips.filter { $0.lane != .narration && ($0.lane.isBed || !$0.isAutomatic) }.map { sound in
+                let at = sound.lane.isBed && sound.start < 0.05 ? (scene: 0, offset: 0) : place(sound.start)
+                return SoundPlace(clip: sound, scene: at.scene, offset: at.offset)
+            },
+            captionTransform: document.captionTransform)
     }
 
-    /// Fills the shots in, in their order. More shots than places follow whole at the end.
+    /// Keyframes are counted from the start of the shot. What was made for one recording alone stays out.
+    private static func prototype(_ clip: VideoClip) -> VideoClip {
+        var result = clip
+        result.transform.shiftKeys(by: -clip.sourceStart)
+        (result.sourceStart, result.sourceEnd, result.stabilization, result.color, result.backdrop.pictureID) = (0, 0, Stabilization(), nil, nil)
+        return result
+    }
+
+    /// The place for a shot: with enough shots the last one closes the film, surplus ones repeat the place before it.
+    func scene(ofClip index: Int, count: Int) -> Int {
+        guard scenes.count > 1 else { return 0 }
+        if count == 1 { return scenes.firstIndex { $0.duration == 0 } ?? 0 }
+        return index == count - 1 && count >= scenes.count ? scenes.count - 1 : min(index, scenes.count - 2)
+    }
+
+    /// Fills the shots in, in their order.
     func clips(for items: [MediaItem]) -> [VideoClip] {
         items.enumerated().map { index, item in
             var clip = VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: item.duration)
-            if scenes.indices.contains(index) {
-                let scene = scenes[index]
-                if scene.duration > 0 { clip.sourceEnd = min(item.duration, scene.duration) }
-                if index > 0, let transition = scene.transition { clip.transition = transition }
+            guard !scenes.isEmpty else { return clip }
+            let scene = scenes[scene(ofClip: index, count: items.count)]
+            if let made = scene.clip {
+                clip = made
+                (clip.id, clip.mediaID, clip.sourceStart, clip.sourceEnd) = (UUID(), item.id, 0, item.duration)
             }
+            if scene.duration > 0 {
+                let rate = scene.clip?.speed.rate ?? 1
+                clip.sourceEnd = min(item.duration, scene.duration * (scene.clip?.speed.curve.isEmpty == false ? 1 : rate))
+                // The first second of a recording is often the hand that has just pressed the button.
+                let spare = item.duration - clip.sourceEnd
+                let lead = min(spare / 2, 0.8)
+                if lead > 0.1 {
+                    (clip.sourceStart, clip.sourceEnd) = (lead, clip.sourceEnd + lead)
+                    clip.transform.shiftKeys(by: lead)
+                }
+            }
+            if index == 0 { clip.transition = ClipTransition() } else if let transition = scene.transition { clip.transition = transition }
             return clip
         }
     }
 
-    /// Lays texts and graphics over the shots that are in the document.
-    /// - Parameter media: pictures of the graphics by their name
-    func decorate(_ document: inout ProjectDocument, pack: AssetPack, media: [String: MediaItem]) {
+    /// Lays texts, graphics and sounds over the shots that are in the document. What an earlier template placed goes away.
+    /// - Parameters:
+    ///   - media: pictures of the graphics by their name
+    ///   - hasSound: whether the file of a sound exists on this device
+    func decorate(_ document: inout ProjectDocument, pack: AssetPack, media: [String: MediaItem], hasSound: (AudioAssetRef) -> Bool = { _ in true }) {
+        document.titles.removeAll { $0.isFromTemplate == true }
+        document.overlays.removeAll { $0.isFromTemplate == true }
+        document.audioClips.removeAll { $0.isFromTemplate == true }
         let edl = document.edl
-        let segments = document.clips.compactMap { clip in edl.segments.first { $0.clipID == clip.id }?.start }
         guard edl.duration > 0 else { return }
-        for place in titles where segments.indices.contains(place.scene) {
-            let start = segments[place.scene] + place.offset
-            guard start < edl.duration - 0.3 else { continue }
+        // The first shot of every place; surplus shots get no texts of their own.
+        var spans: [Int: TimeSpan] = [:]
+        for (index, clip) in document.clips.enumerated() {
+            let pieces = edl.segments.filter { $0.clipID == clip.id }
+            let scene = scene(ofClip: index, count: document.clips.count)
+            if let first = pieces.first, let last = pieces.last, spans[scene] == nil { spans[scene] = TimeSpan(start: first.start, end: last.end) }
+        }
+        // Fewer shots than places: the closing texts still belong to the end of the film.
+        if scenes.count > 1, let closing = scenes.last, closing.duration > 0, spans[scenes.count - 1] == nil, let last = document.clips.last,
+           let start = edl.segments.first(where: { $0.clipID == last.id })?.start {
+            spans[scenes.count - 1] = TimeSpan(start: max(start, edl.duration - closing.duration), end: edl.duration)
+        }
+        /// What ended with its shot ends with the new one as well, however short that is.
+        func time(_ scene: Int, _ offset: Double, _ duration: Double) -> TimeSpan? {
+            guard let span = spans[scene], scenes.indices.contains(scene) else { return nil }
+            let isInside = duration > 0 && (scenes[scene].duration == 0 || offset + duration <= scenes[scene].duration + 0.05)
+            let limit = isInside ? span.end : edl.duration
+            let start = isInside ? span.start + min(offset, span.duration * 0.4) : span.start + offset
+            guard limit - start > 0.3 else { return nil }
+            return TimeSpan(start: start, end: duration == 0 ? limit : min(start + duration, limit))
+        }
+        for place in titles {
+            guard let time = time(place.scene, place.offset, place.duration) else { continue }
             var title: TitleClip
             if let own = place.title { title = own } else {
                 guard let ready = pack.titles.first(where: { $0.id == place.titleID }) else { continue }
                 title = TitleClip(text: ready.text, start: 0, style: ready.style, loop: ready.loop, countsUp: ready.countsUp)
                 title.transform.base.rotation = ready.rotation ?? 0
             }
-            title.id = UUID()
+            (title.id, title.isFromTemplate) = (UUID(), true)
             title.text = place.text ?? title.text
-            (title.start, title.duration) = (start, min(place.duration, edl.duration - start))
+            (title.start, title.duration) = (time.start, time.duration)
             document.titles.append(title)
         }
-        for place in graphics where segments.indices.contains(place.scene) {
-            let start = segments[place.scene] + place.offset
-            guard start < edl.duration - 0.3, let item = media[place.graphicID], let graphic = pack.graphics.first(where: { $0.id == place.graphicID }) else { continue }
+        for place in graphics {
+            guard let time = time(place.scene, place.offset, place.duration), let item = media[place.graphicID],
+                  let graphic = pack.graphics.first(where: { $0.id == place.graphicID }) else { continue }
             var clip = place.clip ?? graphic.clip(of: item.id)
-            (clip.id, clip.mediaID, clip.start) = (UUID(), item.id, start)
-            clip.duration = place.duration == 0 ? edl.duration - start : min(place.duration, edl.duration - start)
+            (clip.id, clip.mediaID, clip.isFromTemplate) = (UUID(), item.id, true)
+            (clip.start, clip.duration) = (time.start, item.kind == .video ? min(time.duration, item.duration) : time.duration)
             document.media[item.id] = item
             document.overlays.append(clip)
+        }
+        if let captionTransform { document.captionTransform = captionTransform }
+        guard let sounds else { return }
+        document.audioClips.removeAll { $0.isAutomatic && $0.lane.isBed }
+        for place in sounds where hasSound(place.clip.asset) {
+            guard let span = spans[place.scene], span.start + place.offset < edl.duration else { continue }
+            var clip = place.clip
+            (clip.id, clip.start, clip.isAutomatic, clip.isFromTemplate) = (UUID(), span.start + place.offset, false, true)
+            document.audioClips.append(clip)
         }
     }
 }

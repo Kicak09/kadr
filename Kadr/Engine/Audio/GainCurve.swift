@@ -20,9 +20,17 @@ struct GainCurve: Sendable, Equatable {
         let a = fadeIn * shrink
         let b = fadeOut * shrink
         var points = [Point(time: start, gain: a > 0 ? 0 : volume)]
-        if a > 0 { points.append(Point(time: start + a, gain: volume)) }
+        // A quarter of a sine: two sounds that cross keep the same loudness together.
+        let steps = [0.125, 0.25, 0.5, 0.75]
+        if a > 0 {
+            points += steps.map { Point(time: start + a * $0, gain: volume * sin($0 * .pi / 2)) }
+            points.append(Point(time: start + a, gain: volume))
+        }
         if end - b > points[points.count - 1].time { points.append(Point(time: end - b, gain: volume)) }
-        if b > 0 { points.append(Point(time: end, gain: 0)) }
+        if b > 0 {
+            points += steps.reversed().map { Point(time: end - b * $0, gain: volume * sin($0 * .pi / 2)) }
+            points.append(Point(time: end, gain: 0))
+        }
         return GainCurve(points: points)
     }
 

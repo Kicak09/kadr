@@ -17,6 +17,7 @@ struct TransportBar: View {
                 Button { state.showsSafeZones.toggle() } label: { Image(systemName: "rectangle.dashed") }
                     .buttonStyle(.tool(active: state.showsSafeZones)).accessibilityLabel(L.Bar.safeZones)
                 if isWide {
+                    Button { state.showWholeTimeline() } label: { Image(systemName: "arrow.left.and.right.square") }.buttonStyle(.tool).accessibilityLabel(L.Timeline.fitAll).help(L.Timeline.fitAll)
                     Button { state.zoomTimeline(0.7) } label: { Image(systemName: "minus.magnifyingglass") }.buttonStyle(.tool).accessibilityLabel(L.Timeline.zoomOut)
                     Button { state.zoomTimeline(1.4) } label: { Image(systemName: "plus.magnifyingglass") }.buttonStyle(.tool).accessibilityLabel(L.Timeline.zoomIn)
                 }
@@ -24,7 +25,7 @@ struct TransportBar: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 8)
-        .frame(height: 44)
+        .frame(height: 50)
         .background(StudioTheme.bar)
         .overlay(alignment: .top) { StudioTheme.separator.frame(height: 1) }
         .overlay(alignment: .bottom) { StudioTheme.separator.frame(height: 1) }
@@ -65,9 +66,9 @@ private struct ToolIcon: View {
     var body: some View {
         VStack(spacing: 2) {
             Image(systemName: symbol).font(.system(size: 15)).frame(height: 18)
-            if isWide { Text(name).font(.system(size: 9)).lineLimit(1) }
+            if isWide { Text(name).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.8) }
         }
-        .frame(minWidth: isWide ? 46 : 34)
+        .frame(width: isWide ? 48 : 34)
     }
 }
 
@@ -106,8 +107,9 @@ private struct EditTools: View {
         }
         .buttonStyle(.tool)
         .menuStyle(.button)
-        .photosPicker(isPresented: $isPickingPhotos, selection: $picked, matching: isOverlay ? .any(of: [.videos, .images]) : .videos, preferredItemEncoding: .current)
+        .photosPicker(isPresented: $isPickingPhotos, selection: $picked, selectionBehavior: .ordered, matching: isOverlay ? .any(of: [.videos, .images]) : .videos, preferredItemEncoding: .current)
         .onChange(of: picked) { _, items in
+            guard !items.isEmpty else { return }
             state.importPhotos(items, to: target)
             picked = []
         }

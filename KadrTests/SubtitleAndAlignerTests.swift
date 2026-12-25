@@ -221,7 +221,7 @@ final class SubtitleAndAlignerTests: XCTestCase {
     func testRecipesRoundTripAndReelTemplate() throws {
         XCTAssertEqual(EditingRecipePreset.builtIn.count, 9)
         XCTAssertEqual(Set(EditingRecipePreset.builtIn.map(\.id)).count, 9)
-        XCTAssertEqual(CaptionAnimationStyle.allCases.count, 10)
+        XCTAssertEqual(CaptionAnimationStyle.allCases.count, 11)
         for recipe in EditingRecipePreset.builtIn {
             let decoded = try JSONDecoder().decode(EditingRecipePreset.self, from: JSONEncoder().encode(recipe))
             XCTAssertEqual(decoded, recipe)

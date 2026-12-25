@@ -25,7 +25,7 @@ final class AudioDuckingAndSyncTests: XCTestCase {
         let fades = GainCurve.fades(start: 0, end: 10, fadeIn: 2, fadeOut: 2, volume: 0.5)
         let duck = GainCurve(points: [.init(time: 0, gain: 1), .init(time: 4, gain: 1), .init(time: 5, gain: 0.25), .init(time: 10, gain: 0.25)])
         let product = fades.multiplied(by: duck, from: 0, to: 10)
-        XCTAssertEqual(product.gain(at: 1), 0.25, accuracy: 1e-6)
+        XCTAssertEqual(product.gain(at: 1), 0.5 * 0.5.squareRoot(), accuracy: 1e-6, "equal power, no dip where two sounds cross")
         XCTAssertEqual(product.gain(at: 6), 0.125, accuracy: 1e-6)
         XCTAssertEqual(product.gain(at: 10), 0, accuracy: 1e-6)
         XCTAssertEqual(GainCurve.fades(start: 0, end: 1, fadeIn: 2, fadeOut: 2, volume: 1).gain(at: 0.5), 1, accuracy: 1e-6)

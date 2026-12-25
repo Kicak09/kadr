@@ -14,6 +14,7 @@ struct MultiTrackTimelineView: View {
         var base: ProjectDocument
         var key = UUID().uuidString
         var last: CGFloat = 0
+        var isTrimming: Bool { switch kind { case .trimStart, .trimEnd: true; case .scrub, .move: false } }
     }
 
     var body: some View {
@@ -22,7 +23,8 @@ struct MultiTrackTimelineView: View {
                 let edl = state.edl
                 let cues = state.captionCues
                 let bars = state.document.timelineBars(edl: edl, audioLength: audioLength)
-                let layout = TimelineLayout(size: proxy.size, headerWidth: 96, pointsPerSecond: pointsPerSecond, currentTime: state.preview.currentTime)
+                let layout = TimelineLayout(size: proxy.size, headerWidth: 96, pointsPerSecond: pointsPerSecond,
+                                            currentTime: drag.flatMap { $0.isTrimming ? $0.startTime : nil } ?? state.preview.currentTime)
                 ZStack(alignment: .topLeading) {
                     TimelineCanvas(document: state.document, edl: edl, bars: bars, cues: cues, layout: layout, selection: state.selection, cache: cache, revision: cache.revision)
                     TimelineGestureSurface(
@@ -94,8 +96,8 @@ struct MultiTrackTimelineView: View {
                 let rate = Double(state.document.frameRate)
                 state.preview.seek(to: isPencil ? (drag.startTime * rate).rounded() / rate : drag.startTime)
             case .move(let bar): move(bar, by: Double(x) / pointsPerSecond, drag)
-            case .trimStart(let bar): trim(bar, isStart: true, by: Double(x) / pointsPerSecond, drag)
-            case .trimEnd(let bar): trim(bar, isStart: false, by: Double(x) / pointsPerSecond, drag)
+            case .trimStart(let bar): trim(bar, isStart: true, by: Double(x) / pointsPerSecond * (isPencil ? 0.25 : 1), drag)
+            case .trimEnd(let bar): trim(bar, isStart: false, by: Double(x) / pointsPerSecond * (isPencil ? 0.25 : 1), drag)
             }
             drag.last = x
             self.drag = drag
@@ -115,15 +117,17 @@ struct MultiTrackTimelineView: View {
         return rect.contains(point) ? .move(selected) : .scrub
     }
 
-    /// Snaps to the playhead, cuts and markers within 8 points.
-    private func snapped(_ time: Double) -> Double {
-        let targets = [0, state.preview.currentTime] + state.edl.segments.map(\.start) + state.document.markers.map(\.time)
-        guard let nearest = targets.min(by: { abs($0 - time) < abs($1 - time) }), abs(nearest - time) * pointsPerSecond < 8 else { return time }
+    /// Snaps to the playhead, cuts and markers within 8 points, otherwise to whole frames.
+    private func snapped(_ time: Double, _ drag: DragState, except own: Double? = nil) -> Double {
+        // The film before the gesture: its cuts do not move away while the finger moves.
+        let targets = ([0, drag.startTime] + drag.base.edl.segments.map(\.start) + drag.base.markers.map(\.time)).filter { own == nil || abs($0 - (own ?? 0)) > 0.001 }
+        let rate = Double(max(1, state.document.frameRate))
+        guard let nearest = targets.min(by: { abs($0 - time) < abs($1 - time) }), abs(nearest - time) * pointsPerSecond < 8 else { return (time * rate).rounded() / rate }
         return nearest
     }
 
     private func move(_ bar: TimelineBar, by seconds: Double, _ drag: DragState) {
-        let start = max(0, snapped(bar.start + seconds))
+        let start = max(0, snapped(bar.start + seconds, drag))
         state.edit(drag.key) { document in
             switch bar.selection {
             case .overlay(let id): document.overlays.update(id) { $0.start = start }
@@ -135,13 +139,15 @@ struct MultiTrackTimelineView: View {
     }
 
     private func trim(_ bar: TimelineBar, isStart: Bool, by seconds: Double, _ drag: DragState) {
-        let edge = snapped((isStart ? bar.start : bar.end) + seconds)
+        let origin = isStart ? bar.start : bar.end
+        let edge = snapped(origin + seconds, drag, except: origin)
         let start = isStart ? min(max(0, edge), bar.end - 0.15) : bar.start
         let end = isStart ? bar.end : max(edge, bar.start + 0.15)
         let shift = start - bar.start
         state.edit(drag.key) { document in
             switch bar.selection {
             case .clip(let id):
+                let seconds = edge - origin
                 guard let original = drag.base.clips.first(where: { $0.id == id }), let item = drag.base.media[original.mediaID] else { return }
                 // Always from the state before the gesture, so inserts return when the trim is undone by hand.
                 document = drag.base
@@ -191,6 +197,9 @@ struct MultiTrackTimelineView: View {
             case .captions: break
             }
         }
+        // The preview shows the frame at the new edge as soon as the film is ready again.
+        guard let new = state.document.timelineBars(edl: state.edl, audioLength: audioLength).first(where: { $0.id == bar.id }) else { return }
+        state.preview.showAfterBuild(isStart ? new.start : max(new.start, new.end - 1 / Double(max(1, state.document.frameRate))))
     }
 }
 

@@ -41,12 +41,20 @@ kernel void decodeFrame(texture2d<float, access::sample> plane0 [[texture(0)]],
         float3 scene = hlgToScene(rgb);
         float y = dot(scene, float3(0.2627, 0.6780, 0.0593));
         linear = scene * pow(max(y, 1e-6), 0.2) * (1000.0 / 203.0);
-        linear = rollOffHighlights(max(u.toRec709 * linear, 0.0));
+        linear = max(u.toRec709 * linear, 0.0);
     } else if (u.transfer == 2) {
-        linear = rollOffHighlights(max(u.toRec709 * (pqToNits(rgb) / 203.0), 0.0));
+        linear = max(u.toRec709 * (pqToNits(rgb) / 203.0), 0.0);
     } else {
         linear = max(u.toRec709 * srgbToLinear(rgb), 0.0);
     }
+    if (u.isCorrected != 0) {
+        // Before the highlights are compressed, so darkening an HDR shot brings the sky back.
+        linear *= pow(2.0, u.correction.x);
+        linear = whiteBalance(linear, u.correction.y, u.correction.z);
+        linear = contrastAroundGrey(linear, u.correction.w);
+        linear = max(mix(float3(luminance(linear)), linear, u.clipSaturation), 0.0);
+    }
+    if (u.transfer != 0) { linear = compressHDR(linear); }
     output.write(float4(linear * alpha, alpha) * coverage, gid);
 }
 

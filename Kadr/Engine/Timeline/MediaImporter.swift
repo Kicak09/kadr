@@ -49,16 +49,18 @@ enum MediaImporter {
         guard let track = entry.video else { throw KadrError.noVideoTrack }
         let (descriptions, rate) = try await track.load(.formatDescriptions, .nominalFrameRate)
         var format = SourceColorFormat.sdr
+        var isLog = false
         if let description = descriptions.first {
             let transfer = CMFormatDescriptionGetExtension(description, extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String
             if transfer == String(kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG) { format = .hlg }
             if transfer == String(kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ) { format = .pq }
+            isLog = CMFormatDescriptionGetExtension(description, extensionKey: "LogTransferFunction" as CFString) != nil
         }
         let videoTracks = try await entry.asset.loadTracks(withMediaType: .video)
         let auxiliary = try await entry.asset.loadTracks(withMediaType: AVMediaType(rawValue: "auxv"))
         let size = entry.geometry.displayedSize
         return MediaItem(kind: .video, fileName: url.lastPathComponent, title: title, duration: entry.duration,
                          width: size.width, height: size.height, frameRate: Double(rate), colorFormat: format,
-                         isCinematic: videoTracks.count > 1 || !auxiliary.isEmpty, hasAudio: entry.audio != nil)
+                         isCinematic: videoTracks.count > 1 || !auxiliary.isEmpty, isLog: isLog ? true : nil, hasAudio: entry.audio != nil)
     }
 }

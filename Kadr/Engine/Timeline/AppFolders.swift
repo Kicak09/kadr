@@ -26,13 +26,19 @@ enum AppFolders {
         defer { if isScoped { source.stopAccessingSecurityScopedResource() } }
         let stem = source.deletingPathExtension().lastPathComponent
         let suffix = source.pathExtension
-        var target = folder.appendingPathComponent(source.lastPathComponent)
+        let target = free(stem, suffix, in: folder)
+        try FileManager.default.copyItem(at: source, to: target)
+        return target
+    }
+
+    /// A name that is not taken yet: film.mp4, film-2.mp4
+    static func free(_ stem: String, _ suffix: String, in folder: URL) -> URL {
+        var target = folder.appendingPathComponent(stem).appendingPathExtension(suffix)
         var counter = 2
         while FileManager.default.fileExists(atPath: target.path) {
             target = folder.appendingPathComponent("\(stem)-\(counter)").appendingPathExtension(suffix)
             counter += 1
         }
-        try FileManager.default.copyItem(at: source, to: target)
         return target
     }
 

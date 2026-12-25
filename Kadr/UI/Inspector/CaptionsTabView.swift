@@ -24,11 +24,21 @@ struct CaptionsTabView: View {
         })
     }
 
+    /// An animation can only be judged in motion.
+    private func playSample() {
+        if let id = titleID, let title = state.document.titles.first(where: { $0.id == id }) { return state.playElement(from: title.start) }
+        let now = state.preview.currentTime
+        if let cue = state.captionCues.first(where: { now < $0.end }) ?? state.captionCues.last { state.playElement(from: cue.start) }
+    }
+
     var body: some View {
         InspectorSection(title: titleID == nil ? L.Captions.title : L.Captions.editsTitle) {
             if titleID == nil {
                 CaptionGenerator()
                 CaptionTextField()
+                if self.state.document.media.values.contains(where: { $0.transcript.contains { $0.isHidden == true } }) {
+                    Button { self.state.edit { $0.hideWords(Set($0.media.values.flatMap(\.transcript).map(\.id)), false) } } label: { Text(L.Captions.showHidden).frame(maxWidth: .infinity) }.buttonStyle(.studio)
+                }
                 ToggleRow(title: L.Captions.visible, isOn: state.binding(\.captionsVisible))
                 @Bindable var state = state
                 ToggleRow(title: L.Bar.safeZones, isOn: $state.showsSafeZones)
@@ -39,6 +49,7 @@ struct CaptionsTabView: View {
                 .frame(maxWidth: .infinity, minHeight: 60)
                 .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
             MenuRow(title: L.Captions.style, selection: bind(\.animation), options: CaptionAnimationStyle.allCases, label: L.Captions.styleName)
+            .onChange(of: style.animation) { playSample() }
             if titleID == nil {
                 Text(L.Captions.emphasis).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
                 Segments(selection: bind(\.emphasis), options: [.activeWord, .keywords]) { $0 == .activeWord ? L.Captions.activeWord : L.Captions.keywords }

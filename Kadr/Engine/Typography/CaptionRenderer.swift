@@ -258,6 +258,16 @@ final class CaptionRenderer {
                         * (style.emphasis == .activeWord ? CubicBezierCurve.easeInOut.value(at: (word.word.end + 0.35 - time) / 0.25) : 1)
                     color = style.textColor.mixed(with: RGBAColor(hex: 0x1A1712), covered)
                 }
+            case .popWord:
+                // Titles have no spoken times: their words follow each other quickly.
+                let isTitle = word.word.start <= cue.start + 0.001 && index > 0
+                let step = (time - word.word.start + (isTitle ? -0.06 * Double(index) : 0.03)) / 0.2
+                guard step > 0 else { continue }
+                let back = min(step, 1) - 1
+                scale = 0.55 + 0.45 * CGFloat(1 + 2.9 * back * back * back + 1.9 * back * back)
+                alpha *= min(1, step * 3)
+                let amount = word.isDecorated ? (style.emphasis == .activeWord ? activity : 1) : 0
+                color = style.textColor.mixed(with: style.accentColor, amount)
             case .behindSpeakerChapter:
                 alpha *= CubicBezierCurve.easeInOut.value(at: local / 0.9) * 0.94
                 scale = 0.97 + 0.03 * CGFloat(spring.value(at: local * 0.6))
