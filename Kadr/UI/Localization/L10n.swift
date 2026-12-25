@@ -80,10 +80,19 @@ enum L {
         static var undo: String { tr("bar.undo", "Cofnij") }
         static var redo: String { tr("bar.redo", "Ponów") }
         static var settings: String { tr("bar.settings", "Projekty i ustawienia") }
+        static func frameRate(_ value: Int) -> String { tr("bar.frameRate", "%ld kl./s", value) }
         static var format: String { tr("bar.format", "Format") }
         static var timeline: String { tr("bar.timeline", "Oś czasu") }
-        static var transcript: String { tr("bar.transcript", "Napisy i Tekst") }
-        static var reel: String { tr("bar.reel", "Szablon Rolki") }
+        static var browser: String { tr("bar.browser", "Looki, materiały i dźwięki") }
+        static func page(_ page: WorkspacePage) -> String {
+            switch page {
+            case .edit: tr("page.edit", "Montaż")
+            case .text: tr("page.text", "Tekst")
+            case .color: tr("page.color", "Kolor")
+            case .sound: tr("page.sound", "Dźwięk")
+            case .reel: tr("page.reel", "Rolka")
+            }
+        }
     }
 
     enum Preview {
@@ -95,7 +104,23 @@ enum L {
         static var after: String { tr("preview.after", "Po") }
         static var hold: String { tr("preview.hold", "Przytrzymaj: Przed") }
         static var compare: String { tr("preview.compare", "Porównaj suwakiem") }
+        static var previousFrame: String { tr("preview.previousFrame", "Poprzednia klatka") }
+        static var nextFrame: String { tr("preview.nextFrame", "Następna klatka") }
         static var play: String { tr("preview.play", "Odtwórz lub zatrzymaj") }
+    }
+
+    enum Browser {
+        static func tab(_ tab: BrowserTab) -> String {
+            switch tab {
+            case .looks: tr("browser.looks", "Looki")
+            case .styles: tr("browser.styles", "Style")
+            case .media: tr("browser.media", "Media")
+            case .sounds: tr("browser.sounds", "Dźwięki")
+            }
+        }
+        static var noMedia: String { tr("browser.noMedia", "Tu pojawią się filmy i zdjęcia tego projektu.") }
+        static var toMain: String { tr("browser.toMain", "Na koniec filmu") }
+        static var toOverlay: String { tr("browser.toOverlay", "Jako nakładka w tym miejscu") }
     }
 
     enum Timeline {
@@ -209,16 +234,17 @@ enum L {
         static var title: String { tr("presets.title", "Presety") }
         static var recipes: String { tr("presets.recipes", "Przepisy na montaż") }
         static var mine: String { tr("presets.mine", "Moje presety") }
-        static var save: String { tr("presets.save", "Zapisz bieżące ustawienia jako mój preset") }
+        static var save: String { tr("presets.save", "Zapisz jako mój styl") }
         static var name: String { tr("presets.name", "Nazwa presetu") }
         static var importFile: String { tr("presets.importFile", "Importuj .kadrpreset") }
+        static var sample: String { tr("presets.sample", "Dobry kadr") }
         static var hint: String { tr("presets.hint", "Zmienia kolor, czcionki, ruch, pauzy i dźwięk naraz. Możesz cofnąć.") }
     }
 
     enum Color {
-        static var title: String { tr("color.title", "Kolor i Film") }
+        static var title: String { tr("color.title", "Kolor") }
         static var auto: String { tr("color.auto", "Przeanalizuj kadry i zaproponuj look") }
-        static var intensity: String { tr("color.intensity", "Siła całego looku") }
+        static var intensity: String { tr("color.intensity", "Siła looku") }
         static var basic: String { tr("color.basic", "Korekcja") }
         static var exposure: String { tr("color.exposure", "Ekspozycja") }
         static var contrast: String { tr("color.contrast", "Kontrast") }
@@ -227,13 +253,30 @@ enum L {
         static var temperature: String { tr("color.temperature", "Temperatura") }
         static var tint: String { tr("color.tint", "Tinta") }
         static var saturation: String { tr("color.saturation", "Nasycenie") }
+        static var wheels: String { tr("color.wheels", "Koła koloru") }
+        static var midtones: String { tr("color.midtones", "Środek") }
+        static var scope: String { tr("color.scope", "Wykres jasności") }
+        static var noLook: String { tr("color.noLook", "Bez looku") }
+        static func lookName(_ look: LookPreset) -> String {
+            switch look {
+            case .cleanWarm: tr("look.cleanWarm", "Czysty")
+            case .essayWarm: tr("look.essayWarm", "Ciepły esej")
+            case .goldenCottage: tr("look.goldenCottage", "Złota chatka")
+            case .analogDesk: tr("look.analogDesk", "Rzemiosło")
+            case .warmMinimal: tr("look.warmMinimal", "Ciepły minimal")
+            case .nostalgia35: tr("look.nostalgia35", "35 mm")
+            case .noir: tr("look.noir", "Noir")
+            case .morning: tr("look.morning", "Poranek")
+            case .nightLamp: tr("look.nightLamp", "Nocna lampka")
+            }
+        }
         static var film: String { tr("color.film", "Film") }
-        static var bloom: String { tr("color.bloom", "Bloom (poświata)") }
-        static var halation: String { tr("color.halation", "Halacja (ciepła obwódka)") }
+        static var bloom: String { tr("color.bloom", "Bloom") }
+        static var halation: String { tr("color.halation", "Halacja") }
         static var grain: String { tr("color.grain", "Ziarno") }
         static var grainChroma: String { tr("color.grainChroma", "Kolor ziarna") }
         static var vignette: String { tr("color.vignette", "Winieta") }
-        static var aces: String { tr("color.aces", "Krzywa filmowa (ACES)") }
+        static var aces: String { tr("color.aces", "Krzywa ACES") }
         static var shadowWarmth: String { tr("color.shadowWarmth", "Ciepło cieni") }
         static var highlightWarmth: String { tr("color.highlightWarmth", "Ciepło świateł") }
         static var lut: String { tr("color.lut", "LUT 3D (.cube)") }
@@ -333,7 +376,7 @@ enum L {
     }
 
     enum Audio {
-        static var title: String { tr("audio.title", "Audio") }
+        static var title: String { tr("audio.title", "Dźwięk") }
         static var imported: String { tr("audio.imported", "Moje pliki") }
         static func synced(_ offset: Double, _ confidence: Int) -> String { tr("audio.synced", "Zsynchronizowano: %.2f s, pewność %ld%%", offset, confidence) }
         static var needsMusic: String { tr("audio.needsMusic", "Najpierw dodaj muzykę.") }
@@ -361,6 +404,8 @@ enum L {
         static var libraryOpen: String { tr("audio.libraryOpen", "Otwórz bibliotekę") }
         static var importFiles: String { tr("audio.importFiles", "Importuj .wav / .m4a / .mp3") }
         static var favorites: String { tr("audio.favorites", "Ulubione") }
+        static var mood: String { tr("audio.mood", "Nastrój") }
+        static var search: String { tr("audio.search", "Szukaj") }
         static var allMoods: String { tr("audio.allMoods", "Wszystkie") }
         static var noResults: String { tr("audio.noResults", "Brak dźwięków dla tego wyboru.") }
         static var tracks: String { tr("audio.tracks", "Ścieżki") }

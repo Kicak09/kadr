@@ -30,6 +30,14 @@ static float3 splitTone(float3 c, float shadowWarmth, float highlightWarmth) {
     return whiteBalance(c, amount * 0.6, 0.0);
 }
 
+/// Lift, gamma and gain on perceptual values, the way grading panels work.
+static float3 colorWheels(float3 c, constant KadrLookUniforms &u) {
+    float3 v = pow(max(c, 0.0), 1.0 / 2.2);
+    v = v * u.gain + u.lift * (1.0 - saturate(v));
+    v = pow(max(v, 0.0), 1.0 / u.gamma);
+    return pow(v, 2.2);
+}
+
 static float3 sampleLUT(texture3d<float, access::sample> lut, float3 color, constant KadrLookUniforms &u) {
     float size = float(lut.get_width());
     float3 position = saturate((color - u.lutMin) / (u.lutMax - u.lutMin));
@@ -97,6 +105,7 @@ kernel void filmGrade(texture2d<float, access::read> input [[texture(0)]],
     c = contrastAroundGrey(c, u.contrast);
     c = splitTone(c, u.shadowWarmth, u.highlightWarmth);
     c = max(mix(float3(luminance(c)), c, u.saturation), 0.0);
+    if (u.usesWheels > 0) { c = colorWheels(c, u); }
 
     // Unused glow buffers are uninitialised, so they must not be read. Black and white keeps a neutral glow.
     if (u.bloom > 0.0) {

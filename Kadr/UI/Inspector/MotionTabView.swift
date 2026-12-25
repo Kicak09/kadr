@@ -6,12 +6,13 @@ struct MotionTabView: View {
     var body: some View {
         let motion = state.document.motion
         InspectorSection(title: L.Motion.zoom) {
-            Picker(L.Motion.zoom, selection: state.binding(\.motion.zoomMode)) {
-                Text(L.Motion.none).tag(ZoomMode.none)
-                Text(L.Motion.punchIn).tag(ZoomMode.punchIn)
-                Text(L.Motion.breathing).tag(ZoomMode.breathing)
+            Segments(selection: state.binding(\.motion.zoomMode), options: [.none, .punchIn, .breathing]) { mode in
+                switch mode {
+                case .none: L.Motion.none
+                case .punchIn: L.Motion.punchIn
+                case .breathing: L.Motion.breathing
+                }
             }
-            .pickerStyle(.segmented)
             if motion.zoomMode != .none {
                 ParameterSlider(title: L.Motion.amount, value: state.binding(\.motion.zoomAmount), range: 1...1.25, neutral: 1.05, format: ParameterSlider.percent)
             }
@@ -20,10 +21,7 @@ struct MotionTabView: View {
             }
         }
         InspectorSection(title: L.Motion.spring) {
-            Picker(L.Motion.spring, selection: state.binding(\.motion.spring)) {
-                ForEach(SpringPreset.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.menu)
+            MenuRow(title: L.Motion.spring, selection: state.binding(\.motion.spring), options: SpringPreset.allCases, label: \.title)
             SpringGraph(solver: motion.spring.solver).frame(height: 70)
         }
         InspectorSection(title: L.Motion.curve, hint: L.Motion.curveHint) {

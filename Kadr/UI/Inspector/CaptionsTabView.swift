@@ -35,15 +35,11 @@ struct CaptionsTabView: View {
                 .font(FontLibraryManager.shared.swiftUIFont(style, size: 28))
                 .foregroundStyle(Color(style.textColor))
                 .frame(maxWidth: .infinity, minHeight: 60)
-                .background(StudioTheme.background, in: RoundedRectangle(cornerRadius: 8))
+                .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
             MenuRow(title: L.Captions.style, selection: bind(\.animation), options: CaptionAnimationStyle.allCases, label: L.Captions.styleName)
             if titleID == nil {
-                Text(L.Captions.emphasis).font(.footnote).foregroundStyle(StudioTheme.secondary)
-                Picker(L.Captions.emphasis, selection: bind(\.emphasis)) {
-                    Text(L.Captions.activeWord).tag(CaptionEmphasisMode.activeWord)
-                    Text(L.Captions.keywords).tag(CaptionEmphasisMode.keywords)
-                }
-                .pickerStyle(.segmented)
+                Text(L.Captions.emphasis).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+                Segments(selection: bind(\.emphasis), options: [.activeWord, .keywords]) { $0 == .activeWord ? L.Captions.activeWord : L.Captions.keywords }
             }
         }
         InspectorSection(title: L.Captions.font) {
@@ -65,7 +61,7 @@ struct CaptionsTabView: View {
             ParameterSlider(title: L.Captions.shadow, value: bind(\.shadowOpacity), range: 0...1, neutral: 0.35, format: ParameterSlider.percent)
             if titleID == nil {
                 Stepper(value: bind(\.maxWordsPerCue), in: 1...12) {
-                    Text("\(L.Captions.words): \(style.maxWordsPerCue)").font(.footnote)
+                    Text("\(L.Captions.words): \(style.maxWordsPerCue)").font(.system(size: 12))
                 }
             }
             colorPicker(L.Captions.textColor, bind(\.textColor))
@@ -75,7 +71,7 @@ struct CaptionsTabView: View {
 
     private func fontMenu(_ title: String, _ selection: Binding<String>) -> some View {
         HStack {
-            Text(title).font(.footnote).foregroundStyle(StudioTheme.secondary)
+            Text(title).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
             Spacer()
             Picker(title, selection: selection) {
                 ForEach(FontCategory.allCases) { category in
@@ -88,6 +84,7 @@ struct CaptionsTabView: View {
                 }
             }
             .labelsHidden()
+            .tint(StudioTheme.text)
         }
     }
 
@@ -98,6 +95,6 @@ struct CaptionsTabView: View {
             func unit(_ value: CGFloat) -> Double { Double(min(max(value, 0), 1)) }
             color.wrappedValue = RGBAColor(red: unit(red), green: unit(green), blue: unit(blue), alpha: unit(alpha))
         }))
-        .font(.footnote)
+        .font(.system(size: 12))
     }
 }

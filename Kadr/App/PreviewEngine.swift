@@ -11,6 +11,7 @@ final class PreviewEngine {
     private(set) var isBuilding = false
     private(set) var errorMessage: String?
 
+    @ObservationIgnored let scope = WaveformScope()
     @ObservationIgnored let player = AVPlayer()
     @ObservationIgnored private(set) var videoOutput: AVPlayerItemVideoOutput?
     @ObservationIgnored private var build: TimelineBuild?

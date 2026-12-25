@@ -1,0 +1,112 @@
+import PhotosUI
+import SwiftUI
+
+/// Between picture and timeline: adding and cutting on the left, playback in the middle, view on the right.
+struct TransportBar: View {
+    let isWide: Bool
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        HStack(spacing: 0) {
+            EditTools().frame(maxWidth: .infinity, alignment: .leading)
+            Playback()
+            HStack(spacing: 0) {
+                BeforeAfterCompareView()
+                Button { state.showsSafeZones.toggle() } label: { Image(systemName: "rectangle.dashed") }
+                    .buttonStyle(.tool(active: state.showsSafeZones)).accessibilityLabel(L.Bar.safeZones)
+                if isWide {
+                    Button { state.zoomTimeline(0.7) } label: { Image(systemName: "minus.magnifyingglass") }.buttonStyle(.tool).accessibilityLabel(L.Timeline.zoomOut)
+                    Button { state.zoomTimeline(1.4) } label: { Image(systemName: "plus.magnifyingglass") }.buttonStyle(.tool).accessibilityLabel(L.Timeline.zoomIn)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 44)
+        .background(StudioTheme.bar)
+        .overlay(alignment: .top) { StudioTheme.separator.frame(height: 1) }
+        .overlay(alignment: .bottom) { StudioTheme.separator.frame(height: 1) }
+    }
+}
+
+/// Own view: only this part is redrawn while the film runs.
+private struct Playback: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        let preview = state.preview
+        let rate = state.document.frameRate
+        HStack(spacing: 2) {
+            step("backward.frame", L.Preview.previousFrame, -1)
+            Button { preview.togglePlayback() } label: { Image(systemName: preview.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 19)).frame(width: 46) }
+                .buttonStyle(.tool).accessibilityLabel(L.Preview.play)
+            step("forward.frame", L.Preview.nextFrame, 1)
+            Text(TimeFormat.timecode(preview.currentTime, frameRate: rate)).font(StudioTheme.number(17)).foregroundStyle(StudioTheme.text).padding(.leading, 8)
+            Text(TimeFormat.timecode(preview.duration, frameRate: rate)).font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary).padding(.leading, 8)
+        }
+        .fixedSize()
+        .disabled(state.document.clips.isEmpty)
+    }
+
+    private func step(_ symbol: String, _ label: String, _ frames: Double) -> some View {
+        Button { state.preview.seek(to: state.preview.currentTime + frames / Double(state.document.frameRate)) } label: { Image(systemName: symbol) }
+            .buttonStyle(.tool).accessibilityLabel(label)
+    }
+}
+
+private struct EditTools: View {
+    @Environment(AppState.self) private var state
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var target = AppState.ImportTarget.mainTrack
+    @State private var isPickingPhotos = false
+    @State private var isPickingFiles = false
+    @State private var isAddingTitle = false
+    @State private var titleText = ""
+
+    var body: some View {
+        let isEmpty = state.document.clips.isEmpty
+        HStack(spacing: 0) {
+            Menu {
+                Button(L.Common.fromPhotos, systemImage: "photo.on.rectangle") { target = .mainTrack; isPickingPhotos = true }
+                Button(L.Common.fromFiles, systemImage: "folder") { target = .mainTrack; isPickingFiles = true }
+            } label: { Image(systemName: "plus") }
+                .accessibilityLabel(L.Preview.addVideo)
+            Menu {
+                Section(L.Timeline.overlaysLong) {
+                    Button(L.Common.fromPhotos, systemImage: "photo.on.rectangle") { target = .overlay; isPickingPhotos = true }
+                    Button(L.Common.fromFiles, systemImage: "folder") { target = .overlay; isPickingFiles = true }
+                }
+            } label: { Image(systemName: "rectangle.on.rectangle") }
+                .disabled(isEmpty).accessibilityLabel(L.Timeline.addOverlay)
+            Button { titleText = ""; isAddingTitle = true } label: { Image(systemName: "textformat") }.disabled(isEmpty).accessibilityLabel(L.Timeline.addTitle)
+            Button { state.showBrowser(.sounds) } label: { Image(systemName: "music.note") }.accessibilityLabel(L.Timeline.addSound)
+            StudioTheme.hairline.frame(width: 1, height: 20).padding(.horizontal, 6)
+            Button { state.splitAtPlayhead() } label: { Image(systemName: "scissors") }.disabled(isEmpty).accessibilityLabel(L.Timeline.split).help(L.Timeline.split)
+            Button { state.deleteSelection() } label: { Image(systemName: "trash") }.disabled(state.selection == nil).accessibilityLabel(L.Timeline.cut).help(L.Timeline.cut)
+            Button { state.addMarker() } label: { Image(systemName: "bookmark") }.disabled(isEmpty).accessibilityLabel(L.Timeline.marker).help(L.Timeline.marker)
+        }
+        .buttonStyle(.tool)
+        .menuStyle(.button)
+        .photosPicker(isPresented: $isPickingPhotos, selection: $picked, matching: isOverlay ? .any(of: [.videos, .images]) : .videos, preferredItemEncoding: .current)
+        .onChange(of: picked) { _, items in
+            state.importPhotos(items, to: target)
+            picked = []
+        }
+        .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: isOverlay ? [.movie, .image] : [.movie], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { state.importFiles(urls, to: target) }
+        }
+        .alert(L.Timeline.addTitle, isPresented: $isAddingTitle) {
+            TextField(L.Timeline.titleText, text: $titleText)
+            Button(L.Common.add) { add(behind: false) }
+            Button(L.Timeline.titleBehind) { add(behind: true) }
+            Button(L.Common.cancel, role: .cancel) {}
+        }
+    }
+
+    private var isOverlay: Bool { if case .overlay = target { true } else { false } }
+
+    private func add(behind: Bool) {
+        let text = titleText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { state.addTitle(text, behindSpeaker: behind) }
+    }
+}

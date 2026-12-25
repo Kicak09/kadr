@@ -7,29 +7,34 @@ struct StudioWorkspaceView: View {
     var body: some View {
         @Bindable var state = state
         GeometryReader { proxy in
+            let size = proxy.size
+            let isWide = size.width >= 1000
             VStack(spacing: 0) {
-                TopTransportBar()
+                TopBar(isWide: isWide)
                 HStack(spacing: 0) {
-                    VStack(spacing: 0) {
-                        PreviewArea()
-                        BottomPanel()
-                            .frame(height: min(max(proxy.size.height * 0.40, 270), 380))
+                    if isWide {
+                        BrowserPanelView().frame(width: min(max(size.width * 0.205, 236), 280))
+                        StudioTheme.separator.frame(width: 1)
                     }
+                    PreviewArea()
                     StudioTheme.separator.frame(width: 1)
-                    InspectorPanelView()
-                        .frame(width: min(max(proxy.size.width * 0.28, 290), 360))
+                    Group {
+                        if isWide || !state.showsBrowser { InspectorPanelView() } else { BrowserPanelView() }
+                    }
+                    .frame(width: min(max(size.width * 0.25, 292), 340))
                 }
+                TransportBar(isWide: isWide)
+                BottomPanel().frame(height: min(max(size.height * 0.35, 264), 372))
             }
         }
         .background(StudioTheme.background.ignoresSafeArea())
         .foregroundStyle(StudioTheme.text)
         .background { KeyboardShortcuts() }
-        .overlay(alignment: .top) { JobCapsule().padding(.top, 64) }
+        .overlay(alignment: .top) { JobCapsule().padding(.top, 54) }
         .sheet(item: $state.sheet) { sheet in
             Group {
                 switch sheet {
                 case .autoLook: AutoLookSheet()
-                case .audioLibrary: AudioLibrarySheet()
                 case .transcriptImport: TranscriptImportSheet()
                 case .export: ExportSheet()
                 case .settings: SettingsSheet()
@@ -43,12 +48,12 @@ struct StudioWorkspaceView: View {
     }
 }
 
-/// Preview, transport and the empty state.
+/// The picture, or the empty state.
 private struct PreviewArea: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        VStack(spacing: 8) {
+        Group {
             if state.document.clips.isEmpty {
                 EmptyProjectView()
             } else {
@@ -62,9 +67,7 @@ private struct PreviewArea: View {
                     }
                 }
                 .aspectRatio(state.document.aspect.ratio, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                TransportControls()
             }
         }
         .padding(12)
@@ -79,9 +82,8 @@ private struct EmptyProjectView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: "film.stack").font(.system(size: 44, weight: .light)).foregroundStyle(StudioTheme.cream)
-            Text(L.Preview.empty).font(.title2.weight(.semibold))
-            Text(L.Preview.emptyHint).font(.callout).foregroundStyle(StudioTheme.secondary)
+            Text(L.Preview.empty).font(.system(size: 22, weight: .semibold))
+            Text(L.Preview.emptyHint).font(.system(size: 14)).foregroundStyle(StudioTheme.secondary)
             HStack(spacing: 10) {
                 PhotosPicker(selection: $picked, matching: .videos, preferredItemEncoding: .current) { Label(L.Preview.addVideo, systemImage: "plus") }
                     .buttonStyle(.studioPrimary)
@@ -107,7 +109,6 @@ private struct BottomPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            StudioTheme.separator.frame(height: 1)
             switch state.bottomMode {
             case .timeline: MultiTrackTimelineView()
             case .transcript: TranscriptCutEditorView()
@@ -135,8 +136,8 @@ private struct JobCapsule: View {
                     .accessibilityLabel(L.Common.cancel)
             }
             .padding(.leading, 18).padding(.trailing, 8).padding(.vertical, 6)
-            .background(StudioTheme.raised, in: Capsule())
-            .overlay(Capsule().strokeBorder(StudioTheme.separator))
+            .background(StudioTheme.raised, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+            .overlay(RoundedRectangle(cornerRadius: StudioTheme.radius).strokeBorder(StudioTheme.hairline))
             .shadow(color: .black.opacity(0.4), radius: 16, y: 6)
             .transition(.opacity)
         }

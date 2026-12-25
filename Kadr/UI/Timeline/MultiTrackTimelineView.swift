@@ -1,10 +1,8 @@
-import PhotosUI
 import SwiftUI
 
 struct MultiTrackTimelineView: View {
     @Environment(AppState.self) private var state
     private let cache = TimelineMediaCache.shared
-    @State private var pointsPerSecond = 60.0
     @State private var pinchStart = 60.0
     @State private var drag: DragState?
 
@@ -20,19 +18,19 @@ struct MultiTrackTimelineView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TimelineToolbar(zoom: { factor in pointsPerSecond = Self.clampZoom(pointsPerSecond * factor) })
             GeometryReader { proxy in
                 let edl = state.edl
+                let cues = state.captionCues
                 let bars = state.document.timelineBars(edl: edl, audioLength: audioLength)
-                let layout = TimelineLayout(size: proxy.size, headerWidth: 92, pointsPerSecond: pointsPerSecond, currentTime: state.preview.currentTime)
+                let layout = TimelineLayout(size: proxy.size, headerWidth: 96, pointsPerSecond: pointsPerSecond, currentTime: state.preview.currentTime)
                 ZStack(alignment: .topLeading) {
-                    TimelineCanvas(document: state.document, edl: edl, bars: bars, layout: layout, selection: state.selection, cache: cache, revision: cache.revision)
+                    TimelineCanvas(document: state.document, edl: edl, bars: bars, cues: cues, layout: layout, selection: state.selection, cache: cache, revision: cache.revision)
                     TimelineGestureSurface(
                         onTap: { tap($0, layout, bars) },
                         onPan: { phase, isPencil in pan(phase, isPencil, layout, bars) },
                         onPinch: { scale, isStart in
                             if isStart { pinchStart = pointsPerSecond }
-                            pointsPerSecond = Self.clampZoom(pinchStart * scale)
+                            state.setTimelineZoom(pinchStart * scale)
                         })
                     TimelineHeaders(layout: layout)
                 }
@@ -47,7 +45,7 @@ struct MultiTrackTimelineView: View {
         }
     }
 
-    private static func clampZoom(_ value: Double) -> Double { min(max(value, 6), 400) }
+    private var pointsPerSecond: Double { state.pointsPerSecond }
 
     /// Length of the sound file from its waveform; a second until it is known.
     private func audioLength(_ clip: AudioClip) -> Double {
@@ -67,6 +65,12 @@ struct MultiTrackTimelineView: View {
         guard point.x > layout.headerWidth else { return }
         if point.y < TimelineLayout.rulerHeight {
             state.preview.seek(to: layout.time(at: point.x))
+            return
+        }
+        let captions = layout.row(.captions)
+        if point.y >= captions.y, point.y < captions.y + captions.height {
+            let time = layout.time(at: point.x)
+            if let cue = state.captionCues.first(where: { time >= $0.start && time < $0.end }) { state.preview.seek(to: cue.start) }
             return
         }
         let hit = bar(at: point, layout, bars)
@@ -182,76 +186,6 @@ extension Array where Element: Identifiable {
     }
 }
 
-// MARK: - Toolbar
-
-private struct TimelineToolbar: View {
-    @Environment(AppState.self) private var state
-    let zoom: (Double) -> Void
-
-    @State private var picked: [PhotosPickerItem] = []
-    @State private var target = AppState.ImportTarget.mainTrack
-    @State private var isPickingPhotos = false
-    @State private var isPickingFiles = false
-    @State private var isAddingTitle = false
-    @State private var titleText = ""
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Menu {
-                Button(L.Common.fromPhotos, systemImage: "photo.on.rectangle") { target = .mainTrack; isPickingPhotos = true }
-                Button(L.Common.fromFiles, systemImage: "folder") { target = .mainTrack; isPickingFiles = true }
-            } label: { Label(L.Timeline.addVideo, systemImage: "plus") }
-            Menu {
-                Section(L.Timeline.overlaysLong) {
-                    Button(L.Common.fromPhotos, systemImage: "photo.on.rectangle") { target = .overlay; isPickingPhotos = true }
-                    Button(L.Common.fromFiles, systemImage: "folder") { target = .overlay; isPickingFiles = true }
-                }
-            } label: { Label(L.Timeline.addOverlay, systemImage: "rectangle.on.rectangle") }
-            .disabled(state.document.clips.isEmpty)
-            Button { titleText = ""; isAddingTitle = true } label: { Label(L.Timeline.addTitle, systemImage: "textformat") }
-                .disabled(state.document.clips.isEmpty)
-            Button { state.sheet = .audioLibrary } label: { Label(L.Timeline.addSound, systemImage: "music.note") }
-
-            Spacer(minLength: 4)
-
-            icon("scissors", L.Timeline.split) { state.splitAtPlayhead() }.disabled(state.document.clips.isEmpty)
-            icon("trash", L.Timeline.cut) { state.deleteSelection() }.disabled(state.selection == nil)
-            icon("bookmark", L.Timeline.marker) { state.addMarker() }.disabled(state.document.clips.isEmpty)
-            icon("minus.magnifyingglass", L.Timeline.zoomOut) { zoom(0.7) }
-            icon("plus.magnifyingglass", L.Timeline.zoomIn) { zoom(1.4) }
-        }
-        .buttonStyle(.studio)
-        .menuStyle(.button)
-        .padding(.horizontal, 10)
-        .frame(height: 48)
-        .photosPicker(isPresented: $isPickingPhotos, selection: $picked, matching: isOverlay ? .any(of: [.videos, .images]) : .videos, preferredItemEncoding: .current)
-        .onChange(of: picked) { _, items in
-            state.importPhotos(items, to: target)
-            picked = []
-        }
-        .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: isOverlay ? [.movie, .image] : [.movie], allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result { state.importFiles(urls, to: target) }
-        }
-        .alert(L.Timeline.addTitle, isPresented: $isAddingTitle) {
-            TextField(L.Timeline.titleText, text: $titleText)
-            Button(L.Common.add) { add(behind: false) }
-            Button(L.Timeline.titleBehind) { add(behind: true) }
-            Button(L.Common.cancel, role: .cancel) {}
-        }
-    }
-
-    private var isOverlay: Bool { if case .overlay = target { true } else { false } }
-
-    private func add(behind: Bool) {
-        let text = titleText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !text.isEmpty { state.addTitle(text, behindSpeaker: behind) }
-    }
-
-    private func icon(_ name: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: name) }.accessibilityLabel(label).help(label)
-    }
-}
-
 // MARK: - Drawing
 
 private struct TimelineHeaders: View {
@@ -262,25 +196,19 @@ private struct TimelineHeaders: View {
             StudioTheme.panel.frame(width: layout.headerWidth, height: layout.size.height)
             ForEach(TimelineLane.allCases) { lane in
                 let row = layout.row(lane)
-                Label(lane.title, systemImage: lane.symbol)
-                    .labelStyle(HeaderLabelStyle())
-                    .frame(width: layout.headerWidth - 12, height: row.height, alignment: .leading)
-                    .offset(x: 10, y: row.y)
+                HStack(spacing: 6) {
+                    Text(lane.code).font(StudioTheme.number(11)).foregroundStyle(StudioTheme.text)
+                    Spacer(minLength: 0)
+                    Text(lane.title).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .padding(.horizontal, 8)
+                .frame(width: layout.headerWidth, height: row.height)
+                .background(StudioTheme.bar)
+                .offset(y: row.y)
             }
         }
         .overlay(alignment: .trailing) { StudioTheme.separator.frame(width: 1) }
         .frame(width: layout.headerWidth)
-    }
-
-    private struct HeaderLabelStyle: LabelStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            HStack(spacing: 6) {
-                configuration.icon.frame(width: 16)
-                configuration.title.lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .font(.caption)
-            .foregroundStyle(StudioTheme.secondary)
-        }
     }
 }
 
@@ -288,6 +216,7 @@ private struct TimelineCanvas: View {
     let document: ProjectDocument
     let edl: EditDecisionList
     let bars: [TimelineBar]
+    let cues: [CaptionCue]
     let layout: TimelineLayout
     let selection: TimelineSelection?
     let cache: TimelineMediaCache
@@ -298,51 +227,76 @@ private struct TimelineCanvas: View {
             drawRuler(context)
             drawRows(context)
             drawVoice(context)
+            drawCues(context)
             for bar in bars { draw(bar, context) }
             drawCuts(context)
             drawMarkers(context)
             if let bar = bars.first(where: { $0.selection == selection }) { drawHandles(bar, context) }
-            var line = Path()
-            line.move(to: CGPoint(x: layout.playheadX, y: 0))
-            line.addLine(to: CGPoint(x: layout.playheadX, y: layout.size.height))
-            context.stroke(line, with: .color(StudioTheme.text), lineWidth: 1.5)
+            drawPlayhead(context)
         }
         .accessibilityHidden(true)
     }
 
+    private func drawPlayhead(_ context: GraphicsContext) {
+        let x = layout.playheadX
+        context.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: layout.size.height)), with: .color(StudioTheme.playhead))
+        var head = Path()
+        head.move(to: CGPoint(x: x - 6, y: 0))
+        head.addLine(to: CGPoint(x: x + 6, y: 0))
+        head.addLine(to: CGPoint(x: x, y: 9))
+        head.closeSubpath()
+        context.fill(head, with: .color(StudioTheme.playhead))
+    }
+
     private func drawRuler(_ context: GraphicsContext) {
+        context.fill(Path(CGRect(x: 0, y: 0, width: layout.size.width, height: TimelineLayout.rulerHeight)), with: .color(StudioTheme.bar))
         let steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120]
-        let step = steps.first { $0 * layout.pointsPerSecond >= 64 } ?? 300
+        let step = steps.first { $0 * layout.pointsPerSecond >= 70 } ?? 300
         let visible = layout.visible
         var time = max(0, (visible.start / step).rounded(.down) * step)
         while time <= min(visible.end, edl.duration + step) {
             let x = layout.x(time)
-            context.fill(Path(CGRect(x: x, y: 14, width: 1, height: 8)), with: .color(StudioTheme.separator))
-            context.draw(Text(TimeFormat.short(time)).font(.system(size: 10)).monospacedDigit().foregroundStyle(StudioTheme.secondary), at: CGPoint(x: x + 4, y: 8), anchor: .leading)
+            context.fill(Path(CGRect(x: x, y: 0, width: 1, height: TimelineLayout.rulerHeight)), with: .color(StudioTheme.hairline))
+            for part in 1..<5 {
+                context.fill(Path(CGRect(x: x + CGFloat(Double(part) * step / 5 * layout.pointsPerSecond), y: TimelineLayout.rulerHeight - 4, width: 1, height: 4)), with: .color(StudioTheme.hairline))
+            }
+            let label = step < 1 ? TimeFormat.short(time) : TimeFormat.ruler(time)
+            context.draw(Text(label).font(StudioTheme.number(10)).foregroundStyle(StudioTheme.secondary), at: CGPoint(x: x + 5, y: 9), anchor: .leading)
             time += step
         }
     }
 
     private func drawRows(_ context: GraphicsContext) {
         for row in layout.rows() {
-            context.fill(Path(CGRect(x: layout.headerWidth, y: row.y, width: layout.size.width, height: row.height)), with: .color(StudioTheme.background.opacity(0.5)))
+            context.fill(Path(CGRect(x: layout.headerWidth, y: row.y, width: layout.size.width, height: row.height)), with: .color(Color(hex: 0x1A1A1A)))
             if row.lane == .overlays, document.overlays.isEmpty {
-                context.draw(Text(L.Timeline.overlaysLong + ". " + L.Timeline.overlaysHint).font(.caption).foregroundStyle(StudioTheme.secondary),
+                context.draw(Text(L.Timeline.overlaysLong + ". " + L.Timeline.overlaysHint).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary.opacity(0.7)),
                              at: CGPoint(x: layout.headerWidth + 12, y: row.y + row.height / 2), anchor: .leading)
             }
+        }
+    }
+
+    /// Phrases of the captions. They belong to the words, so they are moved by cutting the text.
+    private func drawCues(_ context: GraphicsContext) {
+        let row = layout.row(.captions)
+        let colors = StudioTheme.track(.captions)
+        for cue in cues where cue.end > layout.visible.start && cue.start < layout.visible.end {
+            let rect = CGRect(x: layout.x(cue.start), y: row.y + 1, width: max(3, CGFloat((cue.end - cue.start) * layout.pointsPerSecond) - 1), height: row.height - 2)
+            let shape = Path(roundedRect: rect, cornerRadius: 2)
+            context.fill(shape, with: .color(colors.fill))
+            guard rect.width > 24 else { continue }
+            var inner = context
+            inner.clip(to: shape)
+            inner.draw(Text(cue.text).font(.system(size: 10.5)).foregroundStyle(StudioTheme.text), at: CGPoint(x: max(rect.minX, layout.headerWidth) + 5, y: rect.midY), anchor: .leading)
         }
     }
 
     private func draw(_ bar: TimelineBar, _ context: GraphicsContext) {
         let rect = layout.rect(bar)
         guard rect.maxX > layout.headerWidth, rect.minX < layout.size.width else { return }
-        let shape = Path(roundedRect: rect, cornerRadius: 5)
-        let tint = switch bar.lane {
-        case .titles: StudioTheme.cream
-        case .video, .overlays: StudioTheme.raised
-        default: StudioTheme.accent
-        }
-        context.fill(shape, with: .color(tint.opacity(bar.lane == .video || bar.lane == .overlays ? 1 : 0.16)))
+        let shape = Path(roundedRect: rect, cornerRadius: 2)
+        let colors = StudioTheme.track(bar.lane)
+        context.fill(shape, with: .color(colors.fill))
         var inner = context
         inner.clip(to: shape)
         switch bar.selection {
@@ -357,16 +311,17 @@ private struct TimelineCanvas: View {
         case .audio(let id):
             if let clip = document.audioClips.first(where: { $0.id == id }) {
                 let wave = cache.waveform(AudioLibraryManager.url(for: clip.asset))
-                drawWave(wave, sourceStart: clip.sourceStart, loops: clip.loops, start: bar.start, end: bar.end, rect, inner, StudioTheme.accent.opacity(0.55))
+                drawWave(wave, sourceStart: clip.sourceStart, loops: clip.loops, start: bar.start, end: bar.end, rect, inner, colors.detail.opacity(0.8))
             }
         case .title: break
         }
-        if bar.selection != selection || bar.lane != .video {
-            let text = Text(bar.title).font(.caption2.weight(.medium)).foregroundStyle(StudioTheme.text)
-            var label = inner
-            if bar.lane == .overlays || bar.lane == .video { label.addFilter(.shadow(color: .black, radius: 2)) }
-            label.draw(text, at: CGPoint(x: max(rect.minX, layout.headerWidth) + 7, y: bar.lane == .video ? rect.maxY - 9 : rect.midY), anchor: .leading)
-        }
+        let isPicture = bar.lane == .video || bar.lane == .overlays
+        // The name of a film sits on a dark strip, so it stays readable on every picture.
+        if isPicture { inner.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 14)), with: .color(.black.opacity(0.55))) }
+        var label = inner
+        if !isPicture { label.addFilter(.shadow(color: .black.opacity(0.8), radius: 2)) }
+        label.draw(Text(bar.title).font(.system(size: 10.5, weight: .medium)).foregroundStyle(StudioTheme.text),
+                   at: CGPoint(x: max(rect.minX, layout.headerWidth) + 5, y: isPicture ? rect.minY + 7 : rect.midY), anchor: .leading)
         if bar.selection == selection { context.stroke(shape, with: .color(StudioTheme.accent), lineWidth: 2) }
     }
 
@@ -395,8 +350,9 @@ private struct TimelineCanvas: View {
             guard let item = document.media[span.mediaID], span.end > layout.visible.start, span.start < layout.visible.end else { continue }
             let source = TranscriptEngine.audioSource(of: item)
             let rect = CGRect(x: layout.x(span.start), y: row.y, width: CGFloat(span.duration * layout.pointsPerSecond), height: row.height)
-            context.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(StudioTheme.cream.opacity(0.10)))
-            drawWave(cache.waveform(source.url), sourceStart: span.sourceStart + source.offset, loops: false, start: span.start, end: span.end, rect, context, StudioTheme.cream.opacity(0.75))
+            let colors = StudioTheme.track(.voice)
+            context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(colors.fill))
+            drawWave(cache.waveform(source.url), sourceStart: span.sourceStart + source.offset, loops: false, start: span.start, end: span.end, rect, context, colors.detail)
         }
     }
 
@@ -434,7 +390,7 @@ private struct TimelineCanvas: View {
                 context.fill(Path(CGRect(x: x, y: row.y, width: width, height: row.height)), with: .color(StudioTheme.cream.opacity(0.35)))
             } else {
                 context.fill(Path(CGRect(x: x - 0.5, y: row.y, width: segment.isClipStart ? 3 : 1, height: row.height)),
-                             with: .color(segment.isClipStart ? StudioTheme.background : StudioTheme.danger.opacity(0.8)))
+                             with: .color(segment.isClipStart ? StudioTheme.separator : StudioTheme.danger.opacity(0.8)))
             }
         }
     }
@@ -457,7 +413,7 @@ private struct TimelineCanvas: View {
         for x in [rect.minX - 8, rect.maxX] {
             let handle = CGRect(x: x, y: rect.minY, width: 8, height: rect.height)
             context.fill(Path(roundedRect: handle, cornerRadius: 3), with: .color(StudioTheme.accent))
-            context.fill(Path(CGRect(x: handle.midX - 0.75, y: handle.midY - 6, width: 1.5, height: 12)), with: .color(StudioTheme.background))
+            context.fill(Path(CGRect(x: handle.midX - 0.75, y: handle.midY - 6, width: 1.5, height: 12)), with: .color(StudioTheme.separator))
         }
     }
 }

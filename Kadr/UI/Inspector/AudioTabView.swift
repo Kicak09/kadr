@@ -9,7 +9,7 @@ struct AudioTabView: View {
         external
         ducking
         InspectorSection(title: L.Audio.library) {
-            Button { state.sheet = .audioLibrary } label: { Label(L.Audio.libraryOpen, systemImage: "music.note.list").frame(maxWidth: .infinity) }.buttonStyle(.studioPrimary)
+            Button { state.showBrowser(.sounds) } label: { Text(L.Audio.libraryOpen).frame(maxWidth: .infinity) }.buttonStyle(.studio)
             ForEach(state.document.audioClips.filter { $0.lane != .sfx }) { clip in
                 ParameterSlider(title: "\(L.Audio.lane(clip.lane)): \(clip.asset.title)", value: Binding(
                     get: { state.document.audioClips.first { $0.id == clip.id }?.volume ?? clip.volume },

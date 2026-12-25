@@ -1,5 +1,38 @@
 import Foundation
 
+/// One colour wheel: a point inside the unit circle (y up) that pushes the tones towards a hue, and a brightness.
+struct ColorWheel: Codable, Sendable, Equatable {
+    var x = 0.0
+    var y = 0.0
+    /// -1...1
+    var level = 0.0
+
+    var isNeutral: Bool { self == ColorWheel() }
+
+    /// Push per channel. Red lies at 0 degrees, green at 120, blue at 240; the sum is zero, so only the hue moves.
+    var rgb: SIMD3<Double> {
+        let side = 3.0.squareRoot() / 2
+        return SIMD3(x, -x / 2 + y * side, -x / 2 - y * side)
+    }
+
+    /// Same direction, never outside of the circle.
+    func moved(toX x: Double, y: Double) -> ColorWheel {
+        let length = max(1, (x * x + y * y).squareRoot())
+        return ColorWheel(x: x / length, y: y / length, level: level)
+    }
+
+    func mixed(with other: ColorWheel, _ t: Double) -> ColorWheel {
+        ColorWheel(x: x + (other.x - x) * t, y: y + (other.y - y) * t, level: level + (other.level - level) * t)
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// Projects and presets saved before the wheels existed stay readable.
+    func decode(_ type: ColorWheel.Type, forKey key: Key) throws -> ColorWheel {
+        try decodeIfPresent(type, forKey: key) ?? ColorWheel()
+    }
+}
+
 /// Every colour and film parameter of the Metal pipeline. Neutral values leave the image untouched.
 struct LookParameters: Codable, Sendable, Equatable {
     /// Stops, applied in linear light as `pow(2, ev)`.
@@ -26,6 +59,9 @@ struct LookParameters: Codable, Sendable, Equatable {
     var highlightWarmth: Double = 0
     var lutFileName: String?
     var lutMix: Double = 1
+    var shadowWheel = ColorWheel()
+    var midtoneWheel = ColorWheel()
+    var highlightWheel = ColorWheel()
 
     static let neutral = LookParameters()
 
@@ -46,7 +82,10 @@ struct LookParameters: Codable, Sendable, Equatable {
             bloom: lerp(\.bloom), grain: lerp(\.grain), grainChroma: lerp(\.grainChroma),
             acesMix: lerp(\.acesMix), shadowWarmth: lerp(\.shadowWarmth),
             highlightWarmth: lerp(\.highlightWarmth),
-            lutFileName: other.lutFileName ?? lutFileName, lutMix: lerp(\.lutMix))
+            lutFileName: other.lutFileName ?? lutFileName, lutMix: lerp(\.lutMix),
+            shadowWheel: shadowWheel.mixed(with: other.shadowWheel, t),
+            midtoneWheel: midtoneWheel.mixed(with: other.midtoneWheel, t),
+            highlightWheel: highlightWheel.mixed(with: other.highlightWheel, t))
     }
 }
 

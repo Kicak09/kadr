@@ -67,4 +67,24 @@ final class AutoLookAnalyzerTests: XCTestCase {
         XCTAssertEqual(LookPreset.noir.parameters.scaled(1), LookPreset.noir.parameters)
         XCTAssertEqual(LookPreset.noir.parameters.scaled(0.5).saturation, 0.5, accuracy: 1e-9)
     }
+
+    func testWheelPushesHueWithoutBrightness() {
+        let wheel = ColorWheel().moved(toX: 3, y: 4)
+        XCTAssertEqual(wheel.x, 0.6, accuracy: 1e-9)
+        XCTAssertEqual(wheel.y, 0.8, accuracy: 1e-9)
+        XCTAssertEqual(wheel.rgb.x + wheel.rgb.y + wheel.rgb.z, 0, accuracy: 1e-9)
+        XCTAssertEqual(ColorWheel(x: 1).rgb.x, 1, accuracy: 1e-9)
+        XCTAssertGreaterThan(ColorWheel(x: -0.5, y: 0.866).rgb.y, 0.99)
+    }
+
+    func testLooksSavedBeforeTheWheelsStillOpen() throws {
+        var look = LookPreset.noir.parameters
+        look.highlightWheel = ColorWheel(x: 0.2, y: 0.1, level: -0.3)
+        let data = try JSONEncoder().encode(look)
+        XCTAssertEqual(try JSONDecoder().decode(LookParameters.self, from: data), look)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        for key in ["shadowWheel", "midtoneWheel", "highlightWheel"] { json[key] = nil }
+        let old = try JSONDecoder().decode(LookParameters.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(old, LookPreset.noir.parameters)
+    }
 }

@@ -4,25 +4,19 @@ struct InspectorPanelView: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
+        @Bindable var state = state
         VStack(spacing: 0) {
-            HStack(spacing: 2) {
-                ForEach(InspectorTab.allCases) { tab in tabButton(tab) }
-            }
-            .padding(.horizontal, 6)
-            .frame(height: 56)
-            .overlay(alignment: .bottom) { StudioTheme.separator.frame(height: 1) }
+            PanelTabs(selection: $state.inspectorTab, options: InspectorTab.allCases, label: Self.title)
             ScrollView {
                 VStack(spacing: 0) {
                     if state.selection != nil { SelectionInspector() }
                     switch state.inspectorTab {
-                    case .presets: PresetsTabView()
                     case .color: ColorFilmTabView()
                     case .captions: CaptionsTabView()
                     case .motion: MotionTabView()
                     case .audio: AudioTabView()
                     }
                 }
-                .padding(.horizontal, 14)
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -30,35 +24,8 @@ struct InspectorPanelView: View {
         .background(StudioTheme.panel)
     }
 
-    private func tabButton(_ tab: InspectorTab) -> some View {
-        let isActive = state.inspectorTab == tab
-        return Button { state.inspectorTab = tab } label: {
-            VStack(spacing: 3) {
-                Image(systemName: Self.symbol(tab)).font(.body)
-                Text(Self.title(tab)).font(.caption2).lineLimit(1).minimumScaleFactor(0.75)
-            }
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .foregroundStyle(isActive ? StudioTheme.accent : StudioTheme.secondary)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .hoverEffect()
-        .accessibilityAddTraits(isActive ? .isSelected : [])
-    }
-
-    private static func symbol(_ tab: InspectorTab) -> String {
-        switch tab {
-        case .presets: "square.stack"
-        case .color: "camera.filters"
-        case .captions: "captions.bubble"
-        case .motion: "point.topleft.down.to.point.bottomright.curvepath"
-        case .audio: "waveform"
-        }
-    }
-
     private static func title(_ tab: InspectorTab) -> String {
         switch tab {
-        case .presets: L.Presets.title
         case .color: L.Color.title
         case .captions: L.Captions.title
         case .motion: L.Motion.title
@@ -132,7 +99,7 @@ private struct SelectionInspector: View {
     private func title(_ title: TitleClip) -> some View {
         InspectorSection(title: L.Timeline.addTitle) {
             TextField(L.Timeline.titleText, text: bind(\.titles, title, \.text), axis: .vertical)
-                .padding(10).background(StudioTheme.raised, in: RoundedRectangle(cornerRadius: 8))
+                .font(.system(size: 13)).padding(8).background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
             ToggleRow(title: L.Timeline.titleBehind, isOn: Binding(
                 get: { title.style.animation == .behindSpeakerChapter },
                 set: { isBehind in state.edit { $0.titles.update(title.id) { $0.style.animation = isBehind ? .behindSpeakerChapter : .fadeLift } } }))

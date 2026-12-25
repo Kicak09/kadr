@@ -79,7 +79,7 @@ struct AutoLookSheet: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(StudioTheme.background.opacity(0.6), in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+            .background(StudioTheme.bar, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
         }
     }
 

@@ -1,0 +1,243 @@
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Left panel: everything that can be put into the film.
+struct BrowserPanelView: View {
+    @Environment(AppState.self) private var state
+    @State private var gallery = LookGallery()
+
+    var body: some View {
+        @Bindable var state = state
+        VStack(spacing: 0) {
+            PanelTabs(selection: $state.browserTab, options: BrowserTab.allCases, label: L.Browser.tab)
+            switch state.browserTab {
+            case .looks: LookBrowser(gallery: gallery)
+            case .styles: StyleBrowser(gallery: gallery)
+            case .media: MediaBrowser()
+            case .sounds: SoundBrowser()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(StudioTheme.panel)
+        .background { GalleryUpdater(gallery: gallery) }
+    }
+}
+
+/// Follows the playhead without redrawing the cards on every frame.
+private struct GalleryUpdater: View {
+    let gallery: LookGallery
+    @Environment(AppState.self) private var state
+
+    private struct Request: Equatable {
+        var frame: LookGallery.Frame
+        var recipes: [String]
+    }
+
+    var body: some View {
+        let request = self.request
+        Color.clear.task(id: request) {
+            guard let request else { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            let looks = [(id: LookBrowser.neutralID, look: LookParameters.neutral)] + LookPreset.allCases.map { (id: $0.rawValue, look: $0.parameters) }
+            await gallery.update(request.frame, looks: looks + state.recipes.map { (id: "recipe-" + $0.id, look: $0.look) })
+        }
+    }
+
+    private var request: Request? {
+        // While the film runs the pictures stand still.
+        guard !state.preview.isPlaying else { return nil }
+        let position = state.edl.source(at: state.preview.currentTime)
+        guard let item = position.flatMap({ state.document.media[$0.mediaID] }) ?? state.currentVideo else { return nil }
+        return Request(frame: .init(file: item.fileName, second: Int(position?.time ?? 0), isImage: item.kind == .image), recipes: state.recipes.map(\.id))
+    }
+}
+
+/// Picture with a name below. The selected card has an amber border.
+struct BrowserCard<Overlay: View>: View {
+    let image: CGImage?
+    let title: String
+    var isActive = false
+    @ViewBuilder var overlay: Overlay
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Color(hex: 0x2B2B2B)
+                .overlay { if let image { Image(decorative: image, scale: 1).resizable().scaledToFill() } }
+                .overlay { overlay }
+                .aspectRatio(1.5, contentMode: .fit)
+                .clipped()
+                .overlay { Rectangle().strokeBorder(isActive ? StudioTheme.accent : StudioTheme.separator, lineWidth: isActive ? 2 : 1) }
+            Text(title)
+                .font(.system(size: 12)).foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
+                .lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isActive ? [.isSelected, .isButton] : .isButton)
+    }
+}
+
+private struct CardGrid<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 12) { content }
+    }
+}
+
+// MARK: - Looks
+
+/// Colour only.
+struct LookBrowser: View {
+    static let neutralID = "neutral"
+    let gallery: LookGallery
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        ScrollView {
+            CardGrid {
+                card(Self.neutralID, L.Color.noLook, .neutral)
+                ForEach(LookPreset.allCases) { card($0.rawValue, L.Color.lookName($0), $0.parameters) }
+            }
+            .padding(10)
+            Button { state.sheet = .autoLook } label: { Label(L.Bar.autoLook, systemImage: "wand.and.stars").frame(maxWidth: .infinity) }
+                .buttonStyle(.studio).disabled(state.document.clips.isEmpty)
+                .padding(.horizontal, 10).padding(.bottom, 14)
+        }
+    }
+
+    private func card(_ id: String, _ name: String, _ look: LookParameters) -> some View {
+        Button { state.edit { $0.look = look; $0.lookIntensity = 1 } } label: {
+            BrowserCard(image: gallery.pictures[id], title: name, isActive: state.document.look == look) { EmptyView() }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Styles
+
+/// Complete recipes: colour, fonts, motion, pauses and sound at once.
+private struct StyleBrowser: View {
+    let gallery: LookGallery
+    @Environment(AppState.self) private var state
+    @State private var isNaming = false
+    @State private var name = ""
+    @State private var isImporting = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(L.Presets.hint).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+                CardGrid {
+                    ForEach(EditingRecipePreset.builtIn) { card($0) }
+                    ForEach(state.userRecipes) { recipe in
+                        card(recipe).contextMenu {
+                            if let url = state.exportRecipe(recipe) { ShareLink(item: url) { Label(L.Common.share, systemImage: "square.and.arrow.up") } }
+                            Button(L.Common.delete, systemImage: "trash", role: .destructive) { state.deleteRecipe(recipe) }
+                        }
+                    }
+                }
+                Button { name = ""; isNaming = true } label: { Text(L.Presets.save).frame(maxWidth: .infinity) }.buttonStyle(.studio)
+                Button { isImporting = true } label: { Text(L.Presets.importFile).frame(maxWidth: .infinity) }.buttonStyle(.studio)
+            }
+            .padding(10)
+        }
+        .alert(L.Presets.name, isPresented: $isNaming) {
+            TextField(L.Presets.name, text: $name)
+            Button(L.Common.save) {
+                let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { state.saveRecipe(named: trimmed) }
+            }
+            Button(L.Common.cancel, role: .cancel) {}
+        }
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.kadrPreset, .json]) { result in
+            if case .success(let url) = result { state.importRecipe(url) }
+        }
+    }
+
+    private func card(_ recipe: EditingRecipePreset) -> some View {
+        Button { state.applyRecipe(recipe) } label: {
+            BrowserCard(image: gallery.pictures["recipe-" + recipe.id], title: recipe.name, isActive: state.document.recipeID == recipe.id) {
+                // The caption font of the recipe on the picture, so both are chosen by eye.
+                Text(L.Presets.sample)
+                    .font(FontLibraryManager.shared.swiftUIFont(recipe.captionStyle, size: 17))
+                    .foregroundStyle(Color(recipe.captionStyle.textColor))
+                    .shadow(color: .black.opacity(0.7), radius: 3)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .padding(6)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Media
+
+/// Films and photos of this project. A tap offers where to put them.
+private struct MediaBrowser: View {
+    @Environment(AppState.self) private var state
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var isPickingFiles = false
+    private let cache = TimelineMediaCache.shared
+
+    var body: some View {
+        let items = state.document.media.values.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                PhotosPicker(selection: $picked, matching: .any(of: [.videos, .images]), preferredItemEncoding: .current) { Text(L.Common.fromPhotos).frame(maxWidth: .infinity) }
+                Button { isPickingFiles = true } label: { Text(L.Common.fromFiles).frame(maxWidth: .infinity) }
+            }
+            .buttonStyle(.studio)
+            .padding(10)
+            if items.isEmpty {
+                Text(L.Browser.noMedia).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.center)
+                    .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    CardGrid { ForEach(items) { card($0) } }.padding(10)
+                }
+            }
+        }
+        .onChange(of: picked) { _, items in
+            state.importPhotos(items, to: .mainTrack)
+            picked = []
+        }
+        .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: [.movie, .image], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { state.importFiles(urls, to: .mainTrack) }
+        }
+    }
+
+    private func card(_ item: MediaItem) -> some View {
+        Menu {
+            if item.kind == .video { Button(L.Browser.toMain, systemImage: "film") { state.placeMedia(item.id, at: .mainTrack) } }
+            Button(L.Browser.toOverlay, systemImage: "rectangle.on.rectangle") { state.placeMedia(item.id, at: .overlay) }.disabled(state.document.clips.isEmpty)
+        } label: {
+            BrowserCard(image: cache.revision >= 0 ? cache.thumbnail(item, at: 0) : nil, title: item.title) {
+                if item.kind == .video {
+                    Text(TimeFormat.ruler(item.duration))
+                        .font(StudioTheme.number(10)).foregroundStyle(StudioTheme.text)
+                        .padding(.horizontal, 4).padding(.vertical, 2)
+                        .background(StudioTheme.well.opacity(0.8))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+extension FontLibraryManager {
+    /// Fonts load from files, so SwiftUI gets the ready CTFont.
+    func swiftUIFont(_ style: CaptionStyle, size: Double) -> Font {
+        Font(font(style.fontID, weight: style.weight, italic: style.italic, size: size))
+    }
+}
+
+extension UTType {
+    /// Declared in Info.plist.
+    static let kadrPreset = UTType(exportedAs: "pl.kadr.preset", conformingTo: .json)
+}

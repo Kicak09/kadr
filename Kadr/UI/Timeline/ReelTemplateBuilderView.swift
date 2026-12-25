@@ -8,7 +8,7 @@ struct ReelTemplateBuilderView: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                Text(L.Reel.title).font(.headline)
+                Text(L.Reel.title).font(.system(size: 14, weight: .semibold))
                 Picker(L.Presets.title, selection: Binding(get: { state.currentRecipe.id }, set: { id in
                     if let recipe = state.recipes.first(where: { $0.id == id }) { state.applyRecipe(recipe) }
                 })) {
@@ -62,7 +62,7 @@ private struct ReelSlotCard: View {
                             Image(decorative: image, scale: 1).resizable().scaledToFill()
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .clipShape(RoundedRectangle(cornerRadius: 2))
                     .accessibilityLabel(item.title)
             } else {
                 Text(slot.hint).font(.footnote).foregroundStyle(StudioTheme.text.opacity(0.85))
@@ -79,8 +79,8 @@ private struct ReelSlotCard: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(StudioTheme.background.opacity(0.6), in: RoundedRectangle(cornerRadius: StudioTheme.radius))
-        .overlay(RoundedRectangle(cornerRadius: StudioTheme.radius).strokeBorder(item == nil ? StudioTheme.separator : StudioTheme.accent.opacity(0.4)))
+        .background(StudioTheme.bar, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+        .overlay(RoundedRectangle(cornerRadius: StudioTheme.radius).strokeBorder(item == nil ? StudioTheme.separator : StudioTheme.hairline))
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first else { return false }
             state.importFiles([url], to: .slot(slot.id))

@@ -55,6 +55,10 @@ typedef struct {
     float lutMix;
     simd_float3 lutMin;
     simd_float3 lutMax;
+    simd_float3 lift;           // colour wheels: shadows, midtones, highlights
+    simd_float3 gamma;
+    simd_float3 gain;
+    KadrUInt usesWheels;
     KadrUInt frameIndex;  
     float compareSplit;         // left of this x the original is shown, < 0 = off
     float aspect;

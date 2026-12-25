@@ -29,12 +29,13 @@ struct TranscriptCutEditorView: View {
     private var toolbar: some View {
         @Bindable var state = state
         return HStack(spacing: 6) {
-            Picker("", selection: $tool) {
-                Text(L.Transcript.toolCut).tag(Tool.cut)
-                Text(L.Transcript.toolEmphasize).tag(Tool.emphasize)
-                Text(L.Transcript.toolSeek).tag(Tool.seek)
+            Segments(selection: $tool, options: [.cut, .emphasize, .seek]) { tool in
+                switch tool {
+                case .cut: L.Transcript.toolCut
+                case .emphasize: L.Transcript.toolEmphasize
+                case .seek: L.Transcript.toolSeek
+                }
             }
-            .pickerStyle(.segmented)
             .frame(maxWidth: 270)
             let sources = mediaInOrder
             if sources.count > 1 {
@@ -130,11 +131,11 @@ struct TranscriptCutEditorView: View {
         let isActive = activeTime.map { $0 >= word.start && $0 < word.end } ?? false
         return Button { tap(word, item) } label: {
             Text(word.text)
-                .font(.body)
+                .font(.system(size: 18))
                 .strikethrough(word.isCut, color: StudioTheme.danger)
                 .foregroundStyle(word.isCut ? StudioTheme.danger.opacity(0.7) : word.isEmphasized ? StudioTheme.accent : StudioTheme.text)
                 .padding(.horizontal, 4).padding(.vertical, 4)
-                .background(isActive ? StudioTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 5))
+                .background(isActive ? StudioTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 2))
         }
         .buttonStyle(.plain)
         .hoverEffect()

@@ -2,21 +2,23 @@ import CoreGraphics
 import Foundation
 
 enum TimelineLane: Int, CaseIterable, Identifiable {
-    case titles, overlays, video, voice, music, ambient, sfx
+    case titles, captions, overlays, video, voice, music, ambient, sfx
     var id: Int { rawValue }
 
     var baseHeight: CGFloat {
         switch self {
-        case .video: 54
-        case .overlays: 38
-        case .voice: 32
-        default: 27
+        case .video: 56
+        case .overlays: 36
+        case .voice: 36
+        case .titles, .captions, .sfx: 23
+        case .music, .ambient: 27
         }
     }
 
     var title: String {
         switch self {
         case .titles: L.Timeline.titles
+        case .captions: L.Captions.title
         case .overlays: L.Timeline.overlays
         case .video: L.Timeline.video
         case .voice: L.Audio.voice
@@ -26,15 +28,17 @@ enum TimelineLane: Int, CaseIterable, Identifiable {
         }
     }
 
-    var symbol: String {
+    /// Track number, as on every editing desk: text, video, audio.
+    var code: String {
         switch self {
-        case .titles: "textformat"
-        case .overlays: "rectangle.on.rectangle"
-        case .video: "film"
-        case .voice: "waveform"
-        case .music: "music.note"
-        case .ambient: "cloud.rain"
-        case .sfx: "sparkle"
+        case .titles: "T1"
+        case .captions: "T2"
+        case .overlays: "V2"
+        case .video: "V1"
+        case .voice: "A1"
+        case .music: "A2"
+        case .ambient: "A3"
+        case .sfx: "A4"
         }
     }
 
@@ -59,8 +63,8 @@ struct TimelineBar: Identifiable {
 
 /// Time to points and back. The playhead stays in the middle and the film moves under it.
 struct TimelineLayout {
-    static let rulerHeight: CGFloat = 22
-    static let gap: CGFloat = 3
+    static let rulerHeight: CGFloat = 21
+    static let gap: CGFloat = 1
 
     var size: CGSize
     var headerWidth: CGFloat

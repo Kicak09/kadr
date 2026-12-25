@@ -1,0 +1,89 @@
+import AVFoundation
+import CoreGraphics
+import Observation
+
+/// Grades one small frame with many looks. Uses the same shaders as the film, so the card shows what the tap will do.
+actor LookThumbnailer {
+    static let shared = LookThumbnailer()
+    private var pipeline: RenderPipeline?
+
+    func render(_ image: Unchecked<CGImage>, look: LookParameters, width: Int = 288, height: Int = 192) -> Unchecked<CGImage>? {
+        guard let context = MetalContext.shared,
+              let source = Self.buffer(width: image.value.width, height: image.value.height),
+              let output = Self.buffer(width: width, height: height) else { return nil }
+        Self.withCanvas(source) { $0.draw(image.value, in: CGRect(x: 0, y: 0, width: image.value.width, height: image.value.height)) }
+        do {
+            let pipeline = try self.pipeline ?? RenderPipeline(context: context)
+            self.pipeline = pipeline
+            var snapshot = RenderSnapshot()
+            snapshot.look = look
+            snapshot.segments = [RenderSnapshot.Segment(
+                timeline: TimelineSegment(index: 0, clipID: UUID(), mediaID: UUID(), sourceStart: 0, sourceEnd: 1, start: 0,
+                                          transition: ClipTransition(), isClipStart: true),
+                trackID: 1, geometry: SourceGeometry(naturalWidth: Double(image.value.width), naturalHeight: Double(image.value.height)),
+                fitsWholeFrame: false, reframePath: [])]
+            try pipeline.render(snapshot: snapshot, time: 0, frameIndex: 1, output: output) { _ in source }
+        } catch { return nil }
+        var result: CGImage?
+        Self.withCanvas(output) { result = $0.makeImage() }
+        return result.map(Unchecked.init)
+    }
+
+    private static func buffer(width: Int, height: Int) -> CVPixelBuffer? {
+        let attributes: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [String: Any](), kCVPixelBufferMetalCompatibilityKey: true]
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA, attributes as CFDictionary, &buffer)
+        return buffer
+    }
+
+    private static func withCanvas(_ buffer: CVPixelBuffer, _ body: (CGContext) -> Void) {
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let canvas = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer),
+                                     bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: space,
+                                     bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return }
+        body(canvas)
+    }
+}
+
+/// Graded pictures of the frame under the playhead, for the cards in the browser.
+@MainActor @Observable
+final class LookGallery {
+    struct Frame: Hashable {
+        var file: String
+        var second: Int
+        var isImage: Bool
+    }
+
+    private(set) var pictures: [String: CGImage] = [:]
+    @ObservationIgnored private var shown: Frame?
+    @ObservationIgnored private var rendered: [String: LookParameters] = [:]
+
+    /// Renders only what changed. Cancelled by the view when the playhead moves on.
+    func update(_ frame: Frame, looks: [(id: String, look: LookParameters)]) async {
+        let missing = looks.filter { shown != frame || rendered[$0.id] != $0.look }
+        guard !missing.isEmpty, let source = await Self.picture(frame) else { return }
+        for (id, look) in missing {
+            guard !Task.isCancelled else { return }
+            guard let picture = await LookThumbnailer.shared.render(source, look: look) else { continue }
+            if shown != frame {
+                shown = frame
+                rendered = [:]
+            }
+            pictures[id] = picture.value
+            rendered[id] = look
+        }
+    }
+
+    private nonisolated static func picture(_ frame: Frame) async -> Unchecked<CGImage>? {
+        guard !frame.isImage else { return nil }
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: AppFolders.media.appendingPathComponent(frame.file)))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 480, height: 480)
+        let half = CMTime(value: 1, timescale: 2)
+        generator.requestedTimeToleranceBefore = half
+        generator.requestedTimeToleranceAfter = half
+        return (try? await generator.image(at: CMTime(seconds: Double(frame.second), preferredTimescale: 600)).image).map(Unchecked.init)
+    }
+}

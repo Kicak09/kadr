@@ -14,12 +14,12 @@ enum BottomMode: String, CaseIterable, Identifiable {
 }
 
 enum InspectorTab: String, CaseIterable, Identifiable {
-    case presets, color, captions, motion, audio
+    case color, captions, motion, audio
     var id: String { rawValue }
 }
 
 enum ActiveSheet: String, Identifiable {
-    case autoLook, audioLibrary, transcriptImport, export, settings
+    case autoLook, transcriptImport, export, settings
     var id: String { rawValue }
 }
 
@@ -36,13 +36,23 @@ struct RunningJob: Equatable {
 final class AppState {
     // MARK: State
 
-    private(set) var document: ProjectDocument
+    private(set) var document: ProjectDocument {
+        didSet { (cachedEDL, cachedCues) = (nil, nil) }
+    }
+    @ObservationIgnored private var cachedEDL: EditDecisionList?
+    @ObservationIgnored private var cachedCues: [CaptionCue]?
     let preview = PreviewEngine()
     let audioLibrary = AudioLibraryManager()
 
     var selection: TimelineSelection?
-    var bottomMode = BottomMode.timeline
-    var inspectorTab = InspectorTab.presets
+    var page = WorkspacePage.edit {
+        didSet { if page != oldValue { arrangePanels() } }
+    }
+    var inspectorTab = InspectorTab.color
+    var browserTab = BrowserTab.looks
+    /// Narrow windows have room for one side panel; this one puts the browser there.
+    var showsBrowser = false
+    var pointsPerSecond = 60.0
     var sheet: ActiveSheet?
     var showsSafeZones = false
     var transcriptMediaID: UUID?
@@ -88,9 +98,64 @@ final class AppState {
         rebuildPreview()
     }
 
-    var edl: EditDecisionList { document.edl }
+    /// Read many times per second while the film runs, so it is computed once per change.
+    var edl: EditDecisionList {
+        let document = self.document
+        if let cachedEDL { return cachedEDL }
+        let edl = document.edl
+        cachedEDL = edl
+        return edl
+    }
+
+    var captionCues: [CaptionCue] {
+        let document = self.document
+        if let cachedCues { return cachedCues }
+        let cues = document.captionsVisible ? document.captionCues(using: edl) : []
+        cachedCues = cues
+        return cues
+    }
+
     var recipes: [EditingRecipePreset] { EditingRecipePreset.builtIn + userRecipes }
     var currentRecipe: EditingRecipePreset { recipes.first { $0.id == document.recipeID } ?? .igMinimal }
+
+    // MARK: Panels
+
+    var bottomMode: BottomMode {
+        get {
+            switch page {
+            case .text: .transcript
+            case .reel: .reel
+            default: .timeline
+            }
+        }
+        set {
+            guard newValue != bottomMode else { return }
+            page = switch newValue {
+            case .timeline: .edit
+            case .transcript: .text
+            case .reel: .reel
+            }
+        }
+    }
+
+    private func arrangePanels() {
+        switch page {
+        case .edit: break
+        case .text: inspectorTab = .captions
+        case .color: (inspectorTab, browserTab) = (.color, .looks)
+        case .sound: (inspectorTab, browserTab) = (.audio, .sounds)
+        case .reel: browserTab = .styles
+        }
+        showsBrowser = false
+    }
+
+    func showBrowser(_ tab: BrowserTab) {
+        browserTab = tab
+        showsBrowser = true
+    }
+
+    func zoomTimeline(_ factor: Double) { setTimelineZoom(pointsPerSecond * factor) }
+    func setTimelineZoom(_ value: Double) { pointsPerSecond = min(max(value, 6), 400) }
 
     // MARK: Editing and undo
 
@@ -266,6 +331,11 @@ final class AppState {
                 self.place(try await MediaImporter.load(url), at: target)
             }
         }
+    }
+
+    /// Uses a film or photo of the project once more.
+    func placeMedia(_ id: UUID, at target: ImportTarget) {
+        if let item = document.media[id] { place(item, at: target) }
     }
 
     private func place(_ item: MediaItem, at target: ImportTarget) {
@@ -600,7 +670,7 @@ final class AppState {
 
     func exportVideo(_ settings: ExportSettings, completion: @escaping @MainActor (URL) -> Void) {
         preview.pause()
-        let document = document
+        let document = self.document
         let lut = lut?.value
         let url = AppFolders.exports.appendingPathComponent(AppFolders.fileName(document.name)).appendingPathExtension("mp4")
         run(L.Jobs.exporting) { report in

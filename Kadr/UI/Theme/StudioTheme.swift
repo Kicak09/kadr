@@ -1,19 +1,43 @@
 import SwiftUI
 
-/// Dark, quiet design system. Only this file knows colour values.
+/// "Grafit": neutral greys without a tint, so the interface never colours the judgement of the picture.
+/// Colour only carries meaning. Only this file knows colour values.
 enum StudioTheme {
-    static let background = Color(hex: 0x0B0C0F)
-    static let panel = Color(hex: 0x13161C)
-    static let raised = Color(hex: 0x1C2029)
-    static let separator = Color.white.opacity(0.08)
-    static let text = Color(hex: 0xF2F4F8)
-    static let secondary = Color(hex: 0x9299A8)
-    static let accent = Color(hex: 0x34D399)
-    static let cream = Color(hex: 0xF5EBD9)
-    static let danger = Color(hex: 0xE57373)
+    static let background = Color(hex: 0x141414)
+    static let panel = Color(hex: 0x1F1F1F)
+    static let bar = Color(hex: 0x272727)
+    static let raised = Color(hex: 0x333333)
+    static let well = Color(hex: 0x121212)
+    static let separator = Color(hex: 0x0C0C0C)
+    static let hairline = Color.white.opacity(0.10)
+    static let text = Color(hex: 0xE6E6E6)
+    static let secondary = Color(hex: 0x9C9C9C)
+    /// Main action
+    static let primary = Color(hex: 0xDADADA)
+    /// Selected or switched on
+    static let accent = Color(hex: 0xE9B949)
+    /// Position in time and the open page
+    static let playhead = Color(hex: 0xFF4F34)
+    static let cream = Color(hex: 0xF0E6D2)
+    static let danger = Color(hex: 0xE5675B)
 
-    static let radius: CGFloat = 10
+    static let radius: CGFloat = 3
     static let spring = Animation.spring(response: 0.35, dampingFraction: 0.88)
+
+    static func number(_ size: CGFloat) -> Font { .system(size: size, weight: .medium, design: .monospaced) }
+
+    /// Bar and waveform of a track.
+    static func track(_ lane: TimelineLane) -> (fill: Color, detail: Color) {
+        switch lane {
+        case .titles: (Color(hex: 0x66558A), Color(hex: 0xCBBDEB))
+        case .captions: (Color(hex: 0x7A6839), Color(hex: 0xE6D49C))
+        case .overlays, .video: (Color(hex: 0x3B3B3B), Color(hex: 0xD0D0D0))
+        case .voice: (Color(hex: 0x2B4A39), Color(hex: 0x8FD0A6))
+        case .music: (Color(hex: 0x3E3B57), Color(hex: 0xA9A2DA))
+        case .ambient: (Color(hex: 0x2A4452), Color(hex: 0x80B5CB))
+        case .sfx: (Color(hex: 0x4D3A2F), Color(hex: 0xDDAE8B))
+        }
+    }
 }
 
 extension Color {
@@ -26,23 +50,24 @@ extension Color {
     }
 }
 
-/// Filled or quiet button with a touch target of at least 36 points.
+// MARK: - Buttons
+
 struct StudioButtonStyle: ButtonStyle {
-    enum Kind { case primary, quiet }
+    enum Kind { case primary, quiet, tool }
     var kind = Kind.quiet
     var isActive = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.medium))
+            .font(kind == .tool ? .system(size: 16) : .system(size: 13, weight: .medium))
             .lineLimit(1)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 36)
+            .padding(.horizontal, kind == .tool ? 0 : 11)
+            .frame(minWidth: kind == .tool ? 38 : 0, minHeight: kind == .tool ? 40 : 32)
             .foregroundStyle(kind == .primary ? StudioTheme.background : isActive ? StudioTheme.accent : StudioTheme.text)
-            .background(kind == .primary ? StudioTheme.accent : isActive ? StudioTheme.accent.opacity(0.14) : StudioTheme.raised,
+            .background(kind == .primary ? StudioTheme.primary : kind == .tool ? .clear : StudioTheme.raised,
                         in: RoundedRectangle(cornerRadius: StudioTheme.radius))
-            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
             .contentShape(Rectangle())
             .hoverEffect(.highlight)
     }
@@ -51,8 +76,69 @@ struct StudioButtonStyle: ButtonStyle {
 extension ButtonStyle where Self == StudioButtonStyle {
     static var studio: StudioButtonStyle { StudioButtonStyle() }
     static var studioPrimary: StudioButtonStyle { StudioButtonStyle(kind: .primary) }
+    static var tool: StudioButtonStyle { StudioButtonStyle(kind: .tool) }
     static func studio(active: Bool) -> StudioButtonStyle { StudioButtonStyle(isActive: active) }
+    static func tool(active: Bool) -> StudioButtonStyle { StudioButtonStyle(kind: .tool, isActive: active) }
 }
+
+/// Words in a row, the open one is white. Head of the panels.
+struct PanelTabs<Value: Hashable>: View {
+    @Binding var selection: Value
+    let options: [Value]
+    let label: (Value) -> String
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { value in
+                let isActive = value == selection
+                Button { selection = value } label: {
+                    Text(label(value))
+                        .font(.system(size: 13, weight: isActive ? .semibold : .regular))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .hoverEffect()
+                .accessibilityAddTraits(isActive ? .isSelected : [])
+            }
+        }
+        .frame(height: 38)
+        .background(StudioTheme.bar)
+        .overlay(alignment: .bottom) { StudioTheme.separator.frame(height: 1) }
+    }
+}
+
+/// Two to four exclusive choices.
+struct Segments<Value: Hashable>: View {
+    @Binding var selection: Value
+    let options: [Value]
+    let label: (Value) -> String
+
+    var body: some View {
+        HStack(spacing: 1) {
+            ForEach(options, id: \.self) { value in
+                let isActive = value == selection
+                Button { selection = value } label: {
+                    Text(label(value))
+                        .font(.system(size: 12, weight: .medium))
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
+                        .background(isActive ? StudioTheme.raised : StudioTheme.well)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isActive ? .isSelected : [])
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: StudioTheme.radius))
+    }
+}
+
+// MARK: - Inspector rows
 
 /// Titled group in the inspector.
 struct InspectorSection<Content: View>: View {
@@ -61,46 +147,91 @@ struct InspectorSection<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline).foregroundStyle(StudioTheme.text)
-                if let hint { Text(hint).font(.footnote).foregroundStyle(StudioTheme.secondary) }
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold)).foregroundStyle(StudioTheme.text).lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                .background(StudioTheme.bar)
+            VStack(alignment: .leading, spacing: 8) {
+                if let hint { Text(hint).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary) }
+                content
             }
-            content
+            .padding(.horizontal, 12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 14)
-        .overlay(alignment: .bottom) { StudioTheme.separator.frame(height: 1) }
+        .padding(.bottom, 14)
     }
 }
 
-/// Slider with a readable value. A double tap on the label restores the neutral value.
+/// Name, track and value in one compact line. Dragging anywhere on the track moves the value relative to
+/// where it was, so nothing jumps. A double tap restores the neutral value.
 struct ParameterSlider: View {
     let title: String
     @Binding var value: Double
     var range: ClosedRange<Double>
     var neutral: Double?
+    var isCentered = false
     var format: (Double) -> String = { String(format: "%+.0f", $0 * 100) }
 
+    @State private var dragStart = 0.0
+
     var body: some View {
-        VStack(spacing: 2) {
-            HStack {
-                Text(title).foregroundStyle(StudioTheme.secondary)
-                Spacer()
-                Text(format(value)).foregroundStyle(StudioTheme.text).monospacedDigit()
-            }
-            .font(.footnote)
-            .contentShape(Rectangle())
-            .onTapGesture(count: 2) { if let neutral { value = neutral } }
-            Slider(value: $value, in: range)
-                .accessibilityLabel(title)
-                .accessibilityValue(format(value))
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+                .lineLimit(2).minimumScaleFactor(0.85)
+                .frame(width: 92, alignment: .leading)
+            SliderTrack(position: position(value), origin: origin)
+                .overlay {
+                    HorizontalPan(onChange: { share, isStart in
+                        if isStart { dragStart = value }
+                        value = min(max(dragStart + share * (range.upperBound - range.lowerBound), range.lowerBound), range.upperBound)
+                    }, onReset: { if let neutral { value = neutral } })
+                }
+            Text(format(value))
+                .font(StudioTheme.number(11)).foregroundStyle(StudioTheme.text)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 5)
+                .frame(width: 60, height: 22, alignment: .trailing)
+                .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: 2))
         }
+        .frame(height: 32)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(format(value))
+        .accessibilityAdjustableAction { direction in
+            let step = (range.upperBound - range.lowerBound) / 20 * (direction == .increment ? 1 : -1)
+            value = min(max(value + step, range.lowerBound), range.upperBound)
+        }
+    }
+
+    private func position(_ value: Double) -> Double { min(max((value - range.lowerBound) / (range.upperBound - range.lowerBound), 0), 1) }
+
+    /// Values with a sign fill from their neutral point, amounts from the left.
+    private var origin: Double {
+        let hasSign = isCentered || (range.lowerBound < 0 && range.upperBound > 0)
+        return hasSign ? position(neutral ?? 0) : 0
     }
 
     static func percent(_ value: Double) -> String { String(format: "%.0f%%", value * 100) }
     static func seconds(_ value: Double) -> String { String(format: "%.2f s", value) }
     static func decibels(_ value: Double) -> String { String(format: "%.0f dB", value) }
+}
+
+struct SliderTrack: View {
+    let position: Double
+    let origin: Double
+
+    var body: some View {
+        Canvas { context, size in
+            let middle = size.height / 2
+            func x(_ share: Double) -> CGFloat { 1.5 + CGFloat(share) * (size.width - 3) }
+            context.fill(Path(CGRect(x: 0, y: middle - 1, width: size.width, height: 2)), with: .color(StudioTheme.well))
+            context.fill(Path(CGRect(x: min(x(origin), x(position)), y: middle - 1, width: abs(x(position) - x(origin)), height: 2)), with: .color(StudioTheme.secondary))
+            context.fill(Path(CGRect(x: x(position) - 1.5, y: middle - 7, width: 3, height: 14)), with: .color(StudioTheme.text))
+        }
+    }
 }
 
 /// Menu picker over a full row.
@@ -112,14 +243,16 @@ struct MenuRow<Value: Hashable, Options: RandomAccessCollection>: View where Opt
 
     var body: some View {
         HStack {
-            Text(title).font(.footnote).foregroundStyle(StudioTheme.secondary)
+            Text(title).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
             Spacer()
             Picker(title, selection: $selection) {
                 ForEach(Array(options), id: \.self) { Text(label($0)).tag($0) }
             }
             .labelsHidden()
+            .tint(StudioTheme.text)
             .fixedSize()
         }
+        .frame(minHeight: 32)
     }
 }
 
@@ -128,7 +261,22 @@ struct ToggleRow: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        Toggle(title, isOn: $isOn).font(.footnote).foregroundStyle(StudioTheme.text)
+        Button { isOn.toggle() } label: {
+            HStack(spacing: 8) {
+                Text(title).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(isOn ? StudioTheme.background : .clear)
+                    .frame(width: 18, height: 18)
+                    .background(isOn ? StudioTheme.accent : StudioTheme.well, in: RoundedRectangle(cornerRadius: 2))
+                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(StudioTheme.hairline))
+            }
+            .frame(minHeight: 32)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
@@ -137,5 +285,19 @@ enum TimeFormat {
     static func short(_ seconds: Double) -> String {
         let tenths = Int((max(0, seconds) * 10).rounded(.down))
         return String(format: "%d:%02d.%d", tenths / 600, tenths / 10 % 60, tenths % 10)
+    }
+
+    /// 01:05
+    static func ruler(_ seconds: Double) -> String {
+        let whole = Int(max(0, seconds).rounded())
+        return String(format: "%02d:%02d", whole / 60, whole % 60)
+    }
+
+    /// 00:01:05:12, the last part counts frames.
+    static func timecode(_ seconds: Double, frameRate: Int) -> String {
+        let rate = max(1, frameRate)
+        let frames = Int((max(0, seconds) * Double(rate) + 0.01).rounded(.down))
+        let whole = frames / rate
+        return String(format: "%02d:%02d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60, frames % rate)
     }
 }

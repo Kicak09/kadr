@@ -63,6 +63,26 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertLessThan(second.colour, first.colour / 2, "The new look is not visible while paused")
     }
 
+    /// The cards of the look browser and the waveform monitor show the real picture.
+    func testLookCardsAndScope() async throws {
+        let item = try XCTUnwrap(try await Self.sampleProject().media.values.first)
+        let gallery = LookGallery()
+        await gallery.update(.init(file: item.fileName, second: 1, isImage: false), looks: [(id: "plain", look: .neutral), (id: "noir", look: LookPreset.noir.parameters)])
+        func colour(_ id: String) throws -> Double {
+            let pixels = AutoLookAnalyzer.linearPixels(of: try XCTUnwrap(gallery.pictures[id]))
+            return pixels.map { Double(max($0.x, $0.y, $0.z) - min($0.x, $0.y, $0.z)) }.reduce(0, +) / Double(max(pixels.count, 1))
+        }
+        XCTAssertGreaterThan(try colour("plain"), 0.05)
+        XCTAssertLessThan(try colour("noir"), try colour("plain") / 3)
+
+        // Black on the left, white on the right.
+        let bytes: [UInt8] = (0..<64).flatMap { [UInt8](repeating: $0 % 8 < 4 ? 0 : 255, count: 4) }
+        let counts = bytes.withUnsafeBytes { WaveformScope.counts($0, width: 8, height: 8, rowBytes: 32, columns: 8, levels: 10) }
+        XCTAssertEqual(counts[9 * 8], 8)
+        XCTAssertEqual(counts[7], 8)
+        XCTAssertEqual(counts.reduce(0, +), 64)
+    }
+
     /// Single frames of the film for a person to judge: captions, title, insert, every look and every transition.
     func testPictures() async throws {
         guard let folder = ProcessInfo.processInfo.environment["KADR_SCREENSHOTS"] else { throw XCTSkip("No target folder") }
@@ -86,6 +106,10 @@ final class ExportPipelineTests: XCTestCase {
             plain.look = look.parameters
             try await save(plain, 0.8, "look-\(look.rawValue)")
         }
+        plain.look = .neutral
+        plain.look.shadowWheel = ColorWheel(x: -0.5, y: -0.3)
+        plain.look.highlightWheel = ColorWheel(x: 0.6, y: 0.3)
+        try await save(plain, 0.8, "look-wheels")
         plain.look = base.look
         for kind in TransitionKind.allCases where kind != .cut {
             plain.clips[1].transition = ClipTransition(kind: kind, duration: 0.5)
@@ -131,19 +155,18 @@ final class ExportPipelineTests: XCTestCase {
         window.makeKeyAndVisible()
         try await Task.sleep(for: .seconds(6))
         state.preview.seek(to: 1.0)
-        for (index, mode) in BottomMode.allCases.enumerated() {
-            state.bottomMode = mode
-            state.inspectorTab = InspectorTab.allCases[index]
-            state.showsSafeZones = mode == .timeline
+        for (index, page) in WorkspacePage.allCases.enumerated() {
+            state.page = page
+            state.showsSafeZones = page == .edit
             try await Task.sleep(for: .seconds(3))
-            try await Self.capture(window, to: "\(folder)/\(index + 1)-\(mode.rawValue).png")
+            try await Self.capture(window, to: "\(folder)/\(index + 1)-\(page.rawValue).png")
         }
-        for (index, tab) in InspectorTab.allCases.suffix(2).enumerated() {
-            state.inspectorTab = tab
-            state.bottomMode = .timeline
+        state.page = .edit
+        for (index, tabs) in [(BrowserTab.styles, InspectorTab.captions), (.media, .motion)].enumerated() {
+            (state.browserTab, state.inspectorTab) = tabs
             state.selection = index == 0 ? nil : state.document.overlays.first.map { .overlay($0.id) }
             try await Task.sleep(for: .seconds(1.5))
-            try await Self.capture(window, to: "\(folder)/\(index + 4)-\(tab.rawValue).png")
+            try await Self.capture(window, to: "\(folder)/\(index + 6)-\(tabs.0.rawValue).png")
         }
         window.isHidden = true
     }

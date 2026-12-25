@@ -280,6 +280,15 @@ final class RenderPipeline {
         uniforms.lutMix = lut == nil ? 0 : Float(look.lutMix)
         uniforms.lutMin = low
         uniforms.lutMax = high
+        func push(_ wheel: ColorWheel, color: Double, level: Double) -> SIMD3<Float> {
+            let value = wheel.rgb * color + wheel.level * level
+            return SIMD3(Float(value.x), Float(value.y), Float(value.z))
+        }
+        func stops(_ value: SIMD3<Float>) -> SIMD3<Float> { SIMD3(exp2(value.x), exp2(value.y), exp2(value.z)) }
+        uniforms.lift = push(look.shadowWheel, color: 0.10, level: 0.14)
+        uniforms.gamma = stops(push(look.midtoneWheel, color: 0.40, level: 0.70))
+        uniforms.gain = stops(push(look.highlightWheel, color: 0.28, level: 0.45))
+        uniforms.usesWheels = look.shadowWheel.isNeutral && look.midtoneWheel.isNeutral && look.highlightWheel.isNeutral ? 0 : 1
         uniforms.frameIndex = frameIndex
         uniforms.compareSplit = Float(split ?? -1)
         uniforms.aspect = Float(image.width) / Float(image.height)

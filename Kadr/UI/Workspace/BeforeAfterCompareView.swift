@@ -6,15 +6,15 @@ struct BeforeAfterCompareView: View {
     @State private var isHolding = false
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {
             Button { state.setCompareSplit(state.renderOptions.compareSplit == nil ? 0.5 : nil) } label: { Image(systemName: "square.split.2x1") }
-                .buttonStyle(.studio(active: state.renderOptions.compareSplit != nil))
+                .buttonStyle(.tool(active: state.renderOptions.compareSplit != nil))
                 .accessibilityLabel(L.Preview.compare)
             Text(isHolding ? L.Preview.before : "\(L.Preview.before) / \(L.Preview.after)")
-                .font(.subheadline.weight(.medium))
-                .padding(.horizontal, 14)
-                .frame(minHeight: 36)
-                .background(isHolding ? StudioTheme.cream.opacity(0.22) : StudioTheme.raised, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+                .font(.system(size: 12, weight: .medium)).lineLimit(1).fixedSize()
+                .foregroundStyle(isHolding ? StudioTheme.accent : StudioTheme.secondary)
+                .padding(.horizontal, 6)
+                .frame(minHeight: 40)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { _ in if !isHolding { isHolding = true; state.setShowsOriginal(true) } }
