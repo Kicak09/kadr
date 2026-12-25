@@ -76,6 +76,7 @@ typedef struct {
     float borderWidth;          // pixels, 0 = none
     float opacity;
     simd_float2 axis;           // cosine and sine of the rotation around the centre
+    KadrUInt isScreen;          // adds light instead of covering
 } KadrOverlayUniforms;
 
 typedef struct {

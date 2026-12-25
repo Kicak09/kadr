@@ -32,6 +32,7 @@ private struct GalleryUpdater: View {
     private struct Request: Equatable {
         var frame: LookGallery.Frame
         var recipes: [String]
+        var packs: [String]
     }
 
     var body: some View {
@@ -41,7 +42,8 @@ private struct GalleryUpdater: View {
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
             let looks = [(id: LookBrowser.neutralID, look: LookParameters.neutral)] + LookPreset.allCases.map { (id: $0.rawValue, look: $0.parameters) }
-            await gallery.update(request.frame, looks: looks + state.recipes.map { (id: "recipe-" + $0.id, look: $0.look) })
+            let packed = state.packs.flatMap { pack in pack.looks.map { (id: PackSections.pictureID($0, pack), look: $0.look) } }
+            await gallery.update(request.frame, looks: looks + packed + state.recipes.map { (id: "recipe-" + $0.id, look: $0.look) })
         }
     }
 
@@ -50,7 +52,7 @@ private struct GalleryUpdater: View {
         guard !state.preview.isPlaying else { return nil }
         let position = state.edl.source(at: state.preview.currentTime)
         guard let item = position.flatMap({ state.document.media[$0.mediaID] }) ?? state.currentVideo else { return nil }
-        return Request(frame: .init(file: item.fileName, second: Int(position?.time ?? 0), isImage: item.kind == .image), recipes: state.recipes.map(\.id))
+        return Request(frame: .init(file: item.fileName, second: Int(position?.time ?? 0), isImage: item.kind == .image), recipes: state.recipes.map(\.id), packs: state.packs.map { "\($0.id)-\($0.version)" })
     }
 }
 
@@ -80,7 +82,7 @@ struct BrowserCard<Overlay: View>: View {
     }
 }
 
-private struct CardGrid<Content: View>: View {
+struct CardGrid<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -103,6 +105,11 @@ struct LookBrowser: View {
                 ForEach(LookPreset.allCases) { card($0.rawValue, L.Color.lookName($0), $0.parameters) }
             }
             .padding(10)
+            VStack(spacing: 8) {
+                PackSections(gallery: gallery)
+                PackImportButton().buttonStyle(.studio)
+            }
+            .padding(.horizontal, 10).padding(.bottom, 8)
             Button { state.sheet = .autoLook } label: { Label(L.Bar.autoLook, systemImage: "wand.and.stars").frame(maxWidth: .infinity) }
                 .buttonStyle(.studio).disabled(state.document.clips.isEmpty)
                 .padding(.horizontal, 10).padding(.bottom, 14)
@@ -133,6 +140,7 @@ private struct StyleBrowser: View {
                 Text(L.Presets.hint).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
                 CardGrid {
                     ForEach(EditingRecipePreset.builtIn) { card($0) }
+                    ForEach(state.packs.flatMap(\.styles)) { card($0) }
                     ForEach(state.userRecipes) { recipe in
                         card(recipe).contextMenu {
                             if let url = state.exportRecipe(recipe) { ShareLink(item: url) { Label(L.Common.share, systemImage: "square.and.arrow.up") } }

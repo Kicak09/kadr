@@ -215,6 +215,19 @@ enum L {
         }
     }
 
+    enum Packs {
+        static var title: String { tr("packs.title", "Paczki") }
+        static var effects: String { tr("packs.effects", "efekty na film") }
+        static var importFile: String { tr("packs.import", "Wgraj paczkę .kadrpack") }
+        static var importing: String { tr("packs.importing", "Rozpakowuję paczkę") }
+        static var hint: String { tr("packs.hint", "Paczka może mieć filtry, style, czcionki, efekty i dźwięki. Po wgraniu wszystko pojawia się na swoim miejscu. Aby usunąć paczkę, przesuń ją w lewo.") }
+        static var failed: String { tr("packs.failed", "Nie udało się wgrać paczki. Plik jest uszkodzony albo to nie jest paczka Kadru.") }
+        static func installed(_ name: String) -> String { tr("packs.installed", "Paczka „%@” jest gotowa.", name) }
+        static func contents(looks: Int, styles: Int, fonts: Int, effects: Int, sounds: Int) -> String {
+            tr("packs.contents", "Filtry: %ld, style: %ld, czcionki: %ld, efekty: %ld, dźwięki: %ld", looks, styles, fonts, effects, sounds)
+        }
+    }
+
     enum Tool {
         static var film: String { tr("tool.film", "Film") }
         static var overlay: String { tr("tool.overlay", "Nakładka") }
@@ -299,6 +312,7 @@ enum L {
         static var shadow: String { tr("timeline.shadow", "Cień") }
         static var border: String { tr("timeline.border", "Cienka ramka 1 px") }
         static var size: String { tr("timeline.size", "Rozmiar") }
+        static var lightOnly: String { tr("timeline.lightOnly", "Tylko światło (czarne znika)") }
         static var springIn: String { tr("timeline.springIn", "Miękkie wejście na sprężynie") }
         static var appliesLook: String { tr("timeline.appliesLook", "Kolor jak w głównym filmie") }
         static var duration: String { tr("timeline.duration", "Czas trwania") }

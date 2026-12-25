@@ -45,6 +45,10 @@ Na Macu: `brew install xcodegen && xcodegen generate && open Kadr.xcodeproj`.
 Skróty: Spacja odtwarza, `S` dzieli, `X` lub Backspace usuwa, `M` stawia znacznik, `⌘Z` / `⇧⌘Z` cofa i ponawia.
 Na osi czasu palec przewija 1:1, a Apple Pencil cztery razy wolniej, klatka po klatce.
 
+## Paczki
+
+Paczka (`.kadrpack`) dodaje naraz filtry, style, czcionki, efekty świetlne i dźwięki. Pierwsza to [Analog](Packs/README.md): 12 filtrów, 3 style, 14 czcionek, 9 efektów i 5 pętli lo-fi. Pobierz ją na iPadzie, a potem w Kadrze: **Kolory → Wgraj paczkę .kadrpack**.
+
 ## Budowa kodu
 
 | Folder | Co tam jest |

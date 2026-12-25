@@ -27,6 +27,7 @@ struct SettingsSheet: View {
                         .swipeActions { Button(L.Common.delete) { projectToDelete = project }.tint(StudioTheme.danger) }
                     }
                 }
+                PackSettings()
                 Section(L.Settings.transcription) {
                     Picker(L.Transcript.model, selection: $state.whisperModel) {
                         Text(L.Transcript.modelAccurate).tag(WhisperModel.accurate)

@@ -85,6 +85,7 @@ final class AppState {
     private(set) var renderOptions = RenderOptions()
     private(set) var job: RunningJob?
     private(set) var userRecipes: [EditingRecipePreset] = []
+    private(set) var packs: [AssetPack] = PackLibrary.installed()
     private(set) var fonts: [FontEntry] = FontLibraryManager.shared.entries
     private(set) var projectList: [ProjectSummary] = []
     var message: String? {
@@ -139,7 +140,16 @@ final class AppState {
         return cues
     }
 
-    var recipes: [EditingRecipePreset] { EditingRecipePreset.builtIn + userRecipes }
+    var recipes: [EditingRecipePreset] { EditingRecipePreset.builtIn + packs.flatMap(\.styles) + userRecipes }
+
+    func reloadPacks() {
+        packs = PackLibrary.installed()
+        FontLibraryManager.shared.reload()
+        fonts = FontLibraryManager.shared.entries
+        audioLibrary.reload()
+        lut = nil
+        loadLUT()
+    }
     var currentRecipe: EditingRecipePreset { recipes.first { $0.id == document.recipeID } ?? .igMinimal }
 
     // MARK: Panels
@@ -541,8 +551,7 @@ final class AppState {
     private func loadLUT() {
         guard let name = document.look.lutFileName else { lut = nil; return }
         guard lut?.name != name else { return }
-        let url = AppFolders.luts.appendingPathComponent(name)
-        lut = (try? CubeLUTParser.parse(SubtitleParser.decodeText(Data(contentsOf: url)))).map { (name, $0) }
+        lut = PackLibrary.lut(named: name).map { (name, $0) }
     }
 
     /// Clip under the playhead, or the first one.

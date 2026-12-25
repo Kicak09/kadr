@@ -162,6 +162,12 @@ struct OverlayFrameStyle: Codable, Sendable, Equatable {
 }
 
 /// Screenshot, photo or B-roll above the main track (seconds on the timeline).
+/// How an insert meets the film below.
+enum OverlayBlend: String, Codable, Sendable {
+    /// Black disappears, light is added: light leaks, dust, sparks
+    case screen
+}
+
 struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var id = UUID()
     var mediaID: UUID
@@ -175,6 +181,8 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     /// `nil` = the whole picture
     var crop: CropArea?
     var isMirrored: Bool?
+    /// `nil` = covers the film
+    var blend: OverlayBlend?
     var speed = ClipSpeed()
     var transform = TransformTrack()
     var cutout = Cutout()

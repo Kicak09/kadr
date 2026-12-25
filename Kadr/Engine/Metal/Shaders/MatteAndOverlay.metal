@@ -85,7 +85,13 @@ kernel void compositeOverlay(texture2d<float, access::read> base [[texture(0)]],
         float2 uv = local / u.rect.zw + 0.5;
         float4 texel = content.sample(linearSampler, uv);
         float alpha = texel.a * coverage * u.opacity;
-        color = color * (1.0 - alpha) + texel.rgb * coverage * u.opacity;
+        if (u.isScreen != 0) {
+            // In display values, as every editor does it: effects are made for that.
+            float3 light = linearToSrgb(saturate(texel.rgb)) * coverage * u.opacity;
+            color = srgbToLinear(1.0 - (1.0 - linearToSrgb(saturate(color))) * (1.0 - light));
+        } else {
+            color = color * (1.0 - alpha) + texel.rgb * coverage * u.opacity;
+        }
         if (u.borderWidth > 0.0) {
             float line = saturate(distance + u.borderWidth + 0.5) * coverage;
             color = mix(color, float3(0.92, 0.88, 0.80), line * 0.55 * u.opacity);

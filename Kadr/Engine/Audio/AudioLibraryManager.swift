@@ -59,15 +59,20 @@ final class AudioLibraryManager {
                                     category: entry.category, mood: entry.mood, license: entry.license)
             }
         }
+        var packed: [String: AssetPack.Sound] = [:]
+        for pack in PackLibrary.installed() { for sound in pack.sounds { packed[pack.installedName(sound.file)] = sound } }
         // Imported files live in one folder per lane: UserAudio/music/song.m4a
         for lane in AudioLane.allCases {
             let folder = AppFolders.userAudio.appendingPathComponent(lane.rawValue)
             let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
             result += files.filter { Self.extensions.contains($0.pathExtension.lowercased()) }
                 .sorted { $0.lastPathComponent < $1.lastPathComponent }
-                .map { LibrarySound(asset: AudioAssetRef(origin: .user, path: lane.rawValue + "/" + $0.lastPathComponent,
-                                                         title: $0.deletingPathExtension().lastPathComponent),
-                                    lane: lane, category: L.Audio.imported, license: "") }
+                .map { file in
+                    let known = packed[file.lastPathComponent]
+                    return LibrarySound(asset: AudioAssetRef(origin: .user, path: lane.rawValue + "/" + file.lastPathComponent,
+                                                             title: known?.title ?? file.deletingPathExtension().lastPathComponent),
+                                        lane: lane, category: known?.category ?? L.Audio.imported, mood: known?.mood, license: known?.license ?? "")
+                }
         }
         sounds = result
     }

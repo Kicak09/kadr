@@ -389,6 +389,32 @@ final class ExportPipelineTests: XCTestCase {
         }.background(StudioTheme.background).environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
         try await Task.sleep(for: .seconds(3))
         try await Self.capture(window, to: "\(folder)/14-fonts.png")
+        // The first pack, installed for real, with one of its looks and a light effect.
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Packs/analog.kadrpack")
+        let pack = try PackLibrary.install(source)
+        state.reloadPacks()
+        XCTAssertTrue(FontLibraryManager.shared.entries.contains { $0.id == "Bebas Neue" && $0.category == .sans })
+        XCTAssertEqual(state.audioLibrary.sounds.filter { $0.category == "Lo-fi" && $0.asset.origin == .user }.count, pack.sounds.count)
+        state.edit { $0.look = pack.looks[4].look }
+        XCTAssertNotNil(PackLibrary.lut(named: try XCTUnwrap(pack.looks[4].look.lutFileName)))
+        state.preview.seek(to: 0.2)
+        state.addEffect(pack.effects[0], of: pack)
+        try await Task.sleep(for: .seconds(4))
+        XCTAssertTrue(state.document.overlays.contains { $0.blend == .screen })
+        window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
+        state.page = .edit
+        state.browserTab = .styles
+        try await Task.sleep(for: .seconds(5))
+        try await Self.capture(window, to: "\(folder)/15-pack-styles.png")
+        window.rootViewController = UIHostingController(rootView: HStack(alignment: .top, spacing: 1) {
+            LookBrowser(gallery: LookGallery()).frame(width: 330)
+            ScrollView { PackSections(gallery: LookGallery()).padding(10) }.frame(width: 330)
+        }.background(StudioTheme.background).environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
+        try await Task.sleep(for: .seconds(3))
+        try await Self.capture(window, to: "\(folder)/16-pack.png")
+        PackLibrary.remove(pack.id)
+        XCTAssertFalse(PackLibrary.installed().contains { $0.id == pack.id })
+        state.reloadPacks()
         window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
         state.newProject()
         state.page = .text

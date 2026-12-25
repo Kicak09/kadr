@@ -56,6 +56,9 @@ extension AppState {
             let source = clip.crop?.ratio(source: item.width / item.height) ?? item.width / item.height
             let rect = RenderPipeline.overlayRect(layout: clip.layout, scale: clip.frame.scale, sourceAspect: source, canvas: canvas, insets: document.aspect.safeInsets)
             let box = CGRect(x: rect.minX / canvas.width, y: rect.minY / canvas.height, width: rect.width / canvas.width, height: rect.height / canvas.height)
+            // Light effects cover everything, so they are picked on the timeline.
+            let isLight = clip.blend == .screen && selection != .overlay(clip.id)
+            if isLight { continue }
             front.append(CanvasElement(selection: .overlay(clip.id), box: box, transform: clip.transform.value(at: now - clip.start), pivot: (Double(box.midX), Double(box.midY)), aspect: aspect))
         }
         if let piece = edl.segments.last(where: { $0.start <= now + 0.001 }), let clip = document.clips.first(where: { $0.id == piece.clipID }) {

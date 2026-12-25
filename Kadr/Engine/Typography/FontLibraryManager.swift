@@ -54,12 +54,15 @@ final class FontLibraryManager: @unchecked Sendable {
                              italicFile: font.hasItalic ? existing(font.file + "-Italic") : nil)
         }
         let userFiles = (try? FileManager.default.contentsOfDirectory(at: AppFolders.userFonts, includingPropertiesForKeys: nil)) ?? []
+        var packed: [String: AssetPack.Font] = [:]
+        for pack in PackLibrary.installed() { for font in pack.fonts { packed[pack.installedName(font.file)] = font } }
         for url in userFiles.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             guard let descriptor = Self.loadDescriptor(url) else { continue }
             // Makes the font available to SwiftUI pickers too. "Already registered" is not a problem.
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
-            let name = Self.displayName(descriptor) ?? url.deletingPathExtension().lastPathComponent
-            if !result.contains(where: { $0.id == name }) { result.append(FontEntry(id: name, category: .user, file: url)) }
+            let known = packed[url.lastPathComponent]
+            let name = known?.name ?? Self.displayName(descriptor) ?? url.deletingPathExtension().lastPathComponent
+            if !result.contains(where: { $0.id == name }) { result.append(FontEntry(id: name, category: known.flatMap { FontCategory(rawValue: $0.category) } ?? .user, file: url)) }
         }
         lock.withLock {
             catalog = result

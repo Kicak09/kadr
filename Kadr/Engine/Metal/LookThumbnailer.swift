@@ -7,6 +7,7 @@ import Observation
 actor LookThumbnailer {
     static let shared = LookThumbnailer()
     private var pipeline: RenderPipeline?
+    private var tables: [String: CubeLUT] = [:]
 
     func render(_ image: Unchecked<CGImage>, look: LookParameters, width: Int = 288, height: Int = 192,
                 cutout: Cutout = Cutout(), backdrop: Backdrop = Backdrop()) -> Unchecked<CGImage>? {
@@ -19,6 +20,7 @@ actor LookThumbnailer {
             self.pipeline = pipeline
             var snapshot = RenderSnapshot()
             snapshot.look = look
+            snapshot.lut = look.lutFileName.flatMap(lut)
             snapshot.segments = [RenderSnapshot.Segment(
                 timeline: TimelineSegment(index: 0, clipID: UUID(), mediaID: UUID(), map: TimeMap(sourceStart: 0, sourceEnd: 1), start: 0,
                                           transition: ClipTransition(), isClipStart: true),
@@ -29,6 +31,15 @@ actor LookThumbnailer {
         var result: CGImage?
         Self.withCanvas(output) { result = $0.makeImage() }
         return result.map(Unchecked.init)
+    }
+
+    /// Several cards share few tables, and reading one takes a while.
+    private func lut(_ name: String) -> CubeLUT? {
+        if let known = tables[name] { return known }
+        let table = PackLibrary.lut(named: name)
+        if tables.count > 12 { tables.removeAll() }
+        tables[name] = table
+        return table
     }
 
     private static func buffer(width: Int, height: Int) -> CVPixelBuffer? {

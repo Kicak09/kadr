@@ -538,7 +538,8 @@ final class RenderPipeline {
             cornerRadius: isFramed ? Float(clip.frame.cornerRadius * min(scaled.width, scaled.height)) : 0,
             shadow: isFramed ? Float(clip.frame.shadow) : 0,
             borderWidth: isFramed && clip.frame.hasBorder ? max(1, Float(min(canvas.width, canvas.height)) / 1080) : 0,
-            opacity: Float(presence.opacity * placement.opacity), axis: SIMD2(Float(cos(angle)), Float(sin(angle))))
+            opacity: Float(presence.opacity * placement.opacity), axis: SIMD2(Float(cos(angle)), Float(sin(angle))),
+            isScreen: clip.blend == .screen ? 1 : 0)
         encoder.setBytes(&uniforms, length: MemoryLayout<KadrOverlayUniforms>.stride, index: 0)
         let result = try makeTexture(image.width, image.height)
         dispatch(.compositeOverlay, [image, graded, result], size: result, encoder: encoder)
