@@ -32,6 +32,7 @@ extension AppState {
             let entry = try await MediaAssetCache.shared.entry(for: url)
             var geometry = entry.geometry
             geometry.crop = clip.crop
+            geometry.isMirrored = clip.isMirrored == true
             let segment = RenderSnapshot.Segment(timeline: piece, trackID: 0, geometry: geometry, fitsWholeFrame: clip.fitsWholeFrame, reframePath: clip.crop == nil ? item.reframePath : [],
                                                  transform: clip.transform, stabilizer: StabilizerCache.shared.path(for: clip.stabilization))
             let time = piece.map.source(at: max(0, now - piece.start))
@@ -93,7 +94,7 @@ extension AppState {
         switch selection {
         case .overlay(let id): document.overlays.first { $0.id == id }.map { TimeSpan(start: $0.start, end: $0.end) }
         case .title(let id): document.titles.first { $0.id == id }.map { TimeSpan(start: $0.start, end: $0.start + $0.duration) }
-        case .clip, .audio, nil: nil
+        case .clip, .audio, .captions, nil: nil
         }
     }
 
@@ -101,7 +102,7 @@ extension AppState {
         switch selection {
         case .overlay(let id): document.overlays.first { $0.id == id }?.transform
         case .title(let id): document.titles.first { $0.id == id }?.transform
-        case .clip, .audio, nil: nil
+        case .clip, .audio, .captions, nil: nil
         }
     }
 

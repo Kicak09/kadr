@@ -12,19 +12,21 @@ struct StudioWorkspaceView: View {
             VStack(spacing: 0) {
                 TopBar(isWide: isWide)
                 HStack(spacing: 0) {
-                    if isWide {
+                    if isWide, !state.isPreviewLarge {
                         BrowserPanelView().frame(width: min(max(size.width * 0.205, 236), 280))
                         StudioTheme.separator.frame(width: 1)
                     }
                     PreviewArea()
-                    StudioTheme.separator.frame(width: 1)
-                    Group {
-                        if isWide || !state.showsBrowser { InspectorPanelView() } else { BrowserPanelView() }
+                    if !state.isPreviewLarge {
+                        StudioTheme.separator.frame(width: 1)
+                        Group {
+                            if isWide || !state.showsBrowser { InspectorPanelView() } else { BrowserPanelView() }
+                        }
+                        .frame(width: min(max(size.width * 0.25, 292), 340))
                     }
-                    .frame(width: min(max(size.width * 0.25, 292), 340))
                 }
                 TransportBar(isWide: isWide)
-                BottomPanel().frame(height: min(max(size.height * 0.35, 264), 372))
+                if !state.isPreviewLarge { BottomPanel().frame(height: min(max(size.height * 0.35, 264), 372)) }
             }
         }
         .background(StudioTheme.background.ignoresSafeArea())
@@ -63,7 +65,7 @@ private struct PreviewArea: View {
                 ZStack {
                     MetalPreviewView(engine: state.preview)
                     if state.showsSafeZones { SafeZoneOverlay(aspect: state.document.aspect) }
-                    TransformGestureLayer()
+                    CanvasLayer()
                     CompareSplitHandle()
                     ObjectSelectionLayer()
                     if state.preview.isBuilding { ProgressView().controlSize(.large) }
@@ -71,6 +73,7 @@ private struct PreviewArea: View {
                         Text(error).font(.callout).padding(16).background(StudioTheme.panel, in: RoundedRectangle(cornerRadius: StudioTheme.radius)).padding()
                     }
                 }
+                .coordinateSpace(.named("canvas"))
                 .aspectRatio(state.document.aspect.ratio, contentMode: .fit)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

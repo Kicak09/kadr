@@ -8,9 +8,11 @@ struct TransportBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            EditTools().frame(maxWidth: .infinity, alignment: .leading)
+            EditTools(isWide: isWide).frame(maxWidth: .infinity, alignment: .leading)
             Playback()
             HStack(spacing: 0) {
+                Button { state.isPreviewLarge.toggle() } label: { Image(systemName: state.isPreviewLarge ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }
+                    .buttonStyle(.tool(active: state.isPreviewLarge)).accessibilityLabel(L.Preview.large).help(L.Preview.large)
                 BeforeAfterCompareView()
                 Button { state.showsSafeZones.toggle() } label: { Image(systemName: "rectangle.dashed") }
                     .buttonStyle(.tool(active: state.showsSafeZones)).accessibilityLabel(L.Bar.safeZones)
@@ -54,7 +56,23 @@ private struct Playback: View {
     }
 }
 
+/// Icon with its name below, so nothing has to be guessed.
+private struct ToolIcon: View {
+    let symbol: String
+    let name: String
+    let isWide: Bool
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Image(systemName: symbol).font(.system(size: 15)).frame(height: 18)
+            if isWide { Text(name).font(.system(size: 9)).lineLimit(1) }
+        }
+        .frame(minWidth: isWide ? 46 : 34)
+    }
+}
+
 private struct EditTools: View {
+    let isWide: Bool
     @Environment(AppState.self) private var state
     @State private var picked: [PhotosPickerItem] = []
     @State private var target = AppState.ImportTarget.mainTrack
@@ -69,22 +87,22 @@ private struct EditTools: View {
             Menu {
                 Button(L.Common.fromPhotos, systemImage: "photo.on.rectangle") { target = .mainTrack; isPickingPhotos = true }
                 Button(L.Common.fromFiles, systemImage: "folder") { target = .mainTrack; isPickingFiles = true }
-            } label: { Image(systemName: "plus") }
+            } label: { ToolIcon(symbol: "plus", name: L.Tool.film, isWide: isWide) }
                 .accessibilityLabel(L.Preview.addVideo)
             Menu {
                 Section(L.Timeline.overlaysLong) {
                     Button(L.Common.fromPhotos, systemImage: "photo.on.rectangle") { target = .overlay; isPickingPhotos = true }
                     Button(L.Common.fromFiles, systemImage: "folder") { target = .overlay; isPickingFiles = true }
                 }
-            } label: { Image(systemName: "rectangle.on.rectangle") }
+            } label: { ToolIcon(symbol: "rectangle.on.rectangle", name: L.Tool.overlay, isWide: isWide) }
                 .disabled(isEmpty).accessibilityLabel(L.Timeline.addOverlay)
-            Button { titleText = ""; isAddingTitle = true } label: { Image(systemName: "textformat") }.disabled(isEmpty).accessibilityLabel(L.Timeline.addTitle)
-            Button { state.showBrowser(.sounds) } label: { Image(systemName: "music.note") }.accessibilityLabel(L.Timeline.addSound)
-            StudioTheme.hairline.frame(width: 1, height: 20).padding(.horizontal, 6)
-            Button { state.beginCrop() } label: { Image(systemName: "crop") }.disabled(isEmpty).accessibilityLabel(L.Crop.title).help(L.Crop.title)
-            Button { state.splitAtPlayhead() } label: { Image(systemName: "scissors") }.disabled(isEmpty).accessibilityLabel(L.Timeline.split).help(L.Timeline.split)
-            Button { state.deleteSelection() } label: { Image(systemName: "trash") }.disabled(state.selection == nil).accessibilityLabel(L.Timeline.cut).help(L.Timeline.cut)
-            Button { state.addMarker() } label: { Image(systemName: "bookmark") }.disabled(isEmpty).accessibilityLabel(L.Timeline.marker).help(L.Timeline.marker)
+            Button { titleText = ""; isAddingTitle = true } label: { ToolIcon(symbol: "textformat", name: L.Tool.title, isWide: isWide) }.disabled(isEmpty).accessibilityLabel(L.Timeline.addTitle)
+            Button { state.showBrowser(.sounds) } label: { ToolIcon(symbol: "music.note", name: L.Tool.sound, isWide: isWide) }.accessibilityLabel(L.Timeline.addSound)
+            StudioTheme.hairline.frame(width: 1, height: 20).padding(.horizontal, 2)
+            Button { state.beginCrop() } label: { ToolIcon(symbol: "crop", name: L.Tool.crop, isWide: isWide) }.disabled(isEmpty).accessibilityLabel(L.Crop.title).help(L.Crop.title)
+            Button { state.splitAtPlayhead() } label: { ToolIcon(symbol: "scissors", name: L.Tool.split, isWide: isWide) }.disabled(isEmpty).accessibilityLabel(L.Timeline.split).help(L.Timeline.split)
+            Button { state.deleteSelection() } label: { ToolIcon(symbol: "trash", name: L.Tool.delete, isWide: isWide) }.disabled(state.selection == nil).accessibilityLabel(L.Timeline.cut).help(L.Timeline.cut)
+            Button { state.addMarker() } label: { ToolIcon(symbol: "bookmark", name: L.Tool.marker, isWide: isWide) }.disabled(isEmpty).accessibilityLabel(L.Timeline.marker).help(L.Timeline.marker)
         }
         .buttonStyle(.tool)
         .menuStyle(.button)

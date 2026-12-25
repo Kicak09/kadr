@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 enum TimelineSelection: Equatable, Sendable {
-    case clip(UUID), overlay(UUID), title(UUID), audio(UUID)
+    case clip(UUID), overlay(UUID), title(UUID), audio(UUID), captions
 }
 
 enum BottomMode: String, CaseIterable, Identifiable {
@@ -44,7 +44,19 @@ final class AppState {
     let preview = PreviewEngine()
     let audioLibrary = AudioLibraryManager()
 
-    var selection: TimelineSelection?
+    var selection: TimelineSelection? {
+        didSet {
+            guard selection != oldValue else { return }
+            // The matching settings open by themselves.
+            switch selection {
+            case .title, .captions: inspectorTab = .captions
+            case .audio: inspectorTab = .audio
+            case .clip, .overlay, nil: break
+            }
+        }
+    }
+    /// Only the picture, without the panels
+    var isPreviewLarge = false
     /// Set while the user draws a box around an object in the preview.
     var tracking: TrackingGoal?
     var page = WorkspacePage.edit {
@@ -64,6 +76,8 @@ final class AppState {
     }
     var showsSafeZones = false
     var transcriptMediaID: UUID?
+    /// Why the last captions did not work; stays visible until the next try
+    var transcriptProblem: String?
     var whisperModel: WhisperModel {
         didSet { UserDefaults.standard.set(whisperModel.rawValue, forKey: "whisper.model") }
     }
@@ -234,7 +248,7 @@ final class AppState {
 
     private static func structure(_ document: ProjectDocument) -> Structure {
         Structure(
-            clips: document.clips.map { var clip = $0; clip.transform = TransformTrack(); clip.fitsWholeFrame = false; clip.crop = nil; clip.cutout = Cutout(); clip.backdrop = Backdrop(); clip.stabilization = Stabilization(); return clip },
+            clips: document.clips.map { var clip = $0; clip.transform = TransformTrack(); clip.fitsWholeFrame = false; clip.crop = nil; clip.isMirrored = nil; clip.cutout = Cutout(); clip.backdrop = Backdrop(); clip.stabilization = Stabilization(); return clip },
             media: document.media.mapValues { item in
                 var item = item
                 item.pauseCuts = item.effectiveCuts
@@ -242,7 +256,7 @@ final class AppState {
                 item.title = ""
                 return item
             },
-            overlays: document.overlays.map { var clip = $0; clip.layout = .framed; clip.frame = OverlayFrameStyle(); clip.transform = TransformTrack(); clip.crop = nil; clip.cutout = Cutout(); return clip },
+            overlays: document.overlays.map { var clip = $0; clip.layout = .framed; clip.frame = OverlayFrameStyle(); clip.transform = TransformTrack(); clip.crop = nil; clip.isMirrored = nil; clip.cutout = Cutout(); return clip },
             audio: document.audioClips.map(stripped), voice: document.voice, ducking: document.ducking)
     }
 
@@ -307,6 +321,9 @@ final class AppState {
         let started = Date()
         DiagnosticLog.shared.add("JOB", "started: \(title)")
         jobTask = Task { [weak self] in
+            // A locked iPad stops downloads and exports.
+            UIApplication.shared.isIdleTimerDisabled = true
+            defer { UIApplication.shared.isIdleTimerDisabled = false }
             var ending = "finished"
             do {
                 try await operation { progress, detail in
@@ -400,6 +417,7 @@ final class AppState {
             case .overlay(let id): document.overlays.removeAll { $0.id == id }
             case .title(let id): document.titles.removeAll { $0.id == id }
             case .audio(let id): document.audioClips.removeAll { $0.id == id }
+            case .captions: document.captionsVisible = false
             }
         }
         self.selection = nil
@@ -551,15 +569,49 @@ final class AppState {
         bottomMode = .transcript
     }
 
+    /// Recordings on the main track that can be listened to, in the order of the film.
+    var speechSources: [MediaItem] {
+        var seen = Set<UUID>()
+        return document.clips.compactMap { seen.insert($0.mediaID).inserted ? document.media[$0.mediaID] : nil }.filter { $0.hasAudio || $0.externalAudio != nil }
+    }
+
+    /// Every recording without a text; when all of them have one, the chosen recording again.
     func transcribe() {
-        guard let item = transcriptItem else { message = L.Errors.emptyTimeline; return }
+        guard !document.clips.isEmpty else { message = L.Errors.emptyTimeline; return }
+        let missing = speechSources.filter(\.transcript.isEmpty)
+        let items = missing.isEmpty ? [transcriptItem].compactMap { $0 }.filter { $0.hasAudio || $0.externalAudio != nil } : missing
+        guard !items.isEmpty else { message = KadrError.noAudioTrack.localizedDescription; return }
         let model = whisperModel
+        transcriptProblem = nil
         run(L.Jobs.transcribing) { report in
-            if WhisperKitService.downloadedFolder(model) == nil {
-                try await WhisperKitService.shared.download(model) { report($0, L.Jobs.downloadingModel) }
+            do {
+                if WhisperKitService.downloadedFolder(model) == nil {
+                    try await WhisperKitService.shared.download(model) { progress in
+                        if progress < 1 { report(progress, "\(L.Jobs.downloadingModel): \(Int(progress * 100))%") } else { report(nil, L.Jobs.preparingModel) }
+                    }
+                } else {
+                    report(nil, L.Jobs.preparingModel)
+                }
+                var found = 0
+                for (index, item) in items.enumerated() {
+                    let prefix = items.count > 1 ? "\(index + 1)/\(items.count) " : ""
+                    do {
+                        let words = try await TranscriptEngine.transcribe(item, model: model) { report(nil, prefix + String($0.suffix(60))) }
+                        self.setTranscript(words, for: item.id)
+                        self.transcriptMediaID = item.id
+                        found += words.count
+                    } catch KadrError.noSpeech {
+                        // A recording without speech must not stop the others.
+                        continue
+                    }
+                }
+                guard found > 0 else { throw KadrError.noSpeech }
+                DiagnosticLog.shared.add("SPEECH", "words: \(found), recordings: \(items.count)")
+                self.edit { $0.captionsVisible = true }
+            } catch {
+                if !(error is CancellationError), !Task.isCancelled { self.transcriptProblem = error.localizedDescription }
+                throw error
             }
-            report(nil, "")
-            self.setTranscript(try await TranscriptEngine.transcribe(item, model: model) { report(nil, String($0.suffix(60))) }, for: item.id)
         }
     }
 
@@ -707,8 +759,6 @@ final class AppState {
         let lut = lut?.value
         let url = AppFolders.exports.appendingPathComponent(AppFolders.fileName(document.name)).appendingPathExtension("mp4")
         run(L.Jobs.exporting) { report in
-            UIApplication.shared.isIdleTimerDisabled = true
-            defer { UIApplication.shared.isIdleTimerDisabled = false }
             DiagnosticLog.shared.add("EXPORT", "4K \(settings.is4K), film \(String(format: "%.1f", document.edl.duration)) s")
             try await VideoExporter.export(document, lut: lut, settings: settings, to: url) { report($0, "") }
             Guide.mark([.export])
@@ -802,6 +852,7 @@ final class AppState {
         canRedo = false
         selection = nil
         transcriptMediaID = nil
+        transcriptProblem = nil
         document = project
         DiagnosticLog.shared.add("OPEN", ScanReport.describe(project))
         loadLUT()

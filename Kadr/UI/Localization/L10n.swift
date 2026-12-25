@@ -31,7 +31,7 @@ enum L {
         static func fontPolish(_ missing: String) -> String { tr("errors.fontPolish", "Czcionka działa, ale nie ma znaków: %@", missing) }
         static var syncFailed: String { tr("errors.syncFailed", "Nie znalazłem wspólnego fragmentu w obu nagraniach.") }
         static var noSpeech: String { tr("errors.noSpeech", "Nie wykryłem mowy w tym nagraniu.") }
-        static var simulator: String { tr("errors.simulator", "Transkrypcja WhisperKit działa tylko na prawdziwym iPadzie. W symulatorze zaimportuj plik .srt albo wklej tekst.") }
+        static var modelDownload: String { tr("errors.modelDownload", "Nie udało się pobrać modelu mowy. Sprawdź internet i wolne miejsce (potrzeba około 3 GB), potem spróbuj ponownie. Pobrane już części zostają.") }
         static var modelMissing: String { tr("errors.modelMissing", "Najpierw pobierz model mowy (jednorazowo, potem działa offline).") }
         static func export(_ reason: String) -> String { tr("errors.export", "Eksport się nie udał: %@", reason) }
     }
@@ -65,6 +65,7 @@ enum L {
         static var importing: String { tr("jobs.importing", "Importuję") }
         static var transcribing: String { tr("jobs.transcribing", "Słucham i zapisuję") }
         static var downloadingModel: String { tr("jobs.downloading", "Pobieram model mowy (tylko raz)") }
+        static var preparingModel: String { tr("jobs.preparingModel", "Przygotowuję model mowy. Za pierwszym razem kilka minut") }
         static var aligning: String { tr("jobs.aligning", "Dopasowuję tekst do mowy") }
         static var pauses: String { tr("jobs.pauses", "Szukam pauz") }
         static var reframing: String { tr("jobs.reframing", "Śledzę mówcę") }
@@ -102,6 +103,7 @@ enum L {
     enum Preview {
         static var empty: String { tr("preview.empty", "Zacznij od filmu z iPhone\u{2019}a") }
         static var emptyHint: String { tr("preview.emptyHint", "Format dopasuje się do pierwszego nagrania. Możesz też wybrać go sam.") }
+        static var large: String { tr("preview.large", "Duży podgląd") }
         static var addVideo: String { tr("preview.addVideo", "Dodaj film") }
         static var useTemplate: String { tr("preview.useTemplate", "Szablon rolki") }
         static var before: String { tr("preview.before", "Przed") }
@@ -213,7 +215,21 @@ enum L {
         }
     }
 
+    enum Tool {
+        static var film: String { tr("tool.film", "Film") }
+        static var overlay: String { tr("tool.overlay", "Nakładka") }
+        static var title: String { tr("tool.title", "Tekst") }
+        static var sound: String { tr("tool.sound", "Dźwięk") }
+        static var crop: String { tr("tool.crop", "Kadruj") }
+        static var split: String { tr("tool.split", "Podziel") }
+        static var delete: String { tr("tool.delete", "Usuń") }
+        static var marker: String { tr("tool.marker", "Znacznik") }
+    }
+
     enum Transform {
+        static var turn: String { tr("transform.turn", "Obróć o 90°") }
+        static var mirror: String { tr("transform.mirror", "Odbij") }
+        static var duplicate: String { tr("transform.duplicate", "Duplikuj") }
         static var title: String { tr("transform.title", "Położenie i animacja") }
         static var addKey: String { tr("transform.addKey", "Dodaj klatkę kluczową") }
         static var removeKey: String { tr("transform.removeKey", "Usuń klatkę kluczową") }
@@ -309,7 +325,9 @@ enum L {
 
     enum Transcript {
         static func fillersCut(_ count: Int) -> String { tr("transcript.fillersCut", "Wycięte wypełniacze: %ld", count) }
-        static var transcribe: String { tr("transcript.transcribe", "Transkrybuj") }
+        static var transcribe: String { tr("transcript.transcribe", "Generuj napisy") }
+        static var firstTime: String { tr("transcript.firstTime", "Za pierwszym razem pobierze się model mowy (626 MB, najlepiej przez Wi-Fi) i przygotuje się kilka minut. Nie zamykaj wtedy Kadru. Potem działa offline.") }
+        static func again(_ count: Int) -> String { tr("transcript.again", "Napisy gotowe, słów: %ld", count) }
         static var importOrPaste: String { tr("transcript.importOrPaste", "Import / wklej") }
         static var fillers: String { tr("transcript.fillers", "Wytnij yyy, eee") }
         static var keywords: String { tr("transcript.keywords", "Wyróżnij kluczowe") }
@@ -322,7 +340,7 @@ enum L {
         static var toolEmphasize: String { tr("transcript.toolEmphasize", "Wyróżnij") }
         static var toolSeek: String { tr("transcript.toolSeek", "Przejdź") }
         static var empty: String { tr("transcript.empty", "Montuj film, usuwając słowa") }
-        static var emptyHint: String { tr("transcript.emptyHint", "Transkrybuj na iPadzie, zaimportuj .srt / .vtt / .json albo wklej gotowy tekst.") }
+        static var emptyHint: String { tr("transcript.emptyHint", "Wygeneruj napisy na iPadzie, zaimportuj .srt / .vtt / .json albo wklej gotowy tekst.") }
         static var cutSentence: String { tr("transcript.cutSentence", "Wytnij zdanie") }
         static var restoreSentence: String { tr("transcript.restoreSentence", "Przywróć zdanie") }
         static var editWord: String { tr("transcript.editWord", "Popraw słowo") }
@@ -338,6 +356,7 @@ enum L {
         static var model: String { tr("transcript.model", "Model mowy") }
         static var modelAccurate: String { tr("transcript.modelAccurate", "Dokładny (large-v3, 626 MB)") }
         static var modelTurbo: String { tr("transcript.modelTurbo", "Szybszy (large-v3 turbo)") }
+        static var modelQuick: String { tr("transcript.modelQuick", "Mały i szybki (więcej błędów)") }
         static var modelReady: String { tr("transcript.modelReady", "Pobrany, działa offline") }
         static var modelNotReady: String { tr("transcript.modelNotReady", "Pobierze się przy pierwszej transkrypcji") }
         static var modelDelete: String { tr("transcript.modelDelete", "Usuń model z iPada") }
@@ -729,7 +748,7 @@ enum L {
 
 enum KadrError: LocalizedError, Equatable {
     case cannotReadFrames, noVideoTrack, noAudioTrack, emptyTimeline, metalUnavailable
-    case fontNotReadable, syncFailed, noSpeech, simulatorUnsupported, modelMissing
+    case fontNotReadable, syncFailed, noSpeech, modelDownload, modelMissing
     case exportFailed(String)
 
     var errorDescription: String? {
@@ -742,7 +761,7 @@ enum KadrError: LocalizedError, Equatable {
         case .fontNotReadable: L.Errors.font
         case .syncFailed: L.Errors.syncFailed
         case .noSpeech: L.Errors.noSpeech
-        case .simulatorUnsupported: L.Errors.simulator
+        case .modelDownload: L.Errors.modelDownload
         case .modelMissing: L.Errors.modelMissing
         case .exportFailed(let reason): L.Errors.export(reason)
         }

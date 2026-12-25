@@ -213,6 +213,7 @@ enum CompositionBuilder {
             if let live = clips[segment.timeline.clipID] {
                 segment.fitsWholeFrame = live.fitsWholeFrame
                 segment.geometry.crop = live.crop
+                segment.geometry.isMirrored = live.isMirrored == true
                 // A crop chosen by hand wins over the automatic one.
                 if live.crop != nil { segment.reframePath = [] }
                 segment.transform = live.transform
@@ -235,12 +236,14 @@ enum CompositionBuilder {
                 clip.cutout = live.cutout
                 clip.crop = live.crop
                 geometry.crop = live.crop
+                geometry.isMirrored = live.isMirrored == true
             }
             return RenderSnapshot.Overlay(clip: clip, trackID: overlay.trackID, imageURL: overlay.imageURL, geometry: geometry,
                                           appliesLook: overlay.trackID != nil && clip.frame.appliesLook)
         }
         snapshot.captions = document.captionsVisible ? document.captionCues(using: document.edl) : []
         snapshot.captionStyle = document.captionStyle
+        snapshot.captionTransform = TransformTrack(base: document.captionTransform ?? .identity)
         snapshot.titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform) }
         snapshot.look = document.look.scaled(document.lookIntensity)
         snapshot.lut = lut

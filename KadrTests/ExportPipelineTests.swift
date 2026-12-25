@@ -328,6 +328,21 @@ final class ExportPipelineTests: XCTestCase {
             try await Task.sleep(for: .seconds(4))
             try await Self.capture(window, to: "\(folder)/8-speed.png")
         }
+        // Work in the picture: a selected text that was moved by hand, then the captions, then the large preview.
+        if let title = state.document.titles.first {
+            state.preview.seek(to: title.start + min(title.duration / 2, 1))
+            state.selection = .title(title.id)
+            state.placeSelection("test") { $0 = FrameTransform(x: 0.06, y: -0.08, scale: 1.2, rotation: -6) }
+            XCTAssertTrue(state.canvasElements.contains { $0.selection == .title(title.id) })
+            try await Task.sleep(for: .seconds(3))
+            try await Self.capture(window, to: "\(folder)/12-canvas-title.png")
+            state.preview.seek(to: 1.0)
+        }
+        state.selection = .captions
+        state.isPreviewLarge = true
+        try await Task.sleep(for: .seconds(3))
+        try await Self.capture(window, to: "\(folder)/13-canvas-large.png")
+        state.isPreviewLarge = false
         // The new tools in full height: background removal, stabilization, reels from a long recording, repeated takes.
         let speech = "Dlaczego większość nagrań brzmi źle? Największy błąd to odległość mikrofonu od ust. Postaw go 20 centymetrów od siebie. Taka odległość usuwa pogłos i nagranie brzmi lepiej. "
             + "Zaczynamy od lampy przy oknie. Zaczynamy od yyy lampy. Zaczynamy od lampy przy samym oknie. Sprawdź, jak zmienia się twarz w miękkim świetle."
@@ -368,10 +383,18 @@ final class ExportPipelineTests: XCTestCase {
         }.background(StudioTheme.background).environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
         try await Task.sleep(for: .seconds(4))
         try await Self.capture(window, to: "\(folder)/10-crop-scan.png")
+        window.rootViewController = UIHostingController(rootView: HStack(alignment: .top, spacing: 1) {
+            FontList(selection: .constant("Inter")).frame(width: 340)
+            ScrollView { CaptionsTabView() }.frame(width: 340)
+        }.background(StudioTheme.background).environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
+        try await Task.sleep(for: .seconds(3))
+        try await Self.capture(window, to: "\(folder)/14-fonts.png")
         window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
         state.newProject()
+        state.page = .text
         try await Task.sleep(for: .seconds(3))
         try await Self.capture(window, to: "\(folder)/11-empty.png")
+        state.page = .edit
         window.isHidden = true
     }
 

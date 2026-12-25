@@ -26,6 +26,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var captionStyle: CaptionStyle
     var titleStyle: CaptionStyle
     var captionsVisible = true
+    /// Captions moved by hand
+    var captionTransform: FrameTransform?
     var motion: MotionSettings
     var pauses: PauseSettings
     var voice = VoiceSettings()

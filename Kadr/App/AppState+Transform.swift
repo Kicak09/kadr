@@ -9,6 +9,7 @@ extension AppState {
         case .clip(let id): document.clips.first { $0.id == id }?.transform
         case .overlay(let id): document.overlays.first { $0.id == id }?.transform
         case .title(let id): document.titles.first { $0.id == id }?.transform
+        case .captions: TransformTrack(base: document.captionTransform ?? .identity)
         case .audio, nil: nil
         }
     }
@@ -30,7 +31,7 @@ extension AppState {
             return document.overlays.first { $0.id == id }.map { min(max(now - $0.start, 0), $0.duration) } ?? 0
         case .title(let id):
             return document.titles.first { $0.id == id }.map { min(max(now - $0.start, 0), $0.duration) } ?? 0
-        case .audio, nil: return 0
+        case .audio, .captions, nil: return 0
         }
     }
 
@@ -41,6 +42,10 @@ extension AppState {
             case .clip(let id): document.clips.update(id) { change(&$0.transform) }
             case .overlay(let id): document.overlays.update(id) { change(&$0.transform) }
             case .title(let id): document.titles.update(id) { change(&$0.transform) }
+            case .captions:
+                var track = TransformTrack(base: document.captionTransform ?? .identity)
+                change(&track)
+                document.captionTransform = track.base == .identity ? nil : track.base
             case .audio: break
             }
         }
@@ -57,7 +62,7 @@ extension AppState {
         case .clip(let id): document.clips.first { $0.id == id }?.sourceRange
         case .overlay(let id): document.overlays.first { $0.id == id }.map { TimeSpan(start: 0, end: $0.duration) }
         case .title(let id): document.titles.first { $0.id == id }.map { TimeSpan(start: 0, end: $0.duration) }
-        case .audio, nil: nil
+        case .audio, .captions, nil: nil
         }
         guard let range else { return }
         editTransform { $0 = move.track(from: range.start, to: range.end) }
@@ -79,7 +84,7 @@ extension AppState {
             return track.keys.compactMap { edl.timelineTime(of: SourcePosition(mediaID: mediaID, clipID: id, time: $0.time)) }
         case .overlay(let id): return track.keys.map { $0.time + (document.overlays.first { $0.id == id }?.start ?? 0) }
         case .title(let id): return track.keys.map { $0.time + (document.titles.first { $0.id == id }?.start ?? 0) }
-        case .audio, nil: return []
+        case .audio, .captions, nil: return []
         }
     }
 

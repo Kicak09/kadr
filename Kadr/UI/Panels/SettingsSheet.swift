@@ -31,6 +31,7 @@ struct SettingsSheet: View {
                     Picker(L.Transcript.model, selection: $state.whisperModel) {
                         Text(L.Transcript.modelAccurate).tag(WhisperModel.accurate)
                         Text(L.Transcript.modelTurbo).tag(WhisperModel.turbo)
+                        Text(L.Transcript.modelQuick).tag(WhisperModel.quick)
                     }
                     // Reading the revision refreshes the row after deleting.
                     let isReady = modelRevision >= 0 && WhisperKitService.downloadedFolder(state.whisperModel) != nil

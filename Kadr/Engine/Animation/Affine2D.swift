@@ -36,6 +36,7 @@ struct SourceGeometry: Sendable, Equatable {
     var preferredTransform: Affine2D = .identity
     /// Used part of the upright frame, `nil` = all of it
     var crop: CropArea?
+    var isMirrored = false
 
     private var displayedBounds: (x: Double, y: Double, width: Double, height: Double) {
         let corners = [(0.0, 0.0), (naturalWidth, 0), (0, naturalHeight), (naturalWidth, naturalHeight)]
@@ -103,7 +104,8 @@ struct SourceGeometry: Sendable, Equatable {
         func origin(_ focus: Double, _ visible: Double) -> Double {
             visible >= 1 ? (1 - visible) / 2 : min(max(focus - visible / 2, 0), 1 - visible)
         }
-        return Affine2D.scale(visibleWidth, visibleHeight)
+        let side: Affine2D = isMirrored ? Affine2D.scale(-1, 1).then(.translation(1, 0)) : .identity
+        return side.then(.scale(visibleWidth, visibleHeight))
             .then(.translation(origin(focus.x, visibleWidth), origin(focus.y, visibleHeight)))
             .then(.scale(bounds.width, bounds.height))
             .then(.translation(bounds.x, bounds.y))

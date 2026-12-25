@@ -11,6 +11,10 @@ struct InspectorPanelView: View {
                 VStack(spacing: 0) {
                     if state.selection != nil {
                         SelectionInspector()
+                        if state.selection != .captions {
+                            Button { state.duplicateSelection() } label: { Label(L.Transform.duplicate, systemImage: "plus.square.on.square").frame(maxWidth: .infinity) }
+                                .buttonStyle(.studio).padding(.horizontal, 10).padding(.vertical, 6)
+                        }
                         TransformSection()
                     }
                     switch state.inspectorTab {
@@ -59,7 +63,7 @@ private struct SelectionInspector: View {
             if let title = state.document.titles.first(where: { $0.id == id }) { self.title(title) }
         case .audio(let id):
             if let audio = state.document.audioClips.first(where: { $0.id == id }) { self.audio(audio) }
-        case nil: EmptyView()
+        case .captions, nil: EmptyView()
         }
     }
 

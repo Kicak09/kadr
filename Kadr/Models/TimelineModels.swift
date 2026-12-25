@@ -127,6 +127,7 @@ struct VideoClip: Codable, Sendable, Equatable, Identifiable {
     var fitsWholeFrame = false
     /// `nil` = the whole shot
     var crop: CropArea?
+    var isMirrored: Bool?
     var speed = ClipSpeed()
     var transform = TransformTrack()
     var cutout = Cutout()
@@ -173,6 +174,7 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var volume: Double = 0
     /// `nil` = the whole picture
     var crop: CropArea?
+    var isMirrored: Bool?
     var speed = ClipSpeed()
     var transform = TransformTrack()
     var cutout = Cutout()

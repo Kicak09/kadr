@@ -34,7 +34,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [app, tests]
+        # speech: real transcription with the real models
+        task: [app, tests, speech]
     runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 45
     steps:
@@ -91,6 +92,22 @@ jobs:
             -derivedDataPath build/DerivedData -skipMacroValidation -skipPackagePluginValidation \
             -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|warning: .*Kadr/|Test Case.*(passed|failed|skipped)|^CHECK|Executed|\*\* " || {
+              echo "::group::End of the log"; tail -80 "$RUNNER_TEMP/test.log"; echo "::endgroup::"; exit 1; }
+
+      - name: Speech
+        if: matrix.task == 'speech'
+        env:
+          TEST_RUNNER_KADR_SPEECH: ${{ runner.temp }}/speech.m4a
+        run: |
+          set -o pipefail
+          say -v '?' | grep pl_PL
+          say -v Zosia -o "$RUNNER_TEMP/speech.aiff" "Dzień dobry. Dzisiaj opowiem wam o montażu filmów na iPadzie. Najpierw wybieramy najlepsze ujęcia, a potem dodajemy napisy."
+          afconvert -f m4af -d aac "$RUNNER_TEMP/speech.aiff" "$TEST_RUNNER_KADR_SPEECH"
+          DEVICE=$(xcrun simctl list devices available | grep -E "iPad Air" | tail -1 | grep -oE "[0-9A-F-]{36}")
+          xcodebuild test -project Kadr.xcodeproj -scheme Kadr -destination "platform=iOS Simulator,id=$DEVICE" -only-testing:KadrTests/SpeechTests \
+            -derivedDataPath build/DerivedData -skipMacroValidation -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+            2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|Test Case.*(passed|failed|skipped)|^SPEECH|Executed|\*\* " || {
               echo "::group::End of the log"; tail -80 "$RUNNER_TEMP/test.log"; echo "::endgroup::"; exit 1; }
 
       - name: Screenshots in the log

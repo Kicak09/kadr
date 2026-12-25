@@ -1,0 +1,139 @@
+import CoreGraphics
+import Foundation
+
+/// An element as it lies on the canvas at one moment.
+struct CanvasElement {
+    var selection: TimelineSelection
+    /// Resting place, 0...1, y down
+    var box: CGRect
+    var transform: FrameTransform
+    /// Point around which it turns and grows
+    var pivot: (x: Double, y: Double)
+    var aspect: Double
+
+    private var matrix: Affine2D { transform.matrix(aspect: aspect, pivot: pivot) }
+
+    /// Clockwise from the top left, 0...1
+    var corners: [CGPoint] {
+        [(box.minX, box.minY), (box.maxX, box.minY), (box.maxX, box.maxY), (box.minX, box.maxY)].map { corner in
+            let point = matrix.apply(Double(corner.0), Double(corner.1))
+            return CGPoint(x: point.x, y: point.y)
+        }
+    }
+
+    var center: CGPoint {
+        let point = matrix.apply(Double(box.midX), Double(box.midY))
+        return CGPoint(x: point.x, y: point.y)
+    }
+
+    /// Fingers are wide, so small elements get a margin.
+    func contains(_ point: CGPoint, margin: Double = 0.02) -> Bool {
+        let local = matrix.inverse.apply(Double(point.x), Double(point.y))
+        return box.insetBy(dx: -margin, dy: -margin).contains(CGPoint(x: local.x, y: local.y))
+    }
+}
+
+/// Finding and changing elements directly in the picture.
+extension AppState {
+    /// Everything visible at the playhead, front to back.
+    var canvasElements: [CanvasElement] {
+        let now = preview.currentTime
+        let aspect = document.aspect.ratio
+        var front: [CanvasElement] = []
+        var back: [CanvasElement] = []
+        if let cue = captionCues.first(where: { now >= $0.start && now < $0.end }),
+           let box = textBox(cue, document.captionStyle) {
+            front.append(CanvasElement(selection: .captions, box: box, transform: document.captionTransform ?? .identity, pivot: (0.5, document.captionStyle.verticalPosition), aspect: aspect))
+        }
+        for title in document.titles.reversed() where now >= title.start && now < title.start + title.duration {
+            guard let box = textBox(title.cue, title.style) else { continue }
+            let element = CanvasElement(selection: .title(title.id), box: box, transform: title.transform.value(at: now - title.start), pivot: (0.5, title.style.verticalPosition), aspect: aspect)
+            if title.style.animation == .behindSpeakerChapter { back.append(element) } else { front.append(element) }
+        }
+        let canvas = CGSize(width: document.aspect.canvasWidth, height: document.aspect.canvasHeight)
+        for clip in document.overlays.reversed() where now >= clip.start && now < clip.end {
+            guard let item = document.media[clip.mediaID], item.width > 0, item.height > 0 else { continue }
+            let source = clip.crop?.ratio(source: item.width / item.height) ?? item.width / item.height
+            let rect = RenderPipeline.overlayRect(layout: clip.layout, scale: clip.frame.scale, sourceAspect: source, canvas: canvas, insets: document.aspect.safeInsets)
+            let box = CGRect(x: rect.minX / canvas.width, y: rect.minY / canvas.height, width: rect.width / canvas.width, height: rect.height / canvas.height)
+            front.append(CanvasElement(selection: .overlay(clip.id), box: box, transform: clip.transform.value(at: now - clip.start), pivot: (Double(box.midX), Double(box.midY)), aspect: aspect))
+        }
+        if let piece = edl.segments.last(where: { $0.start <= now + 0.001 }), let clip = document.clips.first(where: { $0.id == piece.clipID }) {
+            back.append(CanvasElement(selection: .clip(clip.id), box: CGRect(x: 0, y: 0, width: 1, height: 1),
+                                      transform: clip.transform.value(at: min(piece.map.source(at: max(0, now - piece.start)), piece.sourceEnd)), pivot: (0.5, 0.5), aspect: aspect))
+        }
+        return front + back
+    }
+
+    private func textBox(_ cue: CaptionCue, _ style: CaptionStyle) -> CGRect? {
+        let (width, height) = (document.aspect.canvasWidth, document.aspect.canvasHeight)
+        return CaptionRenderer.measuring.bounds(cue: cue, style: style, canvasWidth: width, canvasHeight: height, aspect: document.aspect).map {
+            CGRect(x: $0.minX / Double(width), y: $0.minY / Double(height), width: $0.width / Double(width), height: $0.height / Double(height))
+        }
+    }
+
+    /// A tap picks what lies on top; a second tap on the same place lets go.
+    func tapCanvas(_ point: CGPoint) {
+        let hit = canvasElements.first { $0.contains(point) }?.selection
+        selection = hit == selection ? nil : hit
+    }
+
+    // MARK: Basics
+
+    func duplicateSelection() {
+        guard let selection else { return }
+        var copy: TimelineSelection?
+        edit { document in
+            switch selection {
+            case .clip(let id):
+                document.editTimeline { document in
+                    guard let index = document.clips.firstIndex(where: { $0.id == id }) else { return }
+                    var clip = document.clips[index]
+                    clip.id = UUID()
+                    clip.transition = ClipTransition()
+                    document.clips.insert(clip, at: index + 1)
+                    copy = .clip(clip.id)
+                }
+            case .overlay(let id):
+                guard var clip = document.overlays.first(where: { $0.id == id }) else { return }
+                clip.id = UUID()
+                clip.start = clip.end
+                document.overlays.append(clip)
+                copy = .overlay(clip.id)
+            case .title(let id):
+                guard var title = document.titles.first(where: { $0.id == id }) else { return }
+                title.id = UUID()
+                title.start += title.duration
+                document.titles.append(title)
+                copy = .title(title.id)
+            case .audio(let id):
+                guard var clip = document.audioClips.first(where: { $0.id == id }) else { return }
+                clip.id = UUID()
+                clip.start += clip.duration ?? 1
+                clip.isAutomatic = false
+                document.audioClips.append(clip)
+                copy = .audio(clip.id)
+            case .captions: break
+            }
+        }
+        if let copy { self.selection = copy }
+    }
+
+    /// Turns by a right angle, starting from the closest one.
+    func turnSelection() {
+        placeSelection("turn-\(UUID().uuidString)") { value in
+            let next = ((value.rotation / 90).rounded() + 1) * 90
+            value.rotation = next > 180 ? next - 360 : next
+        }
+    }
+
+    func mirrorSelection() {
+        edit { document in
+            switch self.selection {
+            case .clip(let id): document.clips.update(id) { $0.isMirrored = $0.isMirrored == true ? nil : true }
+            case .overlay(let id): document.overlays.update(id) { $0.isMirrored = $0.isMirrored == true ? nil : true }
+            default: break
+            }
+        }
+    }
+}

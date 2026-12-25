@@ -70,7 +70,10 @@ struct MultiTrackTimelineView: View {
         let captions = layout.row(.captions)
         if point.y >= captions.y, point.y < captions.y + captions.height {
             let time = layout.time(at: point.x)
-            if let cue = state.captionCues.first(where: { time >= $0.start && time < $0.end }) { state.preview.seek(to: cue.start) }
+            if let cue = state.captionCues.first(where: { time >= $0.start && time < $0.end }) {
+                state.preview.seek(to: cue.start)
+                state.selection = .captions
+            }
             return
         }
         let hit = bar(at: point, layout, bars)
@@ -126,7 +129,7 @@ struct MultiTrackTimelineView: View {
             case .overlay(let id): document.overlays.update(id) { $0.start = start }
             case .title(let id): document.titles.update(id) { $0.start = start }
             case .audio(let id): document.audioClips.update(id) { $0.start = start; $0.isAutomatic = false }
-            case .clip: break
+            case .clip, .captions: break
             }
         }
     }
@@ -185,6 +188,7 @@ struct MultiTrackTimelineView: View {
                     clip.duration = end - clip.start
                     clip.isAutomatic = false
                 }
+            case .captions: break
             }
         }
     }
@@ -325,7 +329,7 @@ private struct TimelineCanvas: View {
                 let wave = cache.waveform(AudioLibraryManager.url(for: clip.asset))
                 drawWave(wave, map: TimeMap(sourceStart: clip.sourceStart, duration: 1, rate: 1), loops: clip.loops, rect, inner, colors.detail.opacity(0.8))
             }
-        case .title: break
+        case .title, .captions: break
         }
         let isPicture = bar.lane == .video || bar.lane == .overlays
         // The name of a film sits on a dark strip, so it stays readable on every picture.
@@ -430,7 +434,7 @@ private struct TimelineCanvas: View {
                 } ?? []
             case .overlay(let id): document.overlays.first { $0.id == id }?.transform.keys.map { $0.time + bar.start } ?? []
             case .title(let id): document.titles.first { $0.id == id }?.transform.keys.map { $0.time + bar.start } ?? []
-            case .audio: []
+            case .audio, .captions: []
             }
             let rect = layout.rect(bar)
             for time in times {

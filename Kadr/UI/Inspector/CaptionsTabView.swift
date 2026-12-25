@@ -27,6 +27,7 @@ struct CaptionsTabView: View {
     var body: some View {
         InspectorSection(title: titleID == nil ? L.Captions.title : L.Captions.editsTitle) {
             if titleID == nil {
+                CaptionGenerator()
                 ToggleRow(title: L.Captions.visible, isOn: state.binding(\.captionsVisible))
                 @Bindable var state = state
                 ToggleRow(title: L.Bar.safeZones, isOn: $state.showsSafeZones)
@@ -43,8 +44,8 @@ struct CaptionsTabView: View {
             }
         }
         InspectorSection(title: L.Captions.font) {
-            fontMenu(L.Captions.font, bind(\.fontID))
-            fontMenu(L.Captions.accentFont, bind(\.accentFontID))
+            FontPicker(title: L.Captions.font, selection: bind(\.fontID))
+            FontPicker(title: L.Captions.accentFont, selection: bind(\.accentFontID))
             Button { isImportingFont = true } label: { Label(L.Captions.importFont, systemImage: "square.and.arrow.down").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             ParameterSlider(title: L.Captions.size, value: bind(\.size), range: 0.025...0.24, neutral: 0.058) { String(format: "%.1f%%", $0 * 100) }
             ParameterSlider(title: L.Captions.weight, value: bind(\.weight), range: 200...800, neutral: 600) { String(format: "%.0f", $0) }
@@ -66,27 +67,6 @@ struct CaptionsTabView: View {
             }
             colorPicker(L.Captions.textColor, bind(\.textColor))
             colorPicker(L.Captions.accentColor, bind(\.accentColor))
-        }
-    }
-
-    private func fontMenu(_ title: String, _ selection: Binding<String>) -> some View {
-        HStack {
-            Text(title).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
-            Spacer()
-            Menu {
-                Picker(title, selection: selection) {
-                    ForEach(FontCategory.allCases) { category in
-                        let fonts = state.fonts.filter { $0.category == category }
-                        if !fonts.isEmpty {
-                            Section(L.Captions.category(category)) {
-                                ForEach(fonts) { font in Text(font.file == nil ? "\(font.id) (\(L.Captions.missing))" : font.id).tag(font.id) }
-                            }
-                        }
-                    }
-                }
-            } label: { MenuLabel(text: selection.wrappedValue) }
-                .accessibilityLabel(title)
-                .accessibilityValue(selection.wrappedValue)
         }
     }
 

@@ -31,6 +31,9 @@ final class CaptionRenderer {
         var height: CGFloat
     }
 
+    /// For finding text in the picture; rendering uses its own instance.
+    @MainActor static let measuring = CaptionRenderer()
+
     private let library = FontLibraryManager.shared
     private let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
@@ -39,9 +42,7 @@ final class CaptionRenderer {
         guard !cue.words.isEmpty else { return nil }
         let canvas = CGSize(width: canvasWidth, height: canvasHeight)
         let fontSize = CGFloat(style.size) * min(canvas.width, canvas.height)
-        let insets = aspect.safeInsets
-        let safeWidth = canvas.width * CGFloat(1 - 2 * max(insets.leading, insets.trailing))
-        let maximumWidth = (style.animation == .behindSpeakerChapter ? canvas.width * 0.96 : safeWidth) * CGFloat(style.wrapWidth)
+        let maximumWidth = Self.maximumWidth(style, canvas, aspect)
         let local = time - cue.start
         let spring = motion.spring.solver
 
@@ -53,11 +54,7 @@ final class CaptionRenderer {
         let layout = makeLayout(cue: cue, style: style, fontSize: fontSize, tracking: tracking, maximumWidth: maximumWidth)
         guard layout.width > 0 else { return nil }
 
-        // Block on the canvas, kept between the safe areas.
-        let center = canvas.height * CGFloat(style.verticalPosition)
-        let isSubtitle = style.verticalPosition > 0.9 && !aspect.isVertical
-        let lowest = canvas.height * CGFloat(1 - (isSubtitle ? 0.04 : insets.bottom))
-        let top = min(max(center - layout.height / 2, canvas.height * 0.03), lowest - layout.height)
+        let top = Self.top(of: layout, style, canvas, aspect)
         let margin = (fontSize * 0.9).rounded(.up)
         let regionTop = max(0, Int((top - margin).rounded(.down)))
         let regionHeight = min(canvasHeight - regionTop, Int((layout.height + margin * 2).rounded(.up) / 32 + 1) * 32)
@@ -77,6 +74,30 @@ final class CaptionRenderer {
         }
         guard isDrawn else { return nil }
         return CaptionBitmap(x: 0, y: regionTop, width: canvasWidth, height: regionHeight, bytesPerRow: bytesPerRow, data: data)
+    }
+
+    /// Resting place of the text block in canvas pixels, y down.
+    func bounds(cue: CaptionCue, style: CaptionStyle, canvasWidth: Int, canvasHeight: Int, aspect: AspectPreset) -> CGRect? {
+        guard !cue.words.isEmpty else { return nil }
+        let canvas = CGSize(width: canvasWidth, height: canvasHeight)
+        let fontSize = CGFloat(style.size) * min(canvas.width, canvas.height)
+        let layout = makeLayout(cue: cue, style: style, fontSize: fontSize, tracking: CGFloat(style.tracking) * fontSize, maximumWidth: Self.maximumWidth(style, canvas, aspect))
+        guard layout.width > 0 else { return nil }
+        return CGRect(x: (canvas.width - layout.width) / 2, y: Self.top(of: layout, style, canvas, aspect), width: layout.width, height: layout.height)
+    }
+
+    private static func maximumWidth(_ style: CaptionStyle, _ canvas: CGSize, _ aspect: AspectPreset) -> CGFloat {
+        let insets = aspect.safeInsets
+        let safeWidth = canvas.width * CGFloat(1 - 2 * max(insets.leading, insets.trailing))
+        return (style.animation == .behindSpeakerChapter ? canvas.width * 0.96 : safeWidth) * CGFloat(style.wrapWidth)
+    }
+
+    /// Kept between the safe areas.
+    private static func top(of layout: Layout, _ style: CaptionStyle, _ canvas: CGSize, _ aspect: AspectPreset) -> CGFloat {
+        let center = canvas.height * CGFloat(style.verticalPosition)
+        let isSubtitle = style.verticalPosition > 0.9 && !aspect.isVertical
+        let lowest = canvas.height * CGFloat(1 - (isSubtitle ? 0.04 : aspect.safeInsets.bottom))
+        return min(max(center - layout.height / 2, canvas.height * 0.03), lowest - layout.height)
     }
 
     // MARK: Layout

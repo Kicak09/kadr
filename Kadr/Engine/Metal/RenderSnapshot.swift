@@ -55,6 +55,7 @@ struct RenderSnapshot: Sendable {
     var overlays: [Overlay] = []
     var captions: [CaptionCue] = []
     var captionStyle = CaptionStyle()
+    var captionTransform = TransformTrack()
     var titles: [Text] = []
     var look = LookParameters.neutral
     var lut: CubeLUT?
@@ -92,7 +93,7 @@ struct RenderSnapshot: Sendable {
             if captions[middle].end <= time { low = middle + 1 } else { high = middle }
         }
         if low < captions.count, captions[low].start <= time {
-            result.append(Text(cue: captions[low], style: captionStyle))
+            result.append(Text(cue: captions[low], style: captionStyle, transform: captionTransform))
         }
         return result
     }

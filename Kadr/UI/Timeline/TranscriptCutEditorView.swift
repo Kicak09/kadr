@@ -64,6 +64,7 @@ struct TranscriptCutEditorView: View {
         VStack(spacing: 6) {
             Text(L.Transcript.empty).font(.headline)
             Text(L.Transcript.emptyHint).font(.footnote).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.center)
+            CaptionGenerator().frame(maxWidth: 420).padding(.top, 6)
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -162,6 +163,30 @@ struct TranscriptCutEditorView: View {
         let text = editedText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let word = editedWord, let item = state.transcriptItem, !text.isEmpty else { return }
         state.edit { $0.media[item.id]?.transcript.update(word.id) { $0.text = text } }
+    }
+}
+
+/// The one button for captions, with what to expect and what went wrong.
+struct CaptionGenerator: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        let words = state.speechSources.reduce(0) { $0 + $1.transcript.count }
+        VStack(alignment: .leading, spacing: 6) {
+            Button { state.transcribe() } label: { Label(L.Transcript.transcribe, systemImage: "captions.bubble").frame(maxWidth: .infinity) }
+                .buttonStyle(.studioPrimary)
+                .disabled(state.document.clips.isEmpty || state.job != nil)
+            if let job = state.job {
+                Text(job.detail.isEmpty ? job.title : job.detail).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary)
+            } else if let problem = state.transcriptProblem {
+                Label(problem, systemImage: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(StudioTheme.danger)
+            } else if words > 0 {
+                Text(L.Transcript.again(words)).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary)
+            } else if WhisperKitService.downloadedFolder(state.whisperModel) == nil {
+                Text(L.Transcript.firstTime).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
