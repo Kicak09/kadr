@@ -597,6 +597,36 @@ enum L {
         static var transcription: String { tr("settings.transcription", "Transkrypcja") }
     }
 
+    enum Check {
+        static var title: String { tr("check.title", "Sprawdź aplikację") }
+        static var start: String { tr("check.start", "Uruchom sprawdzenie") }
+        static var running: String { tr("check.running", "Sprawdzam…") }
+        static var hint: String { tr("check.hint", "Trwa około dwóch minut. Używa pierwszych sekund otwartego projektu, niczego w nim nie zmienia i nic nie wysyła.") }
+        static var share: String { tr("check.share", "Udostępnij wynik") }
+        static var device: String { tr("check.device", "Urządzenie") }
+        static var graphics: String { tr("check.graphics", "Obraz (Metal)") }
+        static var noGraphics: String { tr("check.noGraphics", "Układ graficzny nie odpowiada.") }
+        static var fonts: String { tr("check.fonts", "Czcionki") }
+        static var sounds: String { tr("check.sounds", "Biblioteka dźwięków") }
+        static var film: String { tr("check.film", "Materiał do sprawdzenia") }
+        static var yourFilm: String { tr("check.yourFilm", "Otwarty projekt") }
+        static var sampleFilm: String { tr("check.sampleFilm", "Film testowy, bo projekt jest pusty") }
+        static var export: String { tr("check.export", "Eksport 1080p") }
+        static var export4K: String { tr("check.export4K", "Eksport 4K") }
+        static var person: String { tr("check.person", "Wykrywanie osoby") }
+        static var skipped: String { tr("check.skipped", "Pominięte: potrzebny jest film z głosem do 3 minut i pobrany model mowy") }
+        static var notAvailable: String { tr("check.notAvailable", "Niedostępne na tym iPadzie") }
+        static var silent: String { tr("check.silent", "W wyeksportowanym pliku jest cisza") }
+        static func missing(_ names: String) -> String { tr("check.missing", "Brakuje: %@", names) }
+        static func free(_ gigabytes: Double) -> String { tr("check.free", "wolne %.0f GB", gigabytes) }
+        static func seconds(_ seconds: Double) -> String { tr("check.seconds", "Zajęło %.1f s", seconds) }
+        static func speed(_ width: Int, _ height: Int, _ factor: Double) -> String { tr("check.speed", "%ld × %ld, %.1f× tempa filmu", width, height, factor) }
+        static func wrongLength(_ found: Double, _ planned: Double) -> String { tr("check.wrongLength", "Plik ma %.1f s zamiast %.1f s", found, planned) }
+        static func motion(_ frames: Int, _ seconds: Double, _ crop: Int) -> String { tr("check.motion", "%ld klatek w %.1f s, przybliżenie %ld%%", frames, seconds, crop) }
+        static func personShare(_ percent: Int) -> String { tr("check.personShare", "Osoba zajmuje %ld%% kadru", percent) }
+        static func words(_ count: Int, _ seconds: Double) -> String { tr("check.words", "Słów: %ld w %.1f s", count, seconds) }
+    }
+
     enum AutoLook {
         static var night: String { tr("autolook.night", "Nocne, ciemne wnętrze") }
         static var dark: String { tr("autolook.dark", "Mocno niedoświetlone") }

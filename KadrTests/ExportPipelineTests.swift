@@ -186,6 +186,17 @@ final class ExportPipelineTests: XCTestCase {
         for step in motion.steps { XCTAssertEqual(step.x, 0, accuracy: 0.004) }
     }
 
+    /// The check behind the button in the settings, with its generated film.
+    func testSelfCheck() async throws {
+        final class Log { var results: [SelfCheck.Result] = [] }
+        let log = Log()
+        await SelfCheck.run(ProjectDocument(name: "Pusty", recipe: .essay), speechModel: .turbo) { log.results.append($0) }
+        for result in log.results { print("CHECK \(result.state) \(result.title): \(result.detail)") }
+        XCTAssertGreaterThan(log.results.count, 9)
+        let failed = log.results.filter { $0.state == .failed && $0.title != L.Audio.isolation }  // the simulator may lack sound isolation
+        XCTAssertTrue(failed.isEmpty, failed.map { "\($0.title): \($0.detail)" }.joined(separator: "; "))
+    }
+
     /// The isolated track keeps the length and the start of the original.
     func testVoiceIsolationKeepsTheTiming() async throws {
         try XCTSkipUnless(VoiceIsolator.isAvailable, "No sound isolation on this system")
