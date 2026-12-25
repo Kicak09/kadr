@@ -47,7 +47,13 @@ Na osi czasu palec przewija 1:1, a Apple Pencil cztery razy wolniej, klatka po k
 
 ## Paczki
 
-Paczka (`.kadrpack`) dodaje naraz filtry, style, czcionki, efekty świetlne i dźwięki. Pierwsza to [Analog](Packs/README.md): 12 filtrów, 3 style, 14 czcionek, 9 efektów i 5 pętli lo-fi. Pobierz ją na iPadzie, a potem w Kadrze: **Paczki → Wgraj paczkę .kadrpack**.
+Paczka (`.kadrpack`) dodaje naraz szablony filmów, napisy, animowane grafiki, filtry, style, czcionki, efekty i dźwięki. Dziesięć gotowych jest na [liście paczek](Packs/README.md). Pobierz je na iPadzie, a potem w Kadrze: **Paczki → Wgraj paczkę .kadrpack** (można kilka naraz).
+
+- **Szablon filmu** ma miejsca na ujęcia, napisy, grafiki, przejścia, styl i proporcje. Tworzy nowy film z wybranych nagrań albo nakłada się na otwarty.
+- **Własne szablony:** cały film, napis, grafikę i wygląd obrazu można zapisać. Trafiają do paczki „Moje”, którą można wysłać jako plik.
+- **Animacje grafik:** wejście, ruch w trakcie i wyjście, każde z możliwością wyłączenia.
+- **Kolory z filmu:** Kadr wybiera kolory z obrazu i może sam dopasować do nich nowe elementy.
+- **Szukanie** nad lewym panelem obejmuje szablony, napisy, grafiki, filtry, efekty i dźwięki.
 
 ## Budowa kodu
 

@@ -64,6 +64,8 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
         var y: Double?
         /// Stands from the first to the last second
         var isWholeFilm: Bool?
+        /// Fills the picture: frames, dimmed edges
+        var isFullscreen: Bool?
         /// Saved from a film with everything the user has set: place, crop, colour, movement
         var template: OverlayClip?
         /// Belongs to a film template only

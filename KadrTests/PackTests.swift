@@ -32,8 +32,8 @@ final class PackTests: XCTestCase {
     func testThemedPacksAreComplete() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Packs")
         let folder = FileManager.default.fileExists(atPath: root.path) ? root : URL(fileURLWithPath: "/home/user/kadr/Packs")
-        let builtIn: Set<String> = ["EB Garamond", "Plus Jakarta Sans", "Inter"]
-        for id in ["nauka", "warsztat", "swiatlo", "zima"] {
+        let builtIn: Set<String> = ["EB Garamond", "Plus Jakarta Sans", "Inter", "JetBrains Mono", "Space Grotesk"]
+        for id in ["nauka", "warsztat", "swiatlo", "zima", "technologia", "rozmowa", "retro", "miniatury", "podroze"] {
             let archive = try ZipArchive(Data(contentsOf: folder.appendingPathComponent("\(id).kadrpack")))
             let pack = try AssetPack.decode(XCTUnwrap(archive.contents(of: "pack.json")))
             XCTAssertEqual(pack.id, id)
@@ -47,6 +47,19 @@ final class PackTests: XCTestCase {
             let tables = pack.looks.compactMap(\.look.lutFileName) + pack.styles.compactMap(\.look.lutFileName)
             for file in pack.fonts.map(\.file) + pack.graphics.map(\.file) + pack.effects.flatMap({ [$0.file, $0.picture] }) + tables {
                 XCTAssertGreaterThan(try XCTUnwrap(archive.contents(of: file), file).count, 500, file)
+            }
+            // Templates use only what the pack contains, inside their own scenes.
+            XCTAssertEqual(pack.templates.count, 2)
+            for template in pack.templates {
+                XCTAssertTrue(pack.styles.contains { $0.id == template.styleID }, "\(id) \(template.id)")
+                for place in template.titles {
+                    XCTAssertTrue(pack.titles.contains { $0.id == place.titleID }, "\(id) \(place.titleID ?? "")")
+                    XCTAssertTrue(template.scenes.indices.contains(place.scene))
+                }
+                for place in template.graphics {
+                    XCTAssertTrue(pack.graphics.contains { $0.id == place.graphicID }, "\(id) \(place.graphicID)")
+                    XCTAssertTrue(template.scenes.indices.contains(place.scene))
+                }
             }
             // What the app writes after unpacking can be read again.
             XCTAssertEqual(try AssetPack.decode(JSONEncoder().encode(pack)), pack)

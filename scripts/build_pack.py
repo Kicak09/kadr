@@ -10,6 +10,8 @@ A .kadrpack is a ZIP without compression: pack.json, luts/, fonts/, effects/, gr
 from __future__ import annotations
 
 import json
+import math
+import os
 import subprocess
 import sys
 import tempfile
@@ -17,10 +19,13 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 import fetch_cc0_audio as audio
 from pack_themes import THEMES
+from pack_themes_more import FIRST_TEMPLATES, MORE, details, template
+
+ALL = {**THEMES, **MORE}
 
 ROOT = Path(__file__).resolve().parent.parent
 FPS, SECONDS = 30, 8
@@ -266,6 +271,43 @@ def sparks(t, _):
     return image * np.array((1, 0.62, 0.22), np.float32) + (blob(0.16, 0.94, 0.12, 0.2) * (0.5 + 0.12 * wave(t, 23) + 0.1 * wave(t, 37)))[..., None] * np.array((1, 0.5, 0.15), np.float32)
 
 
+def neon_grid(t, _):
+    depth = np.clip(Y - 0.52, 1e-3, 1)
+    rows = np.abs(((0.16 / depth + t * 6) % 1) - 0.5) * 2
+    columns = np.abs((((X - 0.5) / depth * 1.6) % 1) - 0.5) * 2
+    lines = np.exp(-((1 - rows) / 0.07) ** 2) + np.exp(-((1 - columns) / 0.05) ** 2)
+    floor = np.where(Y > 0.52, np.clip(lines, 0, 1) * np.clip(depth * 4, 0, 1), 0) * 0.75
+    horizon = np.exp(-((Y - 0.52) / 0.03) ** 2) * (0.55 + 0.08 * wave(t, 2))
+    return floor[..., None] * np.array((0.30, 0.55, 1), np.float32) + horizon[..., None] * np.array((0.8, 0.25, 1), np.float32)
+
+
+def light_sweep(t, _):
+    place = -0.4 + 1.9 * ((t * 2) % 1)
+    band = np.exp(-((X + Y * 0.35 - place) / 0.07) ** 2) * 0.55 + np.exp(-((X + Y * 0.35 - place + 0.14) / 0.02) ** 2) * 0.3
+    return band[..., None] * np.array((1, 0.97, 0.92), np.float32)
+
+
+def vhs(t, frame):
+    random = np.random.default_rng(int(t * 200) + 1)
+    lines = (np.sin(Y * HEIGHT * math.pi / 2) * 0.5 + 0.5) * 0.045
+    noise = random.random((HEIGHT, WIDTH), np.float32) * 0.07
+    bar = np.exp(-(((Y - (t * 3) % 1.2 + 0.1) / 0.035) ** 2)) * random.random((HEIGHT, 1), np.float32) * 0.45
+    return (lines + noise + bar)[..., None] * np.array((0.9, 0.95, 1), np.float32)
+
+
+RAIN = [(r.random(), r.random(), r.uniform(0.035, 0.085), int(r.integers(5, 9)), r.uniform(0.25, 0.8)) for r in [np.random.default_rng(8)] for _ in range(240)]
+
+
+def rain(t, _):
+    image = Image.new("F", (WIDTH, HEIGHT), 0)
+    pen = ImageDraw.Draw(image)
+    for x, y, length, turns, power in RAIN:
+        top = (y + t * turns) % 1.15 - 0.1
+        left = (x - 0.06 * top) * WIDTH
+        pen.line((left, top * HEIGHT, left - 0.05 * length * HEIGHT, (top + length) * HEIGHT), fill=power, width=1 + (power > 0.6))
+    return np.asarray(image)[..., None] * np.array((0.72, 0.82, 0.95), np.float32) * 0.75
+
+
 def fairy_lights(t, _):
     image = np.zeros((HEIGHT, WIDTH, 3), np.float32)
     colors = [(1, 0.72, 0.32), (1, 0.55, 0.2), (1, 0.82, 0.5)]
@@ -280,6 +322,7 @@ def fairy_lights(t, _):
 
 MORE_EFFECTS = {name: (name, *rest) for name, *rest in [
     ("flash", "Biały błysk", flash, 0.8), ("soft_light", "Miękkie światło z boku", soft_light, 8), ("sparks", "Iskry", sparks, 8), ("smoke", "Dym i mgła", smoke, 8),
+    ("neon_grid", "Neonowa siatka", neon_grid, 8), ("light_sweep", "Przebłysk", light_sweep, 6), ("vhs", "Stara taśma wideo", vhs, 6), ("rain", "Deszcz", rain, 6),
     ("god_rays", "Smugi światła", god_rays, 8), ("candle_glow", "Blask ognia", candle_glow, 8), ("dust_gold", "Złoty pył", particles(190, (1.6, 1.2, 0.62), -1, 40, (1.6, 5.0)), 8),
     ("snow_soft", "Miękki śnieg", particles(210, (0.95, 0.97, 1), 1, 51, (1.4, 6.0)), 8), ("fairy_lights", "Lampki", fairy_lights, 8), ("frost_glow", "Mroźna ramka", frost_glow, 8)]}
 
@@ -288,8 +331,14 @@ def effect(item, folder: Path) -> dict:
     name, title, draw, seconds = item
     frames = int(seconds * FPS)
     video, picture = folder / f"{name}.mp4", folder / f"{name}.jpg"
+    # Effects that are already drawn, for faster rebuilding: KADR_EFFECTS=<folder>
+    ready = Path(os.environ.get("KADR_EFFECTS", "-"))
+    if (ready / picture.name).is_file():
+        video.write_bytes((ready / video.name).read_bytes())
+        picture.write_bytes((ready / picture.name).read_bytes())
+        return {"id": name, "name": title, "file": f"effects/{name}.mp4", "picture": f"effects/{name}.jpg"}
     encoder = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{WIDTH}x{HEIGHT}", "-r", str(FPS), "-i", "-",
-                                "-vf", "scale=1920:1080:flags=bicubic:out_color_matrix=bt709", "-c:v", "libx264", "-threads", "2", "-preset", "medium", "-crf", "21",
+                                "-vf", "scale=1920:1080:flags=bicubic:out_color_matrix=bt709", "-c:v", "libx264", "-threads", "2", "-preset", "medium", "-crf", "33" if name == "vhs" else "21",
                                 "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-tag:v", "avc1",
                                 "-movflags", "+faststart", str(video)], stdin=subprocess.PIPE)
     noise = np.random.default_rng(1).uniform(-0.5, 0.5, (HEIGHT, WIDTH, 3)).astype(np.float32)  # against banding
@@ -345,7 +394,7 @@ def draw(graphics: list, folder: Path, font: Path) -> list[dict]:
     script.unlink()
     for file in folder.glob("*.svg"):
         file.unlink()
-    return [{"id": name, "name": title, "file": f"graphics/{name}.png"} for name, title, _ in graphics]
+    return [{"id": name, "name": title, "file": f"graphics/{name}.png", **details(name)} for name, title, _ in graphics]
 
 
 def styles() -> list[dict]:
@@ -377,7 +426,8 @@ def theme(name: str) -> dict:
     if name == "analog":
         return {"name": "Analog", "about": "Kolory filmu fotograficznego, światło, kurz i czcionki z plakatów.", "looks": [(n, t, LUTS[n], v) for n, t, v in LOOKS],
                 "fonts": FONTS, "styles": styles(), "titles": [], "graphics": lambda: [], "effects": EFFECTS, "sounds": SOUNDS}
-    chosen = dict(THEMES[name])
+    chosen = {**ALL[name]}
+    chosen["templates"] = [template(item) for item in FIRST_TEMPLATES.get(name, chosen.get("templates", []))]
     values = {n: {**v, "lutFileName": f"luts/{n}.cube", "lutMix": 1} for n, _, _, v in chosen["looks"]}
     chosen["styles"] = [{**style, "look": values[style["look"]]} for style in chosen["styles"]]
     chosen["effects"] = [MORE_EFFECTS[n] for n in chosen["effects"]]
@@ -408,7 +458,8 @@ def build(name: str, fonts: Path, known: dict) -> str:
         pack = {"id": name, "name": chosen["name"], "version": 1, "about": chosen["about"],
                 "looks": [{"id": n, "name": t, "look": {**v, "lutFileName": f"luts/{n}.cube", "lutMix": 1}} for n, t, _, v in chosen["looks"]],
                 "styles": chosen["styles"], "fonts": [{"file": f"fonts/{f}.ttf", "name": n, "category": c} for f, n, c in chosen["fonts"]],
-                "titles": [{"id": t[0], "name": t[1], "text": t[2], "style": t[3], **({"rotation": t[4]} if len(t) > 4 else {})} for t in chosen["titles"]],
+                "titles": [{"id": t[0], "name": t[1], "text": t[2], "style": t[3], **({"rotation": t[4]} if len(t) > 4 and t[4] else {}), **({"loop": t[5]} if len(t) > 5 and t[5] else {}), **({"countsUp": True} if len(t) > 6 else {})} for t in chosen["titles"]],
+                "templates": chosen.get("templates", []),
                 "graphics": draw(graphics, folder / "graphics", fonts / "ArchivoBlack-Regular.ttf") if graphics else [],
                 "effects": [effect(item, folder / "effects") for item in chosen["effects"]], "sounds": [loop(row) for row in chosen["sounds"]]}
         (folder / "pack.json").write_text(json.dumps(pack, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -424,7 +475,7 @@ def build(name: str, fonts: Path, known: dict) -> str:
 def main() -> int:
     fonts, search = Path(sys.argv[1]), json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
     known = {sound["id"]: sound for sound in search}
-    for name in sys.argv[3:] or ["analog", *THEMES]:
+    for name in sys.argv[3:] or ["analog", *ALL]:
         print(build(name, fonts, known), flush=True)
     return 0
 

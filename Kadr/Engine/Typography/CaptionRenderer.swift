@@ -119,6 +119,11 @@ final class CaptionRenderer {
             let font = isSwapped ? accent : regular
             return Word(word: word, font: font, width: measure(word.text, font, natural), isDecorated: isDecorated)
         }
+        // A single word cannot be wrapped, so a too long one makes the text smaller.
+        if let widest = words.map(\.width).max(), widest > maximumWidth * 1.001, maximumWidth > 0 {
+            let factor = maximumWidth / widest * 0.995
+            return makeLayout(cue: cue, style: style, fontSize: fontSize * factor, tracking: tracking * factor, maximumWidth: maximumWidth)
+        }
         let spaceWidth = measure(" ", regular, natural)
 
         // Greedy wrap, then a narrower limit as long as the line count stays: gives balanced lines.

@@ -424,10 +424,29 @@ final class ExportPipelineTests: XCTestCase {
             state.addGraphic(theme.graphics[0], of: theme)
             try await Task.sleep(for: .seconds(4))
             XCTAssertEqual(state.document.overlays.count, 1)
+            await state.match(.overlay(state.document.overlays[0].id))
+            XCTAssertNotNil(state.document.overlays[0].tint)
             state.preview.seek(to: 0.8)
             window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
             try await Task.sleep(for: .seconds(5))
             try await Self.capture(window, to: "\(folder)/\(17 + number)-theme-\(name).png")
+            if number == 0 {
+                // Saved, sent as a file and opened again as somebody else would do it.
+                state.saveTemplate(state.document.overlays[0], named: "Moja strzałka")
+                state.saveTemplate(state.document.titles[0], named: "Mój napis")
+                state.saveFilmTemplate(named: "Mój film")
+                state.exportOwnPack()
+                let sent = try PackLibrary.install(XCTUnwrap(state.ownPackFile))
+                XCTAssertEqual(sent.templates.first?.graphics.count, 1)
+                XCTAssertEqual(sent.titles.map(\.name), ["Mój napis"])
+                XCTAssertEqual(sent.visibleGraphics.first?.template?.tint, state.document.overlays[0].tint)
+                let before = state.document.titles.count
+                state.applyTemplate(try XCTUnwrap(sent.templates.first), of: sent)
+                try await Task.sleep(for: .seconds(3))
+                XCTAssertEqual(state.document.titles.count, before + 1)
+                PackLibrary.remove(sent.id)
+                PackLibrary.remove(PackLibrary.ownID)
+            }
             PackLibrary.remove(theme.id)
         }
         PackLibrary.remove(pack.id)
