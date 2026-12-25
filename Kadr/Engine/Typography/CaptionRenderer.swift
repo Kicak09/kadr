@@ -260,7 +260,7 @@ final class CaptionRenderer {
                 }
             case .popWord:
                 // Titles have no spoken times: their words follow each other quickly.
-                let isTitle = word.word.start <= cue.start + 0.001 && index > 0
+                let isTitle = word.word.start <= cue.start + 0.001 && word.word.end >= cue.end - 0.001
                 let lead: Double = isTitle ? -0.06 * Double(index) : 0.03
                 let step: Double = (time - word.word.start + lead) / 0.2
                 guard step > 0 else { continue }
@@ -270,7 +270,8 @@ final class CaptionRenderer {
                 let growth: Double = 1 + square * (2.9 * back + 1.9)
                 scale = CGFloat(0.55 + 0.45 * growth)
                 alpha *= min(1, step * 3)
-                let amount = word.isDecorated ? (style.emphasis == .activeWord ? activity : 1) : 0
+                // A title keeps its own colour.
+                let amount = word.isDecorated && !isTitle ? (style.emphasis == .activeWord ? activity : 1) : 0
                 color = style.textColor.mixed(with: style.accentColor, amount)
             case .behindSpeakerChapter:
                 alpha *= CubicBezierCurve.easeInOut.value(at: local / 0.9) * 0.94
