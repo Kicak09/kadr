@@ -67,6 +67,23 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
                             maxCharacters: aspect.isVertical ? 38 : 64)
     }
 
+    /// New words for one caption. Only the text changes, never the film.
+    mutating func rewrite(_ cue: CaptionCue, as text: String) {
+        let ids = cue.words.map(\.id)
+        var words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty, let first = ids.first, let mediaID = media.first(where: { $0.value.transcript.contains { $0.id == first } })?.key else { return }
+        // More words than before share the time of the last one, fewer leave their time to it.
+        if words.count > ids.count { words = Array(words.prefix(ids.count - 1)) + [words.dropFirst(ids.count - 1).joined(separator: " ")] }
+        let removed = Set(ids.dropFirst(words.count))
+        let end = media[mediaID]?.transcript.first { $0.id == ids.last }?.end
+        media[mediaID]?.transcript.removeAll { removed.contains($0.id) }
+        for index in media[mediaID]?.transcript.indices ?? 0..<0 {
+            guard let place = ids.firstIndex(of: media[mediaID]?.transcript[index].id ?? UUID()) else { continue }
+            media[mediaID]?.transcript[index].text = words[place]
+            if place == words.count - 1, !removed.isEmpty, let end { media[mediaID]?.transcript[index].end = end }
+        }
+    }
+
     // MARK: Recipes
 
     /// Applies a full recipe. Footage, cuts, overlays and manual sounds stay; sounds suggested by the
@@ -84,7 +101,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         overlayFrame = recipe.overlayFrame
         overlayLayout = recipe.overlayLayout
         for index in clips.indices.dropFirst() { clips[index].transition = recipe.motion.defaultTransition }
-        for index in overlays.indices { overlays[index].frame = recipe.overlayFrame }
+        for index in overlays.indices where overlays[index].blend == nil { overlays[index].frame = recipe.overlayFrame }
 
         // Keep the footage already placed in slots.
         let assigned = slots.map(\.mediaID)

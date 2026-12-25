@@ -39,4 +39,18 @@ final class PackTests: XCTestCase {
         let pack = try AssetPack.decode(Data(#"{"id":"demo","name":"x","version":1,"about":""}"#.utf8))
         XCTAssertEqual(pack.installedName("../../Library/evil.ttf"), "demo-evil.ttf")
     }
+
+    func testRewritingACaptionKeepsTheTime() throws {
+        var document = ProjectDocument(name: "A")
+        let words = ["To", "jest", "napist"].enumerated().map { TranscriptWord(text: $1, start: Double($0), end: Double($0) + 0.9) }
+        let item = MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: 3, transcript: words)
+        document.media[item.id] = item
+        let cue = CaptionCue(id: UUID(), words: words.map { CaptionWord(id: $0.id, text: $0.text, start: $0.start, end: $0.end, isEmphasized: false) }, start: 0, end: 2.9)
+        var more = document
+        more.rewrite(cue, as: "To jest mój nowy napis")
+        XCTAssertEqual(more.media[item.id]?.transcript.map(\.text), ["To", "jest", "mój nowy napis"])
+        document.rewrite(cue, as: "Napis")
+        XCTAssertEqual(document.media[item.id]?.transcript.map(\.text), ["Napis"])
+        XCTAssertEqual(document.media[item.id]?.transcript.last?.end, 2.9)
+    }
 }

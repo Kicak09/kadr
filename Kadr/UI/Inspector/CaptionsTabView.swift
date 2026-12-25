@@ -28,6 +28,7 @@ struct CaptionsTabView: View {
         InspectorSection(title: titleID == nil ? L.Captions.title : L.Captions.editsTitle) {
             if titleID == nil {
                 CaptionGenerator()
+                CaptionTextField()
                 ToggleRow(title: L.Captions.visible, isOn: state.binding(\.captionsVisible))
                 @Bindable var state = state
                 ToggleRow(title: L.Bar.safeZones, isOn: $state.showsSafeZones)
@@ -71,4 +72,37 @@ struct CaptionsTabView: View {
     }
 
     private func colorPicker(_ title: String, _ color: Binding<RGBAColor>) -> some View { ColorRow(title: title, color: color) }
+}
+
+/// Text of the caption under the playhead, for quick corrections.
+private struct CaptionTextField: View {
+    @Environment(AppState.self) private var state
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+
+    private var cue: CaptionCue? {
+        let now = state.preview.currentTime
+        return state.preview.isPlaying ? nil : state.captionCues.first { now >= $0.start && now < $0.end }
+    }
+
+    var body: some View {
+        if let cue {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L.Captions.fix).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+                TextField(L.Captions.fix, text: $text)
+                    .font(.system(size: 14)).autocorrectionDisabled()
+                    .padding(8).background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+                    .focused($isFocused)
+                    .onSubmit { save(cue) }
+            }
+            .onAppear { text = cue.text }
+            .onChange(of: cue.text) { _, new in text = new }
+            .onChange(of: isFocused) { _, focused in if !focused { save(cue) } }
+        }
+    }
+
+    private func save(_ cue: CaptionCue) {
+        guard text != cue.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        state.edit { $0.rewrite(cue, as: text) }
+    }
 }

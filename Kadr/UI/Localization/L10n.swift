@@ -459,6 +459,7 @@ enum L {
         static var visible: String { tr("captions.visible", "Pokaż napisy") }
         static var style: String { tr("captions.style", "Animacja") }
         static var font: String { tr("captions.font", "Czcionka") }
+        static var fix: String { tr("captions.fix", "Popraw ten napis") }
         static var accentFont: String { tr("captions.accentFont", "Czcionka akcentu") }
         static var importFont: String { tr("captions.importFont", "Importuj .ttf / .otf") }
         static var emphasis: String { tr("captions.emphasis", "Co wyróżniać") }
