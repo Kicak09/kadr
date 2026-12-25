@@ -4,6 +4,14 @@
 // Shared by Swift (bridging header) and Metal, so both sides always agree on the memory layout.
 #include <simd/simd.h>
 
+// Metal has no `simd_uint1`, and C has no `uint` of a guaranteed size.
+#ifdef __METAL_VERSION__
+typedef uint KadrUInt;
+#else
+#include <stdint.h>
+typedef uint32_t KadrUInt;
+#endif
+
 /// Placement and colour of one source frame.
 typedef struct {
     simd_float4 uvMatrix;       // a, b, c, d
@@ -11,13 +19,13 @@ typedef struct {
     simd_float3x3 yuvToRGB;
     simd_float3 yuvOffset;
     simd_float3x3 toRec709;
-    simd_uint1 transfer;        // 0 = sRGB / Rec.709, 1 = HLG, 2 = PQ
-    simd_uint1 isRGB;           // 1 = first texture is premultiplied RGBA
-    simd_uint1 mirrorEdges;     // 0 = transparent black outside the source
+    KadrUInt transfer;          // 0 = sRGB / Rec.709, 1 = HLG, 2 = PQ
+    KadrUInt isRGB;             // 1 = first texture is premultiplied RGBA
+    KadrUInt mirrorEdges;       // 0 = transparent black outside the source
 } KadrDecodeUniforms;
 
 typedef struct {
-    simd_uint1 kind;            // index of TransitionKind
+    KadrUInt kind;              // index of TransitionKind
     float progress;             // 0...1, already eased
     float aspect;
 } KadrTransitionUniforms;
@@ -47,7 +55,7 @@ typedef struct {
     float lutMix;
     simd_float3 lutMin;
     simd_float3 lutMax;
-    simd_uint1 frameIndex;
+    KadrUInt frameIndex;  
     float compareSplit;         // left of this x the original is shown, < 0 = off
     float aspect;
     float grainScale;           // canvas pixels per grain cell
@@ -64,7 +72,7 @@ typedef struct {
 typedef struct {
     simd_float2 origin;         // canvas pixels
     float opacity;
-    simd_uint1 isBehindSpeaker;
+    KadrUInt isBehindSpeaker;  
     simd_float4 maskMatrix;     // canvas uv to mask uv
     simd_float2 maskOffset;
 } KadrTextUniforms;
