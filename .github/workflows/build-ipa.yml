@@ -24,7 +24,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-ipa-${{ inputs.runner || 'macos-26' }}
+  # Two versions may be tested at the same time; only a repeated run of the same one replaces the first.
+  group: build-ipa-${{ github.sha }}-${{ inputs.runner || 'macos-26' }}
   cancel-in-progress: true
 
 jobs:
