@@ -119,7 +119,7 @@ enum BeatDetector {
             let cut = next.start + next.transition.duration / 2
             guard let beat = beats.last(where: { $0 <= cut + 0.001 }), cut - beat <= maximumTrim,
                   last.duration - (cut - beat) > 0.4 else { continue }
-            result[index].sourceEnd = last.sourceEnd - (cut - beat)
+            result[index].trim(end: last.map.source(at: last.duration - (cut - beat)))
         }
         return result
     }

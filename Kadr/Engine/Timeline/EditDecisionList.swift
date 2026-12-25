@@ -5,14 +5,16 @@ struct TimelineSegment: Sendable, Equatable {
     var index: Int
     var clipID: UUID
     var mediaID: UUID
-    var sourceStart: Double
-    var sourceEnd: Double
+    /// From local time to source time, with speed changes.
+    var map: TimeMap
     /// Start on the timeline. During a transition it overlaps the previous segment.
     var start: Double
     var transition: ClipTransition
     var isClipStart: Bool
 
-    var duration: Double { sourceEnd - sourceStart }
+    var sourceStart: Double { map.sourceStart }
+    var sourceEnd: Double { map.sourceEnd }
+    var duration: Double { map.duration }
     var end: Double { start + duration }
 }
 
@@ -20,14 +22,15 @@ struct TimelineSegment: Sendable, Equatable {
 struct VoiceSpan: Sendable, Equatable {
     var clipID: UUID
     var mediaID: UUID
-    var sourceStart: Double
-    var sourceEnd: Double
+    var map: TimeMap
     var start: Double
     var fadeIn: Double
     var fadeOut: Double
     var volume: Double
 
-    var duration: Double { sourceEnd - sourceStart }
+    var sourceStart: Double { map.sourceStart }
+    var sourceEnd: Double { map.sourceEnd }
+    var duration: Double { map.duration }
     var end: Double { start + duration }
 }
 
@@ -53,15 +56,16 @@ struct EditDecisionList: Sendable, Equatable {
         var result: [TimelineSegment] = []
         for clip in clips {
             guard let item = media[clip.mediaID] else { continue }
-            let kept = TimeSpan(start: clip.sourceStart, end: clip.sourceEnd)
+            let kept = clip.sourceRange
                 .subtracting(item.effectiveCuts)
                 .filter { $0.duration >= Self.minimumSegment }
             for (offset, span) in kept.enumerated() {
                 var transition = ClipTransition(kind: .cut, duration: 0)
                 var start = result.last?.end ?? 0
+                let map = clip.speed.map(span, in: clip.sourceRange)
                 if offset == 0, let previous = result.last, clip.transition.kind != .cut {
                     // Leave the previous segment its own head transition, plus some still image.
-                    let available = min((previous.duration - previous.transition.duration) * 0.9, span.duration * 0.45)
+                    let available = min((previous.duration - previous.transition.duration) * 0.9, map.duration * 0.45)
                     let length = min(clip.transition.duration, available)
                     if length >= 0.06 {
                         transition = ClipTransition(kind: clip.transition.kind, duration: length)
@@ -70,7 +74,7 @@ struct EditDecisionList: Sendable, Equatable {
                 }
                 result.append(TimelineSegment(
                     index: result.count, clipID: clip.id, mediaID: clip.mediaID,
-                    sourceStart: span.start, sourceEnd: span.end, start: start,
+                    map: map, start: start,
                     transition: transition, isClipStart: offset == 0))
             }
         }
@@ -98,7 +102,7 @@ struct EditDecisionList: Sendable, Equatable {
     func source(at time: Double) -> SourcePosition? {
         guard let segment = segment(at: min(max(time, 0), duration)) else { return nil }
         let offset = min(max(0, time - segment.start), segment.duration)
-        return SourcePosition(mediaID: segment.mediaID, clipID: segment.clipID, time: segment.sourceStart + offset)
+        return SourcePosition(mediaID: segment.mediaID, clipID: segment.clipID, time: segment.map.source(at: offset))
     }
 
     /// Timeline time of a source moment. A moment that was cut out maps to the next kept frame.
@@ -107,7 +111,7 @@ struct EditDecisionList: Sendable, Equatable {
         let candidates = sameClip.isEmpty ? segments.filter { $0.mediaID == position.mediaID } : sameClip
         for segment in candidates {
             if position.time < segment.sourceStart { return segment.start }
-            if position.time < segment.sourceEnd { return segment.start + position.time - segment.sourceStart }
+            if position.time < segment.sourceEnd { return segment.start + segment.map.time(ofSource: position.time) }
         }
         return candidates.last?.end
     }
@@ -130,15 +134,14 @@ struct EditDecisionList: Sendable, Equatable {
             let clip = clipsByID[segment.clipID]
             let fade = segment.transition.kind == .cut ? Self.declick : segment.transition.duration
             var span = VoiceSpan(clipID: segment.clipID, mediaID: segment.mediaID,
-                                 sourceStart: segment.sourceStart, sourceEnd: segment.sourceEnd,
-                                 start: segment.start, fadeIn: fade, fadeOut: Self.declick,
+                                 map: segment.map, start: segment.start, fadeIn: fade, fadeOut: Self.declick,
                                  volume: clip?.volume ?? 1)
             if let last = spans.indices.last {
                 spans[last].fadeOut = fade
                 if segment.isClipStart, let offset = clip?.audioOffset, offset != 0 {
                     let shift = clampedOffset(offset, previous: spans[last], next: span)
-                    spans[last].sourceEnd += shift
-                    span.sourceStart += shift
+                    spans[last].map = spans[last].map.window(0, spans[last].duration + shift)
+                    span.map = span.map.window(shift, span.duration)
                     span.start += shift
                 }
             }
@@ -150,11 +153,11 @@ struct EditDecisionList: Sendable, Equatable {
     private func clampedOffset(_ offset: Double, previous: VoiceSpan, next: VoiceSpan) -> Double {
         if offset < 0 {
             // J-cut: the next voice needs earlier source material, the previous one gets shorter.
-            return -min(-offset, next.sourceStart, previous.duration * 0.8)
+            return -min(-offset, next.sourceStart / next.map.headRate, previous.duration * 0.8)
         }
         // L-cut: the previous voice needs later source material, the next one gets shorter.
         let handle = max(0, (mediaDurations[previous.mediaID] ?? 0) - previous.sourceEnd)
-        return min(offset, handle, next.duration * 0.8)
+        return min(offset, handle / previous.map.tailRate, next.duration * 0.8)
     }
 
     // MARK: Captions
@@ -166,8 +169,8 @@ struct EditDecisionList: Sendable, Equatable {
             return transcript.compactMap { word in
                 let middle = (word.start + word.end) / 2
                 guard !word.isCut, middle >= segment.sourceStart, middle < segment.sourceEnd else { return nil }
-                let start = segment.start + max(0, word.start - segment.sourceStart)
-                let end = segment.start + min(segment.duration, word.end - segment.sourceStart)
+                let start = segment.start + max(0, segment.map.time(ofSource: word.start))
+                let end = segment.start + min(segment.duration, segment.map.time(ofSource: word.end))
                 return CaptionWord(id: word.id, text: word.text, start: start, end: max(end, start + 0.04),
                                    isEmphasized: word.isEmphasized)
             }

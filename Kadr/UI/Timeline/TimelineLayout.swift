@@ -108,9 +108,9 @@ extension ProjectDocument {
         var bars: [TimelineBar] = clips.compactMap { clip in
             let pieces = edl.segments.filter { $0.clipID == clip.id }
             guard let first = pieces.first, let last = pieces.last else { return nil }
-            return TimelineBar(id: clip.id, lane: .video, selection: .clip(clip.id), start: first.start, end: last.end, title: media[clip.mediaID]?.title ?? "")
+            return TimelineBar(id: clip.id, lane: .video, selection: .clip(clip.id), start: first.start, end: last.end, title: Self.label(media[clip.mediaID]?.title, clip.speed))
         }
-        bars += overlays.map { TimelineBar(id: $0.id, lane: .overlays, selection: .overlay($0.id), start: $0.start, end: $0.end, title: media[$0.mediaID]?.title ?? "") }
+        bars += overlays.map { TimelineBar(id: $0.id, lane: .overlays, selection: .overlay($0.id), start: $0.start, end: $0.end, title: Self.label(media[$0.mediaID]?.title, $0.speed)) }
         bars += titles.map { TimelineBar(id: $0.id, lane: .titles, selection: .title($0.id), start: $0.start, end: $0.start + $0.duration, title: $0.text) }
         bars += audioClips.map { clip in
             let length = audioLength(clip)
@@ -118,5 +118,11 @@ extension ProjectDocument {
             return TimelineBar(id: clip.id, lane: TimelineLane(clip.lane), selection: .audio(clip.id), start: clip.start, end: max(end, clip.start + 0.1), title: clip.asset.title)
         }
         return bars
+    }
+
+    /// Changed speed stands in front of the name, so it is visible on short clips too.
+    private static func label(_ title: String?, _ speed: ClipSpeed) -> String {
+        guard !speed.isNormal else { return title ?? "" }
+        return (speed.curve.isEmpty ? SpeedSlider.text(speed.rate) : "∿") + "  " + (title ?? "")
     }
 }

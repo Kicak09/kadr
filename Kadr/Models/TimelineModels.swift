@@ -125,6 +125,8 @@ struct VideoClip: Codable, Sendable, Equatable, Identifiable {
     var audioOffset: Double = 0
     var volume: Double = 1
     var fitsWholeFrame = false
+    var speed = ClipSpeed()
+    var transform = TransformTrack()
 }
 
 enum OverlayLayout: String, Codable, CaseIterable, Sendable, Identifiable {
@@ -164,6 +166,8 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var frame = OverlayFrameStyle()
     /// 0 = muted
     var volume: Double = 0
+    var speed = ClipSpeed()
+    var transform = TransformTrack()
     var end: Double { start + duration }
 }
 

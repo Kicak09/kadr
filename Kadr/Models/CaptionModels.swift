@@ -103,6 +103,7 @@ struct TitleClip: Codable, Sendable, Equatable, Identifiable {
     var start: Double
     var duration: Double = 3
     var style: CaptionStyle
+    var transform = TransformTrack()
 
     /// A title behaves like a cue whose words appear at once.
     var cue: CaptionCue {

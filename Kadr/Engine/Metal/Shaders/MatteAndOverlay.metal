@@ -25,15 +25,16 @@ kernel void matteTemporal(texture2d<float, access::sample> current [[texture(0)]
 // Text and shadows blend in display space: soft edges and low opacity look the way they were designed.
 
 kernel void compositeText(texture2d<float, access::read> base [[texture(0)]],
-                          texture2d<float, access::read> text [[texture(1)]],
+                          texture2d<float, access::sample> text [[texture(1)]],
                           texture2d<float, access::sample> mask [[texture(2)]],
                           texture2d<float, access::write> output [[texture(3)]],
                           constant KadrTextUniforms &u [[buffer(0)]],
                           uint2 gid [[thread_position_in_grid]]) {
     float3 color = base.read(gid).rgb;
-    int2 position = int2(gid) - int2(u.origin);
-    if (all(position >= 0) && position.x < int(text.get_width()) && position.y < int(text.get_height())) {
-        float4 ink = text.read(uint2(position)) * u.opacity;
+    float2 size = float2(text.get_width(), text.get_height());
+    float2 position = applyAffine(u.textMatrix, u.textOffset, float2(gid) + 0.5);
+    if (all(position >= 0.0) && all(position <= size)) {
+        float4 ink = text.sample(linearSampler, position / size) * u.opacity;
         if (u.isBehindSpeaker != 0) {
             float2 uv = (float2(gid) + 0.5) / float2(output.get_width(), output.get_height());
             float person = mask.sample(linearSampler, mirrorToEdge(applyAffine(u.maskMatrix, u.maskOffset, uv))).r;
@@ -59,7 +60,10 @@ kernel void compositeOverlay(texture2d<float, access::read> base [[texture(0)]],
     float2 pixel = float2(gid) + 0.5;
     float2 halfSize = u.rect.zw * 0.5;
     float2 center = u.rect.xy + halfSize;
-    float distance = roundedBox(pixel - center, halfSize, u.cornerRadius);
+    // Into the straight coordinates of the frame.
+    float2x2 turn = float2x2(float2(u.axis.x, -u.axis.y), float2(u.axis.y, u.axis.x));
+    float2 local = turn * (pixel - center);
+    float distance = roundedBox(local, halfSize, u.cornerRadius);
 
     if (u.shadow > 0.0) {
         // Contact, body and ambient layers: each wider, lower and fainter than the one before.
@@ -69,7 +73,7 @@ kernel void compositeOverlay(texture2d<float, access::read> base [[texture(0)]],
         const float drop[3] = { 0.004, 0.018, 0.045 };
         const float weight[3] = { 0.30, 0.36, 0.34 };
         for (int i = 0; i < 3; i++) {
-            float d = roundedBox(pixel - center - float2(0, drop[i] * unit), halfSize, u.cornerRadius);
+            float d = roundedBox(turn * (pixel - center - float2(0, drop[i] * unit)), halfSize, u.cornerRadius);
             float falloff = 1.0 - smoothstep(-spread[i] * unit, spread[i] * unit, d);
             shade += falloff * falloff * weight[i];
         }
@@ -78,7 +82,7 @@ kernel void compositeOverlay(texture2d<float, access::read> base [[texture(0)]],
 
     float coverage = saturate(0.5 - distance);
     if (coverage > 0.0) {
-        float2 uv = (pixel - u.rect.xy) / u.rect.zw;
+        float2 uv = local / u.rect.zw + 0.5;
         float4 texel = content.sample(linearSampler, uv);
         float alpha = texel.a * coverage * u.opacity;
         color = color * (1.0 - alpha) + texel.rgb * coverage * u.opacity;

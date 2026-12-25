@@ -8,6 +8,7 @@ struct RenderSnapshot: Sendable {
         var geometry: SourceGeometry
         var fitsWholeFrame: Bool
         var reframePath: [ReframeKey]
+        var transform = TransformTrack()
     }
 
     struct Overlay: Sendable {
@@ -22,6 +23,7 @@ struct RenderSnapshot: Sendable {
     struct Text: Sendable {
         var cue: CaptionCue
         var style: CaptionStyle
+        var transform = TransformTrack()
     }
 
     var segments: [Segment] = []

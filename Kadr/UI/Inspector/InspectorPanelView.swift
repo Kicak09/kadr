@@ -9,7 +9,10 @@ struct InspectorPanelView: View {
             PanelTabs(selection: $state.inspectorTab, options: InspectorTab.allCases, label: Self.title)
             ScrollView {
                 VStack(spacing: 0) {
-                    if state.selection != nil { SelectionInspector() }
+                    if state.selection != nil {
+                        SelectionInspector()
+                        TransformSection()
+                    }
                     switch state.inspectorTab {
                     case .color: ColorFilmTabView()
                     case .captions: CaptionsTabView()
@@ -41,7 +44,10 @@ private struct SelectionInspector: View {
     var body: some View {
         switch state.selection {
         case .clip(let id):
-            if let index = state.document.clips.firstIndex(where: { $0.id == id }) { clip(state.document.clips[index], index) }
+            if let index = state.document.clips.firstIndex(where: { $0.id == id }) {
+                clip(state.document.clips[index], index)
+                SpeedSection(clip: state.document.clips[index])
+            }
         case .overlay(let id):
             if let overlay = state.document.overlays.first(where: { $0.id == id }) { self.overlay(overlay) }
         case .title(let id):
@@ -90,6 +96,9 @@ private struct SelectionInspector: View {
             }
             ToggleRow(title: L.Timeline.springIn, isOn: bind(\.overlays, overlay, \.frame.springIn))
             ToggleRow(title: L.Timeline.appliesLook, isOn: bind(\.overlays, overlay, \.frame.appliesLook))
+            if state.document.media[overlay.mediaID]?.kind == .video {
+                SpeedSlider(rate: Binding(get: { overlay.speed.rate }, set: { state.setOverlaySpeed($0, of: overlay.id) }))
+            }
             if state.document.media[overlay.mediaID]?.hasAudio == true {
                 ParameterSlider(title: L.Common.volume, value: bind(\.overlays, overlay, \.volume), range: 0...1, neutral: 0, format: ParameterSlider.percent)
             }

@@ -84,6 +84,41 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertEqual(counts.reduce(0, +), 64)
     }
 
+    /// Speed changes reach the tracks: the file has the planned length and its picture runs at the planned speed.
+    func testSpeedAndKeyframesReachTheFile() async throws {
+        var document = try await Self.sampleProject()
+        document.overlays = []
+        document.titles = []
+        document.captionsVisible = false
+        document.motion.zoomMode = .none
+        document.look = .neutral
+        document.clips = [document.clips[0]]
+        document.media[document.clips[0].mediaID]?.pauseCuts = []
+        let url = AppFolders.exports.appendingPathComponent("speed.mp4")
+        func export() async throws -> Double {
+            try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .h264), to: url) { _ in }
+            let asset = AVURLAsset(url: url)
+            let sound = try await asset.loadTracks(withMediaType: .audio)
+            XCTAssertEqual(sound.count, 1)
+            return try await asset.load(.duration).seconds
+        }
+        document.clips[0].speed = ClipSpeed(rate: 1, curve: SpeedShape.montage.points)
+        let planned = document.edl.duration
+        XCTAssertNotEqual(planned, 3, accuracy: 0.2)
+        let curved = try await export()
+        XCTAssertEqual(curved, planned, accuracy: 0.15)
+
+        document.clips[0].speed = ClipSpeed(rate: 2)
+        document.clips[0].transform.setKey(.identity, at: 0)
+        document.clips[0].transform.setKey(FrameTransform(opacity: 0), at: 2)
+        let fast = try await export()
+        XCTAssertEqual(fast, 1.5, accuracy: 0.15)
+        let early = try await Self.brightness(of: url, at: 0.1)
+        let late = try await Self.brightness(of: url, at: 1.3)
+        XCTAssertGreaterThan(early, 0.1)
+        XCTAssertLessThan(late, 0.02, "faded out at source second 2, film second 1")
+    }
+
     /// Single frames of the film for a person to judge: captions, title, insert, every look and every transition.
     func testPictures() async throws {
         guard let folder = ProcessInfo.processInfo.environment["KADR_SCREENSHOTS"] else { throw XCTSkip("No target folder") }
@@ -107,6 +142,14 @@ final class ExportPipelineTests: XCTestCase {
             plain.look = look.parameters
             try await save(plain, 0.8, "look-\(look.rawValue)")
         }
+        plain.look = base.look
+        plain.clips[0].transform.base = FrameTransform(x: 0.08, y: -0.1, scale: 0.7, rotation: 12)
+        plain.overlays = [OverlayClip(mediaID: plain.clips[0].mediaID, start: 0, duration: 3, transform: TransformTrack(base: FrameTransform(y: 0.22, scale: 0.6, rotation: -8)))]
+        plain.titles = [TitleClip(text: "Większy tytuł", start: 0, style: plain.titleStyle, transform: TransformTrack(base: FrameTransform(scale: 1.4, rotation: -6)))]
+        try await save(plain, 0.8, "transform")
+        plain.clips[0].transform = TransformTrack()
+        plain.overlays = []
+        plain.titles = []
         plain.look = .neutral
         plain.look.shadowWheel = ColorWheel(x: -0.5, y: -0.3)
         plain.look.highlightWheel = ColorWheel(x: 0.6, y: 0.3)
@@ -168,6 +211,15 @@ final class ExportPipelineTests: XCTestCase {
             state.selection = index == 0 ? nil : state.document.overlays.first.map { .overlay($0.id) }
             try await Task.sleep(for: .seconds(1.5))
             try await Self.capture(window, to: "\(folder)/\(index + 6)-\(tabs.0.rawValue).png")
+        }
+        // A selected clip with a speed curve and keyframes.
+        if let clip = state.document.clips.first {
+            (state.browserTab, state.inspectorTab) = (.looks, .motion)
+            state.selection = .clip(clip.id)
+            state.setSpeed(ClipSpeed(rate: 1, curve: SpeedShape.slowMiddle.points), of: clip.id)
+            state.applyCameraMove(.pushIn)
+            try await Task.sleep(for: .seconds(4))
+            try await Self.capture(window, to: "\(folder)/8-speed.png")
         }
         window.isHidden = true
     }

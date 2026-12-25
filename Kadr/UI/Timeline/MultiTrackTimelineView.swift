@@ -144,10 +144,11 @@ struct MultiTrackTimelineView: View {
                 document = drag.base
                 document.editTimeline { document in
                     document.clips.update(id) { clip in
+                        // The picture under the finger: fast clips move through more material.
                         if isStart {
-                            clip.sourceStart = min(max(0, original.sourceStart + seconds), original.sourceEnd - 0.2)
+                            clip.trim(start: min(max(0, original.map.source(at: seconds)), original.sourceEnd - 0.2))
                         } else {
-                            clip.sourceEnd = max(min(item.duration, original.sourceEnd + seconds), original.sourceStart + 0.2)
+                            clip.trim(end: max(min(item.duration, original.map.source(at: original.map.duration + seconds)), original.sourceStart + 0.2))
                         }
                     }
                 }
@@ -155,16 +156,26 @@ struct MultiTrackTimelineView: View {
                 guard let original = drag.base.overlays.first(where: { $0.id == id }), let item = drag.base.media[original.mediaID] else { return }
                 document.overlays.update(id) { clip in
                     if item.kind == .video {
-                        let head = max(shift, -original.sourceStart)
-                        clip.sourceStart = original.sourceStart + head
+                        let rate = original.speed.rate
+                        let head = max(shift, -original.sourceStart / rate)
+                        clip.sourceStart = original.sourceStart + head * rate
                         clip.start = original.start + head
-                        clip.duration = min(end - clip.start, item.duration - clip.sourceStart)
+                        clip.duration = min(end - clip.start, (item.duration - clip.sourceStart) / rate)
                     } else {
                         clip.start = start
                         clip.duration = end - start
                     }
+                    clip.transform = original.transform
+                    clip.transform.shiftKeys(by: original.start - clip.start)
                 }
-            case .title(let id): document.titles.update(id) { $0.start = start; $0.duration = end - start }
+            case .title(let id):
+                guard let original = drag.base.titles.first(where: { $0.id == id }) else { return }
+                document.titles.update(id) { title in
+                    title.start = start
+                    title.duration = end - start
+                    title.transform = original.transform
+                    title.transform.shiftKeys(by: original.start - start)
+                }
             case .audio(let id):
                 guard let original = drag.base.audioClips.first(where: { $0.id == id }) else { return }
                 document.audioClips.update(id) { clip in
@@ -231,6 +242,7 @@ private struct TimelineCanvas: View {
             for bar in bars { draw(bar, context) }
             drawCuts(context)
             drawMarkers(context)
+            drawKeys(context)
             if let bar = bars.first(where: { $0.selection == selection }) { drawHandles(bar, context) }
             drawPlayhead(context)
         }
@@ -302,16 +314,16 @@ private struct TimelineCanvas: View {
         switch bar.selection {
         case .clip:
             for segment in edl.segments where segment.clipID == bar.id {
-                drawPictures(segment.mediaID, sourceStart: segment.sourceStart, start: segment.start, end: segment.end, rect, inner)
+                drawPictures(segment.mediaID, map: segment.map, start: segment.start, end: segment.end, rect, inner)
             }
         case .overlay(let id):
             if let clip = document.overlays.first(where: { $0.id == id }) {
-                drawPictures(clip.mediaID, sourceStart: clip.sourceStart, start: clip.start, end: clip.end, rect, inner)
+                drawPictures(clip.mediaID, map: clip.map, start: clip.start, end: clip.end, rect, inner)
             }
         case .audio(let id):
             if let clip = document.audioClips.first(where: { $0.id == id }) {
                 let wave = cache.waveform(AudioLibraryManager.url(for: clip.asset))
-                drawWave(wave, sourceStart: clip.sourceStart, loops: clip.loops, start: bar.start, end: bar.end, rect, inner, colors.detail.opacity(0.8))
+                drawWave(wave, map: TimeMap(sourceStart: clip.sourceStart, duration: 1, rate: 1), loops: clip.loops, rect, inner, colors.detail.opacity(0.8))
             }
         case .title: break
         }
@@ -325,7 +337,7 @@ private struct TimelineCanvas: View {
         if bar.selection == selection { context.stroke(shape, with: .color(StudioTheme.accent), lineWidth: 2) }
     }
 
-    private func drawPictures(_ mediaID: UUID, sourceStart: Double, start: Double, end: Double, _ rect: CGRect, _ context: GraphicsContext) {
+    private func drawPictures(_ mediaID: UUID, map: TimeMap, start: Double, end: Double, _ rect: CGRect, _ context: GraphicsContext) {
         guard let item = document.media[mediaID] else { return }
         let ratio = item.height > 0 ? min(max(item.width / item.height, 0.4), 2.4) : 1
         let width = rect.height * ratio
@@ -336,7 +348,7 @@ private struct TimelineCanvas: View {
         clipped.clip(to: Path(CGRect(x: left, y: rect.minY, width: right - left, height: rect.height)))
         var x = left + max(0, ((layout.headerWidth - left) / width).rounded(.down)) * width
         while x < min(right, layout.size.width) {
-            let time = sourceStart + Double(x - left) / layout.pointsPerSecond
+            let time = max(0, map.source(at: Double(x - left) / layout.pointsPerSecond))
             if let image = cache.thumbnail(item, at: time) {
                 clipped.draw(Image(decorative: image, scale: 1), in: CGRect(x: x, y: rect.minY, width: width, height: rect.height))
             }
@@ -352,11 +364,11 @@ private struct TimelineCanvas: View {
             let rect = CGRect(x: layout.x(span.start), y: row.y, width: CGFloat(span.duration * layout.pointsPerSecond), height: row.height)
             let colors = StudioTheme.track(.voice)
             context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(colors.fill))
-            drawWave(cache.waveform(source.url), sourceStart: span.sourceStart + source.offset, loops: false, start: span.start, end: span.end, rect, context, colors.detail)
+            drawWave(cache.waveform(source.url), map: span.map.shifted(bySource: source.offset), loops: false, rect, context, colors.detail)
         }
     }
 
-    private func drawWave(_ wave: [Float], sourceStart: Double, loops: Bool, start: Double, end: Double, _ rect: CGRect, _ context: GraphicsContext, _ color: Color) {
+    private func drawWave(_ wave: [Float], map: TimeMap, loops: Bool, _ rect: CGRect, _ context: GraphicsContext, _ color: Color) {
         guard !wave.isEmpty else { return }
         let left = max(rect.minX, layout.headerWidth)
         let right = min(rect.maxX, layout.size.width)
@@ -367,7 +379,7 @@ private struct TimelineCanvas: View {
         let window = max(1, Int(Double(step) / layout.pointsPerSecond * 100))
         var path = Path()
         while x < right {
-            var index = Int((sourceStart + Double(x - rect.minX) / layout.pointsPerSecond) * 100)
+            var index = Int(map.source(at: Double(x - rect.minX) / layout.pointsPerSecond) * 100)
             if loops { index %= wave.count }
             if index >= 0, index < wave.count {
                 let level = wave[index..<min(index + window, wave.count)].max() ?? 0
@@ -405,6 +417,34 @@ private struct TimelineCanvas: View {
             path.addLine(to: CGPoint(x: x, y: 21))
             path.closeSubpath()
             context.fill(path, with: .color(StudioTheme.accent))
+        }
+    }
+
+    /// Keyframes as diamonds on the lower edge of their bar.
+    private func drawKeys(_ context: GraphicsContext) {
+        for bar in bars {
+            let times: [Double] = switch bar.selection {
+            case .clip(let id):
+                document.clips.first { $0.id == id }.map { clip in
+                    clip.transform.keys.compactMap { edl.timelineTime(of: SourcePosition(mediaID: clip.mediaID, clipID: id, time: $0.time)) }
+                } ?? []
+            case .overlay(let id): document.overlays.first { $0.id == id }?.transform.keys.map { $0.time + bar.start } ?? []
+            case .title(let id): document.titles.first { $0.id == id }?.transform.keys.map { $0.time + bar.start } ?? []
+            case .audio: []
+            }
+            let rect = layout.rect(bar)
+            for time in times {
+                let center = CGPoint(x: layout.x(time), y: rect.maxY - 6)
+                guard center.x > layout.headerWidth, center.x < layout.size.width else { continue }
+                var diamond = Path()
+                diamond.move(to: CGPoint(x: center.x, y: center.y - 5))
+                diamond.addLine(to: CGPoint(x: center.x + 5, y: center.y))
+                diamond.addLine(to: CGPoint(x: center.x, y: center.y + 5))
+                diamond.addLine(to: CGPoint(x: center.x - 5, y: center.y))
+                diamond.closeSubpath()
+                context.fill(diamond, with: .color(bar.selection == selection ? StudioTheme.accent : StudioTheme.text))
+                context.stroke(diamond, with: .color(StudioTheme.separator), lineWidth: 1)
+            }
         }
     }
 

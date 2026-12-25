@@ -109,6 +109,51 @@ enum L {
         static var play: String { tr("preview.play", "Odtwórz lub zatrzymaj") }
     }
 
+    enum Speed {
+        static var title: String { tr("speed.title", "Tempo") }
+        static var rate: String { tr("speed.rate", "Prędkość") }
+        static var curve: String { tr("speed.curve", "Przebieg") }
+        static var custom: String { tr("speed.custom", "Własny") }
+        static var addPoint: String { tr("speed.addPoint", "Dodaj punkt") }
+        static var removePoint: String { tr("speed.removePoint", "Usuń punkt") }
+        static func length(_ before: Double, _ after: Double) -> String { tr("speed.length", "Długość: %.1f s → %.1f s", before, after) }
+        static func fewFrames(_ rate: Int) -> String { tr("speed.fewFrames", "To nagranie ma %ld kl./s, więc zwolnienie będzie lekko skakać. Do płynnego zwolnienia nagrywaj w 120 lub 240 kl./s.", rate) }
+        static func shape(_ shape: SpeedShape) -> String {
+            switch shape {
+            case .constant: tr("speed.constant", "Stałe tempo")
+            case .montage: tr("speed.montage", "Szybko, potem wolno")
+            case .slowMiddle: tr("speed.slowMiddle", "Zwolnienie w środku")
+            case .fastMiddle: tr("speed.fastMiddle", "Przyspieszenie w środku")
+            case .rampUp: tr("speed.rampUp", "Rozpęd")
+            case .rampDown: tr("speed.rampDown", "Hamowanie")
+            }
+        }
+    }
+
+    enum Transform {
+        static var title: String { tr("transform.title", "Położenie i animacja") }
+        static var addKey: String { tr("transform.addKey", "Dodaj klatkę kluczową") }
+        static var removeKey: String { tr("transform.removeKey", "Usuń klatkę kluczową") }
+        static var previousKey: String { tr("transform.previousKey", "Poprzednia klatka kluczowa") }
+        static var nextKey: String { tr("transform.nextKey", "Następna klatka kluczowa") }
+        static var moves: String { tr("transform.moves", "Gotowy ruch kamery") }
+        static var scale: String { tr("transform.scale", "Rozmiar") }
+        static var x: String { tr("transform.x", "Poziomo") }
+        static var y: String { tr("transform.y", "Pionowo") }
+        static var rotation: String { tr("transform.rotation", "Obrót") }
+        static var opacity: String { tr("transform.opacity", "Krycie") }
+        static var linear: String { tr("transform.linear", "Stałe tempo między klatkami") }
+        static func move(_ move: CameraMove) -> String {
+            switch move {
+            case .pushIn: tr("move.pushIn", "Powolny najazd")
+            case .pullOut: tr("move.pullOut", "Powolny odjazd")
+            case .panLeft: tr("move.panLeft", "W lewo")
+            case .panRight: tr("move.panRight", "W prawo")
+            case .tiltUp: tr("move.tiltUp", "W górę")
+            }
+        }
+    }
+
     enum Browser {
         static func tab(_ tab: BrowserTab) -> String {
             switch tab {

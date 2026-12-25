@@ -130,13 +130,13 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         guard let position = edl.source(at: time),
               let index = clips.firstIndex(where: { $0.id == position.clipID }) else { return nil }
         let clip = clips[index]
-        guard position.time - clip.sourceStart > 0.1, clip.sourceEnd - position.time > 0.1 else { return nil }
+        guard clip.map.time(ofSource: position.time) > 0.1, clip.map.duration - clip.map.time(ofSource: position.time) > 0.1 else { return nil }
         var right = clip
         right.id = UUID()
-        right.sourceStart = position.time
+        right.trim(start: position.time)
         right.transition = ClipTransition(kind: .cut, duration: motion.defaultTransition.duration)
         right.audioOffset = 0
-        clips[index].sourceEnd = position.time
+        clips[index].trim(end: position.time)
         clips.insert(right, at: index + 1)
         return right.id
     }

@@ -13,18 +13,32 @@ final class TrackAllocator {
 
     var tracks: [AVMutableCompositionTrack] { lanes.map(\.track) }
 
-    func insert(_ source: AVAssetTrack, range: CMTimeRange, at start: CMTime) throws -> AVMutableCompositionTrack? {
-        let index: Int
-        if let free = lanes.firstIndex(where: { $0.end <= start }) {
-            index = free
-        } else {
-            guard let track = composition.addMutableTrack(withMediaType: mediaType, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
-            lanes.append((track, .zero))
-            index = lanes.count - 1
+    /// Inserts the pieces of the map one after another, each stretched to its length on the timeline.
+    /// - Parameter sourceEnd: length of the source; nothing beyond it can be read
+    func insert(_ source: AVAssetTrack, sourceEnd: Double, map: TimeMap, at seconds: Double) throws -> AVMutableCompositionTrack? {
+        let start = CMTime.timeline(seconds)
+        let available = map.sourceEnd <= sourceEnd ? map.duration : map.time(ofSource: sourceEnd)
+        guard CMTime.timeline(seconds + available) > start, let index = lane(at: start) else { return nil }
+        let track = lanes[index].track
+        for piece in map.pieces where piece.time.start < available {
+            let from = CMTime.timeline(seconds + piece.time.start)
+            let length = CMTime.timeline(seconds + min(piece.time.end, available)) - from
+            guard length > .zero else { continue }
+            let isRealTime = abs(piece.rate - 1) < 1e-6
+            let taken = isRealTime ? length : .timeline(min(piece.source.end, sourceEnd)) - .timeline(piece.source.start)
+            guard taken > .zero else { continue }
+            try track.insertTimeRange(CMTimeRange(start: .timeline(piece.source.start), duration: taken), of: source, at: from)
+            if taken != length { track.scaleTimeRange(CMTimeRange(start: from, duration: taken), toDuration: length) }
+            lanes[index].end = from + length
         }
-        try lanes[index].track.insertTimeRange(range, of: source, at: start)
-        lanes[index].end = start + range.duration
-        return lanes[index].track
+        return track
+    }
+
+    private func lane(at start: CMTime) -> Int? {
+        if let free = lanes.firstIndex(where: { $0.end <= start }) { return free }
+        guard let track = composition.addMutableTrack(withMediaType: mediaType, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+        lanes.append((track, .zero))
+        return lanes.count - 1
     }
 }
 
@@ -44,15 +58,15 @@ final class AudioMixerAndDucking {
         return mix
     }
 
-    /// - Parameter sourceEnd: length of the source; nothing beyond it can be read
-    func add(_ source: AVAssetTrack, sourceEnd: Double, sourceStart: Double, start: Double, duration: Double, gain: GainCurve) throws {
-        let length = min(duration, sourceEnd - sourceStart)
+    func add(_ source: AVAssetTrack, sourceEnd: Double, map: TimeMap, start: Double, gain: GainCurve) throws {
+        let length = map.sourceEnd <= sourceEnd ? map.duration : map.time(ofSource: sourceEnd)
         guard length > 0.005 else { return }
         let from = CMTime.timeline(start)
-        let range = CMTimeRange(start: .timeline(sourceStart), duration: .timeline(start + length) - from)
-        guard let track = try allocator.insert(source, range: range, at: from) else { return }
+        guard let track = try allocator.insert(source, sourceEnd: sourceEnd, map: map, at: start) else { return }
         let input = parameters[track.trackID] ?? {
             let input = AVMutableAudioMixInputParameters(track: track)
+            // Faster or slower speech keeps its pitch, in the preview and in the export.
+            input.audioTimePitchAlgorithm = .spectral
             parameters[track.trackID] = input
             return input
         }()
@@ -77,7 +91,7 @@ final class AudioMixerAndDucking {
             let passEnd = pass.start + pass.duration
             let loop = GainCurve.fades(start: pass.start, end: passEnd, fadeIn: pass.fadeIn, fadeOut: pass.fadeOut, volume: 1)
             let gain = loop.multiplied(by: envelope, from: pass.start, to: passEnd).multiplied(by: ducking, from: pass.start, to: passEnd)
-            try add(source, sourceEnd: sourceDuration, sourceStart: pass.sourceStart, start: pass.start, duration: pass.duration, gain: gain)
+            try add(source, sourceEnd: sourceDuration, map: TimeMap(sourceStart: pass.sourceStart, duration: pass.duration, rate: 1), start: pass.start, gain: gain)
         }
     }
 }

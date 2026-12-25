@@ -115,7 +115,7 @@ enum DuckingEnvelope {
                 let start = max(speech.start, span.sourceStart)
                 let end = min(speech.end, span.sourceEnd)
                 guard end > start, span.volume > 0 else { return nil }
-                return TimeSpan(start: span.start + start - span.sourceStart, end: span.start + end - span.sourceStart)
+                return TimeSpan(start: span.start + span.map.time(ofSource: start), end: span.start + span.map.time(ofSource: end))
             }
         })
     }

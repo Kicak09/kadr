@@ -87,8 +87,9 @@ final class RenderPipeline {
                 continue
             }
             lastFrames[segment.trackID] = frame
-            let uv = sourceTransform(segment, time: time, aspect: aspect, region: split, snapshot: snapshot)
-            try decode(frame, uv: uv, mirror: !segment.fitsWholeFrame, into: target, encoder: encoder, retained: &retained)
+            let placement = snapshot.showsOriginal ? .identity : segment.transform.value(at: segment.timeline.map.source(at: max(0, time - segment.timeline.start)))
+            let uv = placement.matrix(aspect: aspect).inverse.then(sourceTransform(segment, time: time, aspect: aspect, region: split, snapshot: snapshot))
+            try decode(frame, uv: uv, mirror: !segment.fitsWholeFrame && !placement.movesPicture, opacity: placement.opacity, into: target, encoder: encoder, retained: &retained)
             layers.append(target)
             incomingUV = uv
             incomingFrame = frame
@@ -168,7 +169,7 @@ final class RenderPipeline {
                                  region: CGRect, snapshot: RenderSnapshot) -> Affine2D {
         let local = max(0, time - segment.timeline.start)
         let zoom = snapshot.showsOriginal ? 1 : snapshot.motion.zoom(segmentIndex: segment.timeline.index, local: local, duration: segment.timeline.duration)
-        let focus = MotionEvaluator.focus(in: segment.reframePath, at: segment.timeline.sourceStart + local)
+        let focus = MotionEvaluator.focus(in: segment.reframePath, at: segment.timeline.map.source(at: local))
         let regionAspect = aspect * region.width / region.height
         let uv = segment.geometry.textureTransform(aspect: regionAspect, fits: segment.fitsWholeFrame, zoom: zoom, focus: focus)
         // Canvas point -> point inside the region left for the main track -> texture.
@@ -199,7 +200,7 @@ final class RenderPipeline {
         dispatch(.decodeFrame, [placeholder, placeholder, target], size: target, encoder: encoder)
     }
 
-    private func decode(_ buffer: CVPixelBuffer, uv: Affine2D, mirror: Bool, into target: any MTLTexture,
+    private func decode(_ buffer: CVPixelBuffer, uv: Affine2D, mirror: Bool, opacity: Double = 1, into target: any MTLTexture,
                         encoder: any MTLComputeCommandEncoder, retained: inout [CVMetalTexture]) throws {
         let color = FrameColor(buffer: buffer)
         let formats = color.planeFormats
@@ -211,6 +212,7 @@ final class RenderPipeline {
             planes.append(texture)
         }
         var uniforms = color.uniforms(uv: uv, mirror: mirror)
+        uniforms.opacity = Float(opacity)
         encoder.setBytes(&uniforms, length: MemoryLayout<KadrDecodeUniforms>.stride, index: 0)
         dispatch(.decodeFrame, [planes[0], planes.count > 1 ? planes[1] : planes[0], target], size: target, encoder: encoder)
     }
@@ -377,8 +379,12 @@ final class RenderPipeline {
 
     private func composite(_ text: RenderSnapshot.Text, over image: any MTLTexture, time: Double, snapshot: RenderSnapshot,
                            mask: (any MTLTexture)?, maskUV: Affine2D, encoder: any MTLComputeCommandEncoder) throws -> any MTLTexture {
-        guard let bitmap = captionRenderer.render(cue: text.cue, style: text.style, time: time, canvasWidth: image.width,
-                                                  canvasHeight: image.height, aspect: snapshot.aspect, motion: snapshot.motion.settings),
+        let placement = text.transform.value(at: time - text.cue.start)
+        // Enlarged text is drawn larger instead of being stretched. One size for the whole movement.
+        let detail = min(max(text.transform.largestScale, 1), 2)
+        let drawn = (width: Int((Double(image.width) * detail).rounded()), height: Int((Double(image.height) * detail).rounded()))
+        guard let bitmap = captionRenderer.render(cue: text.cue, style: text.style, time: time, canvasWidth: drawn.width,
+                                                  canvasHeight: drawn.height, aspect: snapshot.aspect, motion: snapshot.motion.settings),
               let texture = pool.texture(width: bitmap.width, height: bitmap.height, format: .bgra8Unorm, cpuWritable: true) else { return image }
         bitmap.data.withUnsafeBytes { bytes in
             guard let base = bytes.baseAddress else { return }
@@ -386,8 +392,14 @@ final class RenderPipeline {
                             withBytes: base, bytesPerRow: bitmap.bytesPerRow)
         }
         let result = try makeTexture(image.width, image.height)
+        // Canvas pixel -> 0...1 -> before the movement -> pixel of the bitmap.
+        let place = Affine2D.scale(1 / Double(image.width), 1 / Double(image.height))
+            .then(placement.matrix(aspect: Double(image.width) / Double(image.height), pivot: (0.5, text.style.verticalPosition)).inverse)
+            .then(.scale(Double(drawn.width), Double(drawn.height)))
+            .then(.translation(-Double(bitmap.x), -Double(bitmap.y)))
         var uniforms = KadrTextUniforms(
-            origin: SIMD2(Float(bitmap.x), Float(bitmap.y)), opacity: 1, isBehindSpeaker: mask == nil ? 0 : 1,
+            textMatrix: SIMD4(Float(place.a), Float(place.b), Float(place.c), Float(place.d)), textOffset: SIMD2(Float(place.tx), Float(place.ty)),
+            opacity: Float(placement.opacity), isBehindSpeaker: mask == nil ? 0 : 1,
             maskMatrix: SIMD4(Float(maskUV.a), Float(maskUV.b), Float(maskUV.c), Float(maskUV.d)),
             maskOffset: SIMD2(Float(maskUV.tx), Float(maskUV.ty)))
         encoder.setBytes(&uniforms, length: MemoryLayout<KadrTextUniforms>.stride, index: 0)
@@ -406,8 +418,10 @@ final class RenderPipeline {
         guard source.width > 0, source.height > 0 else { return image }
         var rect = Self.overlayRect(layout: clip.layout, scale: clip.frame.scale, sourceAspect: source.width / source.height,
                                     canvas: canvas, insets: snapshot.aspect.safeInsets)
-        // Content is decoded at its resting size, so the entry animation does not resample it every frame.
-        let content = try makeTexture(Int(rect.width.rounded()), Int(rect.height.rounded()))
+        let placement = clip.transform.value(at: time - clip.start)
+        // Content is decoded at one size for the whole movement, so it is not resampled every frame.
+        let detail = min(max(clip.transform.largestScale, 1), 2)
+        let content = try makeTexture(Int((rect.width * detail).rounded()), Int((rect.height * detail).rounded()))
         let uv = overlay.geometry.textureTransform(aspect: rect.width / rect.height, fits: false)
         if let trackID = overlay.trackID {
             guard let frame = sourceFrame(trackID) ?? lastFrames[trackID] else { return image }
@@ -431,14 +445,17 @@ final class RenderPipeline {
             if clip.layout == .splitSide { rect.origin.x += canvas.width / 2 * hidden } else { rect.origin.y += canvas.height / 2 * hidden }
             presence = (1, 1)
         }
-        let scaled = rect.insetBy(dx: rect.width * (1 - presence.scale) / 2, dy: rect.height * (1 - presence.scale) / 2)
+        let scale = presence.scale * placement.scale
+        let scaled = rect.insetBy(dx: rect.width * (1 - scale) / 2, dy: rect.height * (1 - scale) / 2)
+            .offsetBy(dx: placement.x * canvas.width, dy: placement.y * canvas.height)
+        let angle = placement.rotation * .pi / 180
         let isFramed = !isSplit && !isFullscreen
         var uniforms = KadrOverlayUniforms(
             rect: SIMD4(Float(scaled.minX), Float(scaled.minY), Float(scaled.width), Float(scaled.height)),
             cornerRadius: isFramed ? Float(clip.frame.cornerRadius * min(scaled.width, scaled.height)) : 0,
             shadow: isFramed ? Float(clip.frame.shadow) : 0,
             borderWidth: isFramed && clip.frame.hasBorder ? max(1, Float(min(canvas.width, canvas.height)) / 1080) : 0,
-            opacity: Float(presence.opacity))
+            opacity: Float(presence.opacity * placement.opacity), axis: SIMD2(Float(cos(angle)), Float(sin(angle))))
         encoder.setBytes(&uniforms, length: MemoryLayout<KadrOverlayUniforms>.stride, index: 0)
         let result = try makeTexture(image.width, image.height)
         dispatch(.compositeOverlay, [image, graded, result], size: result, encoder: encoder)
@@ -579,6 +596,7 @@ struct FrameColor {
         uniforms.transfer = transfer
         uniforms.isRGB = layout == .rgb ? 1 : 0
         uniforms.mirrorEdges = mirror ? 1 : 0
+        uniforms.opacity = 1
         return uniforms
     }
 }

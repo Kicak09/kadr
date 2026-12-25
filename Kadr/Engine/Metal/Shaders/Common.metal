@@ -10,9 +10,17 @@ kernel void decodeFrame(texture2d<float, access::sample> plane0 [[texture(0)]],
                         uint2 gid [[thread_position_in_grid]]) {
     float2 position = (float2(gid) + 0.5) / float2(output.get_width(), output.get_height());
     float2 uv = applyAffine(u.uvMatrix, u.uvOffset, position);
-    if (u.mirrorEdges == 0 && (any(uv < 0.0) || any(uv > 1.0))) {
-        output.write(float4(0, 0, 0, 1), gid);
-        return;
+    float coverage = u.opacity;
+    if (u.mirrorEdges == 0) {
+        // Distance to the border in output pixels gives smooth edges at any angle.
+        float2 perPixel = float2(abs(u.uvMatrix.x) / output.get_width() + abs(u.uvMatrix.z) / output.get_height(),
+                                 abs(u.uvMatrix.y) / output.get_width() + abs(u.uvMatrix.w) / output.get_height());
+        float2 inside = min(uv, 1.0 - uv) / max(perPixel, 1e-9) + 0.5;
+        coverage *= saturate(min(inside.x, inside.y));
+        if (coverage <= 0.0) {
+            output.write(float4(0, 0, 0, 1), gid);
+            return;
+        }
     }
     uv = mirrorToEdge(uv);
 
@@ -39,7 +47,7 @@ kernel void decodeFrame(texture2d<float, access::sample> plane0 [[texture(0)]],
     } else {
         linear = max(u.toRec709 * srgbToLinear(rgb), 0.0);
     }
-    output.write(float4(linear * alpha, alpha), gid);
+    output.write(float4(linear * alpha * coverage, alpha), gid);
 }
 
 // MARK: Separable blur

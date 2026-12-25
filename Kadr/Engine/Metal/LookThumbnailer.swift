@@ -18,7 +18,7 @@ actor LookThumbnailer {
             var snapshot = RenderSnapshot()
             snapshot.look = look
             snapshot.segments = [RenderSnapshot.Segment(
-                timeline: TimelineSegment(index: 0, clipID: UUID(), mediaID: UUID(), sourceStart: 0, sourceEnd: 1, start: 0,
+                timeline: TimelineSegment(index: 0, clipID: UUID(), mediaID: UUID(), map: TimeMap(sourceStart: 0, sourceEnd: 1), start: 0,
                                           transition: ClipTransition(), isClipStart: true),
                 trackID: 1, geometry: SourceGeometry(naturalWidth: Double(image.value.width), naturalHeight: Double(image.value.height)),
                 fitsWholeFrame: false, reframePath: [])]

@@ -92,10 +92,8 @@ enum CompositionBuilder {
             let entry = try await cache.entry(for: AppFolders.media.appendingPathComponent(item.fileName))
             guard let source = entry.video else { throw KadrError.noVideoTrack }
             let start = CMTime.timeline(segment.start)
-            var length = CMTime.timeline(segment.end) - start
             // The picture is often a few milliseconds shorter than the sound.
-            length = min(length, .timeline(entry.videoEnd - segment.sourceStart))
-            guard length > .zero, let track = try video.insert(source, range: CMTimeRange(start: .timeline(segment.sourceStart), duration: length), at: start) else { continue }
+            guard let track = try video.insert(source, sourceEnd: entry.videoEnd, map: segment.map, at: segment.start) else { continue }
             var snapped = segment
             snapped.start = start.seconds
             segments.append(RenderSnapshot.Segment(
@@ -119,8 +117,8 @@ enum CompositionBuilder {
                   let track = voice.entry.audio else { continue }
             let gain = GainCurve.fades(start: span.start, end: span.end, fadeIn: span.fadeIn, fadeOut: span.fadeOut,
                                        volume: span.volume * document.voice.volume)
-            try mixer.add(track, sourceEnd: voice.entry.audioEnd, sourceStart: span.sourceStart + voice.offset,
-                          start: span.start, duration: span.duration, gain: gain)
+            try mixer.add(track, sourceEnd: voice.entry.audioEnd, map: span.map.shifted(bySource: voice.offset),
+                          start: span.start, gain: gain)
         }
 
         // Inserts
@@ -136,13 +134,11 @@ enum CompositionBuilder {
             let entry = try await cache.entry(for: url)
             guard let source = entry.video else { continue }
             var clip = clip
-            clip.duration = min(clip.duration, entry.videoEnd - clip.sourceStart, edl.duration - clip.start)
-            let start = CMTime.timeline(clip.start)
-            let range = CMTimeRange(start: .timeline(clip.sourceStart), duration: .timeline(clip.end) - start)
-            guard range.duration > .zero, let track = try video.insert(source, range: range, at: start) else { continue }
+            clip.duration = min(clip.duration, (entry.videoEnd - clip.sourceStart) / clip.speed.rate, edl.duration - clip.start)
+            guard clip.duration > 0.01, let track = try video.insert(source, sourceEnd: entry.videoEnd, map: clip.map, at: clip.start) else { continue }
             overlays.append(.init(clip: clip, trackID: track.trackID, imageURL: nil, geometry: entry.geometry))
             if clip.volume > 0, let audio = entry.audio {
-                try mixer.add(audio, sourceEnd: entry.audioEnd, sourceStart: clip.sourceStart, start: clip.start, duration: clip.duration,
+                try mixer.add(audio, sourceEnd: entry.audioEnd, map: clip.map, start: clip.start,
                               gain: .fades(start: clip.start, end: clip.end, fadeIn: 0.2, fadeOut: 0.25, volume: clip.volume))
             }
         }
@@ -209,7 +205,15 @@ enum CompositionBuilder {
 
     static func snapshot(_ document: ProjectDocument, build: TimelineBuild, lut: CubeLUT?, options: RenderOptions) -> RenderSnapshot {
         var snapshot = RenderSnapshot()
-        snapshot.segments = build.segments
+        let clips = Dictionary(document.clips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        snapshot.segments = build.segments.map { segment in
+            var segment = segment
+            if let live = clips[segment.timeline.clipID] {
+                segment.fitsWholeFrame = live.fitsWholeFrame
+                segment.transform = live.transform
+            }
+            return segment
+        }
         // Layout and frame come from the live document: they need no new tracks.
         let current = Dictionary(document.overlays.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         snapshot.overlays = build.overlays.map { overlay in
@@ -217,13 +221,14 @@ enum CompositionBuilder {
             if let live = current[clip.id] {
                 clip.layout = live.layout
                 clip.frame = live.frame
+                clip.transform = live.transform
             }
             return RenderSnapshot.Overlay(clip: clip, trackID: overlay.trackID, imageURL: overlay.imageURL, geometry: overlay.geometry,
                                           appliesLook: overlay.trackID != nil && clip.frame.appliesLook)
         }
         snapshot.captions = document.captionsVisible ? document.captionCues(using: document.edl) : []
         snapshot.captionStyle = document.captionStyle
-        snapshot.titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style) }
+        snapshot.titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform) }
         snapshot.look = document.look.scaled(document.lookIntensity)
         snapshot.lut = lut
         snapshot.motion = MotionEvaluator(settings: document.motion)

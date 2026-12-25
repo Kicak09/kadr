@@ -60,6 +60,7 @@ private struct PreviewArea: View {
                 ZStack {
                     MetalPreviewView(engine: state.preview)
                     if state.showsSafeZones { SafeZoneOverlay(aspect: state.document.aspect) }
+                    TransformGestureLayer()
                     CompareSplitHandle()
                     if state.preview.isBuilding { ProgressView().controlSize(.large) }
                     if let error = state.preview.errorMessage {

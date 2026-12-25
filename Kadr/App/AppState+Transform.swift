@@ -1,0 +1,102 @@
+import Foundation
+
+/// Placement, keyframes and speed of the selected element.
+extension AppState {
+    /// `nil` for sounds and without a selection.
+    var selectedTransform: TransformTrack? {
+        switch selection {
+        case .clip(let id): document.clips.first { $0.id == id }?.transform
+        case .overlay(let id): document.overlays.first { $0.id == id }?.transform
+        case .title(let id): document.titles.first { $0.id == id }?.transform
+        case .audio, nil: nil
+        }
+    }
+
+    /// The playhead in the time of the element's keys, kept inside of the element.
+    var transformTime: Double {
+        let now = preview.currentTime
+        switch selection {
+        case .clip(let id):
+            guard let clip = document.clips.first(where: { $0.id == id }) else { return 0 }
+            let pieces = edl.segments.filter { $0.clipID == id }
+            guard let first = pieces.first, let last = pieces.last else { return clip.sourceStart }
+            if now <= first.start { return first.sourceStart }
+            if now >= last.end { return last.sourceEnd }
+            // During a transition the next clip is already on top; the selected one still counts.
+            let piece = pieces.last { $0.start <= now } ?? first
+            return min(piece.map.source(at: now - piece.start), piece.sourceEnd)
+        case .overlay(let id):
+            return document.overlays.first { $0.id == id }.map { min(max(now - $0.start, 0), $0.duration) } ?? 0
+        case .title(let id):
+            return document.titles.first { $0.id == id }.map { min(max(now - $0.start, 0), $0.duration) } ?? 0
+        case .audio, nil: return 0
+        }
+    }
+
+    func editTransform(_ key: String? = nil, _ change: (inout TransformTrack) -> Void) {
+        guard let selection else { return }
+        edit(key) { document in
+            switch selection {
+            case .clip(let id): document.clips.update(id) { change(&$0.transform) }
+            case .overlay(let id): document.overlays.update(id) { change(&$0.transform) }
+            case .title(let id): document.titles.update(id) { change(&$0.transform) }
+            case .audio: break
+            }
+        }
+    }
+
+    /// Changes the placement at the playhead: the resting one, or the keyframe there.
+    func placeSelection(_ key: String, _ change: (inout FrameTransform) -> Void) {
+        let time = transformTime
+        editTransform(key) { $0.change(at: time, change) }
+    }
+
+    func applyCameraMove(_ move: CameraMove) {
+        let range: TimeSpan? = switch selection {
+        case .clip(let id): document.clips.first { $0.id == id }?.sourceRange
+        case .overlay(let id): document.overlays.first { $0.id == id }.map { TimeSpan(start: 0, end: $0.duration) }
+        case .title(let id): document.titles.first { $0.id == id }.map { TimeSpan(start: 0, end: $0.duration) }
+        case .audio, nil: nil
+        }
+        guard let range else { return }
+        editTransform { $0 = move.track(from: range.start, to: range.end) }
+    }
+
+    /// Moves the playhead to the next or previous keyframe.
+    func seekToKey(forward: Bool) {
+        guard let track = selectedTransform else { return }
+        let now = preview.currentTime
+        let times = keyTimes(of: track).sorted()
+        let target = forward ? times.first { $0 > now + 0.02 } : times.last { $0 < now - 0.02 }
+        if let target { preview.seek(to: target) }
+    }
+
+    private func keyTimes(of track: TransformTrack) -> [Double] {
+        switch selection {
+        case .clip(let id):
+            guard let mediaID = document.clips.first(where: { $0.id == id })?.mediaID else { return [] }
+            return track.keys.compactMap { edl.timelineTime(of: SourcePosition(mediaID: mediaID, clipID: id, time: $0.time)) }
+        case .overlay(let id): return track.keys.map { $0.time + (document.overlays.first { $0.id == id }?.start ?? 0) }
+        case .title(let id): return track.keys.map { $0.time + (document.titles.first { $0.id == id }?.start ?? 0) }
+        case .audio, nil: return []
+        }
+    }
+
+    // MARK: Speed
+
+    func setSpeed(_ speed: ClipSpeed, of id: UUID) {
+        edit("speed-\(id)") { document in
+            document.editTimeline { $0.clips.update(id) { $0.speed = speed } }
+        }
+    }
+
+    /// An insert keeps showing the same material, so it gets shorter or longer.
+    func setOverlaySpeed(_ rate: Double, of id: UUID) {
+        edit("speed-\(id)") { document in
+            document.overlays.update(id) { clip in
+                clip.duration = max(0.15, clip.duration * clip.speed.rate / rate)
+                clip.speed.rate = rate
+            }
+        }
+    }
+}

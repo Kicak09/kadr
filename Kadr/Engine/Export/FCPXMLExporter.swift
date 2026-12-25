@@ -38,7 +38,7 @@ enum FCPXMLExporter {
             let start = frames(segment.start + segment.transition.duration / 2)
             if let last = pieces.indices.last { pieces[last].end = start }
             pieces.append(Piece(segment: segment, start: start, end: frames(segment.end),
-                                source: frames(segment.sourceStart + segment.transition.duration / 2)))
+                                source: segment.map.isRealTime ? frames(segment.map.source(at: segment.transition.duration / 2)) : 0))
         }
         pieces.removeAll { $0.end <= $0.start }
 
@@ -50,7 +50,7 @@ enum FCPXMLExporter {
                 let half = max(1, frames(segment.transition.duration / 2))
                 spine += "                    <transition name=\"Cross Dissolve\" offset=\"\(time(piece.start - half))\" duration=\"\(time(half * 2))\"/>\n"
             }
-            var children = ""
+            var children = segment.map.isRealTime ? "" : timeMap(segment, from: Double(piece.start) / Double(rate), to: Double(piece.end) / Double(rate))
             let isLastPiece = index == pieces.count - 1
             for overlay in document.overlays {
                 let start = frames(overlay.start)
@@ -90,6 +90,15 @@ enum FCPXMLExporter {
         </fcpxml>
 
         """
+    }
+
+    /// Speed changes. A clip with a time map counts its own time from 0.
+    private static func timeMap(_ segment: TimelineSegment, from: Double, to: Double) -> String {
+        let part = segment.map.window(from - segment.start, to - segment.start)
+        let points = part.knots.map { knot in
+            "                            <timept time=\"\(Int((knot.time * 90_000).rounded()))/90000s\" value=\"\(Int((knot.source * 90_000).rounded()))/90000s\" interp=\"linear\"/>\n"
+        }
+        return "                        <timeMap>\n" + points.joined() + "                        </timeMap>\n"
     }
 
     static func escape(_ text: String) -> String {
