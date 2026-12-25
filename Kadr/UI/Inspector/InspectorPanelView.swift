@@ -95,18 +95,19 @@ private struct SelectionInspector: View {
         }
     }
 
-    private func overlay(_ overlay: OverlayClip) -> some View {
+    @ViewBuilder private func overlay(_ overlay: OverlayClip) -> some View {
+        if state.document.media[overlay.mediaID]?.kind == .image { ElementColorSection(clip: overlay) }
+        if !overlay.layout.isSplit { ElementAnimationSection(clip: overlay) }
         InspectorSection(title: state.document.media[overlay.mediaID]?.title ?? L.Timeline.overlays, hint: L.Timeline.overlaysHint) {
             Button { state.beginCrop() } label: { Label(L.Crop.title, systemImage: "crop").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             MenuRow(title: L.Timeline.layout, selection: bind(\.overlays, overlay, \.layout), options: OverlayLayout.allCases, label: L.Timeline.layoutName)
             if overlay.layout != .fullscreen, !overlay.layout.isSplit {
-                ParameterSlider(title: L.Timeline.size, value: bind(\.overlays, overlay, \.frame.scale), range: 0.4...1, neutral: 0.82, format: ParameterSlider.percent)
+                ParameterSlider(title: L.Timeline.size, value: bind(\.overlays, overlay, \.frame.scale), range: 0.05...1, neutral: 0.82, format: ParameterSlider.percent)
                 ParameterSlider(title: L.Timeline.corners, value: bind(\.overlays, overlay, \.frame.cornerRadius), range: 0...0.15, neutral: 0.05) { String(format: "%.0f", $0 * 100) }
                 ParameterSlider(title: L.Timeline.shadow, value: bind(\.overlays, overlay, \.frame.shadow), range: 0...1, neutral: 0.45, format: ParameterSlider.percent)
                 ToggleRow(title: L.Timeline.border, isOn: bind(\.overlays, overlay, \.frame.hasBorder))
             }
             ToggleRow(title: L.Timeline.lightOnly, isOn: Binding(get: { overlay.blend == .screen }, set: { isOn in state.edit { $0.overlays.update(overlay.id) { $0.blend = isOn ? .screen : nil } } }))
-            ToggleRow(title: L.Timeline.springIn, isOn: bind(\.overlays, overlay, \.frame.springIn))
             ToggleRow(title: L.Timeline.appliesLook, isOn: bind(\.overlays, overlay, \.frame.appliesLook))
             if state.document.media[overlay.mediaID]?.kind == .video {
                 SpeedSlider(rate: Binding(get: { overlay.speed.rate }, set: { state.setOverlaySpeed($0, of: overlay.id) }))
@@ -124,6 +125,13 @@ private struct SelectionInspector: View {
             ToggleRow(title: L.Timeline.titleBehind, isOn: Binding(
                 get: { title.style.animation == .behindSpeakerChapter },
                 set: { isBehind in state.edit { $0.titles.update(title.id) { $0.style.animation = isBehind ? .behindSpeakerChapter : .fadeLift } } }))
+            MenuRow(title: L.Animation.loop, selection: Binding(get: { title.loop ?? .none }, set: { loop in state.edit { $0.titles.update(title.id) { $0.loop = loop == .none ? nil : loop } }; state.playElement(from: title.start) }),
+                    options: ElementLoop.allCases, label: L.Animation.loopName)
+            if title.text.contains(where: \.isNumber) {
+                ToggleRow(title: L.Animation.countsUp, isOn: Binding(get: { title.countsUp == true }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.countsUp = isOn ? true : nil } } }))
+            }
+            MatchFilmButton()
+            SaveTemplateButton(suggestion: title.text) { state.saveTemplate(title, named: $0) }
             ParameterSlider(title: L.Timeline.duration, value: bind(\.titles, title, \.duration), range: 0.5...12, format: ParameterSlider.seconds)
         }
     }

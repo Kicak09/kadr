@@ -29,6 +29,39 @@ final class PackTests: XCTestCase {
         }
     }
 
+    func testThemedPacksAreComplete() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Packs")
+        let folder = FileManager.default.fileExists(atPath: root.path) ? root : URL(fileURLWithPath: "/home/user/kadr/Packs")
+        let builtIn: Set<String> = ["EB Garamond", "Plus Jakarta Sans", "Inter"]
+        for id in ["nauka", "warsztat", "swiatlo", "zima"] {
+            let archive = try ZipArchive(Data(contentsOf: folder.appendingPathComponent("\(id).kadrpack")))
+            let pack = try AssetPack.decode(XCTUnwrap(archive.contents(of: "pack.json")))
+            XCTAssertEqual(pack.id, id)
+            XCTAssertEqual(pack.titles.count, 8)
+            XCTAssertGreaterThanOrEqual(pack.graphics.count, 15)
+            let fonts = builtIn.union(pack.fonts.map(\.name))
+            for style in pack.titles.map(\.style) + pack.styles.flatMap({ [$0.captionStyle, $0.titleStyle] }) {
+                XCTAssertTrue(fonts.contains(style.fontID) && fonts.contains(style.accentFontID), "\(id): \(style.fontID)")
+            }
+            XCTAssertTrue(pack.titles.contains { $0.style.boxColor != nil })
+            let tables = pack.looks.compactMap(\.look.lutFileName) + pack.styles.compactMap(\.look.lutFileName)
+            for file in pack.fonts.map(\.file) + pack.graphics.map(\.file) + pack.effects.flatMap({ [$0.file, $0.picture] }) + tables {
+                XCTAssertGreaterThan(try XCTUnwrap(archive.contents(of: file), file).count, 500, file)
+            }
+            // What the app writes after unpacking can be read again.
+            XCTAssertEqual(try AssetPack.decode(JSONEncoder().encode(pack)), pack)
+        }
+    }
+
+    func testOldStylesHaveNoLabelAndCapitalsArePolish() throws {
+        let old = try JSONDecoder().decode(CaptionStyle.self, from: JSONEncoder().encode(CaptionStyle()))
+        XCTAssertNil(old.boxColor)
+        var style = old
+        style.isUppercase = true
+        let cue = CaptionCue(id: UUID(), words: [CaptionWord(id: UUID(), text: "żółć", start: 0, end: 1, isEmphasized: false)], start: 0, end: 1)
+        XCTAssertEqual(style.cased(cue).words[0].text, "ŻÓŁĆ")
+    }
+
     func testRejectsDamagedAndForeignFiles() throws {
         XCTAssertThrowsError(try ZipArchive(Data("not a pack at all, just a longer piece of text".utf8)))
         XCTAssertThrowsError(try ZipArchive(analog().prefix(5000)))
@@ -52,5 +85,19 @@ final class PackTests: XCTestCase {
         document.rewrite(cue, as: "Napis")
         XCTAssertEqual(document.media[item.id]?.transcript.map(\.text), ["Napis"])
         XCTAssertEqual(document.media[item.id]?.transcript.last?.end, 2.9)
+    }
+
+    func testWrittenArchivesCanBeRead() throws {
+        XCTAssertEqual(ZipWriter.checksum(Data("123456789".utf8)), 0xCBF4_3926)
+        let files: [(name: String, data: Data)] = [("pack.json", Data("{}".utf8)), ("graphics/żółw.png", Data((0..<5000).map { UInt8($0 % 251) }))]
+        let archive = try ZipArchive(ZipWriter.archive(files))
+        for file in files { XCTAssertEqual(try archive.contents(of: file.name), file.data) }
+    }
+
+    func testSearchForgivesEndingsAndAccents() {
+        XCTAssertTrue(LibrarySearch("strzalki").matches(["Strzałka w lewo"]))
+        XCTAssertTrue(LibrarySearch("lewo strzałka").matches(["Strzałka w lewo"]))
+        XCTAssertFalse(LibrarySearch("strzałka prosta").matches(["Strzałka w lewo"]))
+        XCTAssertTrue(LibrarySearch("Łuk").matches(["łuk biały"]))
     }
 }

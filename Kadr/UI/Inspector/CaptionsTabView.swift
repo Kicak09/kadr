@@ -66,6 +66,7 @@ struct CaptionsTabView: View {
                     Text("\(L.Captions.words): \(style.maxWordsPerCue)").font(.system(size: 12))
                 }
             }
+            FilmSwatches(color: style.boxColor == nil ? bind(\.textColor) : Binding(get: { style.boxColor ?? .butter }, set: { color in bind(\.boxColor).wrappedValue = color; bind(\.textColor).wrappedValue = FilmPalette.ink(on: color) }))
             colorPicker(L.Captions.textColor, bind(\.textColor))
             colorPicker(L.Captions.accentColor, bind(\.accentColor))
             ToggleRow(title: L.Captions.box, isOn: Binding(get: { style.boxColor != nil }, set: { bind(\.boxColor).wrappedValue = $0 ? RGBAColor(hex: 0xFFD400) : nil }))

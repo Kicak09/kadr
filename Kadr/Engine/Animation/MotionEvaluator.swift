@@ -39,14 +39,4 @@ struct MotionEvaluator: Sendable {
         let t = CubicBezierCurve.easeInOut.value(at: (time - a.time) / max(b.time - a.time, 1e-9))
         return (a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
     }
-
-    /// Entry and exit of an overlay: opacity 0...1 and scale around its centre.
-    func overlayPresence(local: Double, duration: Double, springIn: Bool) -> (opacity: Double, scale: Double) {
-        let fadeIn = CubicBezierCurve.easeOut.value(at: local / 0.35)
-        let fadeOut = CubicBezierCurve.easeInOut.value(at: (duration - local) / 0.28)
-        guard springIn else { return (min(fadeIn, fadeOut), 1) }
-        let arrive = settings.spring.solver.value(at: local)
-        let drift = 0.015 * min(max(local / max(duration, 0.01), 0), 1)
-        return (min(fadeIn, fadeOut), 0.94 + 0.06 * arrive + drift)
-    }
 }

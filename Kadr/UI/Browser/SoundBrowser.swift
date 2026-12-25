@@ -43,7 +43,7 @@ struct SoundBrowser: View {
                             Text(name)
                                 .font(.system(size: 12, weight: .semibold)).padding(.horizontal, 10)
                                 .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading).background(StudioTheme.bar)
-                            ForEach(sounds.filter { section($0) == name }) { row($0, library) }
+                            ForEach(sounds.filter { section($0) == name }) { SoundRow(sound: $0) }
                         }
                     }
                 }
@@ -64,8 +64,14 @@ struct SoundBrowser: View {
     private func unique(_ names: [String]) -> [String] {
         names.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
+}
 
-    private func row(_ sound: LibrarySound, _ library: AudioLibraryManager) -> some View {
+struct SoundRow: View {
+    let sound: LibrarySound
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        let library = state.audioLibrary
         let isPlaying = library.playingID == sound.id
         let isFavorite = library.favorites.contains(sound.id)
         return HStack(spacing: 0) {

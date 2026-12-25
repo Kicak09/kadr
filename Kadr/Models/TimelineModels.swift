@@ -183,10 +183,19 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var isMirrored: Bool?
     /// `nil` = covers the film
     var blend: OverlayBlend?
+    /// `nil` = the plain entrance of `frame.springIn`
+    var animation: ElementAnimation?
+    /// One colour for the whole shape; light and dark parts stay. `nil` = as drawn
+    var tint: RGBAColor?
     var speed = ClipSpeed()
     var transform = TransformTrack()
     var cutout = Cutout()
     var end: Double { start + duration }
+
+    /// What is played, with older films included.
+    var motion: ElementAnimation {
+        animation ?? ElementAnimation(entrance: frame.springIn && layout != .fullscreen ? .soft : .fade, length: 0.35)
+    }
 }
 
 struct TimelineMarker: Codable, Sendable, Equatable, Identifiable {

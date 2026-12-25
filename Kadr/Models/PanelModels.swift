@@ -7,6 +7,6 @@ enum WorkspacePage: String, CaseIterable, Identifiable {
 }
 
 enum BrowserTab: String, CaseIterable, Identifiable {
-    case looks, styles, media, sounds
+    case looks, styles, packs, media, sounds
     var id: String { rawValue }
 }

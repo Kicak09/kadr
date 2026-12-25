@@ -61,3 +61,41 @@ struct ZipArchive {
         return (0..<bytes).reduce(0) { $0 | Int(data[position + $1]) << (8 * $1) }
     }
 }
+
+/// Writes a ZIP without compression; pictures and sounds are compressed already.
+enum ZipWriter {
+    static func archive(_ files: [(name: String, data: Data)]) -> Data {
+        var body = Data()
+        var directory = Data()
+        for file in files {
+            let name = Data(file.name.utf8)
+            // Version, UTF-8 names, stored, no time, 1 January 1980
+            var facts = Data()
+            for (value, count) in [(20, 2), (0x0800, 2), (0, 2), (0, 2), (0x21, 2), (Int(checksum(file.data)), 4), (file.data.count, 4), (file.data.count, 4), (name.count, 2), (0, 2)] {
+                facts.append(bytes(value, count))
+            }
+            directory.append(bytes(0x0201_4b50, 4))
+            directory.append(bytes(20, 2))
+            directory.append(facts)
+            for (value, count) in [(0, 2), (0, 2), (0, 2), (0, 4), (body.count, 4)] { directory.append(bytes(value, count)) }
+            directory.append(name)
+            body.append(bytes(0x0403_4b50, 4))
+            body.append(facts)
+            body.append(name)
+            body.append(file.data)
+        }
+        var end = Data()
+        for (value, count) in [(0x0605_4b50, 4), (0, 4), (files.count, 2), (files.count, 2), (directory.count, 4), (body.count, 4), (0, 2)] { end.append(bytes(value, count)) }
+        return body + directory + end
+    }
+
+    private static func bytes(_ value: Int, _ count: Int) -> Data { Data((0..<count).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }) }
+
+    private static let table: [UInt32] = (0..<256).map { index in
+        (0..<8).reduce(UInt32(index)) { value, _ in value & 1 == 1 ? 0xEDB8_8320 ^ (value >> 1) : value >> 1 }
+    }
+
+    static func checksum(_ data: Data) -> UInt32 {
+        ~data.reduce(UInt32.max) { table[Int(($0 ^ UInt32($1)) & 0xFF)] ^ ($0 >> 8) }
+    }
+}

@@ -49,6 +49,8 @@ struct RenderSnapshot: Sendable {
         var cue: CaptionCue
         var style: CaptionStyle
         var transform = TransformTrack()
+        var loop = ElementLoop.none
+        var countsUp = false
     }
 
     var segments: [Segment] = []

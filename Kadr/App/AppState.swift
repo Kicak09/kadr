@@ -68,6 +68,18 @@ final class AppState {
     }
     var inspectorTab = InspectorTab.color
     var browserTab = BrowserTab.looks
+    /// The pack that the panel "Paczki" shows; the first one when `nil`.
+    var openPackID: String?
+    /// Colours found in the film, the strongest first
+    var filmColors: [RGBAColor] = []
+    @ObservationIgnored var loadedColorsKey = ""
+    @ObservationIgnored var matchIndex = 0
+    /// Fixed colours of the user, offered next to those of the film
+    var ownColors = UserDefaults.standard.data(forKey: "ownColors").flatMap { try? JSONDecoder().decode([RGBAColor].self, from: $0) } ?? []
+    var ownPackFile: URL?
+    /// New shapes and texts from packs take a colour from the film.
+    var matchesFilm = UserDefaults.standard.bool(forKey: "matchesFilm") { didSet { UserDefaults.standard.set(matchesFilm, forKey: "matchesFilm") } }
+    var openPack: AssetPack? { packs.first { $0.id == openPackID } ?? packs.first }
     /// Narrow windows have room for one side panel; this one puts the browser there.
     var showsBrowser = false
     var pointsPerSecond = 60.0
@@ -453,6 +465,7 @@ final class AppState {
         }
         edit { $0.titles.append(title) }
         selection = .title(title.id)
+        showElement(startingAt: time, duration: title.duration)
     }
 
     func moveClip(_ id: UUID, by offset: Int) {
@@ -850,6 +863,14 @@ final class AppState {
         save()
         guard let saved = Self.loadProject(id) else { message = L.Project.cannotOpen; return }
         open(saved)
+    }
+
+    /// Saves the open film and shows a new one.
+    func openNew(_ project: ProjectDocument) {
+        save()
+        // The running import made this film, so it must not be cancelled.
+        jobTask = nil
+        open(project)
     }
 
     private func open(_ project: ProjectDocument) {

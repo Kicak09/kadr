@@ -10,6 +10,7 @@ struct ColorFilmTabView: View {
         InspectorSection(title: L.Color.wheels) { ColorWheelsView() }
         InspectorSection(title: L.Color.basic) {
             ParameterSlider(title: L.Color.intensity, value: state.binding(\.lookIntensity), range: 0...1, neutral: 1, format: ParameterSlider.percent)
+            if state.document.look != .neutral { SaveTemplateButton(suggestion: L.Packs.looks) { state.saveLook(named: $0) } }
             slider(L.Color.exposure, \.exposureEV, -2...2) { String(format: "%+.2f", $0) }
             slider(L.Color.contrast, \.contrast, 0.6...1.6, neutral: 1, isCentered: true) { String(format: "%+.0f", ($0 - 1) * 100) }
             slider(L.Color.highlights, \.highlights, -1...1)

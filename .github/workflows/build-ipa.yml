@@ -35,9 +35,9 @@ jobs:
       fail-fast: false
       matrix:
         # selfcheck: the slowest test on its own; speech: real transcription with the real models
-        task: [app, tests, selfcheck, speech]
-    # The speech models need the fast processor.
-    runs-on: ${{ matrix.task == 'speech' && 'macos-26' || inputs.runner || 'macos-26' }}
+        # speech-all needs a fast processor, which is not always free, so the small model is tried on the other one as well
+        task: [app, tests, selfcheck, speech, speech-all]
+    runs-on: ${{ matrix.task == 'speech-all' && 'macos-26' || inputs.runner || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -98,7 +98,7 @@ jobs:
               echo "::group::End of the log"; tail -80 "$RUNNER_TEMP/test.log"; echo "::endgroup::"; exit 1; }
 
       - name: Speech
-        if: matrix.task == 'speech'
+        if: startsWith(matrix.task, 'speech')
         timeout-minutes: 32
         env:
           TEST_RUNNER_KADR_SPEECH: ${{ runner.temp }}/speech.m4a
@@ -108,7 +108,7 @@ jobs:
           say -v Zosia -o "$RUNNER_TEMP/speech.aiff" "Dzień dobry. Dzisiaj opowiem wam o montażu filmów na iPadzie. Najpierw wybieramy najlepsze ujęcia, a potem dodajemy napisy."
           afconvert -f m4af -d aac "$RUNNER_TEMP/speech.aiff" "$TEST_RUNNER_KADR_SPEECH"
           DEVICE=$(xcrun simctl list devices available | grep -E "iPad Air" | tail -1 | grep -oE "[0-9A-F-]{36}")
-          xcodebuild test -project Kadr.xcodeproj -scheme Kadr -destination "platform=iOS Simulator,id=$DEVICE" -only-testing:KadrTests/SpeechTests \
+          xcodebuild test -project Kadr.xcodeproj -scheme Kadr -destination "platform=iOS Simulator,id=$DEVICE" -only-testing:KadrTests/SpeechTests${{ matrix.task == 'speech' && '/testQuickModel' || '' }} \
             -derivedDataPath build/DerivedData -skipMacroValidation -skipPackagePluginValidation \
             CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee "$RUNNER_TEMP/test.log" | grep --line-buffered -E "error:|Test Case.*(started|passed|failed|skipped)|^SPEECH|Executed|\*\* " || {

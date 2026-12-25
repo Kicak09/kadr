@@ -17,7 +17,7 @@ final class RenderPipeline {
     private let hasNonUniformGroups: Bool
     private var lutTexture: (lut: CubeLUT, texture: any MTLTexture)?
     /// Small LRU cache of still images.
-    private var images: [(url: URL, texture: any MTLTexture)] = []
+    private var images: [(url: URL, texture: any MTLTexture, tone: Float)] = []
     /// Last frame per track: covers the rare moment when the decoder delivers nothing at a cut.
     private var lastFrames: [Int32: CVPixelBuffer] = [:]
     /// Smoothed person masks per track, and which of them belong to the current frame.
@@ -449,11 +449,20 @@ final class RenderPipeline {
 
     private func composite(_ text: RenderSnapshot.Text, over image: any MTLTexture, time: Double, snapshot: RenderSnapshot,
                            mask: (any MTLTexture)?, maskUV: Affine2D, encoder: any MTLComputeCommandEncoder) throws -> any MTLTexture {
-        let placement = text.transform.value(at: time - text.cue.start)
+        let local = time - text.cue.start
+        var placement = text.transform.value(at: local)
+        var pose = ElementPose()
+        text.loop.apply(local: local, duration: text.cue.end - text.cue.start, strength: 1, to: &pose)
+        placement.x += pose.x
+        placement.y += pose.y
+        placement.scale *= pose.scale
+        placement.rotation += pose.rotation
+        placement.opacity *= pose.opacity
+        let cue = text.countsUp ? text.cue.counting(local / min(1.6, (text.cue.end - text.cue.start) * 0.6)) : text.cue
         // Enlarged text is drawn larger instead of being stretched. One size for the whole movement.
         let detail = min(max(text.transform.largestScale, 1), 2)
         let drawn = (width: Int((Double(image.width) * detail).rounded()), height: Int((Double(image.height) * detail).rounded()))
-        guard let bitmap = captionRenderer.render(cue: text.cue, style: text.style, time: time, canvasWidth: drawn.width,
+        guard let bitmap = captionRenderer.render(cue: cue, style: text.style, time: time, canvasWidth: drawn.width,
                                                   canvasHeight: drawn.height, aspect: snapshot.aspect, motion: snapshot.motion.settings),
               let texture = pool.texture(width: bitmap.width, height: bitmap.height, format: .bgra8Unorm, cpuWritable: true) else { return image }
         bitmap.data.withUnsafeBytes { bytes in
@@ -520,17 +529,16 @@ final class RenderPipeline {
 
         let isSplit = clip.layout.isSplit
         let isFullscreen = clip.layout == .fullscreen
-        var presence = snapshot.motion.overlayPresence(local: time - clip.start, duration: clip.duration,
-                                                       springIn: clip.frame.springIn && !isSplit && !isFullscreen)
+        var pose = clip.motion.pose(local: time - clip.start, duration: clip.duration, spring: snapshot.motion.settings.spring.solver)
         if isSplit {
             let hidden = 1 - splitProgress(clip, time: time, snapshot: snapshot)
             if clip.layout == .splitSide { rect.origin.x += canvas.width / 2 * hidden } else { rect.origin.y += canvas.height / 2 * hidden }
-            presence = (1, 1)
+            pose = ElementPose()
         }
-        let scale = presence.scale * placement.scale
+        let scale = max(pose.scale * placement.scale, 0.0005)
         let scaled = rect.insetBy(dx: rect.width * (1 - scale) / 2, dy: rect.height * (1 - scale) / 2)
-            .offsetBy(dx: placement.x * canvas.width, dy: placement.y * canvas.height)
-        let angle = placement.rotation * .pi / 180
+            .offsetBy(dx: (placement.x + pose.x) * canvas.width, dy: (placement.y + pose.y) * canvas.height)
+        let angle = (placement.rotation + pose.rotation) * .pi / 180
         // A cut-out figure has no rectangle to round or to throw a shadow.
         let isFramed = !isSplit && !isFullscreen && !(clip.cutout.mode == .screen || mask != nil)
         var uniforms = KadrOverlayUniforms(
@@ -538,12 +546,19 @@ final class RenderPipeline {
             cornerRadius: isFramed ? Float(clip.frame.cornerRadius * min(scaled.width, scaled.height)) : 0,
             shadow: isFramed ? Float(clip.frame.shadow) : 0,
             borderWidth: isFramed && clip.frame.hasBorder ? max(1, Float(min(canvas.width, canvas.height)) / 1080) : 0,
-            opacity: Float(presence.opacity * placement.opacity), axis: SIMD2(Float(cos(angle)), Float(sin(angle))),
-            isScreen: clip.blend == .screen ? 1 : 0)
+            opacity: Float(pose.opacity * placement.opacity), axis: SIMD2(Float(cos(angle)), Float(sin(angle))),
+            isScreen: clip.blend == .screen ? 1 : 0, reveal: pose.reveal.rawValue, tint: tint(of: overlay), drawn: Float(pose.drawn))
         encoder.setBytes(&uniforms, length: MemoryLayout<KadrOverlayUniforms>.stride, index: 0)
         let result = try makeTexture(image.width, image.height)
         dispatch(.compositeOverlay, [image, graded, result], size: result, encoder: encoder)
         return result
+    }
+
+    private func tint(of overlay: RenderSnapshot.Overlay) -> SIMD4<Float> {
+        guard let color = overlay.clip.tint else { return .zero }
+        func linear(_ v: Double) -> Float { Float(v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)) }
+        let tone = images.first { $0.url == overlay.imageURL }?.tone ?? 0.5
+        return SIMD4(linear(color.red), linear(color.green), linear(color.blue), tone)
     }
 
     static func overlayRect(layout: OverlayLayout, scale: Double, sourceAspect: Double, canvas: CGSize, insets: SafeInsets) -> CGRect {
@@ -568,6 +583,17 @@ final class RenderPipeline {
                           y: isTop ? canvas.height * insets.top : canvas.height * (1 - insets.bottom) - height,
                           width: width, height: height)
         }
+    }
+
+    /// Brightness (display values) that covers most of the opaque part of a picture.
+    private static func mainTone(_ data: [UInt8]) -> Float {
+        var counts = [Int](repeating: 0, count: 32)
+        for index in stride(from: 0, to: data.count - 3, by: 28) where data[index + 3] > 230 {
+            let light = (Int(data[index + 2]) * 30 + Int(data[index + 1]) * 59 + Int(data[index]) * 11) / 100
+            counts[min(light / 8, 31)] += 1
+        }
+        guard let best = counts.indices.max(by: { counts[$0] < counts[$1] }), counts[best] > 0 else { return 0.5 }
+        return max((Float(best) + 0.5) / 32, 0.08)
     }
 
     private func imageTexture(_ url: URL) -> (any MTLTexture)? {
@@ -599,7 +625,7 @@ final class RenderPipeline {
             guard let base = bytes.baseAddress else { return }
             texture.replace(region: MTLRegionMake2D(0, 0, image.width, image.height), mipmapLevel: 0, withBytes: base, bytesPerRow: bytesPerRow)
         }
-        images.append((url, texture))
+        images.append((url, texture, Self.mainTone(data)))
         if images.count > 8 { images.removeFirst() }
         return texture
     }

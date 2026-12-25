@@ -408,10 +408,28 @@ final class ExportPipelineTests: XCTestCase {
         try await Self.capture(window, to: "\(folder)/15-pack-styles.png")
         window.rootViewController = UIHostingController(rootView: HStack(alignment: .top, spacing: 1) {
             LookBrowser(gallery: LookGallery()).frame(width: 330)
-            ScrollView { PackSections(gallery: LookGallery()).padding(10) }.frame(width: 330)
+            PackBrowser(gallery: LookGallery()).frame(width: 330)
         }.background(StudioTheme.background).environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
         try await Task.sleep(for: .seconds(3))
         try await Self.capture(window, to: "\(folder)/16-pack.png")
+        // Themes: ready titles and graphics in the film.
+        for (number, name) in ["nauka", "swiatlo"].enumerated() {
+            let theme = try PackLibrary.install(source.deletingLastPathComponent().appendingPathComponent("\(name).kadrpack"))
+            state.reloadPacks()
+            state.openPackID = theme.id
+            state.browserTab = .packs
+            state.edit { $0.titles.removeAll(); $0.overlays.removeAll() }
+            state.preview.seek(to: 0)
+            state.addPackTitle(theme.titles[number == 0 ? 1 : 0])
+            state.addGraphic(theme.graphics[0], of: theme)
+            try await Task.sleep(for: .seconds(4))
+            XCTAssertEqual(state.document.overlays.count, 1)
+            state.preview.seek(to: 0.8)
+            window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
+            try await Task.sleep(for: .seconds(5))
+            try await Self.capture(window, to: "\(folder)/\(17 + number)-theme-\(name).png")
+            PackLibrary.remove(theme.id)
+        }
         PackLibrary.remove(pack.id)
         XCTAssertFalse(PackLibrary.installed().contains { $0.id == pack.id })
         state.reloadPacks()

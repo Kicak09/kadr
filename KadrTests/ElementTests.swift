@@ -1,0 +1,99 @@
+import XCTest
+@testable import Kadr
+
+final class ElementTests: XCTestCase {
+    private let spring = MotionSettings().spring.solver
+
+    func testEveryMoveStartsHiddenAndComesToRest() {
+        for move in ElementMove.allCases where move != .none {
+            let animation = ElementAnimation(entrance: move, exit: move, length: 0.5)
+            for time in [0.0, 4.0] {
+                let pose = animation.pose(local: time, duration: 4, spring: spring)
+                XCTAssertTrue(pose.opacity < 0.01 || pose.scale < 0.01 || pose.drawn < 0.01, "\(move) at \(time)")
+            }
+            let rest = animation.pose(local: 2, duration: 4, spring: spring)
+            XCTAssertEqual(rest.opacity, 1, accuracy: 0.001, "\(move)")
+            XCTAssertEqual(rest.scale, 1, accuracy: 0.01, "\(move)")
+            XCTAssertEqual(abs(rest.x) + abs(rest.y) + abs(rest.rotation), 0, accuracy: 0.001, "\(move)")
+            XCTAssertEqual(rest.drawn, 1)
+        }
+        XCTAssertEqual(ElementAnimation.off.pose(local: 0, duration: 1, spring: spring), ElementPose())
+    }
+
+    func testNoMoveJumps() {
+        for move in ElementMove.allCases where move != .none {
+            let animation = ElementAnimation(entrance: move, exit: .none, length: 0.5)
+            var last = animation.pose(local: 0, duration: 4, spring: spring)
+            for frame in 1...120 {
+                let pose = animation.pose(local: Double(frame) / 60, duration: 4, spring: spring)
+                XCTAssertLessThan(abs(pose.scale - last.scale), 0.2, "\(move) \(frame)")
+                XCTAssertLessThan(abs(pose.y - last.y) + abs(pose.x - last.x), 0.1, "\(move) \(frame)")
+                last = pose
+            }
+        }
+    }
+
+    func testProgressFollowsTheWholeTime() {
+        let animation = ElementAnimation(entrance: .none, loop: .progress, exit: .none)
+        XCTAssertEqual(animation.pose(local: 5, duration: 20, spring: spring).drawn, 0.25, accuracy: 0.001)
+        XCTAssertEqual(animation.pose(local: 20, duration: 20, spring: spring).drawn, 1, accuracy: 0.001)
+    }
+
+    func testNumbersRunUp() {
+        let cue = TitleClip(text: "120 mm i 3,5%", start: 0, style: CaptionStyle()).cue
+        XCTAssertEqual(cue.counting(0).words.map(\.text), ["0", "mm", "i", "0,0%"])
+        XCTAssertEqual(cue.counting(1), cue)
+        XCTAssertNotEqual(cue.counting(0.3), cue)
+    }
+
+    func testPaletteFindsTheColoursAndKeepsThemReadable() {
+        // Two thirds dark blue, a third orange.
+        let pixels = (0..<3000).map { $0 % 3 == 0 ? SIMD3<Float>(0.8, 0.2, 0.02) : SIMD3<Float>(0.01, 0.03, 0.15) }
+        let colors = FilmPalette.colors(in: pixels)
+        XCTAssertTrue(colors.contains { $0.red > 0.8 && $0.blue < 0.3 })
+        XCTAssertTrue(colors.contains { $0.blue > 0.3 && $0.red < 0.2 })
+        for background in [0.02, 0.2, 0.5, 0.9] {
+            for index in 0..<3 {
+                let accent = FilmPalette.accent(from: colors, on: background, index: index)
+                XCTAssertGreaterThan(FilmPalette.contrast(FilmPalette.luminance(accent), background), 2.9, "\(background) \(index)")
+            }
+        }
+        XCTAssertEqual(FilmPalette.ink(on: RGBAColor(hex: 0xFFD400)), RGBAColor(hex: 0x111111))
+        XCTAssertEqual(FilmPalette.ink(on: RGBAColor(hex: 0x15233F)), .white)
+        XCTAssertEqual(FilmPalette.colors(in: []), [])
+    }
+
+    func testATemplateFitsShotsOfOtherLengths() {
+        var film = ProjectDocument(name: "A")
+        let shots = [6.0, 40, 5].map { MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: $0) }
+        for shot in shots {
+            film.media[shot.id] = shot
+            film.clips.append(VideoClip(mediaID: shot.id, sourceStart: 0, sourceEnd: shot.duration))
+        }
+        film.titles = [TitleClip(text: "Koniec", start: 47, duration: 3, style: CaptionStyle())]
+        let picture = MediaItem(kind: .image, fileName: "a.png", title: "a", duration: 0)
+        film.media[picture.id] = picture
+        film.overlays = [OverlayClip(mediaID: picture.id, start: 0, duration: 51), OverlayClip(mediaID: UUID(), start: 1, duration: 2)]
+        let template = FilmTemplate(from: film, name: "B", about: "") { $0.mediaID == picture.id ? "p" : nil }
+        XCTAssertEqual(template.scenes.map(\.duration), [6, 0, 5])
+        XCTAssertEqual(template.titles.map(\.scene), [2])
+        XCTAssertEqual(template.graphics.count, 1)
+
+        let pack = AssetPack(id: "x", name: "x", version: 1, about: "", looks: [], styles: [], fonts: [], sounds: [], effects: [], titles: [],
+                             graphics: [AssetPack.Graphic(id: "p", name: "p", file: "graphics/p.png")], templates: [template])
+        let new = [10.0, 100, 20].map { MediaItem(kind: .video, fileName: "b.mov", title: "b", duration: $0) }
+        var next = ProjectDocument(name: "C")
+        for shot in new { next.media[shot.id] = shot }
+        next.clips = template.clips(for: new)
+        template.decorate(&next, pack: pack, media: ["p": picture])
+        XCTAssertEqual(next.edl.duration, 111, accuracy: 0.01)
+        XCTAssertEqual(next.titles[0].start, 107, accuracy: 0.01)
+        XCTAssertEqual(next.overlays[0].duration, 111, accuracy: 0.01)
+        // Two shots only: what belongs to the third stays away.
+        var short = ProjectDocument(name: "D")
+        for shot in new { short.media[shot.id] = shot }
+        short.clips = template.clips(for: Array(new.prefix(2)))
+        template.decorate(&short, pack: pack, media: ["p": picture])
+        XCTAssertTrue(short.titles.isEmpty)
+    }
+}

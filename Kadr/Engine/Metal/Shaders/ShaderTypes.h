@@ -77,6 +77,9 @@ typedef struct {
     float opacity;
     simd_float2 axis;           // cosine and sine of the rotation around the centre
     KadrUInt isScreen;          // adds light instead of covering
+    KadrUInt reveal;            // 1 = to the right, 2 = to the left, 3 = upwards, 4 = clockwise
+    simd_float4 tint;           // linear colour, w = display brightness that becomes exactly this colour, 0 = off
+    float drawn;                // uncovered part, 0...1
 } KadrOverlayUniforms;
 
 typedef struct {

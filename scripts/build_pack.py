@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Build the pack "Analog" (Packs/analog.kadrpack) for Kadr.
+"""Build the packs of Kadr (Packs/*.kadrpack): "Analog" and the themes in pack_themes.py.
 
-    python scripts/build_pack.py <folder with fonts> <saved CC0 search answer from Freesound>
+    python scripts/build_pack.py <folder with fonts> <saved CC0 search answer from Freesound> [analog nauka ...]
 
-Needs ffmpeg with libx264, numpy and Pillow. Colour tables and light effects are computed here, fonts are
+Needs ffmpeg with libx264, numpy, Pillow, and node with Playwright for the drawings. Colour tables and light effects are computed here, fonts are
 OFL fonts from github.com/google/fonts, loops are CC0 recordings from Freesound.
-A .kadrpack is a ZIP without compression: pack.json, luts/, fonts/, effects/, sounds/.
+A .kadrpack is a ZIP without compression: pack.json, luts/, fonts/, effects/, graphics/, sounds/.
 """
 from __future__ import annotations
 
-import concurrent.futures
 import json
 import subprocess
 import sys
@@ -21,6 +20,7 @@ import numpy as np
 from PIL import Image
 
 import fetch_cc0_audio as audio
+from pack_themes import THEMES
 
 ROOT = Path(__file__).resolve().parent.parent
 FPS, SECONDS = 30, 8
@@ -84,10 +84,10 @@ LOOKS = [
 ]
 
 
-def table(name: str, size: int = 25) -> str:
+def table(name: str, recipe: dict, size: int = 25) -> str:
     axis = np.linspace(0, 1, size)
     blue, green, red = np.meshgrid(axis, axis, axis, indexing="ij")  # red changes fastest
-    values = film(np.stack([red.ravel(), green.ravel(), blue.ravel()], axis=1), **LUTS[name])
+    values = film(np.stack([red.ravel(), green.ravel(), blue.ravel()], axis=1), **recipe)
     return f'TITLE "{name}"\nLUT_3D_SIZE {size}\n' + "\n".join("%.5f %.5f %.5f" % tuple(v) for v in values) + "\n"
 
 
@@ -209,6 +209,81 @@ EFFECTS = [
 ]
 
 
+def tone(value, seed):
+    """Slow clouds made of waves with whole numbers of turns."""
+    random = np.random.default_rng(seed)
+    waves = [(random.uniform(-5, 5), random.uniform(-4, 4), int(random.integers(1, 3)) * random.choice([-1, 1]), random.random()) for _ in range(value)]
+    return lambda t: sum(np.sin(2 * np.pi * (X * a + Y * b + t * c + p)) / (1 + 0.35 * abs(a) + 0.35 * abs(b)) for a, b, c, p in waves) / value
+
+
+def smoke(t, _, clouds=tone(14, 5)):
+    body = np.clip(clouds(t) * 2.6 + 0.55, 0, 1) ** 1.6 * (0.35 + 0.65 * Y)
+    return (body * 0.62)[..., None] * np.array((0.86, 0.90, 1), np.float32)
+
+
+def god_rays(t, _):
+    angle = np.arctan2(Y + 0.25, (X - 0.12) * WIDTH / HEIGHT)
+    beams = sum(np.sin(angle * k + 2 * np.pi * (t * turn) + k) for k, turn in ((17, 1), (29, -1), (41, 1), (9, -1))) / 4
+    distance = np.sqrt(((X - 0.12) * WIDTH / HEIGHT) ** 2 + (Y + 0.25) ** 2)
+    light = np.clip(beams * 1.3 + 0.25, 0, 1) * np.exp(-distance * 0.95) * 1.25
+    return light[..., None] * np.array((1, 0.86, 0.62), np.float32)
+
+
+def candle_glow(t, _):
+    flicker = 0.72 + 0.07 * wave(t, 5) + 0.05 * wave(t, 11, 0.3) + 0.04 * wave(t, 19, 0.6) + 0.06 * wave(t, 2, 0.1)
+    return ((blob(0.18, 1.05, 0.30, 0.55) + 0.85 * blob(0.86, 1.08, 0.26, 0.48)) * flicker * 0.7)[..., None] * np.array((1, 0.56, 0.18), np.float32)
+
+
+def soft_light(t, _):
+    return ((blob(0.05 + 0.06 * wave(t, 1), 0.1, 0.42, 0.7) * (0.36 + 0.05 * wave(t, 2))))[..., None] * np.array((1, 0.95, 0.86), np.float32)
+
+
+def frost_glow(t, _):
+    edge = np.clip(np.maximum(np.abs(X - 0.5), np.abs(Y - 0.5)) * 2 - 0.45, 0, 1) ** 1.3
+    return (edge * 1.5 * (0.62 + 0.06 * wave(t, 1)) * (0.8 + 0.5 * FROST(t)))[..., None] * np.array((0.62, 0.82, 1), np.float32)
+
+
+FROST = tone(18, 12)
+
+
+def flash(t, _):
+    power = np.exp(-((t - 0.45) / 0.13) ** 2)
+    return np.full((HEIGHT, WIDTH, 3), 1, np.float32) * power * (0.8 + 0.3 * blob(0.5, 0.5, 0.6, 0.7))[..., None] * np.array((1, 0.98, 0.94), np.float32)
+
+
+def sparks(t, _):
+    image = np.zeros((HEIGHT, WIDTH, 3), np.float32)
+    random = np.random.default_rng(77)
+    for _ in range(420):
+        born, life = random.random(), random.uniform(0.09, 0.22)
+        angle, speed = random.uniform(-2.6, -0.5), random.uniform(0.7, 2.6)
+        age = ((t - born) % 1.0) / life
+        if age >= 1: continue
+        for back in range(7):  # a short tail
+            a = max(age - back * 0.022, 0)
+            x, y = 0.16 + speed * np.cos(angle) * a * 0.55, 0.92 + (speed * np.sin(angle) * a + 1.1 * a * a) * 0.62
+            stamp(image, x * WIDTH, y * HEIGHT, 3.4 - back * 0.32, (1 - age) * (2.4 - back * 0.3))
+    return image * np.array((1, 0.62, 0.22), np.float32) + (blob(0.16, 0.94, 0.12, 0.2) * (0.5 + 0.12 * wave(t, 23) + 0.1 * wave(t, 37)))[..., None] * np.array((1, 0.5, 0.15), np.float32)
+
+
+def fairy_lights(t, _):
+    image = np.zeros((HEIGHT, WIDTH, 3), np.float32)
+    colors = [(1, 0.72, 0.32), (1, 0.55, 0.2), (1, 0.82, 0.5)]
+    for row in range(3):
+        for i in range(15):
+            x = (i + 0.5 * (row % 2)) / 14.5
+            y = 0.09 + row * 0.12 + 0.05 * np.sin(x * 9 + row * 2)
+            power = 0.75 + 0.25 * wave(t, 1 + (i * 7 + row) % 3, i * 0.37 + row * 0.2)
+            image += ((blob(x, y, 0.009, 0.016) * 1.3 + blob(x, y, 0.034, 0.06) * 0.45) * power)[..., None] * np.array(colors[(i + row) % 3], np.float32)
+    return image
+
+
+MORE_EFFECTS = {name: (name, *rest) for name, *rest in [
+    ("flash", "Biały błysk", flash, 0.8), ("soft_light", "Miękkie światło z boku", soft_light, 8), ("sparks", "Iskry", sparks, 8), ("smoke", "Dym i mgła", smoke, 8),
+    ("god_rays", "Smugi światła", god_rays, 8), ("candle_glow", "Blask ognia", candle_glow, 8), ("dust_gold", "Złoty pył", particles(190, (1.6, 1.2, 0.62), -1, 40, (1.6, 5.0)), 8),
+    ("snow_soft", "Miękki śnieg", particles(210, (0.95, 0.97, 1), 1, 51, (1.4, 6.0)), 8), ("fairy_lights", "Lampki", fairy_lights, 8), ("frost_glow", "Mroźna ramka", frost_glow, 8)]}
+
+
 def effect(item, folder: Path) -> dict:
     name, title, draw, seconds = item
     frames = int(seconds * FPS)
@@ -244,6 +319,35 @@ SOUNDS = [(629155, "lofi_99", "Lo-fi 99 BPM", "Skupienie"), (629157, "lofi_space
           (629165, "lofi_organ_88", "Organy 88 BPM", "Skupienie")]
 
 
+DRAW = """const {chromium} = require('playwright'); const fs = require('fs');
+(async () => {
+  const [folder, font] = process.argv.slice(2);
+  const browser = await chromium.launch(); const page = await browser.newPage();
+  const heavy = fs.readFileSync(font).toString('base64');
+  for (const file of fs.readdirSync(folder).filter(f => f.endsWith('.svg'))) {
+    const svg = fs.readFileSync(folder + '/' + file, 'utf8');
+    const [, w, h] = svg.match(/width="(\\d+)" height="(\\d+)"/);
+    await page.setViewportSize({width: +w, height: +h});
+    await page.setContent(`<style>@font-face{font-family:PackHeavy;src:url(data:font/ttf;base64,${heavy})}*{margin:0}svg{display:block}</style>${svg}`);
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({path: folder + '/' + file.replace('.svg', '.png'), omitBackground: true});
+  }
+  await browser.close();
+})();"""
+
+
+def draw(graphics: list, folder: Path, font: Path) -> list[dict]:
+    for name, _, picture in graphics:
+        (folder / f"{name}.svg").write_text(picture, encoding="utf-8")
+    script = folder / "draw.js"
+    script.write_text(DRAW, encoding="utf-8")
+    subprocess.run(["node", str(script), str(folder), str(font)], check=True)
+    script.unlink()
+    for file in folder.glob("*.svg"):
+        file.unlink()
+    return [{"id": name, "name": title, "file": f"graphics/{name}.png"} for name, title, _ in graphics]
+
+
 def styles() -> list[dict]:
     colors = {name: film_look for name, _, film_look in LOOKS}
     names = {name: title for name, title, _ in LOOKS}
@@ -268,42 +372,60 @@ def styles() -> list[dict]:
     ]
 
 
-def main() -> int:
-    fonts, search = Path(sys.argv[1]), json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
-    known = {sound["id"]: sound for sound in search}
+def theme(name: str) -> dict:
+    """The same description for every pack."""
+    if name == "analog":
+        return {"name": "Analog", "about": "Kolory filmu fotograficznego, światło, kurz i czcionki z plakatów.", "looks": [(n, t, LUTS[n], v) for n, t, v in LOOKS],
+                "fonts": FONTS, "styles": styles(), "titles": [], "graphics": lambda: [], "effects": EFFECTS, "sounds": SOUNDS}
+    chosen = dict(THEMES[name])
+    values = {n: {**v, "lutFileName": f"luts/{n}.cube", "lutMix": 1} for n, _, _, v in chosen["looks"]}
+    chosen["styles"] = [{**style, "look": values[style["look"]]} for style in chosen["styles"]]
+    chosen["effects"] = [MORE_EFFECTS[n] for n in chosen["effects"]]
+    return {**chosen, "sounds": []}
+
+
+def build(name: str, fonts: Path, known: dict) -> str:
+    chosen = theme(name)
     with tempfile.TemporaryDirectory() as temporary:
         folder = Path(temporary)
-        for name in ("luts", "effects", "sounds", "fonts"):
-            (folder / name).mkdir()
-        for name in LUTS:
-            (folder / "luts" / f"{name}.cube").write_text(table(name))
-        for file, _, _ in FONTS:
+        for part in ("luts", "effects", "sounds", "fonts", "graphics"):
+            (folder / part).mkdir()
+        for key, _, recipe, _ in chosen["looks"]:
+            (folder / "luts" / f"{key}.cube").write_text(table(key, recipe))
+        for file, _, _ in chosen["fonts"]:
             (folder / "fonts" / f"{file}.ttf").write_bytes((fonts / f"{file}.ttf").read_bytes())
             (folder / "fonts" / f"{file}.OFL.txt").write_bytes((fonts / f"{file}.OFL.txt").read_bytes())
         audio.CACHE.mkdir(parents=True, exist_ok=True)
 
         def loop(row):
-            number, name, title, mood = row
+            number, key, title, mood = row
             audio.download(known[number])
-            audio.build("music", known[number], folder / "sounds" / f"{name}.m4a")
-            return {"file": f"sounds/{name}.m4a", "title": title, "kind": "music", "category": "Lo-fi", "mood": mood, "license": "CC0-1.0",
+            audio.build("music", known[number], folder / "sounds" / f"{key}.m4a")
+            return {"file": f"sounds/{key}.m4a", "title": title, "kind": "music", "category": "Lo-fi", "mood": mood, "license": "CC0-1.0",
                     "author": known[number]["username"], "source": f"https://freesound.org/s/{number}/"}
 
-        with concurrent.futures.ThreadPoolExecutor(4) as pool:
-            made = pool.map(lambda item: effect(item, folder / "effects"), EFFECTS)
-            loops = pool.map(loop, SOUNDS)
-            pack = {"id": "analog", "name": "Analog", "version": 1, "about": "Kolory filmu fotograficznego, światło, kurz i czcionki z plakatów.",
-                    "looks": [{"id": n, "name": t, "look": {**v, "lutFileName": f"luts/{n}.cube", "lutMix": 1}} for n, t, v in LOOKS],
-                    "styles": styles(), "fonts": [{"file": f"fonts/{f}.ttf", "name": n, "category": c} for f, n, c in FONTS],
-                    "effects": list(made), "sounds": list(loops)}
+        graphics = chosen["graphics"]()
+        pack = {"id": name, "name": chosen["name"], "version": 1, "about": chosen["about"],
+                "looks": [{"id": n, "name": t, "look": {**v, "lutFileName": f"luts/{n}.cube", "lutMix": 1}} for n, t, _, v in chosen["looks"]],
+                "styles": chosen["styles"], "fonts": [{"file": f"fonts/{f}.ttf", "name": n, "category": c} for f, n, c in chosen["fonts"]],
+                "titles": [{"id": t[0], "name": t[1], "text": t[2], "style": t[3], **({"rotation": t[4]} if len(t) > 4 else {})} for t in chosen["titles"]],
+                "graphics": draw(graphics, folder / "graphics", fonts / "ArchivoBlack-Regular.ttf") if graphics else [],
+                "effects": [effect(item, folder / "effects") for item in chosen["effects"]], "sounds": [loop(row) for row in chosen["sounds"]]}
         (folder / "pack.json").write_text(json.dumps(pack, ensure_ascii=False, indent=1), encoding="utf-8")
-        target = ROOT / "Packs" / "analog.kadrpack"
+        target = ROOT / "Packs" / f"{name}.kadrpack"
         target.parent.mkdir(exist_ok=True)
         with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as archive:
             for file in sorted(folder.rglob("*")):
                 if file.is_file():
                     archive.write(file, file.relative_to(folder).as_posix())
-        print(f"{target}: {target.stat().st_size / 1e6:.1f} MB")
+        return f"{target.name}: {target.stat().st_size / 1e6:.1f} MB, {len(pack['looks'])} looks, {len(pack['titles'])} titles, {len(graphics)} graphics, {len(pack['effects'])} effects"
+
+
+def main() -> int:
+    fonts, search = Path(sys.argv[1]), json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+    known = {sound["id"]: sound for sound in search}
+    for name in sys.argv[3:] or ["analog", *THEMES]:
+        print(build(name, fonts, known), flush=True)
     return 0
 
 

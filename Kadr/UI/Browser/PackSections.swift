@@ -1,54 +1,106 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Looks and effects of the installed packs, below the built-in looks.
-struct PackSections: View {
+/// Everything from one pack at a time; a chip for each pack.
+struct PackBrowser: View {
     let gallery: LookGallery
     @Environment(AppState.self) private var state
 
     var body: some View {
-        ForEach(state.packs) { pack in
-            if !pack.titles.isEmpty {
-                header("\(pack.name): \(L.Packs.titles)")
-                CardGrid {
-                    ForEach(pack.titles) { title in
-                        Button { state.addPackTitle(title) } label: { BrowserCard(image: nil, title: title.name) { TitlePicture(title: title) } }.buttonStyle(.plain)
-                    }
-                }
-            }
-            if !pack.graphics.isEmpty {
-                header("\(pack.name): \(L.Packs.graphics)")
-                CardGrid {
-                    ForEach(pack.graphics) { graphic in
-                        Button { state.addGraphic(graphic, of: pack) } label: {
-                            BrowserCard(image: nil, title: graphic.name) { EffectPicture(url: PackLibrary.effectURL(graphic.file, of: pack), isWhole: true).padding(8) }
+        @Bindable var state = state
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 6)], spacing: 6) {
+                    ForEach(state.packs) { pack in
+                        let isOpen = pack.id == state.openPack?.id
+                        Button { state.openPackID = pack.id } label: {
+                            Text(pack.name).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
+                                .padding(.horizontal, 6)
+                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .foregroundStyle(isOpen ? StudioTheme.text : StudioTheme.secondary)
+                                .background(isOpen ? StudioTheme.raised : StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(isOpen ? .isSelected : [])
                     }
                 }
+                ToggleRow(title: L.Colors.auto, isOn: $state.matchesFilm)
+                if let pack = state.openPack { PackSections(pack: pack, gallery: gallery).id(pack.id) }
+                PackImportButton().buttonStyle(.studio).padding(.top, 8)
+                SaveTemplateButton(suggestion: state.document.name, title: L.Templates.save) { state.saveFilmTemplate(named: $0) }.disabled(state.document.clips.isEmpty)
+                Button { state.exportOwnPack() } label: { Label(L.Packs.prepare, systemImage: "shippingbox").frame(maxWidth: .infinity) }.buttonStyle(.studio)
+                if let file = state.ownPackFile {
+                    ShareLink(item: file) { Label(L.Packs.share, systemImage: "square.and.arrow.up").frame(maxWidth: .infinity) }.buttonStyle(.studio)
+                }
+                Text(L.Packs.hint).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
             }
-            if !pack.looks.isEmpty {
-                header(pack.name)
-                CardGrid {
-                    ForEach(pack.looks) { look in
-                        Button { state.edit { $0.look = look.look; $0.lookIntensity = 1 } } label: {
-                            BrowserCard(image: gallery.pictures[Self.pictureID(look, pack)], title: look.name, isActive: state.document.look == look.look) { EmptyView() }
-                        }
-                        .buttonStyle(.plain)
-                    }
+            .padding(10)
+        }
+    }
+}
+
+struct PackSections: View {
+    let pack: AssetPack
+    let gallery: LookGallery
+    @Environment(AppState.self) private var state
+    @State private var renamed: AppState.OwnItem?
+    @State private var newName = ""
+
+    var body: some View {
+        Text(pack.about).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+            .alert(L.Packs.rename, isPresented: Binding(get: { renamed != nil }, set: { if !$0 { renamed = nil } })) {
+                TextField(L.Packs.name, text: $newName)
+                Button(L.Common.save) { if let renamed, !newName.isEmpty { state.changeOwn(renamed, name: newName) } }
+                Button(L.Common.cancel, role: .cancel) {}
+            }
+        if !pack.templates.isEmpty {
+            header(L.Templates.title)
+            TemplateList(pack: pack, templates: pack.templates)
+        }
+        if !pack.titles.isEmpty {
+            header(L.Packs.titles)
+            CardGrid {
+                ForEach(pack.titles) { title in
+                    TitleCard(title: title).contextMenu { ownMenu(.title(title.id), title.name) }
                 }
             }
-            if !pack.effects.isEmpty {
-                header("\(pack.name): \(L.Packs.effects)")
-                CardGrid {
-                    ForEach(pack.effects) { effect in
-                        Button { state.addEffect(effect, of: pack) } label: {
-                            BrowserCard(image: nil, title: effect.name) { EffectPicture(url: PackLibrary.effectURL(effect.picture, of: pack)) }
-                        }
-                        .buttonStyle(.plain)
-                    }
+        }
+        if !pack.visibleGraphics.isEmpty {
+            header(L.Packs.graphics)
+            CardGrid {
+                ForEach(pack.visibleGraphics) { graphic in
+                    GraphicCard(graphic: graphic, pack: pack).contextMenu { ownMenu(.graphic(graphic.id), graphic.name) }
                 }
             }
+        }
+        if !pack.looks.isEmpty {
+            header(L.Packs.looks)
+            CardGrid {
+                ForEach(pack.looks) { look in
+                    Button { state.edit { $0.look = look.look; $0.lookIntensity = 1 } } label: {
+                        BrowserCard(image: gallery.pictures[Self.pictureID(look, pack)], title: look.name, isActive: state.document.look == look.look) { EmptyView() }
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu { ownMenu(.look(look.id), look.name) }
+                }
+            }
+        }
+        if !pack.effects.isEmpty {
+            header(L.Packs.effects)
+            CardGrid {
+                ForEach(pack.effects) { effect in
+                    EffectCard(effect: effect, pack: pack)
+                }
+            }
+        }
+    }
+
+    /// Rename and delete for what the user has saved.
+    @ViewBuilder private func ownMenu(_ item: AppState.OwnItem, _ name: String) -> some View {
+        if pack.id == PackLibrary.ownID {
+            Button(L.Packs.rename, systemImage: "pencil") { (renamed, newName) = (item, name) }
+            Button(L.Common.delete, systemImage: "trash", role: .destructive) { state.changeOwn(item, name: nil) }
         }
     }
 
@@ -56,6 +108,41 @@ struct PackSections: View {
 
     private func header(_ title: String) -> some View {
         Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(StudioTheme.text).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+    }
+}
+
+struct TitleCard: View {
+    let title: AssetPack.Title
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        Button { state.addPackTitle(title) } label: { BrowserCard(image: nil, title: title.name) { TitlePicture(title: title) } }.buttonStyle(.plain)
+    }
+}
+
+struct GraphicCard: View {
+    let graphic: AssetPack.Graphic
+    let pack: AssetPack
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        Button { state.addGraphic(graphic, of: pack) } label: {
+            BrowserCard(image: nil, title: graphic.name) { EffectPicture(url: PackLibrary.effectURL(graphic.file, of: pack), isWhole: true).padding(8) }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct EffectCard: View {
+    let effect: AssetPack.Effect
+    let pack: AssetPack
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        Button { state.addEffect(effect, of: pack) } label: {
+            BrowserCard(image: nil, title: effect.name) { EffectPicture(url: PackLibrary.effectURL(effect.picture, of: pack)) }
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -93,8 +180,8 @@ struct PackImportButton: View {
 
     var body: some View {
         Button { isPicking = true } label: { Label(L.Packs.importFile, systemImage: "shippingbox").frame(maxWidth: .infinity) }
-            .fileImporter(isPresented: $isPicking, allowedContentTypes: [.kadrPack, .zip]) { result in
-                if case .success(let url) = result { state.importPack(url) }
+            .fileImporter(isPresented: $isPicking, allowedContentTypes: [.kadrPack, .zip], allowsMultipleSelection: true) { result in
+                if case .success(let urls) = result { state.importPacks(urls) }
             }
     }
 }
@@ -108,7 +195,7 @@ struct PackSettings: View {
             ForEach(state.packs) { pack in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(pack.name).foregroundStyle(StudioTheme.text)
-                    Text(L.Packs.contents(looks: pack.looks.count, styles: pack.styles.count, titles: pack.titles.count, graphics: pack.graphics.count, fonts: pack.fonts.count, effects: pack.effects.count, sounds: pack.sounds.count))
+                    Text(L.Packs.contents(looks: pack.looks.count, styles: pack.styles.count, titles: pack.titles.count, graphics: pack.visibleGraphics.count, fonts: pack.fonts.count, effects: pack.effects.count, sounds: pack.sounds.count))
                         .font(.caption).foregroundStyle(StudioTheme.secondary)
                 }
                 .swipeActions { Button(L.Common.delete, role: .destructive) { state.deletePack(pack) } }

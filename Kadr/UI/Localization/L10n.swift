@@ -217,9 +217,21 @@ enum L {
 
     enum Packs {
         static var title: String { tr("packs.title", "Paczki") }
-        static var effects: String { tr("packs.effects", "efekty na film") }
-        static var titles: String { tr("packs.titles", "gotowe napisy") }
-        static var graphics: String { tr("packs.graphics", "grafiki") }
+        static var effects: String { tr("packs.effects", "Efekty na film") }
+        static var titles: String { tr("packs.titles", "Gotowe napisy") }
+        static var graphics: String { tr("packs.graphics", "Grafiki") }
+        static var looks: String { tr("packs.looks", "Filtry") }
+        static var styles: String { tr("packs.styles", "Style") }
+        static var own: String { tr("packs.own", "Moje") }
+        static var ownAbout: String { tr("packs.ownAbout", "Zapisane przez Ciebie szablony, napisy, kształty i filtry. Zapis pod tą samą nazwą zastępuje poprzedni.") }
+        static var saveTemplate: String { tr("packs.saveTemplate", "Zapisz do paczki „Moje”") }
+        static var templateSaved: String { tr("packs.templateSaved", "Zapisane w zakładce Paczki → Moje.") }
+        static var share: String { tr("packs.share", "Wyślij jako paczkę") }
+        static var prepare: String { tr("packs.prepare", "Przygotuj paczkę z moich elementów") }
+        static var nothingToShare: String { tr("packs.nothingToShare", "Nie ma jeszcze nic do wysłania. Zapisz najpierw napis, kształt, filtr albo styl.") }
+        static var rename: String { tr("packs.rename", "Zmień nazwę") }
+        static var name: String { tr("packs.name", "Nazwa") }
+        static var more: String { tr("packs.more", "Filtry z paczek") }
         static var importFile: String { tr("packs.import", "Wgraj paczkę .kadrpack") }
         static var importing: String { tr("packs.importing", "Rozpakowuję paczkę") }
         static var hint: String { tr("packs.hint", "Paczka może mieć filtry, style, gotowe napisy, grafiki, czcionki, efekty i dźwięki. Po wgraniu wszystko pojawia się na swoim miejscu. Aby usunąć paczkę, przesuń ją w lewo.") }
@@ -268,11 +280,81 @@ enum L {
         }
     }
 
+    enum Animation {
+        static var title: String { tr("animation.title", "Animacja") }
+        static var entrance: String { tr("animation.entrance", "Wejście") }
+        static var loop: String { tr("animation.loop", "W trakcie") }
+        static var exit: String { tr("animation.exit", "Wyjście") }
+        static var length: String { tr("animation.length", "Czas wejścia i wyjścia") }
+        static var strength: String { tr("animation.strength", "Siła ruchu") }
+        static var play: String { tr("animation.play", "Pokaż animację") }
+        static var off: String { tr("animation.off", "Wyłącz") }
+        static var countsUp: String { tr("animation.countsUp", "Liczby rosną od zera") }
+        static func move(_ move: ElementMove) -> String {
+            switch move {
+            case .none: tr("move.none", "Brak")
+            case .fade: tr("move.fade", "Przenikanie")
+            case .soft: tr("move.soft", "Miękko")
+            case .pop: tr("move.pop", "Sprężyście")
+            case .grow: tr("move.grow", "Powiększanie")
+            case .drop: tr("move.drop", "Spadanie z góry")
+            case .slideLeft: tr("move.slideLeft", "Z lewej")
+            case .slideRight: tr("move.slideRight", "Z prawej")
+            case .slideUp: tr("move.slideUp", "Z dołu")
+            case .spin: tr("move.spin", "Obrót")
+            case .drawRight: tr("move.drawRight", "Rysowanie w prawo")
+            case .drawLeft: tr("move.drawLeft", "Rysowanie w lewo")
+            case .drawUp: tr("move.drawUp", "Rysowanie w górę")
+            case .drawAround: tr("move.drawAround", "Rysowanie dookoła")
+            }
+        }
+        static func loopName(_ loop: ElementLoop) -> String {
+            switch loop {
+            case .none: tr("loop.none", "Brak")
+            case .pulse: tr("loop.pulse", "Pulsowanie")
+            case .heartbeat: tr("loop.heartbeat", "Bicie serca")
+            case .float: tr("loop.float", "Unoszenie")
+            case .sway: tr("loop.sway", "Kołysanie")
+            case .wiggle: tr("loop.wiggle", "Drżenie rysunku")
+            case .spin: tr("loop.spin", "Obracanie")
+            case .blink: tr("loop.blink", "Miganie")
+            case .progress: tr("loop.progress", "Postęp przez cały czas")
+            }
+        }
+    }
+
+    enum Templates {
+        static var title: String { tr("templates.title", "Szablony filmów") }
+        static var newFilm: String { tr("templates.newFilm", "Nowy film z moich nagrań") }
+        static var apply: String { tr("templates.apply", "Nałóż na otwarty film") }
+        static var save: String { tr("templates.save", "Zapisz ten film jako szablon") }
+        static var own: String { tr("templates.own", "Układ zapisany z Twojego filmu") }
+        static func shots(_ count: Int) -> String { String(format: tr("templates.shots", "Ujęcia: %ld"), count) }
+    }
+
+    enum Search {
+        static var prompt: String { tr("search.prompt", "Szukaj we wszystkim") }
+        static var none: String { tr("search.none", "Nic nie pasuje. Spróbuj krótszego słowa, na przykład „strzałka” albo „spokój”.") }
+        static var sounds: String { tr("search.sounds", "Dźwięki") }
+    }
+
+    enum Colors {
+        static var title: String { tr("colors.title", "Kolor") }
+        static var own: String { tr("colors.own", "Własny kolor") }
+        static var fromFilm: String { tr("colors.fromFilm", "Kolory z filmu") }
+        static var mine: String { tr("colors.mine", "Moje kolory") }
+        static var keep: String { tr("colors.keep", "Zapamiętaj albo usuń ten kolor") }
+        static var match: String { tr("colors.match", "Dopasuj do filmu") }
+        static var auto: String { tr("colors.auto", "Dopasuj kolory nowych elementów do filmu") }
+        static var none: String { tr("colors.none", "Najpierw dodaj film, z którego mam wziąć kolory.") }
+    }
+
     enum Browser {
         static func tab(_ tab: BrowserTab) -> String {
             switch tab {
             case .looks: tr("browser.looks", "Looki")
             case .styles: tr("browser.styles", "Style")
+            case .packs: tr("browser.packs", "Paczki")
             case .media: tr("browser.media", "Media")
             case .sounds: tr("browser.sounds", "Dźwięki")
             }
@@ -315,7 +397,6 @@ enum L {
         static var border: String { tr("timeline.border", "Cienka ramka 1 px") }
         static var size: String { tr("timeline.size", "Rozmiar") }
         static var lightOnly: String { tr("timeline.lightOnly", "Tylko światło (czarne znika)") }
-        static var springIn: String { tr("timeline.springIn", "Miękkie wejście na sprężynie") }
         static var appliesLook: String { tr("timeline.appliesLook", "Kolor jak w głównym filmie") }
         static var duration: String { tr("timeline.duration", "Czas trwania") }
         static var fadeIn: String { tr("timeline.fadeIn", "Fade in") }

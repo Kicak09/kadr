@@ -61,6 +61,52 @@ enum PackLibrary {
         try? FileManager.default.removeItem(at: AppFolders.packs.appendingPathComponent(pack.id))
     }
 
+    /// Everything the user has saved, kept as a pack of its own that can be edited and shared.
+    static let ownID = "moje"
+
+    static func updateOwn(_ change: (inout AssetPack) throws -> Void) throws {
+        var pack = installed().first { $0.id == ownID }
+            ?? AssetPack(id: ownID, name: L.Packs.own, version: 0, about: L.Packs.ownAbout, looks: [], styles: [], fonts: [], sounds: [], effects: [], titles: [], graphics: [])
+        try FileManager.default.createDirectory(at: AppFolders.packs.appendingPathComponent(ownID), withIntermediateDirectories: true)
+        try change(&pack)
+        pack.version += 1
+        try JSONEncoder().encode(pack).write(to: AppFolders.packs.appendingPathComponent(ownID).appendingPathComponent("pack.json"), options: .atomic)
+    }
+
+    /// One file with the saved elements, the user's styles and the fonts they need.
+    static func exportOwn(styles: [EditingRecipePreset]) throws -> URL {
+        guard var pack = installed().first(where: { $0.id == ownID }) ?? (styles.isEmpty ? nil : AssetPack(id: ownID, name: L.Packs.own, version: 1, about: L.Packs.ownAbout, looks: [], styles: [], fonts: [], sounds: [], effects: [], titles: [], graphics: [])) else { throw AssetPack.Failure.invalid(ownID) }
+        var files: [(name: String, data: Data)] = []
+        for graphic in pack.graphics { files.append((graphic.file, try Data(contentsOf: effectURL(graphic.file, of: pack)))) }
+        pack.styles = styles
+        func packed(_ look: inout LookParameters) {
+            guard let name = look.lutFileName else { return }
+            guard let table = try? Data(contentsOf: AppFolders.luts.appendingPathComponent(name)) else { look.lutFileName = nil; return }
+            look.lutFileName = "luts/\(name)"
+            if !files.contains(where: { $0.name == "luts/\(name)" }) { files.append(("luts/\(name)", table)) }
+        }
+        for index in pack.looks.indices { packed(&pack.looks[index].look) }
+        for index in pack.templates.indices where pack.templates[index].recipe != nil {
+            // The table is found again only when a saved look brings it along.
+            pack.templates[index].recipe?.look.lutFileName = nil
+        }
+        for index in pack.styles.indices { packed(&pack.styles[index].look) }
+        let used = Set((pack.titles.map(\.style) + pack.templates.flatMap { $0.titles.compactMap(\.title?.style) } + styles.flatMap { [$0.captionStyle, $0.titleStyle] }).flatMap { [$0.fontID, $0.accentFontID] })
+        pack.fonts = []
+        for font in FontLibraryManager.shared.entries where used.contains(font.id) {
+            // Fonts of the app itself are on every device.
+            guard let url = font.file, url.path.hasPrefix(AppFolders.userFonts.path), let data = try? Data(contentsOf: url) else { continue }
+            pack.fonts.append(AssetPack.Font(file: "fonts/\(url.lastPathComponent)", name: font.id, category: font.category.rawValue))
+            files.append(("fonts/\(url.lastPathComponent)", data))
+        }
+        // A new name, so that opening the file never replaces what somebody else has saved.
+        pack.id = "zestaw-\(UUID().uuidString.lowercased().prefix(8))"
+        files.insert(("pack.json", try JSONEncoder().encode(pack)), at: 0)
+        let url = AppFolders.exports.appendingPathComponent("Moje").appendingPathExtension(AssetPack.fileExtension)
+        try ZipWriter.archive(files).write(to: url, options: .atomic)
+        return url
+    }
+
     /// Colour table from Documents/LUT.
     static func lut(named name: String) -> CubeLUT? {
         try? CubeLUTParser.parse(SubtitleParser.decodeText(Data(contentsOf: AppFolders.luts.appendingPathComponent(name))))

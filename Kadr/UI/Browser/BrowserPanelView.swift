@@ -6,16 +6,23 @@ import UniformTypeIdentifiers
 struct BrowserPanelView: View {
     @Environment(AppState.self) private var state
     @State private var gallery = LookGallery()
+    @State private var query = ""
 
     var body: some View {
         @Bindable var state = state
         VStack(spacing: 0) {
-            PanelTabs(selection: $state.browserTab, options: BrowserTab.allCases, label: L.Browser.tab)
-            switch state.browserTab {
-            case .looks: LookBrowser(gallery: gallery)
-            case .styles: StyleBrowser(gallery: gallery)
-            case .media: MediaBrowser()
-            case .sounds: SoundBrowser()
+            LibrarySearchField(query: $query)
+            if query.isEmpty {
+                PanelTabs(selection: $state.browserTab, options: BrowserTab.allCases, label: L.Browser.tab)
+                switch state.browserTab {
+                case .looks: LookBrowser(gallery: gallery)
+                case .styles: StyleBrowser(gallery: gallery)
+                case .packs: PackBrowser(gallery: gallery)
+                case .media: MediaBrowser()
+                case .sounds: SoundBrowser()
+                }
+            } else {
+                LibraryResults(query: query, gallery: gallery)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -42,7 +49,7 @@ private struct GalleryUpdater: View {
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
             let looks = [(id: LookBrowser.neutralID, look: LookParameters.neutral)] + LookPreset.allCases.map { (id: $0.rawValue, look: $0.parameters) }
-            let packed = state.packs.flatMap { pack in pack.looks.map { (id: PackSections.pictureID($0, pack), look: $0.look) } }
+            let packed = (state.browserTab == .packs ? state.openPack : nil).map { pack in pack.looks.map { (id: PackSections.pictureID($0, pack), look: $0.look) } } ?? []
             await gallery.update(request.frame, looks: looks + packed + state.recipes.map { (id: "recipe-" + $0.id, look: $0.look) })
         }
     }
@@ -52,7 +59,7 @@ private struct GalleryUpdater: View {
         guard !state.preview.isPlaying else { return nil }
         let position = state.edl.source(at: state.preview.currentTime)
         guard let item = position.flatMap({ state.document.media[$0.mediaID] }) ?? state.currentVideo else { return nil }
-        return Request(frame: .init(file: item.fileName, second: Int(position?.time ?? 0), isImage: item.kind == .image), recipes: state.recipes.map(\.id), packs: state.packs.map { "\($0.id)-\($0.version)" })
+        return Request(frame: .init(file: item.fileName, second: Int(position?.time ?? 0), isImage: item.kind == .image), recipes: state.recipes.map(\.id), packs: (state.packs + (state.browserTab == .packs ? [state.openPack].compactMap(\.self) : [])).map { "\($0.id)-\($0.version)" })
     }
 }
 
@@ -105,11 +112,9 @@ struct LookBrowser: View {
                 ForEach(LookPreset.allCases) { card($0.rawValue, L.Color.lookName($0), $0.parameters) }
             }
             .padding(10)
-            VStack(spacing: 8) {
-                PackSections(gallery: gallery)
-                PackImportButton().buttonStyle(.studio)
-            }
-            .padding(.horizontal, 10).padding(.bottom, 8)
+            Button { state.browserTab = .packs } label: { Label(L.Packs.more, systemImage: "shippingbox").frame(maxWidth: .infinity) }
+                .buttonStyle(.studio)
+                .padding(.horizontal, 10).padding(.bottom, 8)
             Button { state.sheet = .autoLook } label: { Label(L.Bar.autoLook, systemImage: "wand.and.stars").frame(maxWidth: .infinity) }
                 .buttonStyle(.studio).disabled(state.document.clips.isEmpty)
                 .padding(.horizontal, 10).padding(.bottom, 14)

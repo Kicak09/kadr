@@ -110,6 +110,26 @@ struct CaptionCue: Codable, Sendable, Equatable, Identifiable {
 }
 
 /// Free text that is not tied to the transcript: chapters, dates, quotes.
+extension CaptionCue {
+    /// The same text while its numbers run up from zero: "120 mm" goes 0, 7, 31 … 120.
+    func counting(_ progress: Double) -> CaptionCue {
+        let part = CubicBezierCurve.easeOut.value(at: min(max(progress, 0), 1))
+        guard part < 1 else { return self }
+        var cue = self
+        for index in cue.words.indices {
+            let text = cue.words[index].text
+            guard let range = text.range(of: #"\d+([.,]\d+)?"#, options: .regularExpression) else { continue }
+            let number = String(text[range])
+            let decimals = number.firstIndex(where: { $0 == "." || $0 == "," }).map { number.distance(from: $0, to: number.endIndex) - 1 } ?? 0
+            guard let value = Double(number.replacingOccurrences(of: ",", with: ".")) else { continue }
+            var shown = String(format: "%.\(decimals)f", decimals == 0 ? (value * part).rounded(.down) : value * part)
+            if number.contains(",") { shown = shown.replacingOccurrences(of: ".", with: ",") }
+            cue.words[index].text = text.replacingCharacters(in: range, with: shown)
+        }
+        return cue
+    }
+}
+
 struct TitleClip: Codable, Sendable, Equatable, Identifiable {
     var id = UUID()
     var text: String
@@ -117,6 +137,10 @@ struct TitleClip: Codable, Sendable, Equatable, Identifiable {
     var duration: Double = 3
     var style: CaptionStyle
     var transform = TransformTrack()
+    /// Movement while the text stands
+    var loop: ElementLoop?
+    /// The number in the text runs up from zero.
+    var countsUp: Bool?
 
     /// A title behaves like a cue whose words appear at once.
     var cue: CaptionCue {

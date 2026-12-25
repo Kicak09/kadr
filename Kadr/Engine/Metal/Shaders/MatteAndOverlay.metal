@@ -81,9 +81,25 @@ kernel void compositeOverlay(texture2d<float, access::read> base [[texture(0)]],
     }
 
     float coverage = saturate(0.5 - distance);
+    if (u.reveal != 0) {
+        // Drawn little by little, with a soft edge.
+        float2 at = local / u.rect.zw + 0.5;
+        float place = at.x;
+        if (u.reveal == 2) { place = 1.0 - at.x; }
+        if (u.reveal == 3) { place = 1.0 - at.y; }
+        if (u.reveal == 4) { place = fract(atan2(at.x - 0.5, 0.5 - at.y) / (2.0 * M_PI_F) + 1.0); }
+        coverage *= saturate((u.drawn * 1.03 - place) / 0.03);
+    }
     if (coverage > 0.0) {
         float2 uv = local / u.rect.zw + 0.5;
         float4 texel = content.sample(linearSampler, uv);
+        if (u.tint.w > 0.0 && texel.a > 0.001) {
+            // The main tone of the drawing becomes the colour; darker parts go to black, lighter ones to white.
+            float light = dot(linearToSrgb(saturate(texel.rgb / texel.a)), float3(0.30, 0.59, 0.11));
+            float3 tint = linearToSrgb(u.tint.rgb);
+            float3 toned = light <= u.tint.w ? tint * (light / u.tint.w) : mix(tint, float3(1.0), (light - u.tint.w) / max(1.0 - u.tint.w, 0.01));
+            texel.rgb = srgbToLinear(toned) * texel.a;
+        }
         float alpha = texel.a * coverage * u.opacity;
         if (u.isScreen != 0) {
             // In display values, as every editor does it: effects are made for that.

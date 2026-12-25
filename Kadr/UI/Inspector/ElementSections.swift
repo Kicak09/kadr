@@ -1,0 +1,128 @@
+import SwiftUI
+
+/// Colours that occur in the film and the user's own ones.
+struct FilmSwatches: View {
+    @Binding var color: RGBAColor
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !state.filmColors.isEmpty {
+                row(L.Colors.fromFilm, state.filmColors + [.white, RGBAColor(hex: 0x111111)])
+            }
+            HStack(alignment: .bottom) {
+                row(L.Colors.mine, state.ownColors)
+                Spacer(minLength: 0)
+                Button { state.toggleOwnColor(color) } label: { Image(systemName: state.ownColors.contains(color) ? "minus.circle" : "plus.circle") }
+                    .buttonStyle(.tool).accessibilityLabel(L.Colors.keep)
+            }
+        }
+        .task(id: state.filmColorsKey) { await state.loadFilmColors() }
+    }
+
+    private func row(_ title: String, _ colors: [RGBAColor]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+            HStack(spacing: 6) {
+                ForEach(colors, id: \.self) { swatch in
+                    Button { color = swatch } label: {
+                        Circle().fill(Color(swatch)).frame(width: 28, height: 28)
+                            .overlay { Circle().strokeBorder(swatch == color ? StudioTheme.accent : StudioTheme.separator, lineWidth: swatch == color ? 3 : 1) }
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(title)
+                }
+            }
+        }
+    }
+}
+
+/// Asks for a name and saves something into the pack "Moje".
+struct SaveTemplateButton: View {
+    let suggestion: String
+    var title = L.Packs.saveTemplate
+    let save: (String) -> Void
+    @State private var isNaming = false
+    @State private var name = ""
+
+    var body: some View {
+        Button { name = String(suggestion.prefix(28)); isNaming = true } label: { Label(title, systemImage: "square.and.arrow.down").frame(maxWidth: .infinity) }
+            .buttonStyle(.studio)
+            .alert(L.Packs.name, isPresented: $isNaming) {
+                TextField(L.Packs.name, text: $name)
+                Button(L.Common.save) {
+                    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty { save(trimmed) }
+                }
+                Button(L.Common.cancel, role: .cancel) {}
+            }
+    }
+}
+
+struct MatchFilmButton: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        Button { state.matchSelectionToFilm() } label: { Label(L.Colors.match, systemImage: "eyedropper.halffull").frame(maxWidth: .infinity) }
+            .buttonStyle(.studio).disabled(state.document.clips.isEmpty)
+    }
+}
+
+/// Entrance, movement and exit of a shape or picture.
+struct ElementAnimationSection: View {
+    let clip: OverlayClip
+    @Environment(AppState.self) private var state
+
+    private func bind<Value: Equatable>(_ path: WritableKeyPath<ElementAnimation, Value>, plays: Bool = true) -> Binding<Value> {
+        Binding(get: { clip.motion[keyPath: path] }, set: { value in
+            guard clip.motion[keyPath: path] != value else { return }
+            state.edit("\(clip.id)-animation-\(String(describing: path))") { document in
+                document.overlays.update(clip.id) { clip in
+                    var motion = clip.motion
+                    motion[keyPath: path] = value
+                    clip.animation = motion
+                }
+            }
+            if plays { state.playElement(from: clip.start) }
+        })
+    }
+
+    var body: some View {
+        InspectorSection(title: L.Animation.title) {
+            MenuRow(title: L.Animation.entrance, selection: bind(\.entrance), options: ElementMove.allCases, label: L.Animation.move)
+            MenuRow(title: L.Animation.loop, selection: bind(\.loop), options: ElementLoop.allCases, label: L.Animation.loopName)
+            MenuRow(title: L.Animation.exit, selection: bind(\.exit, plays: false), options: ElementMove.allCases, label: L.Animation.move)
+            ParameterSlider(title: L.Animation.length, value: bind(\.length, plays: false), range: 0.1...2, neutral: 0.5, format: ParameterSlider.seconds)
+            if clip.motion.loop != .none {
+                ParameterSlider(title: L.Animation.strength, value: bind(\.strength, plays: false), range: 0.2...3, neutral: 1, format: ParameterSlider.percent)
+            }
+            HStack {
+                Button { state.playElement(from: clip.start) } label: { Label(L.Animation.play, systemImage: "play").frame(maxWidth: .infinity) }
+                Button { state.edit { $0.overlays.update(clip.id) { $0.animation = .off } } } label: { Text(L.Animation.off).frame(maxWidth: .infinity) }.disabled(clip.motion == .off)
+            }
+            .buttonStyle(.studio)
+        }
+    }
+}
+
+struct ElementColorSection: View {
+    let clip: OverlayClip
+    @Environment(AppState.self) private var state
+
+    private var tint: Binding<RGBAColor> {
+        Binding(get: { clip.tint ?? .amber }, set: { value in state.edit("\(clip.id)-tint") { $0.overlays.update(clip.id) { $0.tint = value } } })
+    }
+
+    var body: some View {
+        InspectorSection(title: L.Colors.title) {
+            MatchFilmButton()
+            FilmSwatches(color: tint)
+            ToggleRow(title: L.Colors.own, isOn: Binding(get: { clip.tint != nil }, set: { isOn in
+                state.edit { $0.overlays.update(clip.id) { $0.tint = isOn ? .amber : nil } }
+            }))
+            if clip.tint != nil { ColorRow(title: L.Colors.title, color: tint) }
+            SaveTemplateButton(suggestion: state.document.media[clip.mediaID]?.title ?? "") { state.saveTemplate(clip, named: $0) }
+        }
+    }
+}

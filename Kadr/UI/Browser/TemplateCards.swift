@@ -1,0 +1,74 @@
+import PhotosUI
+import SwiftUI
+
+/// Templates of one pack: a strip shows the shots and where texts stand.
+struct TemplateList: View {
+    let pack: AssetPack
+    let templates: [FilmTemplate]
+    @Environment(AppState.self) private var state
+    @State private var chosen: FilmTemplate?
+    @State private var isPicking = false
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var renamed: FilmTemplate?
+    @State private var newName = ""
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(templates) { template in
+                Menu {
+                    Button(L.Templates.newFilm, systemImage: "film.stack") { chosen = template; isPicking = true }
+                    Button(L.Templates.apply, systemImage: "square.3.layers.3d.down.right") { state.applyTemplate(template, of: pack) }.disabled(state.document.clips.isEmpty)
+                    if pack.id == PackLibrary.ownID {
+                        Divider()
+                        Button(L.Packs.rename, systemImage: "pencil") { (renamed, newName) = (template, template.name) }
+                        Button(L.Common.delete, systemImage: "trash", role: .destructive) { state.changeOwn(.template(template.id), name: nil) }
+                    }
+                } label: { TemplateCard(template: template) }
+                .buttonStyle(.plain)
+            }
+        }
+        .photosPicker(isPresented: $isPicking, selection: $picked, maxSelectionCount: 30, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current)
+        .onChange(of: picked) {
+            guard let chosen, !picked.isEmpty else { return }
+            state.newFilm(from: chosen, of: pack, items: picked)
+            picked = []
+        }
+        .alert(L.Packs.rename, isPresented: Binding(get: { renamed != nil }, set: { if !$0 { renamed = nil } })) {
+            TextField(L.Packs.name, text: $newName)
+            Button(L.Common.save) { if let renamed, !newName.isEmpty { state.changeOwn(.template(renamed.id), name: newName) } }
+            Button(L.Common.cancel, role: .cancel) {}
+        }
+    }
+}
+
+struct TemplateCard: View {
+    let template: FilmTemplate
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(template.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(StudioTheme.text)
+                Spacer(minLength: 4)
+                Text(L.Templates.shots(template.scenes.count)).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary)
+            }
+            Text(template.about).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.leading)
+            HStack(alignment: .top, spacing: 2) {
+                ForEach(Array(template.scenes.enumerated()), id: \.offset) { index, scene in
+                    VStack(alignment: .leading, spacing: 3) {
+                        RoundedRectangle(cornerRadius: 2).fill(StudioTheme.raised)
+                            .overlay {
+                                if template.titles.contains(where: { $0.scene == index }) { Capsule().fill(StudioTheme.accent).frame(height: 3).padding(.horizontal, 5) }
+                            }
+                            .frame(height: 22)
+                        Text(scene.hint).font(.system(size: 10)).foregroundStyle(StudioTheme.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .padding(8)
+        .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}

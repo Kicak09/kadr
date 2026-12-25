@@ -43,6 +43,10 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
         var text: String
         var style: CaptionStyle
         var rotation: Double?
+        var loop: ElementLoop?
+        var countsUp: Bool?
+        /// Words that also find it
+        var tags: [String]?
     }
 
     /// Transparent picture: arrow, label, frame of a word.
@@ -50,6 +54,20 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
         var id: String
         var name: String
         var file: String
+        var animation: ElementAnimation?
+        /// Several colours that belong together; not matched to the film by itself
+        var isColorful: Bool?
+        var tags: [String]?
+        /// Width as a fraction of the canvas and distance from the usual place
+        var scale: Double?
+        var x: Double?
+        var y: Double?
+        /// Stands from the first to the last second
+        var isWholeFilm: Bool?
+        /// Saved from a film with everything the user has set: place, crop, colour, movement
+        var template: OverlayClip?
+        /// Belongs to a film template only
+        var isHidden: Bool?
     }
 
     var id: String
@@ -63,6 +81,8 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
     var effects: [Effect]
     var titles: [Title]
     var graphics: [Graphic]
+    var templates: [FilmTemplate] = []
+    var visibleGraphics: [Graphic] { graphics.filter { $0.isHidden != true } }
 
     /// Every file is named after its pack, so packs never overwrite each other or the user's own files.
     func installedName(_ file: String) -> String { id + "-" + (file.split(separator: "/").last.map(String.init) ?? file) }
@@ -81,8 +101,8 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
             return item
         }
         let styles = try list("styles").map { item -> [String: Any] in
-            // An installed pack is already complete and names no base.
-            let base = item["base"] as? String ?? EditingRecipePreset.igMinimal.id
+            // An installed pack is already complete, and what it leaves out is meant to be empty.
+            guard let base = item["base"] as? String else { return item }
             guard let base = EditingRecipePreset.builtIn.first(where: { $0.id == base }) else { throw Failure.invalid("base") }
             var style = merged(try object(base), item)
             style["base"] = nil
@@ -96,7 +116,7 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
             return item
         }
         (root["looks"], root["styles"]) = (looks, styles)
-        for key in ["fonts", "sounds", "effects", "graphics"] where root[key] == nil { root[key] = [Any]() }
+        for key in ["fonts", "sounds", "effects", "graphics", "templates"] where root[key] == nil { root[key] = [Any]() }
         let pack = try JSONDecoder().decode(AssetPack.self, from: JSONSerialization.data(withJSONObject: root))
         guard !pack.id.isEmpty, pack.id.count <= 40, pack.id.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") }) else { throw Failure.invalid("id") }
         return pack

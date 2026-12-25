@@ -244,7 +244,7 @@ enum CompositionBuilder {
         snapshot.captions = document.captionsVisible ? document.captionCues(using: document.edl) : []
         snapshot.captionStyle = document.captionStyle
         snapshot.captionTransform = TransformTrack(base: document.captionTransform ?? .identity)
-        snapshot.titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform) }
+        snapshot.titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform, loop: $0.loop ?? .none, countsUp: $0.countsUp == true) }
         snapshot.look = document.look.scaled(document.lookIntensity)
         snapshot.lut = lut
         snapshot.motion = MotionEvaluator(settings: document.motion)
