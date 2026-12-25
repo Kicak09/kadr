@@ -6,7 +6,7 @@ import XCTest
 /// Runs the real compositor, mixer and encoder on a generated clip. Skipped on machines without Metal.
 @MainActor
 final class ExportPipelineTests: XCTestCase {
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil, "No Metal device")
     }
 
@@ -22,7 +22,8 @@ final class ExportPipelineTests: XCTestCase {
         let asset = AVURLAsset(url: url)
         let duration = try await asset.load(.duration).seconds
         XCTAssertEqual(duration, expected, accuracy: 0.15)
-        let track = try await XCTUnwrapAsync(await asset.loadTracks(withMediaType: .video).first)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(tracks.first)
         let size = try await track.load(.naturalSize)
         XCTAssertEqual(size, CGSize(width: 1080, height: 1920))
         let sound = try await asset.loadTracks(withMediaType: .audio)
@@ -102,7 +103,7 @@ final class ExportPipelineTests: XCTestCase {
         return document
     }
 
-    private static func writeClip(to url: URL) async throws {
+    private nonisolated static func writeClip(to url: URL) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let video = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 1280, AVVideoHeightKey: 720])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
@@ -128,7 +129,7 @@ final class ExportPipelineTests: XCTestCase {
     }
 
     /// Warm gradient with a moving disc.
-    private static func picture(_ frame: Int) throws -> CVPixelBuffer {
+    private nonisolated static func picture(_ frame: Int) throws -> CVPixelBuffer {
         var created: CVPixelBuffer?
         CVPixelBufferCreate(nil, 1280, 720, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &created)
         let buffer = try XCTUnwrap(created)
@@ -145,7 +146,7 @@ final class ExportPipelineTests: XCTestCase {
         return buffer
     }
 
-    private static func tone(start: Int, count: Int) throws -> CMSampleBuffer {
+    private nonisolated static func tone(start: Int, count: Int) throws -> CMSampleBuffer {
         var samples = (0..<count).map { Float(sin(Double(start + $0) * 2 * .pi * 220 / 48_000) * 0.2) }
         var format = AudioStreamBasicDescription(mSampleRate: 48_000, mFormatID: kAudioFormatLinearPCM, mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
                                                  mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4, mChannelsPerFrame: 1, mBitsPerChannel: 32, mReserved: 0)
@@ -162,7 +163,7 @@ final class ExportPipelineTests: XCTestCase {
         return try XCTUnwrap(sample)
     }
 
-    private static func pixels(of url: URL, at time: Double) async throws -> [SIMD3<Float>] {
+    private nonisolated static func pixels(of url: URL, at time: Double) async throws -> [SIMD3<Float>] {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.maximumSize = CGSize(width: 270, height: 480)
         return AutoLookAnalyzer.linearPixels(of: try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image)
@@ -173,5 +174,3 @@ final class ExportPipelineTests: XCTestCase {
         return pixels.map { Double($0.x + $0.y + $0.z) / 3 }.reduce(0, +) / Double(max(pixels.count, 1))
     }
 }
-
-private func XCTUnwrapAsync<T>(_ value: T?) async throws -> T { try XCTUnwrap(value) }

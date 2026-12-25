@@ -72,7 +72,11 @@ final class TimelineMediaCache {
             return generator
         }()
         let time = CMTime(seconds: min(Double(key.second) + 0.5, max(0, item.duration - 0.05)), preferredTimescale: 600)
-        return try? await generator.image(at: time).image
+        return await Self.frame(Unchecked(generator), time)
+    }
+
+    private nonisolated static func frame(_ generator: Unchecked<AVAssetImageGenerator>, _ time: CMTime) async -> CGImage? {
+        try? await generator.value.image(at: time).image
     }
 
     /// Loudness 0...1, one value per 10 ms.

@@ -51,6 +51,7 @@ struct ColorFilmTabView: View {
 
     private func slider(_ title: String, _ path: WritableKeyPath<LookParameters, Double>, _ range: ClosedRange<Double>, neutral: Double = 0,
                         format: @escaping (Double) -> String = { String(format: "%+.0f", $0 * 100) }) -> some View {
-        ParameterSlider(title: title, value: state.binding((\ProjectDocument.look).appending(path: path), key: title), range: range, neutral: neutral, format: format)
+        let look: WritableKeyPath<ProjectDocument, LookParameters> = \.look
+        return ParameterSlider(title: title, value: state.binding(look.appending(path: path), key: title), range: range, neutral: neutral, format: format)
     }
 }

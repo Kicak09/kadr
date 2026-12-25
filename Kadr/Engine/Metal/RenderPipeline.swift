@@ -14,6 +14,7 @@ final class RenderPipeline {
     private let captionRenderer = CaptionRenderer()
     private let segmenter = PersonSegmenter()
     private let identityLUT: any MTLTexture
+    private let hasNonUniformGroups: Bool
     private var lutTexture: (lut: CubeLUT, texture: any MTLTexture)?
     /// Small LRU cache of still images.
     private var images: [(url: URL, texture: any MTLTexture)] = []
@@ -29,13 +30,16 @@ final class RenderPipeline {
     init(context: MetalContext) throws {
         self.context = context
         pool = TexturePool(device: context.device)
+        hasNonUniformGroups = context.device.supportsFamily(.apple4)
         var kernels: [Kernel: any MTLComputePipelineState] = [:]
         for kernel in Kernel.allCases {
             guard let function = context.library.makeFunction(name: kernel.rawValue) else { throw RenderError.pipeline }
             kernels[kernel] = try context.device.makeComputePipelineState(function: function)
         }
         self.kernels = kernels
-        let identity: [Float] = (0..<8).flatMap { [Float($0 & 1), Float($0 >> 1 & 1), Float($0 >> 2 & 1), 1] }
+        // Corners of the RGB cube, red changes fastest.
+        let identity: [Float] = [0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1,
+                                 0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1]
         guard let texture = Self.makeLUT(size: 2, values: identity, device: context.device) else { throw RenderError.resource }
         identityLUT = texture
     }
@@ -151,8 +155,13 @@ final class RenderPipeline {
         for (index, texture) in textures.enumerated() { encoder.setTexture(texture, index: index) }
         let w = state.threadExecutionWidth
         let h = max(1, state.maxTotalThreadsPerThreadgroup / w)
-        encoder.dispatchThreads(MTLSize(width: size.width, height: size.height, depth: 1),
-                                threadsPerThreadgroup: MTLSize(width: w, height: h, depth: 1))
+        let group = MTLSize(width: w, height: h, depth: 1)
+        if hasNonUniformGroups {
+            encoder.dispatchThreads(MTLSize(width: size.width, height: size.height, depth: 1), threadsPerThreadgroup: group)
+        } else {
+            // Older GPU families and some simulators: whole groups, writes outside of the texture are ignored.
+            encoder.dispatchThreadgroups(MTLSize(width: (size.width + w - 1) / w, height: (size.height + h - 1) / h, depth: 1), threadsPerThreadgroup: group)
+        }
     }
 
     private func sourceTransform(_ segment: RenderSnapshot.Segment, time: Double, aspect: Double,

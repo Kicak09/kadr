@@ -79,16 +79,17 @@ enum VideoExporter {
 
         let total = build.duration
         let session = Unchecked((reader: reader, writer: writer))
+        let picture = Unchecked((output: videoOutput, input: videoInput))
+        let sound = Unchecked(audio)
         try await withTaskCancellationHandler {
-            async let video: Void = pump(Unchecked(videoOutput), into: Unchecked(videoInput), label: "kadr.export.video") { time in
+            async let video: Void = pump(Unchecked(picture.value.output), into: Unchecked(picture.value.input), label: "kadr.export.video") { time in
                 progress(min(time / max(total, 0.01), 1))
             }
-            if let audio {
-                async let sound: Void = pump(Unchecked(audio.output), into: Unchecked(audio.input), label: "kadr.export.audio") { _ in }
-                _ = await (video, sound)
-            } else {
-                await video
-            }
+            async let audio: Void = {
+                guard let tracks = sound.value else { return }
+                await pump(Unchecked(tracks.output), into: Unchecked(tracks.input), label: "kadr.export.audio") { _ in }
+            }()
+            _ = await (video, audio)
             try Task.checkCancellation()
         } onCancel: {
             session.value.reader.cancelReading()
