@@ -361,6 +361,8 @@ enum L {
         static var libraryOpen: String { tr("audio.libraryOpen", "Otwórz bibliotekę") }
         static var importFiles: String { tr("audio.importFiles", "Importuj .wav / .m4a / .mp3") }
         static var favorites: String { tr("audio.favorites", "Ulubione") }
+        static var allMoods: String { tr("audio.allMoods", "Wszystkie") }
+        static var noResults: String { tr("audio.noResults", "Brak dźwięków dla tego wyboru.") }
         static var tracks: String { tr("audio.tracks", "Ścieżki") }
         static var autoSFX: String { tr("audio.autoSFX", "Automatyczne SFX") }
         static var autoSFXHint: String { tr("audio.autoSFXHint", "Dźwięki przy wejściach nakładek, tytułów i wyróżnionych słów.") }

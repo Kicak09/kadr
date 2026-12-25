@@ -5,6 +5,8 @@ struct LibrarySound: Identifiable, Sendable, Equatable {
     var asset: AudioAssetRef
     var lane: AudioLane
     var category: String
+    /// Only bundled ambient and music have one.
+    var mood: String?
     var license: String
     var id: String { asset.origin.rawValue + "/" + asset.path }
 }
@@ -45,6 +47,7 @@ final class AudioLibraryManager {
             var title: String
             var kind: String
             var category: String
+            var mood: String?
             var license: String
         }
         var result: [LibrarySound] = []
@@ -53,7 +56,7 @@ final class AudioLibraryManager {
             result = entries.compactMap { entry in
                 guard let lane = AudioLane(rawValue: entry.kind) else { return nil }
                 return LibrarySound(asset: AudioAssetRef(origin: .bundled, path: entry.file, title: entry.title), lane: lane,
-                                    category: entry.category, license: entry.license)
+                                    category: entry.category, mood: entry.mood, license: entry.license)
             }
         }
         // Imported files live in one folder per lane: UserAudio/music/song.m4a

@@ -7,35 +7,53 @@ struct AudioLibrarySheet: View {
     @State private var onlyFavorites = false
     @State private var isImporting = false
     @State private var query = ""
+    @State private var mood: String?
 
     var body: some View {
         let library = state.audioLibrary
-        let sounds = library.sounds.filter { sound in
-            sound.lane == lane && (!onlyFavorites || library.favorites.contains(sound.id))
-                && (query.isEmpty || sound.asset.title.localizedStandardContains(query))
+        let all = library.sounds.filter { $0.lane == lane }
+        let moods = unique(all.compactMap(\.mood))
+        let sounds = all.filter { sound in
+            (!onlyFavorites || library.favorites.contains(sound.id)) && (mood == nil || sound.mood == mood)
+                && (query.isEmpty || [sound.asset.title, sound.category, sound.mood ?? ""].contains { $0.localizedStandardContains(query) })
         }
-        let categories = sounds.reduce(into: [String]()) { if !$0.contains($1.category) { $0.append($1.category) } }
+        let sections = unique(sounds.map(section))
         NavigationStack {
             List {
-                ForEach(categories, id: \.self) { category in
-                    Section(category) {
-                        ForEach(sounds.filter { $0.category == category }) { row($0, library) }
+                ForEach(sections, id: \.self) { name in
+                    Section(name) {
+                        ForEach(sounds.filter { section($0) == name }) { row($0, library) }
                     }
                 }
                 .listRowBackground(StudioTheme.raised)
             }
             .scrollContentBackground(.hidden)
-            .overlay { if sounds.isEmpty { Text(L.Audio.empty).foregroundStyle(StudioTheme.secondary) } }
+            .overlay { if sounds.isEmpty { Text(all.isEmpty ? L.Audio.empty : L.Audio.noResults).foregroundStyle(StudioTheme.secondary) } }
             .safeAreaInset(edge: .top) {
-                HStack {
-                    Picker("", selection: $lane) {
-                        ForEach(AudioLane.allCases) { Text(L.Audio.lane($0)).tag($0) }
+                VStack(spacing: 8) {
+                    HStack {
+                        Picker("", selection: $lane) {
+                            ForEach(AudioLane.allCases) { Text(L.Audio.lane($0)).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        Button { onlyFavorites.toggle() } label: { Image(systemName: onlyFavorites ? "star.fill" : "star") }
+                            .buttonStyle(.studio(active: onlyFavorites)).accessibilityLabel(L.Audio.favorites)
                     }
-                    .pickerStyle(.segmented)
-                    Button { onlyFavorites.toggle() } label: { Image(systemName: onlyFavorites ? "star.fill" : "star") }
-                        .buttonStyle(.studio(active: onlyFavorites)).accessibilityLabel(L.Audio.favorites)
+                    .padding(.horizontal, 20)
+                    if !moods.isEmpty {
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 8) {
+                                Button(L.Audio.allMoods) { mood = nil }.buttonStyle(.studio(active: mood == nil))
+                                ForEach(moods, id: \.self) { name in
+                                    Button(name) { mood = mood == name ? nil : name }.buttonStyle(.studio(active: mood == name))
+                                }
+                            }
+                            .padding(.horizontal, 20)
+                        }
+                        .scrollIndicators(.hidden)
+                    }
                 }
-                .padding(.horizontal, 20).padding(.vertical, 8)
+                .padding(.vertical, 8)
                 .background(StudioTheme.panel)
             }
             .background(StudioTheme.panel)
@@ -51,7 +69,15 @@ struct AudioLibrarySheet: View {
             guard case .success(let urls) = result else { return }
             do { try library.importSounds(urls, lane: lane) } catch { state.message = error.localizedDescription }
         }
+        .onChange(of: lane) { mood = nil }
         .onDisappear { library.stopPlayback() }
+    }
+
+    /// Ambient and music are grouped by mood, effects and imported files by category.
+    private func section(_ sound: LibrarySound) -> String { sound.mood ?? sound.category }
+
+    private func unique(_ names: [String]) -> [String] {
+        names.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
     private func row(_ sound: LibrarySound, _ library: AudioLibraryManager) -> some View {
@@ -62,7 +88,7 @@ struct AudioLibrarySheet: View {
             .accessibilityLabel("\(L.Preview.play): \(sound.asset.title)")
             VStack(alignment: .leading, spacing: 2) {
                 Text(sound.asset.title)
-                if !sound.license.isEmpty { Text(sound.license).font(.caption).foregroundStyle(StudioTheme.secondary) }
+                if !sound.license.isEmpty { Text("\(sound.category) · \(sound.license)").font(.caption).foregroundStyle(StudioTheme.secondary) }
             }
             Spacer()
             Button { library.toggleFavorite(sound) } label: {

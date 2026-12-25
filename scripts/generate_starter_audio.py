@@ -368,7 +368,12 @@ def main() -> int:
     parser.add_argument("--force", action="store_true", help="render again even if the file exists")
     args = parser.parse_args()
     entries = []
+    catalog = OUT / "catalog.json"
+    previous = json.loads(catalog.read_text(encoding="utf-8")) if catalog.exists() else []
+    recorded = {entry["id"] for entry in previous if "author" in entry}
     for kind, category, name, title, peak, render in CATALOG:
+        if name in recorded:  # a real recording has replaced this sound
+            continue
         folder = OUT / FOLDERS[kind]
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{name}.wav"
@@ -384,10 +389,8 @@ def main() -> int:
         entries.append({"id": name, "file": f"{FOLDERS[kind]}/{name}.wav", "title": title, "kind": kind,
                         "category": category, "license": "CC0-1.0", "source": "generate_starter_audio.py"})
         print(f"{FOLDERS[kind] + '/' + name + '.wav':<30}{seconds:6.2f} s  {title}")
-    catalog = OUT / "catalog.json"
-    if catalog.exists():  # keep the recordings added by fetch_cc0_audio.py
-        own = {entry["id"] for entry in entries}
-        entries += [e for e in json.loads(catalog.read_text(encoding="utf-8")) if e["id"] not in own]
+    own = {entry["id"] for entry in entries}
+    entries = [entry for entry in previous if entry["id"] not in own] + entries
     catalog.write_text(json.dumps(entries, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"\nGotowe: {len(entries)} plików CC0 w {OUT}")
     return 0
