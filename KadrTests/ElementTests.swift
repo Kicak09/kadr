@@ -96,4 +96,13 @@ final class ElementTests: XCTestCase {
         template.decorate(&short, pack: pack, media: ["p": picture])
         XCTAssertTrue(short.titles.isEmpty)
     }
+
+    func testAStyleLeavesDrawingsAsTheyAre() {
+        var film = ProjectDocument(name: "A")
+        let arrow = AssetPack.Graphic(id: "a", name: "a", file: "graphics/a.png").clip(of: UUID())
+        film.overlays = [arrow, OverlayClip(mediaID: UUID(), start: 0, duration: 2)]
+        film.apply(.igMinimal, catalog: [:])
+        XCTAssertEqual(film.overlays[0].frame, arrow.frame)
+        XCTAssertEqual(film.overlays[1].frame, EditingRecipePreset.igMinimal.overlayFrame)
+    }
 }

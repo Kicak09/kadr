@@ -101,7 +101,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         overlayFrame = recipe.overlayFrame
         overlayLayout = recipe.overlayLayout
         for index in clips.indices.dropFirst() { clips[index].transition = recipe.motion.defaultTransition }
-        for index in overlays.indices where overlays[index].blend == nil { overlays[index].frame = recipe.overlayFrame }
+        // Photos and screenshots follow the style; light effects and drawings keep their own frame.
+        for index in overlays.indices where overlays[index].blend == nil && overlays[index].animation == nil { overlays[index].frame = recipe.overlayFrame }
 
         // Keep the footage already placed in slots.
         let assigned = slots.map(\.mediaID)
