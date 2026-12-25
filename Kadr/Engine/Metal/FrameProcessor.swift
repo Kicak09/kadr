@@ -64,8 +64,13 @@ final class FrameProcessor: NSObject, AVVideoCompositing, @unchecked Sendable {
                     return
                 }
                 do {
-                    request.value.finish(withComposedVideoFrame: try compose(request.value))
+                    let began = DispatchTime.now().uptimeNanoseconds
+                    let picture = try compose(request.value)
+                    let budget = request.value.renderContext.videoComposition.frameDuration.seconds
+                    RenderMeter.shared.add(seconds: Double(DispatchTime.now().uptimeNanoseconds - began) / 1e9, budget: budget)
+                    request.value.finish(withComposedVideoFrame: picture)
                 } catch {
+                    RenderMeter.shared.fail(String(describing: error))
                     request.value.finish(with: error)
                 }
             }

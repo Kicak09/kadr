@@ -280,6 +280,20 @@ final class ExportPipelineTests: XCTestCase {
                 pixels.map { Double(max($0.x, $0.y, $0.z) - min($0.x, $0.y, $0.z)) }.reduce(0, +) / count)
     }
 
+    /// A blocked main thread has to show up in the journal.
+    func testJournalNoticesAFrozenScreen() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("hang-\(UUID().uuidString).txt")
+        let log = DiagnosticLog(url: url)
+        let watch = MainThreadWatch(log: log)
+        watch.setActive(true)
+        try await Task.sleep(for: .seconds(1))
+        await MainActor.run { _ = usleep(1_500_000) }
+        try await Task.sleep(for: .seconds(1))
+        watch.setActive(false)
+        XCTAssertTrue(log.text().contains("screen stood still"), log.text())
+        XCTAssertTrue(DiagnosticMonitor.device.contains("iPadOS"))
+    }
+
     /// Draws the real interface with a real project; the workflow uploads the pictures.
     func testScreenshots() async throws {
         guard let folder = ProcessInfo.processInfo.environment["KADR_SCREENSHOTS"] else { throw XCTSkip("No target folder") }
@@ -343,6 +357,21 @@ final class ExportPipelineTests: XCTestCase {
         }.background(StudioTheme.background).environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
         try await Task.sleep(for: .seconds(3))
         try await Self.capture(window, to: "\(folder)/9-tools.png")
+        // Crop, formats and the scan.
+        state.setFormat(.portrait)
+        window.rootViewController = UIHostingController(rootView: HStack(spacing: 1) {
+            CropSheet()
+            VStack(spacing: 1) {
+                FormatPicker().padding(16)
+                NavigationStack { ScanView() }
+            }
+        }.background(StudioTheme.background).environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
+        try await Task.sleep(for: .seconds(4))
+        try await Self.capture(window, to: "\(folder)/10-crop-scan.png")
+        window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
+        state.newProject()
+        try await Task.sleep(for: .seconds(3))
+        try await Self.capture(window, to: "\(folder)/11-empty.png")
         window.isHidden = true
     }
 

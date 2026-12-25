@@ -15,7 +15,7 @@ kernel void decodeFrame(texture2d<float, access::sample> plane0 [[texture(0)]],
         // Distance to the border in output pixels gives smooth edges at any angle.
         float2 perPixel = float2(abs(u.uvMatrix.x) / output.get_width() + abs(u.uvMatrix.z) / output.get_height(),
                                  abs(u.uvMatrix.y) / output.get_width() + abs(u.uvMatrix.w) / output.get_height());
-        float2 inside = min(uv, 1.0 - uv) / max(perPixel, 1e-9) + 0.5;
+        float2 inside = min(uv - u.limits.xy, u.limits.zw - uv) / max(perPixel, 1e-9) + 0.5;
         coverage *= saturate(min(inside.x, inside.y));
         if (coverage <= 0.0) {
             output.write(float4(0.0), gid);

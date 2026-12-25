@@ -81,6 +81,7 @@ private struct EditTools: View {
             Button { titleText = ""; isAddingTitle = true } label: { Image(systemName: "textformat") }.disabled(isEmpty).accessibilityLabel(L.Timeline.addTitle)
             Button { state.showBrowser(.sounds) } label: { Image(systemName: "music.note") }.accessibilityLabel(L.Timeline.addSound)
             StudioTheme.hairline.frame(width: 1, height: 20).padding(.horizontal, 6)
+            Button { state.beginCrop() } label: { Image(systemName: "crop") }.disabled(isEmpty).accessibilityLabel(L.Crop.title).help(L.Crop.title)
             Button { state.splitAtPlayhead() } label: { Image(systemName: "scissors") }.disabled(isEmpty).accessibilityLabel(L.Timeline.split).help(L.Timeline.split)
             Button { state.deleteSelection() } label: { Image(systemName: "trash") }.disabled(state.selection == nil).accessibilityLabel(L.Timeline.cut).help(L.Timeline.cut)
             Button { state.addMarker() } label: { Image(systemName: "bookmark") }.disabled(isEmpty).accessibilityLabel(L.Timeline.marker).help(L.Timeline.marker)

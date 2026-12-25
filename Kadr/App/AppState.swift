@@ -19,7 +19,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
 }
 
 enum ActiveSheet: String, Identifiable {
-    case autoLook, transcriptImport, takes, export, settings
+    case autoLook, transcriptImport, takes, export, settings, crop, scan
     var id: String { rawValue }
 }
 
@@ -48,14 +48,20 @@ final class AppState {
     /// Set while the user draws a box around an object in the preview.
     var tracking: TrackingGoal?
     var page = WorkspacePage.edit {
-        didSet { if page != oldValue { arrangePanels() } }
+        didSet {
+            guard page != oldValue else { return }
+            arrangePanels()
+            DiagnosticLog.shared.add("PAGE", page.rawValue)
+        }
     }
     var inspectorTab = InspectorTab.color
     var browserTab = BrowserTab.looks
     /// Narrow windows have room for one side panel; this one puts the browser there.
     var showsBrowser = false
     var pointsPerSecond = 60.0
-    var sheet: ActiveSheet?
+    var sheet: ActiveSheet? {
+        didSet { if let sheet, sheet != oldValue { DiagnosticLog.shared.add("SHEET", sheet.rawValue) } }
+    }
     var showsSafeZones = false
     var transcriptMediaID: UUID?
     var whisperModel: WhisperModel {
@@ -67,7 +73,9 @@ final class AppState {
     private(set) var userRecipes: [EditingRecipePreset] = []
     private(set) var fonts: [FontEntry] = FontLibraryManager.shared.entries
     private(set) var projectList: [ProjectSummary] = []
-    var message: String?
+    var message: String? {
+        didSet { if let message { note(problem: message) } }
+    }
 
     private(set) var canUndo = false
     private(set) var canRedo = false
@@ -88,7 +96,7 @@ final class AppState {
 
     init() {
         whisperModel = UserDefaults.standard.string(forKey: "whisper.model").flatMap(WhisperModel.init) ?? .accurate
-        document = ProjectDocument(name: L.Project.untitled)
+        document = ProjectDocument.fresh(name: L.Project.untitled)
         reloadProjects()
         if let last = UserDefaults.standard.string(forKey: "project.last").flatMap(UUID.init), let saved = Self.loadProject(last) {
             document = saved
@@ -176,6 +184,10 @@ final class AppState {
         }
         redoStack.removeAll()
         lastEdit = key.map { ($0, Date()) }
+        if !isContinuation {
+            DiagnosticLog.shared.add("EDIT", ChangeSummary.areas(from: before, to: after))
+            Guide.mark(GuideStep.finished(from: before, to: after))
+        }
         commit(after, from: before)
     }
 
@@ -187,6 +199,7 @@ final class AppState {
 
     func undo() {
         guard let previous = undoStack.popLast() else { return }
+        DiagnosticLog.shared.add("UNDO", ChangeSummary.areas(from: document, to: previous))
         redoStack.append(document)
         lastEdit = nil
         commit(previous, from: document)
@@ -221,7 +234,7 @@ final class AppState {
 
     private static func structure(_ document: ProjectDocument) -> Structure {
         Structure(
-            clips: document.clips.map { var clip = $0; clip.transform = TransformTrack(); clip.fitsWholeFrame = false; clip.cutout = Cutout(); clip.backdrop = Backdrop(); clip.stabilization = Stabilization(); return clip },
+            clips: document.clips.map { var clip = $0; clip.transform = TransformTrack(); clip.fitsWholeFrame = false; clip.crop = nil; clip.cutout = Cutout(); clip.backdrop = Backdrop(); clip.stabilization = Stabilization(); return clip },
             media: document.media.mapValues { item in
                 var item = item
                 item.pauseCuts = item.effectiveCuts
@@ -229,7 +242,7 @@ final class AppState {
                 item.title = ""
                 return item
             },
-            overlays: document.overlays.map { var clip = $0; clip.layout = .framed; clip.frame = OverlayFrameStyle(); clip.transform = TransformTrack(); clip.cutout = Cutout(); return clip },
+            overlays: document.overlays.map { var clip = $0; clip.layout = .framed; clip.frame = OverlayFrameStyle(); clip.transform = TransformTrack(); clip.crop = nil; clip.cutout = Cutout(); return clip },
             audio: document.audioClips.map(stripped), voice: document.voice, ducking: document.ducking)
     }
 
@@ -291,7 +304,10 @@ final class AppState {
         guard job == nil else { return }
         let running = RunningJob(title: title)
         job = running
+        let started = Date()
+        DiagnosticLog.shared.add("JOB", "started: \(title)")
         jobTask = Task { [weak self] in
+            var ending = "finished"
             do {
                 try await operation { progress, detail in
                     Task { @MainActor in
@@ -302,9 +318,13 @@ final class AppState {
                 }
             } catch is CancellationError {
                 // The user knows that they cancelled.
+                ending = "cancelled"
             } catch {
+                ending = "FAILED"
+                DiagnosticLog.shared.add("ERROR", ScanReport.redacted(String(describing: error), names: self?.privateNames ?? []))
                 self?.message = error.localizedDescription
             }
+            DiagnosticLog.shared.add("JOB", "\(ending) after \(String(format: "%.1f", Date().timeIntervalSince(started))) s: \(title)")
             self?.job = nil
         }
     }
@@ -343,6 +363,13 @@ final class AppState {
     private func place(_ item: MediaItem, at target: ImportTarget) {
         edit { document in
             document.media[item.id] = item
+            if document.aspectIsAutomatic == true {
+                switch target {
+                case .slot: document.aspect = .reels
+                default: document.aspect = .matching(width: item.width, height: item.height)
+                }
+                document.aspectIsAutomatic = nil
+            }
             switch target {
             case .slot(let id):
                 if let index = document.slots.firstIndex(where: { $0.id == id }) { document.slots[index].mediaID = item.id }
@@ -593,7 +620,11 @@ final class AppState {
         guard let item = currentVideo else { message = L.Errors.emptyTimeline; return }
         run(L.Jobs.reframing) { report in
             let keys = try await AutoReframer().analyze(url: AppFolders.media.appendingPathComponent(item.fileName), duration: item.duration) { report($0, "") }
-            self.edit { $0.media[item.id]?.reframePath = keys }
+            self.edit { document in
+                document.media[item.id]?.reframePath = keys
+                guard !keys.isEmpty else { return }
+                for index in document.clips.indices where document.clips[index].mediaID == item.id { document.clips[index].crop = nil }
+            }
             self.message = keys.isEmpty ? L.Motion.noSubject : L.Motion.reframed
         }
     }
@@ -678,7 +709,9 @@ final class AppState {
         run(L.Jobs.exporting) { report in
             UIApplication.shared.isIdleTimerDisabled = true
             defer { UIApplication.shared.isIdleTimerDisabled = false }
+            DiagnosticLog.shared.add("EXPORT", "4K \(settings.is4K), film \(String(format: "%.1f", document.edl.duration)) s")
             try await VideoExporter.export(document, lut: lut, settings: settings, to: url) { report($0, "") }
+            Guide.mark([.export])
             completion(url)
         }
     }
@@ -748,7 +781,7 @@ final class AppState {
 
     func newProject() {
         save()
-        var fresh = ProjectDocument(name: L.Project.untitled)
+        var fresh = ProjectDocument.fresh(name: L.Project.untitled)
         fresh.apply(.igMinimal, catalog: audioLibrary.catalog)
         open(fresh)
     }
@@ -770,6 +803,7 @@ final class AppState {
         selection = nil
         transcriptMediaID = nil
         document = project
+        DiagnosticLog.shared.add("OPEN", ScanReport.describe(project))
         loadLUT()
         preview.seek(to: 0)
         rebuildPreview()
@@ -782,7 +816,7 @@ final class AppState {
         let files = Self.loadProject(id)?.usedFileNames ?? []
         try? FileManager.default.removeItem(at: Self.projectURL(id))
         if id == document.id {
-            var fresh = ProjectDocument(name: L.Project.untitled)
+            var fresh = ProjectDocument.fresh(name: L.Project.untitled)
             fresh.apply(.igMinimal, catalog: audioLibrary.catalog)
             open(fresh)
         }

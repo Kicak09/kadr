@@ -21,6 +21,7 @@ final class PreviewEngine {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var isSeeking = false
     @ObservationIgnored private var pendingSeek: Double?
+    @ObservationIgnored private var playbackStart: Date?
 
     init() {
         player.actionAtItemEnd = .pause
@@ -35,6 +36,7 @@ final class PreviewEngine {
             let identifier = item.map(ObjectIdentifier.init)
             MainActor.assumeIsolated {
                 guard let self, identifier == self.player.currentItem.map(ObjectIdentifier.init) else { return }
+                self.finishPlaybackReport()
                 self.isPlaying = false
                 self.currentTime = self.duration
             }
@@ -55,10 +57,25 @@ final class PreviewEngine {
         try? AVAudioSession.sharedInstance().setActive(true)
         if currentTime >= duration - 0.05 { seek(to: 0) }
         isPlaying = true
+        _ = RenderMeter.shared.take()
+        playbackStart = Date()
         player.play()
     }
 
+    /// How fluid the playback was, for the journal.
+    private func finishPlaybackReport() {
+        guard let started = playbackStart else { return }
+        playbackStart = nil
+        let seconds = Date().timeIntervalSince(started)
+        let report = RenderMeter.shared.take()
+        DiagnosticLog.shared.add("PLAY", String(format: "%.1f s, %d frames (%.1f per s), average %.1f ms, worst %.1f ms, too slow %d",
+                                                seconds, report.frames, Double(report.frames) / max(seconds, 0.1), report.average, report.worstMilliseconds, report.late)
+            + (report.error.map { ", error: \($0)" } ?? ""))
+        if seconds > 5 { Guide.mark([.play]) }
+    }
+
     func pause() {
+        finishPlaybackReport()
         isPlaying = false
         player.pause()
     }
@@ -113,14 +130,18 @@ final class PreviewEngine {
         buildTask = Task { [weak self] in
             do {
                 try await Task.sleep(for: .milliseconds(120))
+                let started = Date()
                 let build = try await CompositionBuilder.build(document, requiresMastering: false)
                 try Task.checkCancellation()
+                let elapsed = Date().timeIntervalSince(started)
+                if elapsed > 0.5 { DiagnosticLog.shared.add("BUILD", String(format: "preview built in %.1f s", elapsed)) }
                 self?.install(build, document: document, lut: lut, options: options())
             } catch is CancellationError {
                 return
             } catch {
                 self?.isBuilding = false
                 self?.errorMessage = error.localizedDescription
+                DiagnosticLog.shared.add("ERROR", "preview: \((error as NSError).domain) \((error as NSError).code) \(error.localizedDescription)")
             }
         }
     }

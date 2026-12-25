@@ -77,6 +77,7 @@ private struct SelectionInspector: View {
                 Button { state.moveClip(clip.id, by: 1) } label: { Label(L.Timeline.moveRight, systemImage: "arrow.right") }.disabled(index == state.document.clips.count - 1)
             }
             .buttonStyle(.studio)
+            Button { state.beginCrop() } label: { Label(L.Crop.title, systemImage: "crop").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             if index > 0 {
                 MenuRow(title: L.Timeline.transition, selection: bind(\.clips, clip, \.transition.kind), options: TransitionKind.allCases, label: L.Motion.transition)
                 if clip.transition.kind != .cut {
@@ -92,6 +93,7 @@ private struct SelectionInspector: View {
 
     private func overlay(_ overlay: OverlayClip) -> some View {
         InspectorSection(title: state.document.media[overlay.mediaID]?.title ?? L.Timeline.overlays, hint: L.Timeline.overlaysHint) {
+            Button { state.beginCrop() } label: { Label(L.Crop.title, systemImage: "crop").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             MenuRow(title: L.Timeline.layout, selection: bind(\.overlays, overlay, \.layout), options: OverlayLayout.allCases, label: L.Timeline.layoutName)
             if overlay.layout != .fullscreen, !overlay.layout.isSplit {
                 ParameterSlider(title: L.Timeline.size, value: bind(\.overlays, overlay, \.frame.scale), range: 0.4...1, neutral: 0.82, format: ParameterSlider.percent)

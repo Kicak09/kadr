@@ -15,16 +15,7 @@ struct TopBar: View {
                     .textFieldStyle(.plain)
                     .submitLabel(.done)
                     .frame(minWidth: 60, maxWidth: 170)
-                Menu {
-                    Picker(L.Bar.format, selection: state.binding(\.aspect)) {
-                        ForEach(AspectPreset.allCases) { Text($0.title).tag($0) }
-                    }
-                } label: {
-                    Text(isWide ? "\(state.document.aspect.title) · \(L.Bar.frameRate(state.document.frameRate))" : state.document.aspect.title)
-                        .font(.system(size: 12)).foregroundStyle(StudioTheme.secondary).lineLimit(1)
-                        .frame(minHeight: 40).contentShape(Rectangle())
-                }
-                .accessibilityLabel(L.Bar.format)
+                FormatButton()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -34,6 +25,9 @@ struct TopBar: View {
                 if !isWide {
                     Button { state.showsBrowser.toggle() } label: { Image(systemName: "sidebar.left") }
                         .buttonStyle(.tool(active: state.showsBrowser)).accessibilityLabel(L.Bar.browser)
+                }
+                if isWide {
+                    Button { state.sheet = .scan } label: { Image(systemName: "waveform.path.ecg") }.buttonStyle(.tool).accessibilityLabel(L.Scan.title).help(L.Scan.title)
                 }
                 Button { state.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                     .buttonStyle(.tool).disabled(!state.canUndo).accessibilityLabel(L.Bar.undo)

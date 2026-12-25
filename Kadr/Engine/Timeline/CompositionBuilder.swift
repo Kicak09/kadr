@@ -212,6 +212,9 @@ enum CompositionBuilder {
             var segment = segment
             if let live = clips[segment.timeline.clipID] {
                 segment.fitsWholeFrame = live.fitsWholeFrame
+                segment.geometry.crop = live.crop
+                // A crop chosen by hand wins over the automatic one.
+                if live.crop != nil { segment.reframePath = [] }
                 segment.transform = live.transform
                 segment.cutout = live.cutout
                 segment.backdrop = live.backdrop
@@ -224,13 +227,16 @@ enum CompositionBuilder {
         let current = Dictionary(document.overlays.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         snapshot.overlays = build.overlays.map { overlay in
             var clip = overlay.clip
+            var geometry = overlay.geometry
             if let live = current[clip.id] {
                 clip.layout = live.layout
                 clip.frame = live.frame
                 clip.transform = live.transform
                 clip.cutout = live.cutout
+                clip.crop = live.crop
+                geometry.crop = live.crop
             }
-            return RenderSnapshot.Overlay(clip: clip, trackID: overlay.trackID, imageURL: overlay.imageURL, geometry: overlay.geometry,
+            return RenderSnapshot.Overlay(clip: clip, trackID: overlay.trackID, imageURL: overlay.imageURL, geometry: geometry,
                                           appliesLook: overlay.trackID != nil && clip.frame.appliesLook)
         }
         snapshot.captions = document.captionsVisible ? document.captionCues(using: document.edl) : []

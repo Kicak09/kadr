@@ -46,7 +46,7 @@ struct SettingsSheet: View {
                         TextField(L.Transcript.fillerList, text: $fillers, axis: .vertical).textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                 }
-                Section { NavigationLink(L.Check.title) { SelfCheckView() } }
+                Section { NavigationLink(L.Scan.title) { ScanView() } }
                 Section(L.Settings.shortcuts) { Text(L.Settings.shortcutsList).font(.footnote) }
                 Section { Text(L.Settings.privacy).font(.footnote).foregroundStyle(StudioTheme.secondary) }
             }

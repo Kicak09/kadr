@@ -34,6 +34,8 @@ struct SourceGeometry: Sendable, Equatable {
     var naturalWidth: Double
     var naturalHeight: Double
     var preferredTransform: Affine2D = .identity
+    /// Used part of the upright frame, `nil` = all of it
+    var crop: CropArea?
 
     private var displayedBounds: (x: Double, y: Double, width: Double, height: Double) {
         let corners = [(0.0, 0.0), (naturalWidth, 0), (0, naturalHeight), (naturalWidth, naturalHeight)]
@@ -41,6 +43,22 @@ struct SourceGeometry: Sendable, Equatable {
         let xs = corners.map(\.x)
         let ys = corners.map(\.y)
         return (xs.min()!, ys.min()!, xs.max()! - xs.min()!, ys.max()! - ys.min()!)
+    }
+
+    /// The part of the upright frame left by the crop.
+    private var usedBounds: (x: Double, y: Double, width: Double, height: Double) {
+        let bounds = displayedBounds
+        guard let crop else { return bounds }
+        return (bounds.x + crop.x * bounds.width, bounds.y + crop.y * bounds.height, crop.width * bounds.width, crop.height * bounds.height)
+    }
+
+    /// The same part in the texture: left, top, right, bottom.
+    var textureLimits: (left: Double, top: Double, right: Double, bottom: Double) {
+        guard crop != nil else { return (0, 0, 1, 1) }
+        let bounds = usedBounds
+        let back = preferredTransform.inverse
+        let (a, b) = (back.apply(bounds.x, bounds.y), back.apply(bounds.x + bounds.width, bounds.y + bounds.height))
+        return (min(a.x, b.x) / naturalWidth, min(a.y, b.y) / naturalHeight, max(a.x, b.x) / naturalWidth, max(a.y, b.y) / naturalHeight)
     }
 
     /// Texture position (0...1) to the position in the upright frame (0...1).
@@ -63,7 +81,7 @@ struct SourceGeometry: Sendable, Equatable {
         return preferredTransform.b > 0 ? 1 : -1
     }
 
-    var displayedSize: (width: Double, height: Double) { (displayedBounds.width, displayedBounds.height) }
+    var displayedSize: (width: Double, height: Double) { (usedBounds.width, usedBounds.height) }
 
     /// Maps a point of the target area (0...1, y down) to the texture (0...1, y down).
     /// - Parameters:
@@ -73,7 +91,7 @@ struct SourceGeometry: Sendable, Equatable {
     ///   - focus: point of the displayed frame (0...1) to keep in the centre, as far as the edges allow
     func textureTransform(aspect: Double, fits: Bool, zoom: Double = 1,
                           focus: (x: Double, y: Double) = (0.5, 0.5)) -> Affine2D {
-        let bounds = displayedBounds
+        let bounds = usedBounds
         guard bounds.width > 0, bounds.height > 0, aspect > 0 else { return .identity }
         let sourceAspect = bounds.width / bounds.height
         // Visible part of the displayed frame, as a fraction of that frame.

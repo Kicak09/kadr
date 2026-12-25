@@ -18,6 +18,7 @@ typedef struct {
     simd_float2 uvOffset;       // tx, ty
     simd_float4 steadyMatrix;   // texture to stabilized texture
     simd_float2 steadyOffset;
+    simd_float4 limits;         // used part of the source: left, top, right, bottom
     simd_float3x3 yuvToRGB;
     simd_float3 yuvOffset;
     simd_float3x3 toRec709;

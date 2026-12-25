@@ -39,6 +39,8 @@ struct StudioWorkspaceView: View {
                 case .takes: TakesSheet()
                 case .export: ExportSheet()
                 case .settings: SettingsSheet()
+                case .crop: CropSheet()
+                case .scan: ScanSheet()
                 }
             }
             .preferredColorScheme(.dark)
@@ -87,6 +89,7 @@ private struct EmptyProjectView: View {
         VStack(spacing: 14) {
             Text(L.Preview.empty).font(.system(size: 22, weight: .semibold))
             Text(L.Preview.emptyHint).font(.system(size: 14)).foregroundStyle(StudioTheme.secondary)
+            FormatPicker().padding(.vertical, 6)
             HStack(spacing: 10) {
                 PhotosPicker(selection: $picked, matching: .videos, preferredItemEncoding: .current) { Label(L.Preview.addVideo, systemImage: "plus") }
                     .buttonStyle(.studioPrimary)

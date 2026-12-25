@@ -116,7 +116,7 @@ jobs:
             done ) &
           xcodebuild build -project Kadr.xcodeproj -scheme Kadr -configuration Release -destination "generic/platform=iOS" \
             -derivedDataPath build/DerivedData -skipMacroValidation -skipPackagePluginValidation \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error:|\*\* " || {
               echo "::group::End of the log"; tail -80 "$RUNNER_TEMP/build.log"; echo "::endgroup::"; exit 1; }
 
@@ -134,6 +134,14 @@ jobs:
           name: Kadr-ipa
           path: Kadr.ipa
           if-no-files-found: error
+
+      # Turns the addresses of a crash report into names.
+      - uses: actions/upload-artifact@v4
+        if: matrix.task == 'app'
+        with:
+          name: Kadr-symbols
+          path: build/DerivedData/Build/Products/Release-iphoneos/Kadr.app.dSYM
+          if-no-files-found: warn
 
       - name: Screenshots and logs
         if: always()

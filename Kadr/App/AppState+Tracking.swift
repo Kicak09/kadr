@@ -30,7 +30,9 @@ extension AppState {
         let url = AppFolders.media.appendingPathComponent(item.fileName)
         run(L.Jobs.tracking) { report in
             let entry = try await MediaAssetCache.shared.entry(for: url)
-            let segment = RenderSnapshot.Segment(timeline: piece, trackID: 0, geometry: entry.geometry, fitsWholeFrame: clip.fitsWholeFrame, reframePath: item.reframePath,
+            var geometry = entry.geometry
+            geometry.crop = clip.crop
+            let segment = RenderSnapshot.Segment(timeline: piece, trackID: 0, geometry: geometry, fitsWholeFrame: clip.fitsWholeFrame, reframePath: clip.crop == nil ? item.reframePath : [],
                                                  transform: clip.transform, stabilizer: StabilizerCache.shared.path(for: clip.stabilization))
             let time = piece.map.source(at: max(0, now - piece.start))
             let texture = segment.placement(at: now, aspect: aspect, motion: motion).texture
@@ -57,6 +59,7 @@ extension AppState {
                 }
                 let calm = AutoReframer.smoothed(keys, deadZone: 0.03)
                 self.edit { document in
+                    document.clips.update(clip.id) { $0.crop = nil }
                     let rest = document.media[item.id]?.reframePath.filter { $0.time < calm[0].time - 0.05 || $0.time > calm[calm.count - 1].time + 0.05 } ?? []
                     document.media[item.id]?.reframePath = (rest + calm).sorted { $0.time < $1.time }
                 }

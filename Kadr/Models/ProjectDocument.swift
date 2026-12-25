@@ -7,6 +7,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var createdAt = Date()
     var modifiedAt = Date()
     var aspect: AspectPreset = .reels
+    /// The first film decides about the format until the user picks one.
+    var aspectIsAutomatic: Bool?
     var frameRate: Int = 30
     var recipeID: String = "igMinimal"
 
@@ -32,6 +34,14 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var overlayFrame: OverlayFrameStyle
     var overlayLayout: OverlayLayout
     var fillerWords: [String] = FillerDetector.defaultPolishFillers
+
+    /// An empty project that takes the format of its first film.
+    static func fresh(name: String) -> ProjectDocument {
+        var project = ProjectDocument(name: name)
+        project.aspect = .youtube
+        project.aspectIsAutomatic = true
+        return project
+    }
 
     init(name: String, recipe: EditingRecipePreset = .igMinimal) {
         self.name = name

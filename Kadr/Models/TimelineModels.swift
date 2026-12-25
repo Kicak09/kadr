@@ -125,6 +125,8 @@ struct VideoClip: Codable, Sendable, Equatable, Identifiable {
     var audioOffset: Double = 0
     var volume: Double = 1
     var fitsWholeFrame = false
+    /// `nil` = the whole shot
+    var crop: CropArea?
     var speed = ClipSpeed()
     var transform = TransformTrack()
     var cutout = Cutout()
@@ -169,6 +171,8 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var frame = OverlayFrameStyle()
     /// 0 = muted
     var volume: Double = 0
+    /// `nil` = the whole picture
+    var crop: CropArea?
     var speed = ClipSpeed()
     var transform = TransformTrack()
     var cutout = Cutout()

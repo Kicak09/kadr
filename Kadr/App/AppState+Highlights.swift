@@ -37,6 +37,7 @@ extension AppState {
                 try Self.encoder.encode(reel).write(to: Self.projectURL(reel.id), options: .atomic)
             }
             self.reloadProjects()
+            Guide.mark([.reels])
             self.message = L.Highlights.created(highlights.count)
             completion()
         }

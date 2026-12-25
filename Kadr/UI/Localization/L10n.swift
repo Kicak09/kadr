@@ -101,7 +101,7 @@ enum L {
 
     enum Preview {
         static var empty: String { tr("preview.empty", "Zacznij od filmu z iPhone\u{2019}a") }
-        static var emptyHint: String { tr("preview.emptyHint", "Wybierz nagranie albo zbuduj rolkę z czterech slotów.") }
+        static var emptyHint: String { tr("preview.emptyHint", "Format dopasuje się do pierwszego nagrania. Możesz też wybrać go sam.") }
         static var addVideo: String { tr("preview.addVideo", "Dodaj film") }
         static var useTemplate: String { tr("preview.useTemplate", "Szablon rolki") }
         static var before: String { tr("preview.before", "Przed") }
@@ -597,12 +597,90 @@ enum L {
         static var transcription: String { tr("settings.transcription", "Transkrypcja") }
     }
 
+    enum Format {
+        static var title: String { tr("format.title", "Format") }
+        static var automatic: String { tr("format.automatic", "Teraz: automatycznie, według pierwszego nagrania") }
+        static func use(_ shape: AspectPreset) -> String {
+            switch shape {
+            case .youtube: tr("format.youtube", "YouTube")
+            case .reels, .shorts, .tiktok: tr("format.reels", "Rolki")
+            case .portrait: tr("format.portrait", "Post")
+            case .square: tr("format.square", "Kwadrat")
+            case .classic: tr("format.classic", "Klasyczny")
+            case .cinema: tr("format.cinema", "Kino")
+            }
+        }
+        static func screen(_ screen: AspectPreset) -> String {
+            switch screen {
+            case .shorts: "Shorts"
+            case .tiktok: "TikTok"
+            default: "Reels"
+            }
+        }
+    }
+
+    enum Crop {
+        static var title: String { tr("crop.title", "Kadruj") }
+        static func film(_ ratio: String) -> String { tr("crop.film", "Jak film (%@)", ratio) }
+        static var free: String { tr("crop.free", "Dowolnie") }
+        static var whole: String { tr("crop.whole", "Cały kadr") }
+        static var hint: String { tr("crop.hint", "Przeciągnij rogi albo przesuń ramkę. Inny kształt niż format filmu zostanie pokazany w całości, z tłem dookoła.") }
+    }
+
+    enum Scan {
+        static var title: String { tr("scan.title", "Skan dla Claude") }
+        static var intro: String { tr("scan.intro", "Popracuj w aplikacji tak jak zwykle. Kadr zapisuje w tle, co się dzieje: zacięcia, błędy i czas działania. Na koniec zrób skan i wyślij plik do Claude.") }
+        static func steps(_ done: Int, _ all: Int) -> String { tr("scan.steps", "Co wypróbować (%ld z %ld)", done, all) }
+        static var notes: String { tr("scan.notes", "Co Ci przeszkadzało?") }
+        static var notesHint: String { tr("scan.notesHint", "Na przykład: podgląd rwał przy napisach, nie mogę znaleźć przycisku…") }
+        static var scan: String { tr("scan.scan", "Skan") }
+        static var start: String { tr("scan.start", "Skanuj aplikację i przygotuj plik") }
+        static var journalOnly: String { tr("scan.journalOnly", "Tylko dziennik, bez sprawdzania") }
+        static var ready: String { tr("scan.ready", "Plik jest gotowy") }
+        static var send: String { tr("scan.send", "Udostępnij plik") }
+        static var copy: String { tr("scan.copy", "Skopiuj treść") }
+        static var copied: String { tr("scan.copied", "Skopiowano") }
+        static var sendHint: String { tr("scan.sendHint", "Wybierz „Zachowaj w Plikach” i dołącz plik do rozmowy z Claude. W pliku nie ma nagrań ani transkrypcji, a nazwy projektów i plików są usunięte. Są w nim Twoje uwagi.") }
+        static var results: String { tr("scan.results", "Wyniki sprawdzenia") }
+
+        static func step(_ step: GuideStep) -> String {
+            switch step {
+            case .addFilm: tr("guide.addFilm", "Dodaj nagranie z iPhone\u{2019}a")
+            case .play: tr("guide.play", "Obejrzyj film przez kilkanaście sekund")
+            case .crop: tr("guide.crop", "Zmień format i wykadruj ujęcie")
+            case .transcribe: tr("guide.transcribe", "Zrób transkrypcję")
+            case .cutWords: tr("guide.cutWords", "Wytnij słowa i pauzy")
+            case .look: tr("guide.look", "Zmień wygląd obrazu")
+            case .sound: tr("guide.sound", "Dodaj muzykę lub ambient")
+            case .cutout: tr("guide.cutout", "Wytnij osobę z tła")
+            case .steady: tr("guide.steady", "Uspokój ruchome ujęcie")
+            case .speed: tr("guide.speed", "Zmień tempo ujęcia")
+            case .reels: tr("guide.reels", "Zrób rolki z długiego nagrania")
+            case .export: tr("guide.export", "Wyeksportuj film")
+            }
+        }
+
+        static func how(_ step: GuideStep) -> String {
+            switch step {
+            case .addFilm: tr("guide.addFilm.how", "Plus pod podglądem. Najlepiej takie, na którym mówisz do kamery.")
+            case .play: tr("guide.play.how", "Zwróć uwagę, czy obraz nie rwie i czy głos zgadza się z ustami.")
+            case .crop: tr("guide.crop.how", "Format na górnym pasku, Kadruj to ikona ramki pod podglądem.")
+            case .transcribe: tr("guide.transcribe.how", "Zakładka Tekst, przycisk Transkrybuj. Za pierwszym razem pobierze model mowy, włącz Wi-Fi.")
+            case .cutWords: tr("guide.cutWords.how", "W Tekście dotknij słów w trybie Wytnij, potem użyj Wytnij pauzy.")
+            case .look: tr("guide.look.how", "Zakładka Kolor, wybierz look z lewej strony i przytrzymaj Przed / Po.")
+            case .sound: tr("guide.sound.how", "Zakładka Dźwięk, lista z lewej strony.")
+            case .cutout: tr("guide.cutout.how", "Dotknij klipu na osi czasu, z prawej wybierz Ruch, potem Wytnij osobę. Sprawdź włosy i dłonie.")
+            case .steady: tr("guide.steady.how", "W tym samym miejscu włącz Uspokój obraz.")
+            case .speed: tr("guide.speed.how", "Też w zakładce Ruch, przy zaznaczonym klipie.")
+            case .reels: tr("guide.reels.how", "Po transkrypcji: zakładka Rolka, Znajdź najlepsze fragmenty.")
+            case .export: tr("guide.export.how", "Przycisk Eksport w prawym górnym rogu. Obejrzyj gotowy plik w Zdjęciach.")
+            }
+        }
+    }
+
     enum Check {
-        static var title: String { tr("check.title", "Sprawdź aplikację") }
-        static var start: String { tr("check.start", "Uruchom sprawdzenie") }
         static var running: String { tr("check.running", "Sprawdzam…") }
         static var hint: String { tr("check.hint", "Trwa kilka minut, zależnie od iPada i filmu. Używa pierwszych sekund otwartego projektu, niczego w nim nie zmienia i nic nie wysyła.") }
-        static var share: String { tr("check.share", "Udostępnij wynik") }
         static var device: String { tr("check.device", "Urządzenie") }
         static var graphics: String { tr("check.graphics", "Obraz (Metal)") }
         static var noGraphics: String { tr("check.noGraphics", "Układ graficzny nie odpowiada.") }
