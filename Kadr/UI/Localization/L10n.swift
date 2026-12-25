@@ -601,7 +601,7 @@ enum L {
         static var title: String { tr("check.title", "Sprawdź aplikację") }
         static var start: String { tr("check.start", "Uruchom sprawdzenie") }
         static var running: String { tr("check.running", "Sprawdzam…") }
-        static var hint: String { tr("check.hint", "Trwa około dwóch minut. Używa pierwszych sekund otwartego projektu, niczego w nim nie zmienia i nic nie wysyła.") }
+        static var hint: String { tr("check.hint", "Trwa kilka minut, zależnie od iPada i filmu. Używa pierwszych sekund otwartego projektu, niczego w nim nie zmienia i nic nie wysyła.") }
         static var share: String { tr("check.share", "Udostępnij wynik") }
         static var device: String { tr("check.device", "Urządzenie") }
         static var graphics: String { tr("check.graphics", "Obraz (Metal)") }
