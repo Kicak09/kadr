@@ -137,6 +137,11 @@ final class StabilizerAndTrackingTests: XCTestCase {
         let point = geometry.displayedPoint(texture: (0.25, 0.1))
         XCTAssertEqual(point.x, 0.9, accuracy: 1e-9)
         XCTAssertEqual(point.y, 0.25, accuracy: 1e-9)
+        let mapped = geometry.textureToDisplayed.apply(0.25, 0.1)
+        XCTAssertEqual(mapped.x, 0.9, accuracy: 1e-9)
+        XCTAssertEqual(mapped.y, 0.25, accuracy: 1e-9)
+        XCTAssertEqual(geometry.quarterTurn, 1)
+        XCTAssertEqual(SourceGeometry(naturalWidth: 1920, naturalHeight: 1080).quarterTurn, 0)
     }
 
     func testATitleFollowsTheObject() {

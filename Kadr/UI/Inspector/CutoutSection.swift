@@ -11,8 +11,8 @@ struct CutoutSection: View {
     var body: some View {
         InspectorSection(title: L.Cutout.title) {
             Segments(selection: Binding(get: { cutout.mode }, set: { mode in
-                // Removing the background without a new one would only show black.
-                if mode != .none, let backdrop, backdrop.wrappedValue.style == .black { backdrop.wrappedValue.style = .blur }
+                // Removing the background without a new one would only show black, and a blurred green screen stays green.
+                if mode != .none, let backdrop, backdrop.wrappedValue.style == .black { backdrop.wrappedValue.style = mode == .screen ? .color : .blur }
                 cutout.mode = mode
             }), options: Cutout.Mode.allCases) { L.Cutout.mode($0, isPicture: isPicture) }
             if cutout.mode == .screen {

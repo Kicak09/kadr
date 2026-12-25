@@ -312,7 +312,7 @@ final class ExportPipelineTests: XCTestCase {
         state.edit { document in
             for id in document.media.keys { document.media[id]?.transcript = words }
             document.clips[0].cutout.mode = .screen
-            document.clips[0].backdrop.style = .blur
+            document.clips[0].backdrop.style = .color
         }
         state.selection = state.document.clips.first.map { .clip($0.id) }
         state.inspectorTab = .motion

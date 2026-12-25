@@ -22,6 +22,11 @@ final class RenderPipeline {
     private var lastFrames: [Int32: CVPixelBuffer] = [:]
     /// Smoothed person masks per track, and which of them belong to the current frame.
     private var mattes: [Int32: (texture: any MTLTexture, segment: Int, time: Double)] = [:]
+    /// - map: texture position of the frame to that of the mask
+    private struct PersonMask {
+        var texture: any MTLTexture
+        var map: Affine2D
+    }
     private var freshMattes: Set<Int32> = []
 
     private enum Kernel: String, CaseIterable {
@@ -99,8 +104,8 @@ final class RenderPipeline {
             if !snapshot.showsOriginal {
                 if segment.cutout.isActive {
                     let mask = segment.cutout.mode == .person
-                        ? try personMask(frame: frame, track: segment.trackID, segment: segment.timeline.index, time: time, isFinal: snapshot.isFinal, encoder: encoder, retained: &retained) : nil
-                    layer = try cutOut(layer, segment.cutout, mask: mask, maskUV: uv, encoder: encoder)
+                        ? try personMask(frame: frame, geometry: segment.geometry, track: segment.trackID, segment: segment.timeline.index, time: time, isFinal: snapshot.isFinal, encoder: encoder, retained: &retained) : nil
+                    layer = try cutOut(layer, segment.cutout, mask: mask?.texture, maskUV: uv.then(mask?.map ?? .identity), encoder: encoder)
                 }
                 if segment.backdrop.style != .black, segment.cutout.isActive || segment.fitsWholeFrame || placement.movesPicture {
                     layer = try placed(layer, over: segment, frame: frame, uv: uv, aspect: aspect, encoder: encoder, retained: &retained)
@@ -133,10 +138,10 @@ final class RenderPipeline {
         let texts = snapshot.showsOriginal ? [] : snapshot.texts(at: time)
         let behind = texts.filter { $0.style.animation == .behindSpeakerChapter }
         if !behind.isEmpty {
-            let mask = try personMask(frame: incomingFrame, track: active.last?.trackID ?? 0, segment: active.last?.timeline.index ?? 0, time: time, isFinal: snapshot.isFinal,
+            let mask = try personMask(frame: incomingFrame, geometry: active.last?.geometry, track: active.last?.trackID ?? 0, segment: active.last?.timeline.index ?? 0, time: time, isFinal: snapshot.isFinal,
                                       encoder: encoder, retained: &retained)
             for text in behind {
-                image = try composite(text, over: image, time: time, snapshot: snapshot, mask: mask, maskUV: incomingUV, encoder: encoder)
+                image = try composite(text, over: image, time: time, snapshot: snapshot, mask: mask?.texture, maskUV: incomingUV.then(mask?.map ?? .identity), encoder: encoder)
             }
         }
         for overlay in overlays {
@@ -362,11 +367,18 @@ final class RenderPipeline {
 
     // MARK: Person mask
 
-    private func personMask(frame: CVPixelBuffer?, track: Int32, segment: Int, time: Double, isFinal: Bool, encoder: any MTLComputeCommandEncoder,
-                            retained: inout [CVMetalTexture]) throws -> (any MTLTexture)? {
+    private func personMask(frame: CVPixelBuffer?, geometry: SourceGeometry?, track: Int32, segment: Int, time: Double, isFinal: Bool, encoder: any MTLComputeCommandEncoder,
+                            retained: inout [CVMetalTexture]) throws -> PersonMask? {
+        let turn = geometry?.quarterTurn ?? 0
+        func placed(_ texture: any MTLTexture) -> PersonMask {
+            // Whether the mask lies like the stored frame or stands like the film shows in its shape.
+            let frameIsWide = frame.map { CVPixelBufferGetWidth($0) > CVPixelBufferGetHeight($0) } ?? true
+            let isUpright = turn != 0 && (texture.width > texture.height) != frameIsWide
+            return PersonMask(texture: texture, map: isUpright ? geometry?.textureToDisplayed ?? .identity : .identity)
+        }
         // The cutout and the text behind the speaker share one mask.
-        if freshMattes.contains(track), let ready = mattes[track] { return ready.texture }
-        guard let frame, let mask = segmenter.mask(for: frame, track: track, isAccurate: isFinal),
+        if freshMattes.contains(track), let ready = mattes[track] { return placed(ready.texture) }
+        guard let frame, let mask = segmenter.mask(for: frame, track: track, quarterTurn: turn, isAccurate: isFinal),
               let reference = context.texture(from: mask, format: .r8Unorm),
               let current = CVMetalTextureGetTexture(reference) else { return nil }
         retained.append(reference)
@@ -382,7 +394,7 @@ final class RenderPipeline {
         dispatch(.matteTemporal, [current, previous?.texture ?? current, result], size: result, encoder: encoder)
         mattes[track] = (result, segment, time)
         freshMattes.insert(track)
-        return result
+        return placed(result)
     }
 
     /// - Parameter maskUV: canvas or insert uv to source uv
@@ -481,12 +493,15 @@ final class RenderPipeline {
         let content = try makeTexture(Int((rect.width * detail).rounded()), Int((rect.height * detail).rounded()))
         let uv = overlay.geometry.textureTransform(aspect: rect.width / rect.height, fits: false)
         var mask: (any MTLTexture)?
+        var maskMap = Affine2D.identity
         if let trackID = overlay.trackID {
             guard let frame = sourceFrame(trackID) ?? lastFrames[trackID] else { return image }
             lastFrames[trackID] = frame
             try decode(frame, uv: uv, mirror: true, into: content, encoder: encoder, retained: &retained)
             if clip.cutout.mode == .person {
-                mask = try personMask(frame: frame, track: trackID, segment: clip.id.hashValue, time: time, isFinal: snapshot.isFinal, encoder: encoder, retained: &retained)
+                let person = try personMask(frame: frame, geometry: overlay.geometry, track: trackID, segment: clip.id.hashValue, time: time, isFinal: snapshot.isFinal, encoder: encoder, retained: &retained)
+                mask = person?.texture
+                maskMap = person?.map ?? .identity
             }
         } else if let url = overlay.imageURL, let texture = imageTexture(url) {
             var uniforms = FrameColor.rgb.uniforms(uv: uv, mirror: true)
@@ -499,7 +514,7 @@ final class RenderPipeline {
         } else {
             return image
         }
-        let figure = clip.cutout.isActive ? try cutOut(content, clip.cutout, mask: mask, maskUV: uv, encoder: encoder) : content
+        let figure = clip.cutout.isActive ? try cutOut(content, clip.cutout, mask: mask, maskUV: uv.then(maskMap), encoder: encoder) : content
         let graded = overlay.appliesLook ? try grade(figure, snapshot: snapshot, frameIndex: frameIndex, encoder: encoder, split: nil) : figure
 
         let isSplit = clip.layout.isSplit

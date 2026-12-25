@@ -221,7 +221,7 @@ final class AppState {
 
     private static func structure(_ document: ProjectDocument) -> Structure {
         Structure(
-            clips: document.clips.map { var clip = $0; clip.transform = TransformTrack(); clip.fitsWholeFrame = false; clip.cutout = Cutout(); clip.backdrop = Backdrop(); return clip },
+            clips: document.clips.map { var clip = $0; clip.transform = TransformTrack(); clip.fitsWholeFrame = false; clip.cutout = Cutout(); clip.backdrop = Backdrop(); clip.stabilization = Stabilization(); return clip },
             media: document.media.mapValues { item in
                 var item = item
                 item.pauseCuts = item.effectiveCuts

@@ -8,8 +8,10 @@ final class PersonSegmenter {
     private var requests: [String: VNGeneratePersonSegmentationRequest] = [:]
     private var pictures: [(url: URL, mask: CVPixelBuffer?)] = []
 
-    /// - Parameter isAccurate: finer edges, for the export
-    func mask(for frame: CVPixelBuffer, track: Int32 = 0, isAccurate: Bool = false) -> CVPixelBuffer? {
+    /// - Parameters:
+    ///   - quarterTurn: how the frame has to be turned to stand upright; lying people are recognised less well
+    ///   - isAccurate: finer edges, for the export
+    func mask(for frame: CVPixelBuffer, track: Int32 = 0, quarterTurn: Int = 0, isAccurate: Bool = false) -> CVPixelBuffer? {
         let key = "\(track)-\(isAccurate)"
         let request = requests[key] ?? {
             let request = VNGeneratePersonSegmentationRequest()
@@ -18,7 +20,8 @@ final class PersonSegmenter {
             requests[key] = request
             return request
         }()
-        try? VNImageRequestHandler(cvPixelBuffer: frame, options: [:]).perform([request])
+        let orientation: CGImagePropertyOrientation = quarterTurn == 0 ? .up : quarterTurn > 0 ? .right : .left
+        try? VNImageRequestHandler(cvPixelBuffer: frame, orientation: orientation, options: [:]).perform([request])
         return request.results?.first?.pixelBuffer
     }
 

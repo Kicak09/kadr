@@ -50,6 +50,19 @@ struct SourceGeometry: Sendable, Equatable {
         return ((point.x - bounds.x) / max(bounds.width, 1e-9), (point.y - bounds.y) / max(bounds.height, 1e-9))
     }
 
+    /// The same as a map, for whole pictures.
+    var textureToDisplayed: Affine2D {
+        let bounds = displayedBounds
+        return Affine2D.scale(naturalWidth, naturalHeight).then(preferredTransform).then(.translation(-bounds.x, -bounds.y))
+            .then(.scale(1 / max(bounds.width, 1e-9), 1 / max(bounds.height, 1e-9)))
+    }
+
+    /// Phone films filmed upright are stored lying down: +1 = has to be turned clockwise, -1 = the other way, 0 = neither.
+    var quarterTurn: Int {
+        guard abs(preferredTransform.a) < 0.1, abs(preferredTransform.d) < 0.1 else { return 0 }
+        return preferredTransform.b > 0 ? 1 : -1
+    }
+
     var displayedSize: (width: Double, height: Double) { (displayedBounds.width, displayedBounds.height) }
 
     /// Maps a point of the target area (0...1, y down) to the texture (0...1, y down).
