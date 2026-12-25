@@ -65,7 +65,8 @@ final class ExportPipelineTests: XCTestCase {
 
     /// The cards of the look browser and the waveform monitor show the real picture.
     func testLookCardsAndScope() async throws {
-        let item = try XCTUnwrap(try await Self.sampleProject().media.values.first)
+        let project = try await Self.sampleProject()
+        let item = try XCTUnwrap(project.media.values.first)
         let gallery = LookGallery()
         await gallery.update(.init(file: item.fileName, second: 1, isImage: false), looks: [(id: "plain", look: .neutral), (id: "noir", look: LookPreset.noir.parameters)])
         func colour(_ id: String) throws -> Double {
