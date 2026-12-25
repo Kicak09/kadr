@@ -38,6 +38,13 @@ enum L {
     }
 
     enum Project {
+        /// "Film z 25 grudnia"
+        static func dated(_ day: Date) -> String {
+            let format = DateFormatter()
+            format.locale = Locale(identifier: "pl_PL")
+            format.dateFormat = "d MMMM"
+            return tr("project.dated", "Film z %@", format.string(from: day))
+        }
         static func damaged(_ count: Int) -> String { tr("project.damaged", "Nie da się odczytać projektów: %ld. Ich pliki zostają na iPadzie, nic nie zostało usunięte.", count) }
         static var storage: String { tr("project.storage", "Miejsce na iPadzie") }
         static var allUsed: String { tr("project.allUsed", "Wszystkie pliki są używane w projektach.") }
@@ -384,6 +391,8 @@ enum L {
     }
 
     enum Timeline {
+        static var place: String { tr("timeline.place", "Miejsce") }
+        static func placeNumber(_ number: Int) -> String { tr("timeline.placeNumber", "Jako ujęcie %ld", number) }
         static var slip: String { tr("timeline.slip", "Który fragment nagrania") }
         static var slipHint: String { tr("timeline.slipHint", "Zmienia to, co widać w ujęciu. Jego długość i miejsce zostają.") }
         static var replace: String { tr("timeline.replace", "Zamień nagranie") }

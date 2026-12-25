@@ -142,6 +142,8 @@ final class AppState {
         var id: UUID
         var name: String
         var modifiedAt: Date
+        var duration = 0.0
+        var picture: MediaItem?
     }
 
     init() {
@@ -462,6 +464,8 @@ final class AppState {
                 // Frames of the footage are shown as they are, none twice.
                 document.frameRate = [24, 25, 30, 60].min { abs(Double($0) - item.frameRate) < abs(Double($1) - item.frameRate) } ?? 30
             }
+            // "Nowy film" ten times over says nothing in the list of projects.
+            if document.clips.isEmpty, document.name == L.Project.untitled { document.name = L.Project.dated(Date()) }
             document.media[item.id] = item
             if document.aspectIsAutomatic == true {
                 switch target {
@@ -548,6 +552,16 @@ final class AppState {
             document.editTimeline { document in
                 guard let index = document.clips.firstIndex(where: { $0.id == id }), document.clips.indices.contains(index + offset) else { return }
                 document.clips.swapAt(index, index + offset)
+            }
+        }
+    }
+
+    /// Straight to its new place; with many shots faster than one step at a time.
+    func moveClip(_ id: UUID, to index: Int) {
+        edit { document in
+            document.editTimeline { document in
+                guard let from = document.clips.firstIndex(where: { $0.id == id }), document.clips.indices.contains(index) else { return }
+                document.clips.insert(document.clips.remove(at: from), at: index)
             }
         }
     }
@@ -944,7 +958,7 @@ final class AppState {
     func reloadProjects() {
         let files = (try? FileManager.default.contentsOfDirectory(at: AppFolders.projects, includingPropertiesForKeys: nil)) ?? []
         projectList = files.compactMap { try? JSONDecoder().decode(ProjectDocument.self, from: Data(contentsOf: $0)) }
-            .map { ProjectSummary(id: $0.id, name: $0.name, modifiedAt: $0.modifiedAt) }.sorted { $0.modifiedAt > $1.modifiedAt }
+            .map { film in ProjectSummary(id: film.id, name: film.name, modifiedAt: film.modifiedAt, duration: film.edl.duration, picture: film.clips.first.flatMap { film.media[$0.mediaID] }) }.sorted { $0.modifiedAt > $1.modifiedAt }
     }
 
     func newProject() {
@@ -973,7 +987,9 @@ final class AppState {
     private func open(_ project: ProjectDocument) {
         cancelJob()
         waitingJobs.removeAll()
+        if let recorder, let unfinished = recorder.stop() { try? FileManager.default.removeItem(at: unfinished) }
         recorder = nil
+        preview.player.isMuted = false
         preview.pause()
         undoStack.removeAll()
         redoStack.removeAll()
@@ -1007,6 +1023,15 @@ final class AppState {
     }
 
     // MARK: Storage
+
+    /// Finished films are kept for a day; by then they are in Photos or somewhere else.
+    static func removeOldExports() {
+        let files = (try? FileManager.default.contentsOfDirectory(at: AppFolders.exports, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for file in files {
+            let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
+            if Date().timeIntervalSince(date) > 86_400 { try? FileManager.default.removeItem(at: file) }
+        }
+    }
 
     /// `nil` when a film cannot be read: then nobody knows what it needs, and nothing may be deleted.
     private static func filesInUse() -> Set<String>? {

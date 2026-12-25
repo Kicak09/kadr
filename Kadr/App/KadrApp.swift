@@ -14,7 +14,10 @@ struct KadrApp: App {
                 .preferredColorScheme(.dark)
                 .tint(StudioTheme.accent)
                 .onOpenURL { state.open($0) }
-                .task { state.installStarterPack() }
+                .task {
+                    AppState.removeOldExports()
+                    state.installStarterPack()
+                }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { state.save() }

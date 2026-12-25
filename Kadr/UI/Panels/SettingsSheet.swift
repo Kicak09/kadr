@@ -18,10 +18,11 @@ struct SettingsSheet: View {
                     Button { state.newProject(); dismiss() } label: { Label(L.Project.new, systemImage: "plus") }
                     ForEach(state.projectList) { project in
                         Button { state.openProject(project.id); dismiss() } label: {
-                            HStack {
+                            HStack(spacing: 12) {
+                                ProjectPicture(item: project.picture)
                                 VStack(alignment: .leading) {
                                     Text(project.name).foregroundStyle(StudioTheme.text)
-                                    Text(project.modifiedAt, format: .dateTime.day().month().hour().minute()).font(.caption).foregroundStyle(StudioTheme.secondary)
+                                    Text(TimeFormat.ruler(project.duration) + " · " + project.modifiedAt.formatted(.dateTime.day().month().hour().minute())).font(.caption).foregroundStyle(StudioTheme.secondary)
                                 }
                                 Spacer()
                                 if project.id == state.document.id { Image(systemName: "checkmark") }
@@ -90,5 +91,21 @@ struct SettingsSheet: View {
                 projectToDelete = nil
             }
         }
+    }
+}
+
+private struct ProjectPicture: View {
+    let item: MediaItem?
+    private let cache = TimelineMediaCache.shared
+
+    var body: some View {
+        StudioTheme.well
+            .overlay {
+                // Reading the revision redraws the row when the picture is ready.
+                if cache.revision >= 0, let item, let image = cache.thumbnail(item, at: 0) { Image(decorative: image, scale: 1).resizable().scaledToFill() }
+            }
+            .frame(width: 72, height: 46)
+            .clipShape(RoundedRectangle(cornerRadius: StudioTheme.radius))
+            .accessibilityHidden(true)
     }
 }

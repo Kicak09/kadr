@@ -86,6 +86,12 @@ private struct SelectionInspector: View {
         InspectorSection(title: state.document.media[clip.mediaID]?.title ?? L.Timeline.video) {
             HStack {
                 Button { state.moveClip(clip.id, by: -1) } label: { Label(L.Timeline.moveLeft, systemImage: "arrow.left") }.disabled(index == 0)
+                if state.document.clips.count > 3 {
+                    Menu {
+                        ForEach(state.document.clips.indices, id: \.self) { place in Button(L.Timeline.placeNumber(place + 1)) { state.moveClip(clip.id, to: place) }.disabled(place == index) }
+                    } label: { Text("\(index + 1)/\(state.document.clips.count)").font(StudioTheme.number(12)) }
+                        .menuStyle(.button).accessibilityLabel(L.Timeline.place)
+                }
                 Button { state.moveClip(clip.id, by: 1) } label: { Label(L.Timeline.moveRight, systemImage: "arrow.right") }.disabled(index == state.document.clips.count - 1)
             }
             .buttonStyle(.studio)
