@@ -159,8 +159,7 @@ final class ExportPipelineTests: XCTestCase {
         for index in document.clips.indices { document.clips[index].volume = 2 }
         let url = AppFolders.exports.appendingPathComponent("loud.mp4")
         try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .h264), to: url) { _ in }
-        var peak: Float = 0
-        try await AudioFileReader.read(url, sampleRate: 48_000, channels: 2) { samples in peak = max(peak, samples.map(abs).max() ?? 0) }
+        let peak = try await Self.peak(of: url)
         XCTAssertGreaterThan(peak, 0.2)
         XCTAssertLessThan(peak, 1.0)
     }
@@ -518,6 +517,12 @@ final class ExportPipelineTests: XCTestCase {
         try? FileManager.default.removeItem(atPath: request)
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
         try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: path))
+    }
+
+    private nonisolated static func peak(of url: URL) async throws -> Float {
+        var peak: Float = 0
+        try await AudioFileReader.read(url, sampleRate: 48_000, channels: 2) { samples in peak = max(peak, samples.map(abs).max() ?? 0) }
+        return peak
     }
 
     // MARK: Material
