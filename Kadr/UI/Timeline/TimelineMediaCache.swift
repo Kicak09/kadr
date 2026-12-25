@@ -6,6 +6,9 @@ import UIKit
 /// Small pictures and waveforms for the timeline. Views read what is ready and ask for the rest.
 @MainActor @Observable
 final class TimelineMediaCache {
+    /// One for the app: switching between the panels must not load the pictures again.
+    static let shared = TimelineMediaCache()
+
     private struct Key: Hashable {
         var file: String
         var second: Int

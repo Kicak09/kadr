@@ -77,6 +77,15 @@ jobs:
           found=[d for r in names for d in systems[r] if d["name"].startswith("iPad")]
           air=[d for d in found if "Air" in d["name"]]
           print((air or found)[-1]["udid"])' "$SDK")
+          # Real pictures of the screen, on request of the screenshot test.
+          ( while sleep 0.3; do
+              for want in "$TEST_RUNNER_KADR_SCREENSHOTS"/*.want; do
+                [ -f "$want" ] || continue
+                rm "$want"
+                xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/screen.png" > /dev/null 2>&1 && mv "$RUNNER_TEMP/screen.png" "${want%.want}"
+              done
+            done ) &
+          trap 'kill %1' EXIT
           xcodebuild test -project Kadr.xcodeproj -scheme Kadr -destination "platform=iOS Simulator,id=$DEVICE" \
             -derivedDataPath build/DerivedData -skipMacroValidation -skipPackagePluginValidation \
             -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \

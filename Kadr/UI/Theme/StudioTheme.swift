@@ -118,6 +118,7 @@ struct MenuRow<Value: Hashable, Options: RandomAccessCollection>: View where Opt
                 ForEach(Array(options), id: \.self) { Text(label($0)).tag($0) }
             }
             .labelsHidden()
+            .fixedSize()
         }
     }
 }

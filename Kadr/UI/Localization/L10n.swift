@@ -160,9 +160,9 @@ enum L {
         static var importOrPaste: String { tr("transcript.importOrPaste", "Import / wklej") }
         static var fillers: String { tr("transcript.fillers", "Wytnij yyy, eee") }
         static var keywords: String { tr("transcript.keywords", "Wyróżnij kluczowe") }
-        static var pauses: String { tr("transcript.pauses", "Usuń pauzy dłuższe niż") }
+        static var pauses: String { tr("transcript.pauses", "Pauzy od") }
         static var dynamic: String { tr("transcript.dynamic", "Dynamiczny (IG)") }
-        static var natural: String { tr("transcript.natural", "Naturalny oddech (Esej)") }
+        static var natural: String { tr("transcript.natural", "Naturalny (Esej)") }
         static var apply: String { tr("transcript.apply", "Wytnij pauzy") }
         static var restore: String { tr("transcript.restore", "Przywróć pauzy") }
         static var toolCut: String { tr("transcript.toolCut", "Wytnij") }
@@ -195,8 +195,8 @@ enum L {
         static var needsVideo: String { tr("reel.needsVideo", "Dodaj film do slotu z mówioną częścią (01, 02 lub 04).") }
         static var title: String { tr("reel.title", "Szablon rolki") }
         static var build: String { tr("reel.build", "Zbuduj podgląd") }
-        static var toTimeline: String { tr("reel.toTimeline", "Przenieś do pełnej osi czasu") }
-        static var add: String { tr("reel.add", "Wrzuć materiał") }
+        static var toTimeline: String { tr("reel.toTimeline", "Na oś czasu") }
+        static var add: String { tr("reel.add", "Dodaj") }
         static var replace: String { tr("reel.replace", "Zmień") }
         static var automatic: String { tr("reel.automatic", "Zrobi się samo") }
         static func length(_ seconds: Int) -> String { tr("reel.length", "ok. %ld s", seconds) }

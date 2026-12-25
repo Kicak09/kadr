@@ -106,7 +106,7 @@ extension EditingRecipePreset {
                               end: Double = 5, automation: [String]) -> [ReelSlot] {
         [ReelSlot(role: .main, title: "01. Hook 0–3 s", hint: hook, automation: automation[0], suggestedDuration: opening),
          ReelSlot(role: .main, title: "02. Główna myśl", hint: idea, automation: automation[1], suggestedDuration: body),
-         ReelSlot(role: .insert, title: "03. Przykład / Zrzut ekranu", hint: insert, automation: automation[2], suggestedDuration: middle),
+         ReelSlot(role: .insert, title: "03. Przykład / Zrzut", hint: insert, automation: automation[2], suggestedDuration: middle),
          ReelSlot(role: .main, title: "04. Domknięcie / CTA", hint: close, automation: automation[3], suggestedDuration: end)]
     }
 

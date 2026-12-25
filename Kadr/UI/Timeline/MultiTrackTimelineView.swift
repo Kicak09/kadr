@@ -3,7 +3,7 @@ import SwiftUI
 
 struct MultiTrackTimelineView: View {
     @Environment(AppState.self) private var state
-    @State private var cache = TimelineMediaCache()
+    private let cache = TimelineMediaCache.shared
     @State private var pointsPerSecond = 60.0
     @State private var pinchStart = 60.0
     @State private var drag: DragState?

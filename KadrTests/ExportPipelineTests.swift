@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import VideoToolbox
 import XCTest
 @testable import Kadr
 
@@ -46,6 +47,78 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertLessThan(colourfulness, 0.03, "Noir must be grey")
     }
 
+    /// The paused preview must show a frame, keep a seek made while it was still building, and follow a new look.
+    func testPreviewShowsFramesAndFollowsEdits() async throws {
+        var document = try await Self.sampleProject()
+        let engine = PreviewEngine()
+        engine.rebuild(document, lut: nil) { RenderOptions() }
+        engine.seek(to: 1)
+        let first = try await Self.nextFrame(of: engine)
+        XCTAssertEqual(engine.currentTime, 1, accuracy: 0.001)
+        XCTAssertGreaterThan(first.brightness, 0.05, "Black preview")
+        document.look = LookPreset.noir.parameters
+        engine.refresh(document, lut: nil, options: RenderOptions())
+        let second = try await Self.nextFrame(of: engine)
+        XCTAssertGreaterThan(first.colour, 0.05)
+        XCTAssertLessThan(second.colour, first.colour / 2, "The new look is not visible while paused")
+    }
+
+    /// Single frames of the film for a person to judge: captions, title, insert, every look and every transition.
+    func testPictures() async throws {
+        guard let folder = ProcessInfo.processInfo.environment["KADR_SCREENSHOTS"] else { throw XCTSkip("No target folder") }
+        let base = try await Self.sampleProject()
+        func save(_ document: ProjectDocument, _ time: Double, _ name: String) async throws {
+            let build = try await CompositionBuilder.build(document, requiresMastering: false)
+            let snapshot = CompositionBuilder.snapshot(document, build: build, lut: nil, options: RenderOptions())
+            let generator = AVAssetImageGenerator(asset: build.composition)
+            generator.videoComposition = CompositionBuilder.videoComposition(build: build, snapshot: snapshot, frameRate: 30, scale: 0.5)
+            generator.requestedTimeToleranceBefore = .zero
+            generator.requestedTimeToleranceAfter = .zero
+            let image = try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image
+            try XCTUnwrap(UIImage(cgImage: image).pngData()).write(to: URL(fileURLWithPath: "\(folder)/film-\(name).png"))
+        }
+        for time in [0.8, 1.2, 3.2] { try await save(base, time, "essay-\(time)") }
+        var plain = base
+        plain.titles = []
+        plain.overlays = []
+        plain.captionsVisible = false
+        for look in LookPreset.allCases {
+            plain.look = look.parameters
+            try await save(plain, 0.8, "look-\(look.rawValue)")
+        }
+        plain.look = base.look
+        for kind in TransitionKind.allCases where kind != .cut {
+            plain.clips[1].transition = ClipTransition(kind: kind, duration: 0.5)
+            let middle = plain.edl.segments.last.map { $0.start + 0.25 } ?? 2.25
+            try await save(plain, middle, "transition-\(kind.rawValue)")
+        }
+    }
+
+    private static func nextFrame(of engine: PreviewEngine) async throws -> (brightness: Double, colour: Double) {
+        // The last of the frames that arrive within a second, so an outdated one is not taken for the answer.
+        var latest: CVPixelBuffer?
+        var quiet = 0
+        for _ in 0..<1200 where quiet < 40 {
+            try await Task.sleep(for: .milliseconds(50))
+            if let output = engine.videoOutput {
+                let time = output.itemTime(forHostTime: CACurrentMediaTime())
+                if output.hasNewPixelBuffer(forItemTime: time), let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) {
+                    latest = buffer
+                    quiet = 0
+                    continue
+                }
+            }
+            if latest != nil { quiet += 1 }
+        }
+        let buffer = try XCTUnwrap(latest, "No frame arrived: \(engine.errorMessage ?? "no error")")
+        var image: CGImage?
+        VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &image)
+        let pixels = AutoLookAnalyzer.linearPixels(of: try XCTUnwrap(image))
+        let count = Double(max(pixels.count, 1))
+        return (pixels.map { Double($0.x + $0.y + $0.z) / 3 }.reduce(0, +) / count,
+                pixels.map { Double(max($0.x, $0.y, $0.z) - min($0.x, $0.y, $0.z)) }.reduce(0, +) / count)
+    }
+
     /// Draws the real interface with a real project; the workflow uploads the pictures.
     func testScreenshots() async throws {
         guard let folder = ProcessInfo.processInfo.environment["KADR_SCREENSHOTS"] else { throw XCTSkip("No target folder") }
@@ -63,19 +136,27 @@ final class ExportPipelineTests: XCTestCase {
             state.inspectorTab = InspectorTab.allCases[index]
             state.showsSafeZones = mode == .timeline
             try await Task.sleep(for: .seconds(3))
-            try Self.capture(window, to: "\(folder)/\(index + 1)-\(mode.rawValue).png")
+            try await Self.capture(window, to: "\(folder)/\(index + 1)-\(mode.rawValue).png")
         }
         for (index, tab) in InspectorTab.allCases.suffix(2).enumerated() {
             state.inspectorTab = tab
             state.bottomMode = .timeline
             state.selection = index == 0 ? nil : state.document.overlays.first.map { .overlay($0.id) }
             try await Task.sleep(for: .seconds(1.5))
-            try Self.capture(window, to: "\(folder)/\(index + 4)-\(tab.rawValue).png")
+            try await Self.capture(window, to: "\(folder)/\(index + 4)-\(tab.rawValue).png")
         }
         window.isHidden = true
     }
 
-    private static func capture(_ window: UIWindow, to path: String) throws {
+    /// The workflow answers a ".want" file with a picture of the simulator's screen. Unlike drawHierarchy it contains Metal.
+    private static func capture(_ window: UIWindow, to path: String) async throws {
+        let request = path + ".want"
+        try Data().write(to: URL(fileURLWithPath: request))
+        for _ in 0..<60 {
+            if FileManager.default.fileExists(atPath: path) { return }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        try? FileManager.default.removeItem(atPath: request)
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
         try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: path))
     }
@@ -99,7 +180,7 @@ final class ExportPipelineTests: XCTestCase {
         document.media[item.id]?.pauseCuts = [TimeSpan(start: 2.5, end: 3)]
         document.overlays = [OverlayClip(mediaID: item.id, start: 2.6, duration: 1)]
         document.titles = [TitleClip(text: "Rozdział pierwszy", start: 0.2, duration: 2, style: document.titleStyle)]
-        document.audioClips = [AudioClip(lane: .ambient, asset: AudioAssetRef(origin: .bundled, path: "Ambient/soft_rain.wav", title: "Deszcz"), loops: true)]
+        document.audioClips = [AudioClip(lane: .ambient, asset: AudioAssetRef(origin: .bundled, path: "Ambient/soft_rain.m4a", title: "Deszcz"), loops: true)]
         return document
     }
 

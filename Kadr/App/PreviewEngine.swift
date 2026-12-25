@@ -64,6 +64,11 @@ final class PreviewEngine {
 
     /// Frame-exact. While a seek is running only the newest target is kept, so scrubbing stays fluid.
     func seek(to time: Double) {
+        // Before the first build is ready the length is unknown: remember the wish, install() applies it.
+        guard build != nil else {
+            currentTime = max(0, time)
+            return
+        }
         let target = min(max(0, time), duration)
         currentTime = target
         guard !isSeeking else {

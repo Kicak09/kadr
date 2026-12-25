@@ -14,7 +14,7 @@ struct ReelTemplateBuilderView: View {
                 })) {
                     ForEach(state.recipes) { Text($0.name).tag($0.id) }
                 }
-                Text(state.currentRecipe.summary).font(.footnote).foregroundStyle(StudioTheme.secondary).lineLimit(1)
+                .fixedSize()
                 Spacer(minLength: 4)
                 if let id = state.currentRecipe.ambientSound, let sound = state.audioLibrary.sounds.first(where: { $0.asset.id == id }) {
                     Button { state.audioLibrary.togglePlayback(sound) } label: {
@@ -44,7 +44,7 @@ private struct ReelSlotCard: View {
     @Environment(AppState.self) private var state
     @State private var picked: [PhotosPickerItem] = []
     @State private var isPickingFiles = false
-    @State private var cache = TimelineMediaCache()
+    private let cache = TimelineMediaCache.shared
 
     var body: some View {
         let item = slot.mediaID.flatMap { state.document.media[$0] }
