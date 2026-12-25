@@ -112,6 +112,7 @@ enum TranscriptAligner {
         cost[0] = 0
         var choice = [[Int32]](repeating: [Int32](repeating: 0, count: n + 1), count: m)
         var expectedEnd = 0.0
+        var nearest = 0  // first word border inside the search window; only moves forward
         for (block, span) in blocks.enumerated() {
             let capacity = span.duration * rate
             expectedEnd += capacity
@@ -119,9 +120,11 @@ enum TranscriptAligner {
             let isLast = block == m - 1
             // Only cuts near the expected position can win: keeps long films fast.
             let slack = max(40, capacity * 2)
-            for end in (block + 1)...(n - (m - 1 - block)) {
-                if isLast && end != n { continue }
-                if !isLast && abs(prefix[end] - expectedEnd) > slack { continue }
+            let lastEnd = n - (m - 1 - block)
+            while nearest < n, prefix[nearest] < expectedEnd - slack { nearest += 1 }
+            var end = isLast ? n : max(block + 1, nearest)
+            while end <= lastEnd, isLast || prefix[end] <= expectedEnd + slack {
+                defer { end += 1 }
                 let border = isLast ? 0 : (tokens[end - 1].pause >= 1 ? 0 : 0.6) - min(tokens[end - 1].pause, 3) * 0.1
                 var start = end - 1
                 while start >= block {
