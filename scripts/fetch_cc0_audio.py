@@ -50,7 +50,7 @@ ambient|Spokój|Natura|stream|197023|Leśny strumień
 ambient|Spokój|Natura|brook|819768|Potok wśród kamieni
 ambient|Spokój|Natura|lake|614299|Fale na jeziorze
 ambient|Spokój|Natura|sea_waves|578524|Spokojne morze
-ambient|Spokój|Natura|sea_dawn|360562|Morze o świcie
+ambient|Spokój|Natura|sea_dawn|518637|Morze i mewy
 ambient|Spokój|Miasto|city_park|563547|Park o poranku
 ambient|Spokój|Drony i pady|room_drone|854842|Ciepły dron
 ambient|Spokój|Drony i pady|airy_pad|808032|Eteryczny chór
@@ -64,22 +64,22 @@ ambient|Przytulnie|Deszcz i burza|storm_window|158691|Burza za uchylonym oknem
 ambient|Przytulnie|Wnętrza|cafe|437461|Kawiarnia
 ambient|Przytulnie|Wnętrza|restaurant|512366|Restauracja
 ambient|Przytulnie|Wnętrza|fireplace|484338|Kominek
-ambient|Przytulnie|Wnętrza|bonfire|145774|Ognisko
+ambient|Przytulnie|Wnętrza|bonfire|563012|Ognisko
 ambient|Przytulnie|Wnętrza|kitchen|512511|Kuchnia
 ambient|Przytulnie|Wnętrza|kettle|234310|Czajnik na kuchence
 ambient|Przytulnie|Miasto|garden_cafe|741029|Kawiarnia w ogrodzie
 ambient|Ciepło i nostalgia|Natura|night_crickets|522298|Nocne świerszcze
 ambient|Ciepło i nostalgia|Natura|wind_wheat|240914|Wiatr w zbożu
-ambient|Ciepło i nostalgia|Wnętrza|clock|211192|Zegar w pokoju
+ambient|Ciepło i nostalgia|Wnętrza|clock|380782|Zegar w pokoju
 ambient|Ciepło i nostalgia|Miasto|church_bells|411489|Dzwony w oddali
 ambient|Ciepło i nostalgia|Podróż|train_inside|525058|W pociągu
 ambient|Ciepło i nostalgia|Szum i taśma|vinyl|471007|Trzask winylu
-ambient|Ciepło i nostalgia|Szum i taśma|tape_hiss|430975|Szum kasety
+ambient|Ciepło i nostalgia|Szum i taśma|tape_hiss|520162|Szum kasety
 ambient|Ciepło i nostalgia|Szum i taśma|vhs|719880|Szum VHS
 ambient|Ciepło i nostalgia|Szum i taśma|projector|412145|Projektor filmowy
 ambient|Ciepło i nostalgia|Szum i taśma|projector_8mm|241886|Projektor 8 mm
-ambient|Skupienie|Wnętrza|room_tone|466123|Cisza mieszkania nocą
-ambient|Skupienie|Wnętrza|library|408514|Biblioteka
+ambient|Skupienie|Wnętrza|room_tone|565534|Cichy pokój
+ambient|Skupienie|Wnętrza|library|253947|Biblioteka
 ambient|Skupienie|Wnętrza|fridge|338115|Kuchnia nocą, lodówka
 ambient|Skupienie|Miasto|city_night|427841|Miasto nocą, cisza
 ambient|Skupienie|Podróż|car_inside|237374|W samochodzie
@@ -89,11 +89,10 @@ ambient|Pogodnie|Miasto|courtyard|240578|Podwórko rano
 ambient|Pogodnie|Miasto|winter_market|457618|Jarmark świąteczny
 ambient|Pogodnie|Podróż|tram_inside|582252|W tramwaju
 ambient|Pogodnie|Podróż|station_hall|337107|Hala dworca
-ambient|Melancholia|Deszcz i burza|rain_forest|719062|Deszcz w lesie
+ambient|Melancholia|Deszcz i burza|rain_forest|629003|Lekki deszcz i ptaki
 ambient|Melancholia|Deszcz i burza|rain_street|380651|Deszcz na ulicy
 ambient|Melancholia|Natura|snow_steps|378056|Kroki na śniegu
 ambient|Melancholia|Miasto|city_evening|237329|Wieczorne miasto
-ambient|Melancholia|Miasto|city_rooftop|426894|Dachy Berlina
 ambient|Melancholia|Miasto|wet_road|648786|Samochody na mokrej jezdni
 ambient|Napięcie i tajemnica|Deszcz i burza|storm_far|319566|Daleka burza
 ambient|Napięcie i tajemnica|Drony i pady|dark_drone|421826|Ciemny dron
@@ -164,7 +163,6 @@ sfx||Dom (foley)|cassette_button|477684|Przycisk magnetofonu
 sfx||Kamera|shutter|338220|Migawka lustrzanki
 sfx||Kamera|film_advance|637341|Migawka i naciąg filmu
 sfx||Przejścia|air_whoosh|701104|Whoosh stereo
-sfx||Przejścia|cloth|682869|Ruch tkaniny
 """
 
 
@@ -199,6 +197,7 @@ def steadiest_part(audio: np.ndarray, seconds: float) -> np.ndarray:
     level = 20 * np.log10(np.sqrt(np.mean(audio[:blocks * step].reshape(blocks, -1) ** 2, axis=1)) + 1e-6)
     peak = 20 * np.log10(np.abs(audio[:blocks * step]).reshape(blocks, -1).max(axis=1) + 1e-6)
     scores = [np.std(level[i:i + count]) + 0.15 * (peak[i:i + count].max() - np.median(level[i:i + count]))
+              + 0.5 * max(0.0, np.median(level) - np.median(level[i:i + count]))  # not just the emptiest part
               for i in range(blocks - count + 1)]
     start = int(np.argmin(scores)) * step
     return audio[start:start + count * step]
@@ -240,6 +239,9 @@ def build(kind: str, sound: dict, target: Path) -> str:
         elif kind == "sfx":
             audio = one_shot(audio, SHORT.get(target.stem, seconds))
         else:
+            # Silence at the ends would be a gap in the loop.
+            loud = np.flatnonzero(np.abs(audio).max(axis=1) > 0.004)
+            audio = audio[loud[0]:loud[-1] + 1]
             length = int(seconds * RATE)
             if len(audio) > length:
                 audio = np.array(audio[:length])
@@ -259,11 +261,11 @@ def build(kind: str, sound: dict, target: Path) -> str:
         else:
             measured = loudness(part)
             gain = lufs - max(measured, -65)
-            if gain > MAX_GAIN_DB:
-                raise ValueError(f"za cicho ({measured:.0f} LUFS)")
+        if gain > MAX_GAIN_DB:
+            raise ValueError(f"za cicho ({measured:.0f} dB)")
         target.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(part), "-af",
-                        f"volume={gain:.2f}dB,alimiter=limit=0.7:level=disabled:latency=1", "-ar", str(RATE), "-c:a", "aac", "-b:a", "112k",
+                        f"volume={gain:.2f}dB,alimiter=limit=0.6:level=disabled:latency=1", "-ar", str(RATE), "-c:a", "aac", "-b:a", "112k",
                         "-map_metadata", "-1", "-movflags", "+faststart", str(target)], check=True)
     return f"{len(audio) / RATE:6.1f} s  {measured:6.1f} {'dB peak' if lufs is None else 'LUFS'}  {gain:+5.1f} dB"
 
@@ -321,7 +323,12 @@ def main() -> int:
     for entry in previous:
         if entry["id"] in replaced and entry["file"].endswith(".wav"):
             (OUT / entry["file"]).unlink(missing_ok=True)  # the synthesised stand-in
-    catalog = recorded + [entry for entry in previous if entry["id"] not in replaced]
+    # Recordings that are no longer on the list are dropped, synthesised sounds stay.
+    catalog = recorded + [entry for entry in previous if entry["id"] not in replaced and "author" not in entry]
+    listed = {entry["file"] for entry in catalog}
+    for file in OUT.glob("*/*.m4a"):
+        if file.relative_to(OUT).as_posix() not in listed:
+            file.unlink()
     path.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     write_sources(catalog)
     print(f"\n{len(recorded)} z {len(rows)} nagrań gotowych.")
