@@ -111,7 +111,7 @@ extension EditingRecipePreset {
     }
 
     static let builtIn: [EditingRecipePreset] = [
-        productivity, essay, cinematicEssay, deskCraft, igMinimal,
+        productivity, essay, cinematicEssay, deskCraft, igMinimal, fastReel, bigWord,
         nostalgia35, noirDocumentary, morningVlog, nightDiary,
     ]
 
@@ -210,6 +210,45 @@ extension EditingRecipePreset {
                      insert: "Zrzut ekranu, zdjęcie albo krótki filmik.", close: "Puenta w jednym zdaniu.",
                      opening: 3, body: 12, middle: 5, end: 5,
                      automation: ["Lekkie wyjście z cienia", "Aktywne słowo podświetlone", "Miękka ramka na sprężynie", "Delikatny zoom na puentę"]))
+
+    /// Large words with a contour, a cut or a step closer in every sentence
+    static let fastReel = EditingRecipePreset(
+        id: "fastReel", name: "Szybka rolka",
+        summary: "Duże słowa z konturem, krótkie pauzy, zbliżenie w co drugim ujęciu.", isBuiltIn: true,
+        look: LookPreset.cleanWarm.parameters,
+        captionStyle: CaptionStyle(fontID: "Plus Jakarta Sans", accentFontID: "Plus Jakarta Sans", weight: 800, animation: .popWord,
+                                   size: 0.078, verticalPosition: 0.68, accentColor: .butter, maxWordsPerCue: 3, outline: 0.05),
+        titleStyle: CaptionStyle(fontID: "Plus Jakarta Sans", accentFontID: "Plus Jakarta Sans", weight: 800, animation: .popWord,
+                                 size: 0.088, verticalPosition: 0.28, accentColor: .butter, outline: 0.04),
+        motion: MotionSettings(zoomMode: .punchIn, zoomAmount: 1.12, punchEvery: 2, spring: .microSnap),
+        pauses: PauseSettings(threshold: 0.22, padding: 0.045),
+        ambientSound: nil, ambientVolume: 0.12, musicSound: nil, ducking: DuckingSettings(),
+        sfx: AutoSFXSettings(isEnabled: true, overlaySound: "bubble_pop", titleSound: "fast_whoosh", volume: 0.2),
+        overlayFrame: OverlayFrameStyle(cornerRadius: 0.05, shadow: 0.45, scale: 0.88),
+        slots: slots(hook: "Najmocniejsze zdanie od razu, bez powitania.", idea: "Jedna myśl, krótkie zdania.",
+                     insert: "Coś, co zmienia obraz: ekran, zdjęcie, detal.", close: "Puenta albo pytanie do widza.",
+                     opening: 2, body: 10, middle: 3, end: 3,
+                     automation: ["Słowa wyskakują w rytmie mowy", "Pauzy powyżej 0,22 s znikają", "Wstawka z krótkim dźwiękiem", "Powrót do szerszego kadru"]))
+
+    /// One or two capital words at a time
+    static let bigWord = EditingRecipePreset(
+        id: "bigWord", name: "Wielkie słowo",
+        summary: "Jedno lub dwa słowa na ekranie, wersaliki, tytuł na etykiecie, mocne cięcia.", isBuiltIn: true,
+        look: LookPreset.warmMinimal.parameters,
+        captionStyle: CaptionStyle(fontID: "Inter", accentFontID: "Inter", weight: 850, animation: .popWord,
+                                   size: 0.098, verticalPosition: 0.60, textColor: .white, accentColor: .amber, maxWordsPerCue: 2, outline: 0.045, isUppercase: true),
+        titleStyle: CaptionStyle(fontID: "Inter", accentFontID: "Inter", weight: 850, animation: .popWord,
+                                 size: 0.085, verticalPosition: 0.26, textColor: RGBAColor(hex: 0x151515), accentColor: RGBAColor(hex: 0x151515), shadowOpacity: 0, boxColor: .butter),
+        motion: MotionSettings(zoomMode: .punchIn, zoomAmount: 1.16, punchEvery: 3, spring: .editorialCrisp,
+                               defaultTransition: ClipTransition(kind: .whipPan, duration: 0.25)),
+        pauses: PauseSettings(threshold: 0.26, padding: 0.05),
+        ambientSound: nil, ambientVolume: 0.12, musicSound: nil, ducking: DuckingSettings(),
+        sfx: AutoSFXSettings(isEnabled: true, overlaySound: "swipe", titleSound: "soft_hit", volume: 0.2),
+        overlayFrame: OverlayFrameStyle(cornerRadius: 0.02, shadow: 0.3, scale: 0.9),
+        slots: slots(hook: "Trzy słowa, które zatrzymają palec.", idea: "Mów energicznie, po jednym zdaniu na ujęcie.",
+                     insert: "Duże zdjęcie albo zbliżenie.", close: "Jedno zdanie do zapamiętania.",
+                     opening: 2, body: 9, middle: 3, end: 3,
+                     automation: ["Jedno lub dwa słowa naraz", "Kadr przybliża się co trzecie ujęcie", "Szybkie przejście z dźwiękiem", "Napis na żółtej etykiecie"]))
 
     static let nostalgia35 = EditingRecipePreset(
         id: "nostalgia35", name: "35mm Nostalgia",
