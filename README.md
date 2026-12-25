@@ -47,7 +47,7 @@ Na osi czasu palec przewija 1:1, a Apple Pencil cztery razy wolniej, klatka po k
 
 ## Paczki
 
-Paczka (`.kadrpack`) dodaje naraz filtry, style, czcionki, efekty świetlne i dźwięki. Pierwsza to [Analog](Packs/README.md): 12 filtrów, 3 style, 14 czcionek, 9 efektów i 5 pętli lo-fi. Pobierz ją na iPadzie, a potem w Kadrze: **Kolory → Wgraj paczkę .kadrpack**.
+Paczka (`.kadrpack`) dodaje naraz filtry, style, czcionki, efekty świetlne i dźwięki. Pierwsza to [Analog](Packs/README.md): 12 filtrów, 3 style, 14 czcionek, 9 efektów i 5 pętli lo-fi. Pobierz ją na iPadzie, a potem w Kadrze: **Looki → Wgraj paczkę .kadrpack**.
 
 ## Budowa kodu
 
