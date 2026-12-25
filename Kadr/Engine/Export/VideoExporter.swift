@@ -17,7 +17,7 @@ enum VideoExporter {
     static func export(_ document: ProjectDocument, lut: CubeLUT?, settings: ExportSettings, to url: URL,
                        progress: @escaping @Sendable (Double) -> Void) async throws {
         let build = try await CompositionBuilder.build(document, requiresMastering: true)
-        let snapshot = CompositionBuilder.snapshot(document, build: build, lut: lut, options: RenderOptions())
+        let snapshot = CompositionBuilder.snapshot(document, build: build, lut: lut, options: RenderOptions(isFinal: true))
         let videoComposition = CompositionBuilder.videoComposition(build: build, snapshot: snapshot, frameRate: document.frameRate, scale: settings.is4K ? 2 : 1)
         try? FileManager.default.removeItem(at: url)
 

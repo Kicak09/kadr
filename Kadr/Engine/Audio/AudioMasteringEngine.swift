@@ -10,7 +10,7 @@ actor AudioMasteringEngine {
     /// Location of the finished file, whether or not it exists yet.
     static func targetURL(for source: URL, preset: VoicePreset, settings: MasteringSettings) -> URL {
         let parameters = [settings.highPassHz, settings.deEss, settings.compressorThresholdDB, settings.compressorRatio, settings.presenceDB,
-                          settings.noiseReduction, settings.targetLUFS, settings.ceilingDB].map { String(format: "%.3f", $0) }.joined(separator: "_")
+                          settings.noiseReduction, settings.targetLUFS, settings.ceilingDB, settings.isolation.amount].map { String(format: "%.3f", $0) }.joined(separator: "_")
         let key = AudioAnalyzer.cacheKey(source, "voice2|\(channels(for: preset))|\(parameters)")
         return AppFolders.audioCache.appendingPathComponent(key + ".caf")
     }
@@ -31,8 +31,20 @@ actor AudioMasteringEngine {
         let task = Task<URL, any Error>.detached(priority: .userInitiated) {
             // Pass 1: the noise floor comes from the shared envelope.
             let envelope = try await AudioAnalyzer.shared.envelope(of: source)
-            let noiseFloor = pow(10, envelope.percentile(0.1) / 20)
-            try await Self.render(source, to: target, channels: channels, settings: settings, noiseFloor: noiseFloor)
+            var noiseFloor = pow(10, envelope.percentile(0.1) / 20)
+            var input = source
+            // A voice with an instrument is music: isolation would remove the guitar.
+            if settings.isolation.amount > 0, preset != .vocalGuitar {
+                do {
+                    input = try await VoiceIsolator.isolate(source, amount: settings.isolation.amount, sampleRate: Self.sampleRate)
+                    noiseFloor *= 1 - settings.isolation.amount * 0.95
+                } catch is CancellationError { throw CancellationError() } catch {
+                    // Not available on this device: the noise reduction below still works.
+                    input = source
+                }
+            }
+            defer { if input != source { try? FileManager.default.removeItem(at: input) } }
+            try await Self.render(input, to: target, channels: channels, settings: settings, noiseFloor: noiseFloor)
             return target
         }
         running[target] = task

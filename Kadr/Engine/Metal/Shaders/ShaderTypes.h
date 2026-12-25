@@ -21,7 +21,7 @@ typedef struct {
     simd_float3x3 toRec709;
     KadrUInt transfer;          // 0 = sRGB / Rec.709, 1 = HLG, 2 = PQ
     KadrUInt isRGB;             // 1 = first texture is premultiplied RGBA
-    KadrUInt mirrorEdges;       // 0 = black outside the source
+    KadrUInt mirrorEdges;       // 0 = transparent outside the source
     float opacity;
 } KadrDecodeUniforms;
 
@@ -83,5 +83,21 @@ typedef struct {
     simd_float4 maskMatrix;     // canvas uv to mask uv
     simd_float2 maskOffset;
 } KadrTextUniforms;
+
+typedef struct {
+    simd_float4 maskMatrix;     // output uv to mask uv
+    simd_float2 maskOffset;
+    simd_float3 key;            // display values
+    float tolerance;
+    float softness;
+    float edge;
+    KadrUInt mode;              // 1 = person, 2 = coloured screen
+} KadrCutoutUniforms;
+
+typedef struct {
+    simd_float4 color;
+    float dim;
+    KadrUInt usesTexture;
+} KadrBackdropUniforms;
 
 #endif

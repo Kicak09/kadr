@@ -88,13 +88,5 @@ struct CaptionsTabView: View {
         }
     }
 
-    private func colorPicker(_ title: String, _ color: Binding<RGBAColor>) -> some View {
-        ColorPicker(title, selection: Binding(get: { Color(color.wrappedValue) }, set: { value in
-            var (red, green, blue, alpha) = (CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0))
-            UIColor(value).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-            func unit(_ value: CGFloat) -> Double { Double(min(max(value, 0), 1)) }
-            color.wrappedValue = RGBAColor(red: unit(red), green: unit(green), blue: unit(blue), alpha: unit(alpha))
-        }))
-        .font(.system(size: 12))
-    }
+    private func colorPicker(_ title: String, _ color: Binding<RGBAColor>) -> some View { ColorRow(title: title, color: color) }
 }

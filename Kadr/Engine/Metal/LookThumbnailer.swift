@@ -1,4 +1,5 @@
 import AVFoundation
+import ImageIO
 import CoreGraphics
 import Observation
 
@@ -7,7 +8,8 @@ actor LookThumbnailer {
     static let shared = LookThumbnailer()
     private var pipeline: RenderPipeline?
 
-    func render(_ image: Unchecked<CGImage>, look: LookParameters, width: Int = 288, height: Int = 192) -> Unchecked<CGImage>? {
+    func render(_ image: Unchecked<CGImage>, look: LookParameters, width: Int = 288, height: Int = 192,
+                cutout: Cutout = Cutout(), backdrop: Backdrop = Backdrop()) -> Unchecked<CGImage>? {
         guard let context = MetalContext.shared,
               let source = Self.buffer(width: image.value.width, height: image.value.height),
               let output = Self.buffer(width: width, height: height) else { return nil }
@@ -21,7 +23,7 @@ actor LookThumbnailer {
                 timeline: TimelineSegment(index: 0, clipID: UUID(), mediaID: UUID(), map: TimeMap(sourceStart: 0, sourceEnd: 1), start: 0,
                                           transition: ClipTransition(), isClipStart: true),
                 trackID: 1, geometry: SourceGeometry(naturalWidth: Double(image.value.width), naturalHeight: Double(image.value.height)),
-                fitsWholeFrame: false, reframePath: [])]
+                fitsWholeFrame: false, reframePath: [], cutout: cutout, backdrop: backdrop)]
             try pipeline.render(snapshot: snapshot, time: 0, frameIndex: 1, output: output) { _ in source }
         } catch { return nil }
         var result: CGImage?
@@ -78,12 +80,30 @@ final class LookGallery {
 
     private nonisolated static func picture(_ frame: Frame) async -> Unchecked<CGImage>? {
         guard !frame.isImage else { return nil }
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: AppFolders.media.appendingPathComponent(frame.file)))
+        return try? await FrameGrabber.picture(at: AppFolders.media.appendingPathComponent(frame.file), isImage: false, time: Double(frame.second), maximumSize: 480)
+    }
+}
+
+/// One small upright picture of a video or photo.
+enum FrameGrabber {
+    static func picture(of item: MediaItem, at time: Double, maximumSize: Int) async throws -> Unchecked<CGImage> {
+        try await picture(at: AppFolders.media.appendingPathComponent(item.fileName), isImage: item.kind == .image, time: time, maximumSize: maximumSize)
+    }
+
+    static func picture(at url: URL, isImage: Bool, time: Double, maximumSize: Int) async throws -> Unchecked<CGImage> {
+        if isImage {
+            let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                            kCGImageSourceThumbnailMaxPixelSize: maximumSize]
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { throw KadrError.metalUnavailable }
+            return Unchecked(image)
+        }
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 480, height: 480)
+        generator.maximumSize = CGSize(width: maximumSize, height: maximumSize)
         let half = CMTime(value: 1, timescale: 2)
         generator.requestedTimeToleranceBefore = half
         generator.requestedTimeToleranceAfter = half
-        return (try? await generator.image(at: CMTime(seconds: Double(frame.second), preferredTimescale: 600)).image).map(Unchecked.init)
+        return Unchecked(try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image)
     }
 }

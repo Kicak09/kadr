@@ -47,9 +47,13 @@ private struct SelectionInspector: View {
             if let index = state.document.clips.firstIndex(where: { $0.id == id }) {
                 clip(state.document.clips[index], index)
                 SpeedSection(clip: state.document.clips[index])
+                CutoutSection(cutout: bind(\.clips, state.document.clips[index], \.cutout), backdrop: bind(\.clips, state.document.clips[index], \.backdrop), mediaID: state.document.clips[index].mediaID)
             }
         case .overlay(let id):
-            if let overlay = state.document.overlays.first(where: { $0.id == id }) { self.overlay(overlay) }
+            if let overlay = state.document.overlays.first(where: { $0.id == id }) {
+                self.overlay(overlay)
+                CutoutSection(cutout: bind(\.overlays, overlay, \.cutout), mediaID: overlay.mediaID)
+            }
         case .title(let id):
             if let title = state.document.titles.first(where: { $0.id == id }) { self.title(title) }
         case .audio(let id):

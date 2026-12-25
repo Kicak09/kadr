@@ -111,6 +111,36 @@ enum L {
         static var play: String { tr("preview.play", "Odtwórz lub zatrzymaj") }
     }
 
+    enum Cutout {
+        static var title: String { tr("cutout.title", "Tło") }
+        static var screenColor: String { tr("cutout.screenColor", "Kolor ekranu") }
+        static var detect: String { tr("cutout.detect", "Wykryj kolor z brzegu kadru") }
+        static var notDetected: String { tr("cutout.notDetected", "Przy brzegu kadru nie widać zielonego ani niebieskiego tła. Wybierz kolor ręcznie.") }
+        static var tolerance: String { tr("cutout.tolerance", "Zakres koloru") }
+        static var edge: String { tr("cutout.edge", "Krawędź") }
+        static var softness: String { tr("cutout.softness", "Miękkość") }
+        static var backdrop: String { tr("cutout.backdrop", "Pod spodem") }
+        static var blur: String { tr("cutout.blur", "Rozmycie") }
+        static var color: String { tr("cutout.color", "Kolor") }
+        static var picture: String { tr("cutout.picture", "Zdjęcie") }
+        static var needsPicture: String { tr("cutout.needsPicture", "Najpierw dodaj zdjęcie w zakładce Media.") }
+        static func mode(_ mode: Kadr.Cutout.Mode, isPicture: Bool) -> String {
+            switch mode {
+            case .none: tr("cutout.none", "Zostaw")
+            case .person: isPicture ? tr("cutout.object", "Wytnij obiekt") : tr("cutout.person", "Wytnij osobę")
+            case .screen: tr("cutout.screen", "Zielony ekran")
+            }
+        }
+        static func style(_ style: Backdrop.Style) -> String {
+            switch style {
+            case .black: tr("backdrop.black", "Czerń")
+            case .blur: tr("backdrop.blur", "Rozmyty obraz")
+            case .color: tr("backdrop.color", "Kolor")
+            case .picture: tr("backdrop.picture", "Zdjęcie")
+            }
+        }
+    }
+
     enum Highlights {
         static var title: String { tr("highlights.title", "Z długiego nagrania") }
         static var find: String { tr("highlights.find", "Znajdź najlepsze fragmenty") }
@@ -466,6 +496,7 @@ enum L {
         static var preset: String { tr("audio.preset", "Mikrofon") }
         static var highPass: String { tr("audio.highPass", "Filtr dolny") }
         static var deEss: String { tr("audio.deEss", "De-esser") }
+        static var isolation: String { tr("audio.isolation", "Izolacja głosu") }
         static var noise: String { tr("audio.noise", "Redukcja szumu") }
         static var presence: String { tr("audio.presence", "Obecność") }
         static var ratio: String { tr("audio.ratio", "Kompresja") }

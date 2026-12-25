@@ -145,3 +145,24 @@ final class SpeedAndTransformTests: XCTestCase {
         XCTAssertEqual(opened.clips, document.clips)
     }
 }
+
+final class CutoutModelTests: XCTestCase {
+    func testScreenColorComesFromTheBorder() throws {
+        let green = [SIMD3<Float>](repeating: SIMD3(0.1, 0.7, 0.25), count: 80), wall = [SIMD3<Float>](repeating: SIMD3(0.6, 0.58, 0.55), count: 40)
+        XCTAssertEqual(try XCTUnwrap(ScreenColor.detect(border: green + wall)).green, 0.7, accuracy: 0.01)
+        XCTAssertNil(ScreenColor.detect(border: wall), "a beige wall is not a screen")
+        XCTAssertNil(ScreenColor.detect(border: []))
+    }
+
+    func testOldProjectsOpenWithoutTheNewSettings() throws {
+        let clip = VideoClip(mediaID: UUID(), sourceStart: 0, sourceEnd: 3)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(clip)) as? [String: Any])
+        object["cutout"] = nil
+        object["backdrop"] = nil
+        let decoded = try JSONDecoder().decode(VideoClip.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertEqual(decoded, clip)
+        var settings = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(VoicePreset.iphone.settings)) as? [String: Any])
+        settings["isolation"] = nil
+        XCTAssertEqual(try JSONDecoder().decode(MasteringSettings.self, from: JSONSerialization.data(withJSONObject: settings)), VoicePreset.iphone.settings)
+    }
+}

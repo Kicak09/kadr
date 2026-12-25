@@ -119,6 +119,61 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertLessThan(late, 0.02, "faded out at source second 2, film second 1")
     }
 
+    /// Red circle on a green screen: the green goes, the red stays, inserts and backdrops show through.
+    func testGreenScreenAndBackdrop() async throws {
+        let size = 240
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { context in
+            UIColor(red: 0.12, green: 0.70, blue: 0.24, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: size, height: size))
+            // A shadow on the screen
+            UIColor(red: 0.07, green: 0.42, blue: 0.14, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 200, width: size, height: 40))
+            UIColor(red: 0.80, green: 0.15, blue: 0.12, alpha: 1).setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 70, y: 70, width: 100, height: 100))
+        }
+        var cutout = Cutout()
+        cutout.mode = .screen
+        cutout.key = RGBAColor(red: 0.12, green: 0.70, blue: 0.24)
+        var backdrop = Backdrop()
+        backdrop.style = .color
+        backdrop.color = RGBAColor(red: 0.1, green: 0.1, blue: 0.9)
+        let rendered = await LookThumbnailer.shared.render(Unchecked(try XCTUnwrap(picture.cgImage)), look: .neutral, width: size, height: size, cutout: cutout, backdrop: backdrop)
+        let result = try XCTUnwrap(rendered).value
+        func pixel(_ x: Int, _ y: Int) throws -> SIMD3<Float> {
+            var data = [UInt8](repeating: 0, count: 4)
+            let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+            let crop = try XCTUnwrap(result.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)))
+            data.withUnsafeMutableBytes { bytes in
+                CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
+                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?.draw(crop, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            }
+            return SIMD3(Float(data[0]), Float(data[1]), Float(data[2])) / 255
+        }
+        for (x, y) in [(10, 10), (230, 120), (120, 225)] {
+            let screen = try pixel(x, y)
+            XCTAssertGreaterThan(screen.z, 0.6, "backdrop at \(x), \(y): \(screen)")
+            XCTAssertLessThan(screen.y, 0.3, "no green left at \(x), \(y): \(screen)")
+        }
+        let figure = try pixel(120, 120)
+        XCTAssertGreaterThan(figure.x, 0.6, "\(figure)")
+        XCTAssertLessThan(figure.z, 0.35, "\(figure)")
+    }
+
+    /// The isolated track keeps the length and the start of the original.
+    func testVoiceIsolationKeepsTheTiming() async throws {
+        try XCTSkipUnless(VoiceIsolator.isAvailable, "No sound isolation on this system")
+        let document = try await Self.sampleProject()
+        let item = try XCTUnwrap(document.media[document.clips[0].mediaID])
+        let source = AppFolders.media.appendingPathComponent(item.fileName)
+        let result = try await VoiceIsolator.isolate(source, amount: 0.8, sampleRate: 48_000)
+        defer { try? FileManager.default.removeItem(at: result) }
+        let before = try await AudioAnalyzer.shared.envelope(of: source).duration
+        let after = try await AudioAnalyzer.shared.envelope(of: result).duration
+        XCTAssertEqual(after, before, accuracy: 0.05)
+    }
+
     /// Single frames of the film for a person to judge: captions, title, insert, every look and every transition.
     func testPictures() async throws {
         guard let folder = ProcessInfo.processInfo.environment["KADR_SCREENSHOTS"] else { throw XCTSkip("No target folder") }

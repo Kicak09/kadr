@@ -20,11 +20,13 @@ final class RenderPipeline {
     private var images: [(url: URL, texture: any MTLTexture)] = []
     /// Last frame per track: covers the rare moment when the decoder delivers nothing at a cut.
     private var lastFrames: [Int32: CVPixelBuffer] = [:]
-    private var matte: (texture: any MTLTexture, segment: Int, time: Double)?
+    /// Smoothed person masks per track, and which of them belong to the current frame.
+    private var mattes: [Int32: (texture: any MTLTexture, segment: Int, time: Double)] = [:]
+    private var freshMattes: Set<Int32> = []
 
     private enum Kernel: String, CaseIterable {
         case decodeFrame, gaussianBlur, encodeOutput, motionBlur, transitionBlend, extractGlow, filmGrade
-        case matteTemporal, compositeText, compositeOverlay
+        case cutoutMatte, compositeBackdrop, matteTemporal, compositeText, compositeOverlay
     }
 
     init(context: MetalContext) throws {
@@ -48,7 +50,8 @@ final class RenderPipeline {
     func releaseCaches() {
         images.removeAll()
         lastFrames.removeAll()
-        matte = nil
+        mattes.removeAll()
+        segmenter.reset()
         pool.purge()
         context.flushTextureCache()
     }
@@ -59,6 +62,7 @@ final class RenderPipeline {
     func render(snapshot: RenderSnapshot, time: Double, frameIndex: UInt32, output: CVPixelBuffer,
                 sourceFrame: (Int32) -> CVPixelBuffer?) throws {
         defer { pool.recycle() }
+        freshMattes.removeAll()
         let width = CVPixelBufferGetWidth(output)
         let height = CVPixelBufferGetHeight(output)
         guard let commands = context.queue.makeCommandBuffer(),
@@ -90,7 +94,18 @@ final class RenderPipeline {
             let placement = snapshot.showsOriginal ? .identity : segment.transform.value(at: segment.timeline.map.source(at: max(0, time - segment.timeline.start)))
             let uv = placement.matrix(aspect: aspect).inverse.then(sourceTransform(segment, time: time, aspect: aspect, region: split, snapshot: snapshot))
             try decode(frame, uv: uv, mirror: !segment.fitsWholeFrame && !placement.movesPicture, opacity: placement.opacity, into: target, encoder: encoder, retained: &retained)
-            layers.append(target)
+            var layer = target
+            if !snapshot.showsOriginal {
+                if segment.cutout.isActive {
+                    let mask = segment.cutout.mode == .person
+                        ? try personMask(frame: frame, track: segment.trackID, segment: segment.timeline.index, time: time, isFinal: snapshot.isFinal, encoder: encoder, retained: &retained) : nil
+                    layer = try cutOut(layer, segment.cutout, mask: mask, maskUV: uv, encoder: encoder)
+                }
+                if segment.backdrop.style != .black, segment.cutout.isActive || segment.fitsWholeFrame || placement.movesPicture {
+                    layer = try placed(layer, over: segment, frame: frame, uv: uv, aspect: aspect, encoder: encoder, retained: &retained)
+                }
+            }
+            layers.append(layer)
             incomingUV = uv
             incomingFrame = frame
         }
@@ -117,7 +132,7 @@ final class RenderPipeline {
         let texts = snapshot.showsOriginal ? [] : snapshot.texts(at: time)
         let behind = texts.filter { $0.style.animation == .behindSpeakerChapter }
         if !behind.isEmpty {
-            let mask = try personMask(frame: incomingFrame, segment: active.last?.timeline.index ?? 0, time: time,
+            let mask = try personMask(frame: incomingFrame, track: active.last?.trackID ?? 0, segment: active.last?.timeline.index ?? 0, time: time, isFinal: snapshot.isFinal,
                                       encoder: encoder, retained: &retained)
             for text in behind {
                 image = try composite(text, over: image, time: time, snapshot: snapshot, mask: mask, maskUV: incomingUV, encoder: encoder)
@@ -356,9 +371,11 @@ final class RenderPipeline {
 
     // MARK: Person mask
 
-    private func personMask(frame: CVPixelBuffer?, segment: Int, time: Double, encoder: any MTLComputeCommandEncoder,
+    private func personMask(frame: CVPixelBuffer?, track: Int32, segment: Int, time: Double, isFinal: Bool, encoder: any MTLComputeCommandEncoder,
                             retained: inout [CVMetalTexture]) throws -> (any MTLTexture)? {
-        guard let frame, let mask = segmenter.mask(for: frame),
+        // The cutout and the text behind the speaker share one mask.
+        if freshMattes.contains(track), let ready = mattes[track] { return ready.texture }
+        guard let frame, let mask = segmenter.mask(for: frame, track: track, isAccurate: isFinal),
               let reference = context.texture(from: mask, format: .r8Unorm),
               let current = CVMetalTextureGetTexture(reference) else { return nil }
         retained.append(reference)
@@ -367,11 +384,60 @@ final class RenderPipeline {
         descriptor.storageMode = .private
         guard let result = context.device.makeTexture(descriptor: descriptor) else { return nil }
         // The history is only valid within one shot and without seeking.
-        let isContinuous = matte.map { $0.segment == segment && time > $0.time && time - $0.time < 0.2 } ?? false
+        let previous = mattes[track]
+        let isContinuous = previous.map { $0.segment == segment && time > $0.time && time - $0.time < 0.2 } ?? false
         var k: Float = isContinuous ? 0.62 : 1
         encoder.setBytes(&k, length: MemoryLayout<Float>.stride, index: 0)
-        dispatch(.matteTemporal, [current, matte?.texture ?? current, result], size: result, encoder: encoder)
-        matte = (result, segment, time)
+        dispatch(.matteTemporal, [current, previous?.texture ?? current, result], size: result, encoder: encoder)
+        mattes[track] = (result, segment, time)
+        freshMattes.insert(track)
+        return result
+    }
+
+    /// - Parameter maskUV: canvas or insert uv to source uv
+    private func cutOut(_ image: any MTLTexture, _ cutout: Cutout, mask: (any MTLTexture)?, maskUV: Affine2D,
+                        encoder: any MTLComputeCommandEncoder) throws -> any MTLTexture {
+        // Nobody found: the whole picture stays instead of disappearing.
+        if cutout.mode == .person, mask == nil { return image }
+        let result = try makeTexture(image.width, image.height)
+        var uniforms = KadrCutoutUniforms(
+            maskMatrix: SIMD4(Float(maskUV.a), Float(maskUV.b), Float(maskUV.c), Float(maskUV.d)), maskOffset: SIMD2(Float(maskUV.tx), Float(maskUV.ty)),
+            key: SIMD3(Float(cutout.key.red), Float(cutout.key.green), Float(cutout.key.blue)), tolerance: Float(cutout.tolerance),
+            softness: Float(cutout.softness), edge: Float(cutout.edge), mode: cutout.mode == .person ? 1 : 2)
+        encoder.setBytes(&uniforms, length: MemoryLayout<KadrCutoutUniforms>.stride, index: 0)
+        dispatch(.cutoutMatte, [image, mask ?? image, result], size: result, encoder: encoder)
+        return result
+    }
+
+    /// Fills everything the picture leaves open.
+    private func placed(_ image: any MTLTexture, over segment: RenderSnapshot.Segment, frame: CVPixelBuffer, uv: Affine2D, aspect: Double,
+                        encoder: any MTLComputeCommandEncoder, retained: inout [CVMetalTexture]) throws -> any MTLTexture {
+        let backdrop = segment.backdrop
+        var behind: (any MTLTexture)?
+        var dim: Float = 1
+        if backdrop.style == .blur {
+            // An eighth of the size: the blur hides it, and wide radii cost little.
+            var small = try makeTexture(max(16, image.width / 8), max(16, image.height / 8))
+            // Behind a cut-out figure the room stays where it was; behind a small picture a copy fills the canvas.
+            let isRoom = segment.cutout.isActive && !segment.fitsWholeFrame
+            let fill = isRoom ? uv : segment.geometry.textureTransform(aspect: aspect, fits: false, zoom: 1.15)
+            try decode(frame, uv: fill, mirror: true, into: small, encoder: encoder, retained: &retained)
+            for pass in [0.6, 1.2, 2.0] { small = try gaussian(small, radius: Float(pass * (0.3 + backdrop.blur * 2)) * Float(small.width) / 135, encoder: encoder) }
+            behind = small
+            dim = isRoom ? 1 : 0.7
+        } else if backdrop.style == .picture, let url = segment.backdropURL, let picture = imageTexture(url) {
+            let full = try makeTexture(image.width, image.height)
+            let geometry = SourceGeometry(naturalWidth: Double(picture.width), naturalHeight: Double(picture.height))
+            var uniforms = FrameColor.rgb.uniforms(uv: geometry.textureTransform(aspect: aspect, fits: false), mirror: true)
+            encoder.setBytes(&uniforms, length: MemoryLayout<KadrDecodeUniforms>.stride, index: 0)
+            dispatch(.decodeFrame, [picture, picture, full], size: full, encoder: encoder)
+            behind = full
+        }
+        let result = try makeTexture(image.width, image.height)
+        let color = backdrop.color
+        var uniforms = KadrBackdropUniforms(color: SIMD4(Float(color.red), Float(color.green), Float(color.blue), 1), dim: dim, usesTexture: behind == nil ? 0 : 1)
+        encoder.setBytes(&uniforms, length: MemoryLayout<KadrBackdropUniforms>.stride, index: 0)
+        dispatch(.compositeBackdrop, [image, behind ?? image, result], size: result, encoder: encoder)
         return result
     }
 
@@ -423,18 +489,27 @@ final class RenderPipeline {
         let detail = min(max(clip.transform.largestScale, 1), 2)
         let content = try makeTexture(Int((rect.width * detail).rounded()), Int((rect.height * detail).rounded()))
         let uv = overlay.geometry.textureTransform(aspect: rect.width / rect.height, fits: false)
+        var mask: (any MTLTexture)?
         if let trackID = overlay.trackID {
             guard let frame = sourceFrame(trackID) ?? lastFrames[trackID] else { return image }
             lastFrames[trackID] = frame
             try decode(frame, uv: uv, mirror: true, into: content, encoder: encoder, retained: &retained)
+            if clip.cutout.mode == .person {
+                mask = try personMask(frame: frame, track: trackID, segment: clip.id.hashValue, time: time, isFinal: snapshot.isFinal, encoder: encoder, retained: &retained)
+            }
         } else if let url = overlay.imageURL, let texture = imageTexture(url) {
             var uniforms = FrameColor.rgb.uniforms(uv: uv, mirror: true)
             encoder.setBytes(&uniforms, length: MemoryLayout<KadrDecodeUniforms>.stride, index: 0)
             dispatch(.decodeFrame, [texture, texture, content], size: content, encoder: encoder)
+            if clip.cutout.mode == .person, let buffer = segmenter.mask(forPicture: url), let reference = context.texture(from: buffer, format: .r8Unorm) {
+                retained.append(reference)
+                mask = CVMetalTextureGetTexture(reference)
+            }
         } else {
             return image
         }
-        let graded = overlay.appliesLook ? try grade(content, snapshot: snapshot, frameIndex: frameIndex, encoder: encoder, split: nil) : content
+        let figure = clip.cutout.isActive ? try cutOut(content, clip.cutout, mask: mask, maskUV: uv, encoder: encoder) : content
+        let graded = overlay.appliesLook ? try grade(figure, snapshot: snapshot, frameIndex: frameIndex, encoder: encoder, split: nil) : figure
 
         let isSplit = clip.layout.isSplit
         let isFullscreen = clip.layout == .fullscreen
@@ -449,7 +524,8 @@ final class RenderPipeline {
         let scaled = rect.insetBy(dx: rect.width * (1 - scale) / 2, dy: rect.height * (1 - scale) / 2)
             .offsetBy(dx: placement.x * canvas.width, dy: placement.y * canvas.height)
         let angle = placement.rotation * .pi / 180
-        let isFramed = !isSplit && !isFullscreen
+        // A cut-out figure has no rectangle to round or to throw a shadow.
+        let isFramed = !isSplit && !isFullscreen && !(clip.cutout.mode == .screen || mask != nil)
         var uniforms = KadrOverlayUniforms(
             rect: SIMD4(Float(scaled.minX), Float(scaled.minY), Float(scaled.width), Float(scaled.height)),
             cornerRadius: isFramed ? Float(clip.frame.cornerRadius * min(scaled.width, scaled.height)) : 0,

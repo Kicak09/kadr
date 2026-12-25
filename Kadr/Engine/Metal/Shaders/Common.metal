@@ -18,7 +18,7 @@ kernel void decodeFrame(texture2d<float, access::sample> plane0 [[texture(0)]],
         float2 inside = min(uv, 1.0 - uv) / max(perPixel, 1e-9) + 0.5;
         coverage *= saturate(min(inside.x, inside.y));
         if (coverage <= 0.0) {
-            output.write(float4(0, 0, 0, 1), gid);
+            output.write(float4(0.0), gid);
             return;
         }
     }
@@ -47,7 +47,7 @@ kernel void decodeFrame(texture2d<float, access::sample> plane0 [[texture(0)]],
     } else {
         linear = max(u.toRec709 * srgbToLinear(rgb), 0.0);
     }
-    output.write(float4(linear * alpha * coverage, alpha), gid);
+    output.write(float4(linear * alpha, alpha) * coverage, gid);
 }
 
 // MARK: Separable blur

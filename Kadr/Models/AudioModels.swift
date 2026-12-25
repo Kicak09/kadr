@@ -75,6 +75,7 @@ struct MasteringSettings: Codable, Sendable, Equatable, Hashable {
     var noiseReduction: Double
     var targetLUFS: Double = -14
     var ceilingDB: Double = -1
+    var isolation = VoiceIsolation()
 }
 
 struct VoiceSettings: Codable, Sendable, Equatable {

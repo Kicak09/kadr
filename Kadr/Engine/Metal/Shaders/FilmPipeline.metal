@@ -93,9 +93,14 @@ kernel void filmGrade(texture2d<float, access::read> input [[texture(0)]],
                       constant KadrLookUniforms &u [[buffer(0)]],
                       uint2 gid [[thread_position_in_grid]]) {
     float2 uv = (float2(gid) + 0.5) / float2(output.get_width(), output.get_height());
-    float3 original = input.read(gid).rgb;
+    float4 pixel = input.read(gid);
+    if (pixel.a <= 0.0) {
+        output.write(float4(0.0), gid);
+        return;
+    }
+    float3 original = pixel.rgb / pixel.a;
     if (uv.x < u.compareSplit) {
-        output.write(float4(original, 1.0), gid);
+        output.write(pixel, gid);
         return;
     }
 
@@ -143,5 +148,5 @@ kernel void filmGrade(texture2d<float, access::read> input [[texture(0)]],
     // Thin line at the before/after border.
     float lineWidth = 1.5 / float(output.get_width());
     if (u.compareSplit > 0.0 && uv.x - u.compareSplit < lineWidth) { display = float3(0.96, 0.92, 0.85); }
-    output.write(float4(srgbToLinear(display), 1.0), gid);
+    output.write(float4(srgbToLinear(display) * pixel.a, pixel.a), gid);
 }

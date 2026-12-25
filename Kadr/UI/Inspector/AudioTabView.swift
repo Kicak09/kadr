@@ -29,8 +29,16 @@ struct AudioTabView: View {
             ToggleRow(title: L.Audio.mastering, isOn: state.binding(\.voice.masteringEnabled))
             if state.document.voice.masteringEnabled {
                 MenuRow(title: L.Audio.preset, selection: Binding(get: { state.document.voice.preset }, set: { preset in
-                    state.edit { $0.voice.preset = preset; $0.voice.mastering = preset.settings }
+                    state.edit { 
+                        let isolation = $0.voice.mastering.isolation
+                        $0.voice.preset = preset
+                        $0.voice.mastering = preset.settings
+                        $0.voice.mastering.isolation = isolation
+                    }
                 }), options: VoicePreset.allCases, label: L.Audio.presetName)
+                if VoiceIsolator.isAvailable, state.document.voice.preset != .vocalGuitar {
+                    ParameterSlider(title: L.Audio.isolation, value: state.binding(\.voice.mastering.isolation.amount), range: 0...1, neutral: 0, format: ParameterSlider.percent)
+                }
                 ParameterSlider(title: L.Audio.noise, value: state.binding(\.voice.mastering.noiseReduction), range: 0...1, format: ParameterSlider.percent)
                 ParameterSlider(title: L.Audio.deEss, value: state.binding(\.voice.mastering.deEss), range: 0...1, format: ParameterSlider.percent)
                 ParameterSlider(title: L.Audio.ratio, value: state.binding(\.voice.mastering.compressorRatio), range: 1...6) { String(format: "%.1f:1", $0) }

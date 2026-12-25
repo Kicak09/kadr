@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Placement, keyframes and speed of the selected element.
@@ -97,6 +98,38 @@ extension AppState {
                 clip.duration = max(0.15, clip.duration * clip.speed.rate / rate)
                 clip.speed.rate = rate
             }
+        }
+    }
+}
+
+// MARK: - Coloured screen
+
+extension AppState {
+    /// Reads the colour of the screen from the border of the frame under the playhead.
+    func detectScreenColor(of mediaID: UUID, completion: @escaping @MainActor (RGBAColor) -> Void) {
+        guard let item = document.media[mediaID] else { return }
+        let position = edl.source(at: preview.currentTime)
+        let time = position?.mediaID == mediaID ? position?.time ?? 0 : 0
+        Task {
+            let picture = try? await FrameGrabber.picture(of: item, at: time, maximumSize: 160)
+            let border = picture.map { Self.border(of: $0.value) } ?? []
+            if let color = ScreenColor.detect(border: border) { completion(color) } else { message = L.Cutout.notDetected }
+        }
+    }
+
+    private static func border(of image: CGImage) -> [SIMD3<Float>] {
+        let side = 48
+        var data = [UInt8](repeating: 0, count: side * side * 4)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return [] }
+        data.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: space,
+                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        return (0..<side * side).compactMap { index in
+            // The top and both sides: the speaker usually covers the bottom.
+            let (x, y) = (index % side, index / side)
+            guard y < 6 || x < 5 || x >= side - 5 else { return nil }
+            return SIMD3(Float(data[index * 4]), Float(data[index * 4 + 1]), Float(data[index * 4 + 2])) / 255
         }
     }
 }

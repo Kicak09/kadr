@@ -9,6 +9,9 @@ struct RenderSnapshot: Sendable {
         var fitsWholeFrame: Bool
         var reframePath: [ReframeKey]
         var transform = TransformTrack()
+        var cutout = Cutout()
+        var backdrop = Backdrop()
+        var backdropURL: URL?
     }
 
     struct Overlay: Sendable {
@@ -39,6 +42,8 @@ struct RenderSnapshot: Sendable {
     var showsOriginal = false
     /// Before/after border, 0...1
     var compareSplit: Double?
+    /// Finer person masks, too slow for playback
+    var isFinal = false
 
     func activeSegments(at time: Double) -> [Segment] {
         guard !segments.isEmpty else { return [] }

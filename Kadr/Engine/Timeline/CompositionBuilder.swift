@@ -73,6 +73,8 @@ struct TimelineBuild: @unchecked Sendable {
 struct RenderOptions: Equatable, Sendable {
     var showsOriginal = false
     var compareSplit: Double?
+    /// Export quality of masks
+    var isFinal = false
 }
 
 enum CompositionBuilder {
@@ -211,6 +213,9 @@ enum CompositionBuilder {
             if let live = clips[segment.timeline.clipID] {
                 segment.fitsWholeFrame = live.fitsWholeFrame
                 segment.transform = live.transform
+                segment.cutout = live.cutout
+                segment.backdrop = live.backdrop
+                segment.backdropURL = live.backdrop.pictureID.flatMap { document.media[$0] }.map { AppFolders.media.appendingPathComponent($0.fileName) }
             }
             return segment
         }
@@ -222,6 +227,7 @@ enum CompositionBuilder {
                 clip.layout = live.layout
                 clip.frame = live.frame
                 clip.transform = live.transform
+                clip.cutout = live.cutout
             }
             return RenderSnapshot.Overlay(clip: clip, trackID: overlay.trackID, imageURL: overlay.imageURL, geometry: overlay.geometry,
                                           appliesLook: overlay.trackID != nil && clip.frame.appliesLook)
@@ -235,6 +241,7 @@ enum CompositionBuilder {
         snapshot.aspect = document.aspect
         snapshot.showsOriginal = options.showsOriginal
         snapshot.compareSplit = options.compareSplit
+        snapshot.isFinal = options.isFinal
         return snapshot
     }
 
