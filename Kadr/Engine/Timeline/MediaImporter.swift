@@ -1,0 +1,64 @@
+import AVFoundation
+import CoreTransferable
+import ImageIO
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Movie picked from Photos. Copied as a file and never re-encoded, so HDR survives.
+struct ImportedMovie: Transferable {
+    var url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { received in
+            ImportedMovie(url: try AppFolders.importFile(received.file, to: AppFolders.media))
+        }
+    }
+}
+
+enum MediaImporter {
+    static func load(_ item: PhotosPickerItem) async throws -> MediaItem {
+        if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
+            guard let movie = try await item.loadTransferable(type: ImportedMovie.self) else { throw KadrError.noVideoTrack }
+            return try await inspect(movie.url)
+        }
+        guard let data = try await item.loadTransferable(type: Data.self) else { throw KadrError.cannotReadFrames }
+        let type = item.supportedContentTypes.first { $0.conforms(to: .image) }?.preferredFilenameExtension ?? "jpg"
+        let url = AppFolders.media.appendingPathComponent("foto-\(UUID().uuidString.prefix(8)).\(type)")
+        try data.write(to: url)
+        return try await inspect(url)
+    }
+
+    static func load(_ url: URL) async throws -> MediaItem {
+        try await inspect(AppFolders.importFile(url, to: AppFolders.media))
+    }
+
+    /// Reads size, duration and colour format of a file inside Documents/Media.
+    static func inspect(_ url: URL) async throws -> MediaItem {
+        let title = url.deletingPathExtension().lastPathComponent
+        if UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true {
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let width = properties[kCGImagePropertyPixelWidth] as? Double,
+                  let height = properties[kCGImagePropertyPixelHeight] as? Double else { throw KadrError.cannotReadFrames }
+            let isRotated = (properties[kCGImagePropertyOrientation] as? UInt32 ?? 1) > 4
+            return MediaItem(kind: .image, fileName: url.lastPathComponent, title: title, width: isRotated ? height : width, height: isRotated ? width : height)
+        }
+
+        let entry = try await MediaAssetCache.shared.entry(for: url)
+        guard let track = entry.video else { throw KadrError.noVideoTrack }
+        let (descriptions, rate) = try await track.load(.formatDescriptions, .nominalFrameRate)
+        var format = SourceColorFormat.sdr
+        if let description = descriptions.first {
+            let transfer = CMFormatDescriptionGetExtension(description, extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String
+            if transfer == String(kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG) { format = .hlg }
+            if transfer == String(kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ) { format = .pq }
+        }
+        let videoTracks = try await entry.asset.loadTracks(withMediaType: .video)
+        let auxiliary = try await entry.asset.loadTracks(withMediaType: AVMediaType(rawValue: "auxv"))
+        let size = entry.geometry.displayedSize
+        return MediaItem(kind: .video, fileName: url.lastPathComponent, title: title, duration: entry.duration,
+                         width: size.width, height: size.height, frameRate: Double(rate), colorFormat: format,
+                         isCinematic: videoTracks.count > 1 || !auxiliary.isEmpty, hasAudio: entry.audio != nil)
+    }
+}

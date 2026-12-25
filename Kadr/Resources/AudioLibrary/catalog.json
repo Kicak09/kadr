@@ -1,0 +1,173 @@
+[
+  {
+    "id": "tape_hiss",
+    "file": "Ambient/tape_hiss.wav",
+    "title": "Szum taśmy",
+    "kind": "ambient",
+    "category": "Szum i taśma",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "vinyl",
+    "file": "Ambient/vinyl.wav",
+    "title": "Trzask winylu",
+    "kind": "ambient",
+    "category": "Szum i taśma",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "soft_rain",
+    "file": "Ambient/soft_rain.wav",
+    "title": "Miękki deszcz",
+    "kind": "ambient",
+    "category": "Natura",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "warm_wind",
+    "file": "Ambient/warm_wind.wav",
+    "title": "Ciepły wiatr",
+    "kind": "ambient",
+    "category": "Natura",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "forest",
+    "file": "Ambient/forest.wav",
+    "title": "Las i ptaki",
+    "kind": "ambient",
+    "category": "Natura",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "night_crickets",
+    "file": "Ambient/night_crickets.wav",
+    "title": "Nocne świerszcze",
+    "kind": "ambient",
+    "category": "Natura",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "room_tone",
+    "file": "Ambient/room_tone.wav",
+    "title": "Ton pokoju",
+    "kind": "ambient",
+    "category": "Wnętrza",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "cafe",
+    "file": "Ambient/cafe.wav",
+    "title": "Kawiarnia (gwar)",
+    "kind": "ambient",
+    "category": "Wnętrza",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "room_drone",
+    "file": "Ambient/room_drone.wav",
+    "title": "Ciemny dron",
+    "kind": "ambient",
+    "category": "Wnętrza",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "click",
+    "file": "SFX/click.wav",
+    "title": "Kliknięcie",
+    "kind": "sfx",
+    "category": "Interfejs",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "soft_pop",
+    "file": "SFX/soft_pop.wav",
+    "title": "Miękki pop",
+    "kind": "sfx",
+    "category": "Interfejs",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "warm_bell",
+    "file": "SFX/warm_bell.wav",
+    "title": "Ciepły dzwonek",
+    "kind": "sfx",
+    "category": "Interfejs",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "keyboard",
+    "file": "SFX/keyboard.wav",
+    "title": "Klawiatura",
+    "kind": "sfx",
+    "category": "Biurko (foley)",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "paper_rustle",
+    "file": "SFX/paper_rustle.wav",
+    "title": "Szelest papieru",
+    "kind": "sfx",
+    "category": "Biurko (foley)",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "pencil",
+    "file": "SFX/pencil.wav",
+    "title": "Pociągnięcie ołówka",
+    "kind": "sfx",
+    "category": "Biurko (foley)",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "cup",
+    "file": "SFX/cup.wav",
+    "title": "Odstawiony kubek",
+    "kind": "sfx",
+    "category": "Biurko (foley)",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "shutter",
+    "file": "SFX/shutter.wav",
+    "title": "Delikatna migawka",
+    "kind": "sfx",
+    "category": "Kamera",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "soft_whoosh",
+    "file": "SFX/soft_whoosh.wav",
+    "title": "Cichy whoosh",
+    "kind": "sfx",
+    "category": "Przejścia",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "soft_piano",
+    "file": "Music/soft_piano.wav",
+    "title": "Delikatne pianino",
+    "kind": "music",
+    "category": "Spokojne",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  }
+]

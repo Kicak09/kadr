@@ -1,0 +1,85 @@
+import Foundation
+
+enum AudioLane: String, Codable, CaseIterable, Sendable, Identifiable {
+    case music, ambient, sfx
+    var id: String { rawValue }
+}
+
+/// Reference to a sound: bundled (`id` from catalog.json) or imported (file in Documents).
+struct AudioAssetRef: Codable, Sendable, Equatable, Hashable {
+    enum Origin: String, Codable, Sendable { case bundled, user }
+    var origin: Origin
+    /// Path relative to the origin's root folder.
+    var path: String
+    var title: String
+}
+
+/// A sound on the music, ambient or SFX lane (seconds on the timeline).
+struct AudioClip: Codable, Sendable, Equatable, Identifiable {
+    var id = UUID()
+    var lane: AudioLane
+    var asset: AudioAssetRef
+    var start: Double = 0
+    /// `nil` = until the end of the film (looped ambient and music).
+    var duration: Double?
+    var sourceStart: Double = 0
+    /// Linear gain.
+    var volume: Double = 0.5
+    var fadeIn: Double = 0
+    var fadeOut: Double = 0
+    var loops = false
+    /// Placed by the auto-SFX planner; replaced whenever the plan is computed again.
+    var isAutomatic = false
+}
+
+struct DuckingSettings: Codable, Sendable, Equatable {
+    var isEnabled = true
+    var attackMs: Double = 120
+    var releaseMs: Double = 650
+    var musicReductionDB: Double = -12
+    var ambientReductionDB: Double = -8
+    /// Speech threshold relative to the loudest voice level, in dB.
+    var thresholdDB: Double = -32
+}
+
+enum VoicePreset: String, Codable, CaseIterable, Sendable, Identifiable {
+    case iphone, externalMic, vocalGuitar, reverberant
+    var id: String { rawValue }
+
+    var settings: MasteringSettings {
+        switch self {
+        case .iphone:
+            MasteringSettings(highPassHz: 90, deEss: 0.45, compressorThresholdDB: -22,
+                              compressorRatio: 3, presenceDB: 2.0, noiseReduction: 0.5)
+        case .externalMic:
+            MasteringSettings(highPassHz: 70, deEss: 0.55, compressorThresholdDB: -20,
+                              compressorRatio: 2.6, presenceDB: 0.5, noiseReduction: 0.2)
+        case .vocalGuitar:
+            MasteringSettings(highPassHz: 40, deEss: 0.25, compressorThresholdDB: -16,
+                              compressorRatio: 1.8, presenceDB: 0.5, noiseReduction: 0)
+        case .reverberant:
+            MasteringSettings(highPassHz: 120, deEss: 0.35, compressorThresholdDB: -26,
+                              compressorRatio: 2.2, presenceDB: 2.5, noiseReduction: 0.85)
+        }
+    }
+}
+
+struct MasteringSettings: Codable, Sendable, Equatable, Hashable {
+    var highPassHz: Double
+    /// 0...1
+    var deEss: Double
+    var compressorThresholdDB: Double
+    var compressorRatio: Double
+    var presenceDB: Double
+    /// 0...1, depth of the downward expander below the noise floor
+    var noiseReduction: Double
+    var targetLUFS: Double = -14
+    var ceilingDB: Double = -1
+}
+
+struct VoiceSettings: Codable, Sendable, Equatable {
+    var masteringEnabled = true
+    var preset: VoicePreset = .iphone
+    var mastering: MasteringSettings = VoicePreset.iphone.settings
+    var volume: Double = 1
+}

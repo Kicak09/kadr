@@ -1,0 +1,177 @@
+import AVFoundation
+import SwiftUI
+import XCTest
+@testable import Kadr
+
+/// Runs the real compositor, mixer and encoder on a generated clip. Skipped on machines without Metal.
+@MainActor
+final class ExportPipelineTests: XCTestCase {
+    override func setUpWithError() throws {
+        try XCTSkipIf(MTLCreateSystemDefaultDevice() == nil, "No Metal device")
+    }
+
+    func testExportsEditedFilm() async throws {
+        XCTAssertNotNil(MetalContext.shared, "Shaders did not load")
+        var document = try await Self.sampleProject()
+        let expected = document.edl.duration
+        XCTAssertEqual(expected, 4, accuracy: 0.05, "A cut second and the dissolve shorten the film")
+        document.look = LookPreset.nostalgia35.parameters
+        let url = AppFolders.exports.appendingPathComponent("test.mp4")
+        try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .h264), to: url) { _ in }
+
+        let asset = AVURLAsset(url: url)
+        let duration = try await asset.load(.duration).seconds
+        XCTAssertEqual(duration, expected, accuracy: 0.15)
+        let track = try await XCTUnwrapAsync(await asset.loadTracks(withMediaType: .video).first)
+        let size = try await track.load(.naturalSize)
+        XCTAssertEqual(size, CGSize(width: 1080, height: 1920))
+        let sound = try await asset.loadTracks(withMediaType: .audio)
+        XCTAssertEqual(sound.count, 1)
+
+        let brightness = try await Self.brightness(of: url, at: 1)
+        XCTAssertGreaterThan(brightness, 0.08)
+        XCTAssertLessThan(brightness, 0.95)
+    }
+
+    func testOriginalAndLookDiffer() async throws {
+        var document = try await Self.sampleProject()
+        document.captionsVisible = false
+        document.titles = []
+        let url = AppFolders.exports.appendingPathComponent("noir.mp4")
+        document.look = LookPreset.noir.parameters
+        try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .h264), to: url) { _ in }
+        let pixels = try await Self.pixels(of: url, at: 0.8)
+        let colourfulness = pixels.map { Double(max($0.x, $0.y, $0.z) - min($0.x, $0.y, $0.z)) }.reduce(0, +) / Double(pixels.count)
+        XCTAssertLessThan(colourfulness, 0.03, "Noir must be grey")
+    }
+
+    /// Draws the real interface with a real project; the workflow uploads the pictures.
+    func testScreenshots() async throws {
+        guard let folder = ProcessInfo.processInfo.environment["KADR_SCREENSHOTS"] else { throw XCTSkip("No target folder") }
+        let state = AppState()
+        let document = try await Self.sampleProject()
+        state.edit { $0 = document }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
+        window.makeKeyAndVisible()
+        try await Task.sleep(for: .seconds(6))
+        state.preview.seek(to: 1.0)
+        for (index, mode) in BottomMode.allCases.enumerated() {
+            state.bottomMode = mode
+            state.inspectorTab = InspectorTab.allCases[index]
+            state.showsSafeZones = mode == .timeline
+            try await Task.sleep(for: .seconds(3))
+            try Self.capture(window, to: "\(folder)/\(index + 1)-\(mode.rawValue).png")
+        }
+        for (index, tab) in InspectorTab.allCases.suffix(2).enumerated() {
+            state.inspectorTab = tab
+            state.bottomMode = .timeline
+            state.selection = index == 0 ? nil : state.document.overlays.first.map { .overlay($0.id) }
+            try await Task.sleep(for: .seconds(1.5))
+            try Self.capture(window, to: "\(folder)/\(index + 4)-\(tab.rawValue).png")
+        }
+        window.isHidden = true
+    }
+
+    private static func capture(_ window: UIWindow, to path: String) throws {
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: path))
+    }
+
+    // MARK: Material
+
+    /// Two clips of a generated film, one cut, a dissolve, an insert, a title, captions and ambient sound.
+    static func sampleProject() async throws -> ProjectDocument {
+        let url = AppFolders.media.appendingPathComponent("test-clip.mov")
+        if !FileManager.default.fileExists(atPath: url.path) { try await writeClip(to: url) }
+        var item = try await MediaImporter.inspect(url)
+        let words = "Zażółć gęślą jaźń w spokojnym kadrze.".split(separator: " ")
+        item.transcript = words.enumerated().map { TranscriptWord(text: String($1), start: Double($0) * 0.3 + 0.2, end: Double($0) * 0.3 + 0.45) }
+        item.transcript[1].isEmphasized = true
+        var document = ProjectDocument(name: "Test", recipe: .essay)
+        document.media[item.id] = item
+        document.clips = [
+            VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: 3),
+            VideoClip(mediaID: item.id, sourceStart: 0.5, sourceEnd: 3, transition: ClipTransition(kind: .filmDissolve, duration: 0.5)),
+        ]
+        document.media[item.id]?.pauseCuts = [TimeSpan(start: 2.5, end: 3)]
+        document.overlays = [OverlayClip(mediaID: item.id, start: 2.6, duration: 1)]
+        document.titles = [TitleClip(text: "Rozdział pierwszy", start: 0.2, duration: 2, style: document.titleStyle)]
+        document.audioClips = [AudioClip(lane: .ambient, asset: AudioAssetRef(origin: .bundled, path: "Ambient/soft_rain.wav", title: "Deszcz"), loops: true)]
+        return document
+    }
+
+    private static func writeClip(to url: URL) async throws {
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let video = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 1280, AVVideoHeightKey: 720])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 1280, kCVPixelBufferHeightKey as String: 720,
+        ])
+        let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 96_000])
+        writer.add(video)
+        writer.add(audio)
+        guard writer.startWriting() else { throw try XCTUnwrap(writer.error) }
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0..<90 {
+            while !video.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            adaptor.append(try picture(frame), withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
+            if frame % 15 == 0 {
+                while !audio.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+                audio.append(try tone(start: frame * 1600, count: 24_000))
+            }
+        }
+        video.markAsFinished()
+        audio.markAsFinished()
+        await writer.finishWriting()
+        guard writer.status == .completed else { throw try XCTUnwrap(writer.error) }
+    }
+
+    /// Warm gradient with a moving disc.
+    private static func picture(_ frame: Int) throws -> CVPixelBuffer {
+        var created: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 1280, 720, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &created)
+        let buffer = try XCTUnwrap(created)
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        let context = try XCTUnwrap(CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: 1280, height: 720, bitsPerComponent: 8,
+                                              bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
+        let colors = [CGColor(red: 0.18, green: 0.24, blue: 0.34, alpha: 1), CGColor(red: 0.86, green: 0.62, blue: 0.38, alpha: 1)] as CFArray
+        let gradient = try XCTUnwrap(CGGradient(colorsSpace: nil, colors: colors, locations: [0, 1]))
+        context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 1280, y: 720), options: [])
+        context.setFillColor(CGColor(red: 0.95, green: 0.90, blue: 0.80, alpha: 1))
+        context.fillEllipse(in: CGRect(x: 520 + frame * 2, y: 260, width: 200, height: 200))
+        return buffer
+    }
+
+    private static func tone(start: Int, count: Int) throws -> CMSampleBuffer {
+        var samples = (0..<count).map { Float(sin(Double(start + $0) * 2 * .pi * 220 / 48_000) * 0.2) }
+        var format = AudioStreamBasicDescription(mSampleRate: 48_000, mFormatID: kAudioFormatLinearPCM, mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+                                                 mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4, mChannelsPerFrame: 1, mBitsPerChannel: 32, mReserved: 0)
+        var description: CMAudioFormatDescription?
+        CMAudioFormatDescriptionCreate(allocator: nil, asbd: &format, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &description)
+        var block: CMBlockBuffer?
+        CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: count * 4, blockAllocator: nil, customBlockSource: nil,
+                                           offsetToData: 0, dataLength: count * 4, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block)
+        let data = try XCTUnwrap(block)
+        CMBlockBufferReplaceDataBytes(with: &samples, blockBuffer: data, offsetIntoDestination: 0, dataLength: count * 4)
+        var sample: CMSampleBuffer?
+        CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: nil, dataBuffer: data, formatDescription: try XCTUnwrap(description), sampleCount: count,
+                                                             presentationTimeStamp: CMTime(value: CMTimeValue(start), timescale: 48_000), packetDescriptions: nil, sampleBufferOut: &sample)
+        return try XCTUnwrap(sample)
+    }
+
+    private static func pixels(of url: URL, at time: Double) async throws -> [SIMD3<Float>] {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.maximumSize = CGSize(width: 270, height: 480)
+        return AutoLookAnalyzer.linearPixels(of: try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image)
+    }
+
+    private static func brightness(of url: URL, at time: Double) async throws -> Double {
+        let pixels = try await pixels(of: url, at: time)
+        return pixels.map { Double($0.x + $0.y + $0.z) / 3 }.reduce(0, +) / Double(max(pixels.count, 1))
+    }
+}
+
+private func XCTUnwrapAsync<T>(_ value: T?) async throws -> T { try XCTUnwrap(value) }

@@ -1,0 +1,466 @@
+import Foundation
+
+/// The localisation layer. Polish is the built-in default of every key. To add English, create
+/// `Kadr/Resources/en.lproj/Localizable.strings` with the same keys ("errors.noFrames" = "...";).
+enum L {
+    static func tr(_ key: String, _ polish: String) -> String {
+        NSLocalizedString(key, tableName: nil, bundle: .main, value: polish, comment: "")
+    }
+
+    static func tr(_ key: String, _ polish: String, _ arguments: any CVarArg...) -> String {
+        String(format: tr(key, polish), locale: Locale(identifier: "pl_PL"), arguments: arguments)
+    }
+
+    enum Errors {
+        static var subtitleFormat: String { tr("errors.subtitleFormat", "Nie rozpoznaję tego formatu napisów. Obsługiwane: .srt, .vtt i .json z Whispera.") }
+        static var subtitleEmpty: String { tr("errors.subtitleEmpty", "W pliku nie ma żadnych napisów z czasem.") }
+        static var lutMissingSize: String { tr("errors.lutMissingSize", "Plik .cube nie zawiera LUT_3D_SIZE.") }
+        static var lut1D: String { tr("errors.lut1D", "To jest LUT 1D. Kadr obsługuje LUT-y 3D.") }
+        static func lutSize(_ size: Int) -> String { tr("errors.lutSize", "Nieprawidłowy rozmiar LUT: %ld.", size) }
+        static func lutLine(_ line: Int) -> String { tr("errors.lutLine", "Błąd w pliku .cube w linii %ld.", line) }
+        static func lutCount(_ expected: Int, _ found: Int) -> String {
+            tr("errors.lutCount", "Plik .cube ma %2$ld wartości zamiast %1$ld.", expected, found)
+        }
+        static var lutDomain: String { tr("errors.lutDomain", "Zakres DOMAIN_MIN/MAX w pliku .cube jest nieprawidłowy.") }
+        static var noFrames: String { tr("errors.noFrames", "Nie udało się odczytać kadrów z tego filmu.") }
+        static var noVideo: String { tr("errors.noVideo", "Ten plik nie zawiera obrazu.") }
+        static var noAudio: String { tr("errors.noAudio", "Ten plik nie zawiera dźwięku.") }
+        static var emptyTimeline: String { tr("errors.emptyTimeline", "Oś czasu jest pusta. Najpierw dodaj film.") }
+        static var metal: String { tr("errors.metal", "Nie udało się uruchomić silnika Metal na tym urządzeniu.") }
+        static var font: String { tr("errors.font", "Nie udało się wczytać tej czcionki.") }
+        static func fontPolish(_ missing: String) -> String { tr("errors.fontPolish", "Czcionka działa, ale nie ma znaków: %@", missing) }
+        static var syncFailed: String { tr("errors.syncFailed", "Nie znalazłem wspólnego fragmentu w obu nagraniach.") }
+        static var noSpeech: String { tr("errors.noSpeech", "Nie wykryłem mowy w tym nagraniu.") }
+        static var simulator: String { tr("errors.simulator", "Transkrypcja WhisperKit działa tylko na prawdziwym iPadzie. W symulatorze zaimportuj plik .srt albo wklej tekst.") }
+        static var modelMissing: String { tr("errors.modelMissing", "Najpierw pobierz model mowy (jednorazowo, potem działa offline).") }
+        static func export(_ reason: String) -> String { tr("errors.export", "Eksport się nie udał: %@", reason) }
+    }
+
+    enum Project {
+        static var untitled: String { tr("project.untitled", "Nowy film") }
+        static var cannotOpen: String { tr("project.cannotOpen", "Nie udało się otworzyć projektu.") }
+        static var new: String { tr("project.new", "Nowy projekt") }
+        static var list: String { tr("project.list", "Projekty") }
+        static var name: String { tr("project.name", "Nazwa projektu") }
+        static var delete: String { tr("project.delete", "Usuń projekt") }
+        static var deleteQuestion: String { tr("project.deleteQuestion", "Usunąć ten projekt i jego filmy z aplikacji? Tego nie można cofnąć.") }
+    }
+
+    enum Common {
+        static var cancel: String { tr("common.cancel", "Anuluj") }
+        static var done: String { tr("common.done", "Gotowe") }
+        static var delete: String { tr("common.delete", "Usuń") }
+        static var add: String { tr("common.add", "Dodaj") }
+        static var save: String { tr("common.save", "Zapisz") }
+        static var share: String { tr("common.share", "Udostępnij") }
+        static var fromPhotos: String { tr("common.fromPhotos", "Ze Zdjęć") }
+        static var fromFiles: String { tr("common.fromFiles", "Z Plików") }
+        static var volume: String { tr("common.volume", "Głośność") }
+        static var none: String { tr("common.none", "Brak") }
+        static var seconds: String { tr("common.seconds", "s") }
+        static var reset: String { tr("common.reset", "Przywróć") }
+    }
+
+    enum Jobs {
+        static var importing: String { tr("jobs.importing", "Importuję") }
+        static var transcribing: String { tr("jobs.transcribing", "Słucham i zapisuję") }
+        static var downloadingModel: String { tr("jobs.downloading", "Pobieram model mowy (tylko raz)") }
+        static var aligning: String { tr("jobs.aligning", "Dopasowuję tekst do mowy") }
+        static var pauses: String { tr("jobs.pauses", "Szukam pauz") }
+        static var reframing: String { tr("jobs.reframing", "Śledzę mówcę") }
+        static var syncing: String { tr("jobs.syncing", "Synchronizuję dźwięk") }
+        static var beats: String { tr("jobs.beats", "Szukam rytmu") }
+        static var exporting: String { tr("jobs.exporting", "Eksportuję") }
+    }
+
+    enum Bar {
+        static var safeZones: String { tr("bar.safeZones", "Strefy") }
+        static var autoLook: String { tr("bar.autoLook", "Auto-Look") }
+        static var export: String { tr("bar.export", "Eksport") }
+        static var undo: String { tr("bar.undo", "Cofnij") }
+        static var redo: String { tr("bar.redo", "Ponów") }
+        static var settings: String { tr("bar.settings", "Projekty i ustawienia") }
+        static var format: String { tr("bar.format", "Format") }
+        static var timeline: String { tr("bar.timeline", "Oś czasu") }
+        static var transcript: String { tr("bar.transcript", "Napisy i Tekst") }
+        static var reel: String { tr("bar.reel", "Szablon Rolki") }
+    }
+
+    enum Preview {
+        static var empty: String { tr("preview.empty", "Zacznij od filmu z iPhone\u{2019}a") }
+        static var emptyHint: String { tr("preview.emptyHint", "Wybierz nagranie albo zbuduj rolkę z czterech slotów.") }
+        static var addVideo: String { tr("preview.addVideo", "Dodaj film") }
+        static var useTemplate: String { tr("preview.useTemplate", "Szablon rolki") }
+        static var before: String { tr("preview.before", "Przed") }
+        static var after: String { tr("preview.after", "Po") }
+        static var hold: String { tr("preview.hold", "Przytrzymaj: Przed") }
+        static var compare: String { tr("preview.compare", "Porównaj suwakiem") }
+        static var play: String { tr("preview.play", "Odtwórz lub zatrzymaj") }
+    }
+
+    enum Timeline {
+        static var titles: String { tr("timeline.titles", "Tytuły") }
+        static var overlays: String { tr("timeline.overlays", "Nakładki") }
+        static var overlaysLong: String { tr("timeline.overlaysLong", "Nakładki (wstawki, screeny, B-roll)") }
+        static var overlaysHint: String { tr("timeline.overlaysHint", "Obraz nad głównym filmem. Głos leci dalej.") }
+        static var video: String { tr("timeline.video", "Film") }
+        static var music: String { tr("timeline.music", "Muzyka") }
+        static var ambient: String { tr("timeline.ambient", "Ambient") }
+        static var sfx: String { tr("timeline.sfx", "SFX") }
+        static var split: String { tr("timeline.split", "Podziel (S)") }
+        static var cut: String { tr("timeline.cut", "Usuń (X)") }
+        static var marker: String { tr("timeline.marker", "Znacznik (M)") }
+        static var addVideo: String { tr("timeline.addVideo", "Film") }
+        static var addOverlay: String { tr("timeline.addOverlay", "Nakładka") }
+        static var addTitle: String { tr("timeline.addTitle", "Tytuł") }
+        static var addSound: String { tr("timeline.addSound", "Dźwięk") }
+        static var titleText: String { tr("timeline.titleText", "Tekst tytułu") }
+        static var titleBehind: String { tr("timeline.titleBehind", "Za sylwetką mówcy") }
+        static var transition: String { tr("timeline.transition", "Przejście") }
+        static var transitionLength: String { tr("timeline.transitionLength", "Długość przejścia") }
+        static var audioOffset: String { tr("timeline.audioOffset", "J-cut / L-cut") }
+        static var audioOffsetHint: String { tr("timeline.audioOffsetHint", "W lewo: głos wchodzi przed obrazem (J). W prawo: poprzedni głos zostaje dłużej (L).") }
+        static var clipStart: String { tr("timeline.clipStart", "Początek") }
+        static var clipEnd: String { tr("timeline.clipEnd", "Koniec") }
+        static var fit: String { tr("timeline.fit", "Pokaż cały kadr") }
+        static var moveLeft: String { tr("timeline.moveLeft", "Wcześniej") }
+        static var moveRight: String { tr("timeline.moveRight", "Później") }
+        static var layout: String { tr("timeline.layout", "Układ") }
+        static var corners: String { tr("timeline.corners", "Zaokrąglenie") }
+        static var shadow: String { tr("timeline.shadow", "Cień") }
+        static var border: String { tr("timeline.border", "Cienka ramka 1 px") }
+        static var size: String { tr("timeline.size", "Rozmiar") }
+        static var springIn: String { tr("timeline.springIn", "Miękkie wejście na sprężynie") }
+        static var appliesLook: String { tr("timeline.appliesLook", "Kolor jak w głównym filmie") }
+        static var duration: String { tr("timeline.duration", "Czas trwania") }
+        static var fadeIn: String { tr("timeline.fadeIn", "Fade in") }
+        static var fadeOut: String { tr("timeline.fadeOut", "Fade out") }
+        static var loop: String { tr("timeline.loop", "Zapętlaj bez szwu") }
+        static var zoomIn: String { tr("timeline.zoomIn", "Przybliż oś") }
+        static var zoomOut: String { tr("timeline.zoomOut", "Oddal oś") }
+        static var selected: String { tr("timeline.selected", "Zaznaczony element") }
+
+        static func layoutName(_ layout: OverlayLayout) -> String {
+            switch layout {
+            case .framed: tr("layout.framed", "Karta w kadrze")
+            case .fullscreen: tr("layout.fullscreen", "Pełny ekran")
+            case .pipTopLeading: tr("layout.pipTopLeading", "Małe okno, góra lewo")
+            case .pipTopTrailing: tr("layout.pipTopTrailing", "Małe okno, góra prawo")
+            case .pipBottomLeading: tr("layout.pipBottomLeading", "Małe okno, dół lewo")
+            case .pipBottomTrailing: tr("layout.pipBottomTrailing", "Małe okno, dół prawo")
+            case .splitSide: tr("layout.splitSide", "Podział obok siebie")
+            case .splitStack: tr("layout.splitStack", "Podział góra / dół")
+            }
+        }
+    }
+
+    enum Transcript {
+        static func fillersCut(_ count: Int) -> String { tr("transcript.fillersCut", "Wycięte wypełniacze: %ld", count) }
+        static var transcribe: String { tr("transcript.transcribe", "Transkrybuj") }
+        static var importOrPaste: String { tr("transcript.importOrPaste", "Import / wklej") }
+        static var fillers: String { tr("transcript.fillers", "Wytnij yyy, eee") }
+        static var keywords: String { tr("transcript.keywords", "Wyróżnij kluczowe") }
+        static var pauses: String { tr("transcript.pauses", "Usuń pauzy dłuższe niż") }
+        static var dynamic: String { tr("transcript.dynamic", "Dynamiczny (IG)") }
+        static var natural: String { tr("transcript.natural", "Naturalny oddech (Esej)") }
+        static var apply: String { tr("transcript.apply", "Wytnij pauzy") }
+        static var restore: String { tr("transcript.restore", "Przywróć pauzy") }
+        static var toolCut: String { tr("transcript.toolCut", "Wytnij") }
+        static var toolEmphasize: String { tr("transcript.toolEmphasize", "Wyróżnij") }
+        static var toolSeek: String { tr("transcript.toolSeek", "Przejdź") }
+        static var empty: String { tr("transcript.empty", "Montuj film, usuwając słowa") }
+        static var emptyHint: String { tr("transcript.emptyHint", "Transkrybuj na iPadzie, zaimportuj .srt / .vtt / .json albo wklej gotowy tekst.") }
+        static var cutSentence: String { tr("transcript.cutSentence", "Wytnij zdanie") }
+        static var restoreSentence: String { tr("transcript.restoreSentence", "Przywróć zdanie") }
+        static var editWord: String { tr("transcript.editWord", "Popraw słowo") }
+        static var file: String { tr("transcript.file", "Wybierz plik .srt / .vtt / .json / .txt") }
+        static var fileHint: String { tr("transcript.fileHint", "Napisy z Whispera na iPadzie, whisper.cpp lub innego programu.") }
+        static var paste: String { tr("transcript.paste", "Wklej tekst") }
+        static var pasteHint: String { tr("transcript.pasteHint", "Kadr wykryje mowę i rozłoży zdania w czasie. Tekst zostaje dokładnie taki, jak go wkleisz.") }
+        static var fromClipboard: String { tr("transcript.fromClipboard", "Wklej ze schowka") }
+        static var align: String { tr("transcript.align", "Dopasuj do mowy") }
+        static var refine: String { tr("transcript.refine", "Doprecyzuj dopasowanie") }
+        static var refineHint: String { tr("transcript.refineHint", "Używa pobranego modelu WhisperKit jako punktów kotwiczących.") }
+        static var source: String { tr("transcript.source", "Nagranie") }
+        static var model: String { tr("transcript.model", "Model mowy") }
+        static var modelAccurate: String { tr("transcript.modelAccurate", "Dokładny (large-v3, 626 MB)") }
+        static var modelTurbo: String { tr("transcript.modelTurbo", "Szybszy (large-v3 turbo)") }
+        static var modelReady: String { tr("transcript.modelReady", "Pobrany, działa offline") }
+        static var modelNotReady: String { tr("transcript.modelNotReady", "Pobierze się przy pierwszej transkrypcji") }
+        static var modelDelete: String { tr("transcript.modelDelete", "Usuń model z iPada") }
+        static var fillerList: String { tr("transcript.fillerList", "Wypełniacze (po przecinku)") }
+    }
+
+    enum Reel {
+        static var needsVideo: String { tr("reel.needsVideo", "Dodaj film do slotu z mówioną częścią (01, 02 lub 04).") }
+        static var title: String { tr("reel.title", "Szablon rolki") }
+        static var build: String { tr("reel.build", "Zbuduj podgląd") }
+        static var toTimeline: String { tr("reel.toTimeline", "Przenieś do pełnej osi czasu") }
+        static var add: String { tr("reel.add", "Wrzuć materiał") }
+        static var replace: String { tr("reel.replace", "Zmień") }
+        static var automatic: String { tr("reel.automatic", "Zrobi się samo") }
+        static func length(_ seconds: Int) -> String { tr("reel.length", "ok. %ld s", seconds) }
+        static var sound: String { tr("reel.sound", "Pasujący dźwięk") }
+    }
+
+    enum Presets {
+        static func saved(_ name: String) -> String { tr("presets.saved", "Zapisano preset: %@", name) }
+        static var importFailed: String { tr("presets.importFailed", "To nie jest prawidłowy plik .kadrpreset.") }
+        static var title: String { tr("presets.title", "Presety") }
+        static var recipes: String { tr("presets.recipes", "Przepisy na montaż") }
+        static var mine: String { tr("presets.mine", "Moje presety") }
+        static var save: String { tr("presets.save", "Zapisz bieżące ustawienia jako mój preset") }
+        static var name: String { tr("presets.name", "Nazwa presetu") }
+        static var importFile: String { tr("presets.importFile", "Importuj .kadrpreset") }
+        static var hint: String { tr("presets.hint", "Zmienia kolor, czcionki, ruch, pauzy i dźwięk naraz. Możesz cofnąć.") }
+    }
+
+    enum Color {
+        static var title: String { tr("color.title", "Kolor i Film") }
+        static var auto: String { tr("color.auto", "Przeanalizuj kadry i zaproponuj look") }
+        static var intensity: String { tr("color.intensity", "Siła całego looku") }
+        static var basic: String { tr("color.basic", "Korekcja") }
+        static var exposure: String { tr("color.exposure", "Ekspozycja") }
+        static var contrast: String { tr("color.contrast", "Kontrast") }
+        static var highlights: String { tr("color.highlights", "Światła") }
+        static var shadows: String { tr("color.shadows", "Cienie") }
+        static var temperature: String { tr("color.temperature", "Temperatura") }
+        static var tint: String { tr("color.tint", "Tinta") }
+        static var saturation: String { tr("color.saturation", "Nasycenie") }
+        static var film: String { tr("color.film", "Film") }
+        static var bloom: String { tr("color.bloom", "Bloom (poświata)") }
+        static var halation: String { tr("color.halation", "Halacja (ciepła obwódka)") }
+        static var grain: String { tr("color.grain", "Ziarno") }
+        static var grainChroma: String { tr("color.grainChroma", "Kolor ziarna") }
+        static var vignette: String { tr("color.vignette", "Winieta") }
+        static var aces: String { tr("color.aces", "Krzywa filmowa (ACES)") }
+        static var shadowWarmth: String { tr("color.shadowWarmth", "Ciepło cieni") }
+        static var highlightWarmth: String { tr("color.highlightWarmth", "Ciepło świateł") }
+        static var lut: String { tr("color.lut", "LUT 3D (.cube)") }
+        static var lutImport: String { tr("color.lutImport", "Importuj .cube") }
+        static var lutMix: String { tr("color.lutMix", "Siła LUT") }
+        static var accept: String { tr("color.accept", "Zastosuj") }
+        static var acceptRecipe: String { tr("color.acceptRecipe", "Zastosuj cały przepis") }
+        static var strength: String { tr("color.strength", "Siła propozycji") }
+        static var analysing: String { tr("color.analysing", "Oglądam 6 kadrów\u{2026}") }
+        static var bestRecipe: String { tr("color.bestRecipe", "Najlepiej pasuje") }
+        static var median: String { tr("color.median", "Mediana jasności") }
+        static var clipped: String { tr("color.clipped", "Przepalone") }
+        static var range: String { tr("color.range", "Rozpiętość") }
+        static var deep: String { tr("color.deep", "Głębokie cienie") }
+    }
+
+    enum Captions {
+        static var title: String { tr("captions.title", "Napisy") }
+        static var visible: String { tr("captions.visible", "Pokaż napisy") }
+        static var style: String { tr("captions.style", "Animacja") }
+        static var font: String { tr("captions.font", "Czcionka") }
+        static var accentFont: String { tr("captions.accentFont", "Czcionka akcentu") }
+        static var importFont: String { tr("captions.importFont", "Importuj .ttf / .otf") }
+        static var emphasis: String { tr("captions.emphasis", "Co wyróżniać") }
+        static var activeWord: String { tr("captions.activeWord", "Aktywne słowo") }
+        static var keywords: String { tr("captions.keywords", "Kluczowe słowa") }
+        static var size: String { tr("captions.size", "Rozmiar") }
+        static var weight: String { tr("captions.weight", "Grubość") }
+        static var italic: String { tr("captions.italic", "Kursywa") }
+        static var tracking: String { tr("captions.tracking", "Odstęp liter") }
+        static var lineSpacing: String { tr("captions.lineSpacing", "Odstęp wierszy") }
+        static var wrap: String { tr("captions.wrap", "Bezpieczne zawijanie") }
+        static var position: String { tr("captions.position", "Położenie w pionie") }
+        static var shadow: String { tr("captions.shadow", "Miękki cień") }
+        static var words: String { tr("captions.words", "Słów na raz") }
+        static var textColor: String { tr("captions.textColor", "Kolor tekstu") }
+        static var accentColor: String { tr("captions.accentColor", "Kolor akcentu") }
+        static var editsTitle: String { tr("captions.editsTitle", "Styl zaznaczonego tytułu") }
+        static var sample: String { tr("captions.sample", "Zażółć gęślą jaźń") }
+        static var missing: String { tr("captions.missing", "czcionka systemowa") }
+
+        static func styleName(_ style: CaptionAnimationStyle) -> String {
+            switch style {
+            case .fadeLift: tr("captions.fadeLift", "Miękkie uniesienie")
+            case .baselineReveal: tr("captions.baselineReveal", "Zza linii bazowej")
+            case .trackingCollapse: tr("captions.trackingCollapse", "Zbiegające się litery")
+            case .typewriterSoft: tr("captions.typewriterSoft", "Spokojna maszyna")
+            case .activeWordGlow: tr("captions.activeWordGlow", "Aktywne słowo")
+            case .activeWordUnderline: tr("captions.activeWordUnderline", "Rysowane podkreślenie")
+            case .handDrawnUnderline: tr("captions.handDrawnUnderline", "Odręczna kreska")
+            case .markerHighlight: tr("captions.markerHighlight", "Zakreślacz")
+            case .editorialItalicSwap: tr("captions.editorialItalicSwap", "Kursywa szeryfowa")
+            case .behindSpeakerChapter: tr("captions.behindSpeakerChapter", "Za sylwetką mówcy")
+            }
+        }
+
+        static func category(_ category: FontCategory) -> String {
+            switch category {
+            case .serif: tr("fonts.serif", "Szeryfowe / filmowe")
+            case .sans: tr("fonts.sans", "Bezszeryfowe / nowoczesne")
+            case .handwritten: tr("fonts.handwritten", "Ręczne / notatnikowe")
+            case .mono: tr("fonts.mono", "Mono / datowniki")
+            case .user: tr("fonts.user", "Moje czcionki")
+            }
+        }
+    }
+
+    enum Motion {
+        static var title: String { tr("motion.title", "Ruch") }
+        static var zoom: String { tr("motion.zoom", "Zoom kadru") }
+        static var none: String { tr("motion.none", "Bez ruchu") }
+        static var punchIn: String { tr("motion.punchIn", "Punch-in") }
+        static var breathing: String { tr("motion.breathing", "Oddychanie") }
+        static var amount: String { tr("motion.amount", "Skala") }
+        static var every: String { tr("motion.every", "Co który fragment") }
+        static var spring: String { tr("motion.spring", "Sprężyna") }
+        static var curve: String { tr("motion.curve", "Krzywa prędkości") }
+        static var curveHint: String { tr("motion.curveHint", "Przeciągnij uchwyty palcem lub Apple Pencil.") }
+        static var transitions: String { tr("motion.transitions", "Domyślne przejście") }
+        static var applyToAll: String { tr("motion.applyToAll", "Ustaw między wszystkimi klipami") }
+        static var optional: String { tr("motion.optional", "dynamiczne") }
+        static var reframe: String { tr("motion.reframe", "Śledź mówcę w kadrze") }
+        static var reframeHint: String { tr("motion.reframeHint", "Dla poziomych nagrań w formacie 9:16.") }
+        static var reframed: String { tr("motion.reframed", "Kadr podąża za mówcą.") }
+        static var noSubject: String { tr("motion.noSubject", "Nie znalazłem osoby w tym nagraniu.") }
+
+        static func transition(_ kind: TransitionKind) -> String {
+            switch kind {
+            case .cut: tr("transition.cut", "Twarde cięcie")
+            case .filmDissolve: tr("transition.filmDissolve", "Film Dissolve")
+            case .lumaFade: tr("transition.lumaFade", "Luma Fade")
+            case .softFilmFlash: tr("transition.softFilmFlash", "Film Flash")
+            case .gentleZoom: tr("transition.gentleZoom", "Miękki zoom")
+            case .whipPan: tr("transition.whipPan", "Whip Pan")
+            }
+        }
+    }
+
+    enum Audio {
+        static var title: String { tr("audio.title", "Audio") }
+        static var imported: String { tr("audio.imported", "Moje pliki") }
+        static func synced(_ offset: Double, _ confidence: Int) -> String { tr("audio.synced", "Zsynchronizowano: %.2f s, pewność %ld%%", offset, confidence) }
+        static var needsMusic: String { tr("audio.needsMusic", "Najpierw dodaj muzykę.") }
+        static func beatsFound(_ count: Int) -> String { tr("audio.beatsFound", "Znalezione uderzenia: %ld", count) }
+        static var beat: String { tr("audio.beat", "Rytm") }
+        static var voice: String { tr("audio.voice", "Głos") }
+        static var mastering: String { tr("audio.mastering", "Mastering głosu (-14 LUFS)") }
+        static var preset: String { tr("audio.preset", "Mikrofon") }
+        static var highPass: String { tr("audio.highPass", "Filtr dolny") }
+        static var deEss: String { tr("audio.deEss", "De-esser") }
+        static var noise: String { tr("audio.noise", "Redukcja szumu") }
+        static var presence: String { tr("audio.presence", "Obecność") }
+        static var ratio: String { tr("audio.ratio", "Kompresja") }
+        static var external: String { tr("audio.external", "Dźwięk z zewnętrznego mikrofonu") }
+        static var externalHint: String { tr("audio.externalHint", "WAV lub M4A, np. z PreSonus Studio 24c. Kadr dopasuje go po fali do dźwięku z iPhone\u{2019}a.") }
+        static var externalAdd: String { tr("audio.externalAdd", "Wybierz i zsynchronizuj") }
+        static var externalRemove: String { tr("audio.externalRemove", "Wróć do dźwięku z iPhone\u{2019}a") }
+        static var externalOffset: String { tr("audio.externalOffset", "Ręczna korekta") }
+        static var ducking: String { tr("audio.ducking", "Auto-ducking pod głos") }
+        static var attack: String { tr("audio.attack", "Atak") }
+        static var release: String { tr("audio.release", "Powrót") }
+        static var musicReduction: String { tr("audio.musicReduction", "Ściszenie muzyki") }
+        static var ambientReduction: String { tr("audio.ambientReduction", "Ściszenie ambientu") }
+        static var library: String { tr("audio.library", "Biblioteka dźwięków") }
+        static var libraryOpen: String { tr("audio.libraryOpen", "Otwórz bibliotekę") }
+        static var importFiles: String { tr("audio.importFiles", "Importuj .wav / .m4a / .mp3") }
+        static var favorites: String { tr("audio.favorites", "Ulubione") }
+        static var tracks: String { tr("audio.tracks", "Ścieżki") }
+        static var autoSFX: String { tr("audio.autoSFX", "Automatyczne SFX") }
+        static var autoSFXHint: String { tr("audio.autoSFXHint", "Dźwięki przy wejściach nakładek, tytułów i wyróżnionych słów.") }
+        static var onOverlay: String { tr("audio.onOverlay", "Nakładka") }
+        static var onTitle: String { tr("audio.onTitle", "Tytuł") }
+        static var onKeyword: String { tr("audio.onKeyword", "Wyróżnione słowo") }
+        static var onTransition: String { tr("audio.onTransition", "Przejście") }
+        static var beats: String { tr("audio.beats", "Rytm muzyki") }
+        static var beatMarkers: String { tr("audio.beatMarkers", "Znaczniki na uderzeniach") }
+        static var beatSnap: String { tr("audio.beatSnap", "Dopasuj cięcia do rytmu") }
+        static var empty: String { tr("audio.empty", "Tu jeszcze nic nie ma. Zaimportuj własne pliki.") }
+
+        static func presetName(_ preset: VoicePreset) -> String {
+            switch preset {
+            case .iphone: tr("audio.presetIphone", "Głos z iPhone\u{2019}a")
+            case .externalMic: tr("audio.presetExternal", "Zewnętrzny mikrofon (PreSonus)")
+            case .vocalGuitar: tr("audio.presetGuitar", "Wokal i gitara")
+            case .reverberant: tr("audio.presetReverb", "Nagranie z pogłosem")
+            }
+        }
+
+        static func lane(_ lane: AudioLane) -> String {
+            switch lane {
+            case .music: Timeline.music
+            case .ambient: Timeline.ambient
+            case .sfx: Timeline.sfx
+            }
+        }
+    }
+
+    enum Export {
+        static var title: String { tr("export.title", "Eksport") }
+        static var video: String { tr("export.video", "Film") }
+        static var start: String { tr("export.start", "Eksportuj film") }
+        static var codec: String { tr("export.codec", "Kodek") }
+        static var hevc: String { tr("export.hevc", "HEVC (zalecany)") }
+        static var h264: String { tr("export.h264", "H.264") }
+        static var resolution: String { tr("export.resolution", "Rozdzielczość") }
+        static var quality: String { tr("export.quality", "Jakość (Mb/s)") }
+        static var frameRate: String { tr("export.frameRate", "Klatki na sekundę") }
+        static var files: String { tr("export.files", "Napisy i lista cięć") }
+        static var srt: String { tr("export.srt", "Napisy .srt (YouTube)") }
+        static var vtt: String { tr("export.vtt", "Napisy .vtt") }
+        static var fcpxml: String { tr("export.fcpxml", "Lista cięć .fcpxml") }
+        static var passthrough: String { tr("export.passthrough", "Audio Passthrough Remux") }
+        static var passthroughHint: String { tr("export.passthroughHint", "Podmienia tylko dźwięk w oryginalnym klipie. Obraz bez ponownej kompresji, Dolby Vision zostaje.") }
+        static var saveToPhotos: String { tr("export.saveToPhotos", "Zapisz w Zdjęciach") }
+        static var savedToPhotos: String { tr("export.savedToPhotos", "Zapisano w Zdjęciach.") }
+        static var ready: String { tr("export.ready", "Plik gotowy") }
+        static var photosDenied: String { tr("export.photosDenied", "Brak zgody na zapis w Zdjęciach. Włącz ją w Ustawieniach iPada.") }
+    }
+
+    enum Settings {
+        static var title: String { tr("settings.title", "Projekty i ustawienia") }
+        static var privacy: String { tr("settings.privacy", "Kadr działa w 100% na iPadzie. Sieć służy tylko do jednorazowego pobrania modelu mowy.") }
+        static var shortcuts: String { tr("settings.shortcuts", "Skróty klawiszowe") }
+        static var shortcutsList: String { tr("settings.shortcutsList", "Spacja: odtwórz · S: podziel · X lub Backspace: usuń · M: znacznik · ⌘Z / ⇧⌘Z: cofnij i ponów · ← / →: klatka") }
+        static var transcription: String { tr("settings.transcription", "Transkrypcja") }
+    }
+
+    enum AutoLook {
+        static var night: String { tr("autolook.night", "Nocne, ciemne wnętrze") }
+        static var dark: String { tr("autolook.dark", "Mocno niedoświetlone") }
+        static var slightlyDark: String { tr("autolook.slightlyDark", "Lekko niedoświetlone") }
+        static var wellExposed: String { tr("autolook.wellExposed", "Dobrze naświetlone") }
+        static var bright: String { tr("autolook.bright", "Bardzo jasne") }
+        static var coolLight: String { tr("autolook.cool", "chłodne światło dzienne") }
+        static var neutralLight: String { tr("autolook.neutral", "neutralny balans bieli") }
+        static var warmLight: String { tr("autolook.warm", "ciepłe światło") }
+        static var veryWarmLight: String { tr("autolook.veryWarm", "bardzo ciepłe światło wieczorne") }
+        static var greenCast: String { tr("autolook.green", "zielonkawa dominanta świetlówki") }
+        static var magentaCast: String { tr("autolook.magenta", "lekka dominanta magenty") }
+        static func clipped(_ percent: Int) -> String { tr("autolook.clipped", "przepalone światła (%ld%%)", percent) }
+        static var flat: String { tr("autolook.flat", "płaski kontrast") }
+        static var harsh: String { tr("autolook.harsh", "bardzo mocny kontrast") }
+        static var sdr: String { tr("autolook.sdr", "SDR 8-bit") }
+        static var dolbyVision: String { tr("autolook.dolby", "HDR Dolby Vision") }
+        static var pq: String { tr("autolook.pq", "HDR PQ") }
+        static var cinematic: String { tr("autolook.cinematic", "Tryb Filmowy") }
+    }
+}
+
+enum KadrError: LocalizedError, Equatable {
+    case cannotReadFrames, noVideoTrack, noAudioTrack, emptyTimeline, metalUnavailable
+    case fontNotReadable, syncFailed, noSpeech, simulatorUnsupported, modelMissing
+    case exportFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .cannotReadFrames: L.Errors.noFrames
+        case .noVideoTrack: L.Errors.noVideo
+        case .noAudioTrack: L.Errors.noAudio
+        case .emptyTimeline: L.Errors.emptyTimeline
+        case .metalUnavailable: L.Errors.metal
+        case .fontNotReadable: L.Errors.font
+        case .syncFailed: L.Errors.syncFailed
+        case .noSpeech: L.Errors.noSpeech
+        case .simulatorUnsupported: L.Errors.simulator
+        case .modelMissing: L.Errors.modelMissing
+        case .exportFailed(let reason): L.Errors.export(reason)
+        }
+    }
+}

@@ -1,0 +1,262 @@
+import XCTest
+@testable import Kadr
+
+final class SubtitleAndAlignerTests: XCTestCase {
+    // MARK: Parsers
+
+    func testSRTWithPolishLetters() throws {
+        let srt = "1\r\n00:00:01,000 --> 00:00:03,000\r\nZażółć gęślą\r\njaźń!\r\n\r\n2\r\n00:01:00,500 --> 00:01:01,000\r\n<i>Koniec</i>\r\n"
+        let words = try SubtitleParser.parse(Data(srt.utf8), fileExtension: "srt")
+        XCTAssertEqual(words.map(\.text), ["Zażółć", "gęślą", "jaźń!", "Koniec"])
+        XCTAssertEqual(words[0].start, 1, accuracy: 1e-9)
+        XCTAssertEqual(words[2].end, 3, accuracy: 1e-9)
+        XCTAssertEqual(words[3].start, 60.5, accuracy: 1e-9)
+    }
+
+#if canImport(Darwin)
+    func testSRTInWindows1250() throws {
+        let srt = "1\n00:00:00,000 --> 00:00:01,000\nłąka\n"
+        let data = try XCTUnwrap(srt.data(using: .windowsCP1250))
+        XCTAssertEqual(try SubtitleParser.parse(data, fileExtension: "SRT").map(\.text), ["łąka"])
+    }
+#endif
+
+    func testVTTWordTimestamps() throws {
+        let vtt = "WEBVTT\n\nNOTE x\n\n00:01.000 --> 00:03.000 align:start\n<c>Dzień</c><00:00:02.000> dobry\n"
+        let words = try SubtitleParser.parse(Data(vtt.utf8), fileExtension: "vtt")
+        XCTAssertEqual(words.map(\.text), ["Dzień", "dobry"])
+        XCTAssertEqual(words[0].end, 2, accuracy: 1e-9)
+        XCTAssertEqual(words[1].start, 2, accuracy: 1e-9)
+    }
+
+    func testOpenAIWhisperJSON() throws {
+        let json = #"{"text":"a","language":"pl","segments":[{"id":0,"start":0,"end":2,"text":" Cześć wam","words":[{"word":" Cześć","start":0.1,"end":0.6,"probability":0.9},{"word":" wam","start":0.7,"end":1.0}]},{"id":1,"start":2,"end":3,"text":" bez słów"}]}"#
+        let words = try SubtitleParser.parse(Data(json.utf8), fileExtension: "json")
+        XCTAssertEqual(words.map(\.text), ["Cześć", "wam", "bez", "słów"])
+        XCTAssertEqual(words[1].start, 0.7, accuracy: 1e-9)
+        XCTAssertEqual(words[3].end, 3, accuracy: 1e-9)
+    }
+
+    func testWhisperCppJSON() throws {
+        let json = #"{"transcription":[{"offsets":{"from":0,"to":1500},"text":" Dobranoc pchły","tokens":[{"text":"[_BEG_]","offsets":{"from":0,"to":0}},{"text":" Dobra","offsets":{"from":0,"to":400}},{"text":"noc","offsets":{"from":400,"to":700}},{"text":" pchły","offsets":{"from":800,"to":1500}}]}]}"#
+        let words = try SubtitleParser.parse(Data(json.utf8), fileExtension: "json")
+        XCTAssertEqual(words.map(\.text), ["Dobranoc", "pchły"])
+        XCTAssertEqual(words[0].end, 0.7, accuracy: 1e-9)
+    }
+
+    func testBadFilesThrow() {
+        XCTAssertThrowsError(try SubtitleParser.parse(Data("{}".utf8), fileExtension: "json"))
+        XCTAssertThrowsError(try SubtitleParser.parse(Data("abc".utf8), fileExtension: "srt"))
+        XCTAssertThrowsError(try SubtitleParser.parse(Data(), fileExtension: "docx"))
+    }
+
+    func testExportRoundTrip() throws {
+        let cue = CaptionCue(id: UUID(), words: [
+            CaptionWord(id: UUID(), text: "Świt", start: 3661.5, end: 3662, isEmphasized: false),
+            CaptionWord(id: UUID(), text: "<3", start: 3662, end: 3662.25, isEmphasized: false),
+        ], start: 3661.5, end: 3662.25)
+        let srt = SubtitleExporter.export([cue], format: .srt)
+        XCTAssertEqual(srt, "1\n01:01:01,500 --> 01:01:02,250\nŚwit <3\n")
+        let vtt = SubtitleExporter.export([cue], format: .vtt)
+        XCTAssertTrue(vtt.hasPrefix("WEBVTT\n\n01:01:01.500 --> 01:01:02.250\n"))
+        XCTAssertEqual(try SubtitleParser.parse(Data(vtt.utf8), fileExtension: "vtt").map(\.text), ["Świt", "<3"])
+    }
+
+    // MARK: Alignment
+
+    func testPolishSyllables() {
+        let expected = ["mama": 2, "niebo": 2, "miasto": 2, "auto": 2, "książka": 2, "Europa": 3, "gżegżółka": 3, "w": 0]
+        for (word, count) in expected { XCTAssertEqual(TranscriptAligner.syllables(in: word), count, word) }
+    }
+
+    func testPastedTextFillsSpeechBlocksAtSentenceBorders() {
+        let speech = [TimeSpan(start: 1, end: 3), TimeSpan(start: 4, end: 5.2), TimeSpan(start: 6.5, end: 9)]
+        let text = "Dzisiaj opowiem wam o spokoju. To proste zdanie.\n\nA potem wracamy do domu, bo robi się ciemno."
+        let words = TranscriptAligner.align(text: text, speech: speech)
+        XCTAssertEqual(words.map(\.text).joined(separator: " "), text.replacingOccurrences(of: "\n\n", with: " "))
+        XCTAssertEqual(words[0].start, 1, accuracy: 1e-9)
+        XCTAssertEqual(words[words.count - 1].end, 9, accuracy: 1e-6)
+        XCTAssertEqual(words.first { $0.text == "To" }?.start ?? 0, 4, accuracy: 1e-6)
+        XCTAssertEqual(words.first { $0.text == "A" }?.start ?? 0, 6.5, accuracy: 1e-6)
+        assertOrdered(words)
+        for word in words {
+            XCTAssertTrue(speech.contains { word.start >= $0.start - 1e-6 && word.end <= $0.end + 1e-6 }, word.text)
+        }
+    }
+
+    func testAlignmentWithMoreBlocksThanWords() {
+        let speech = (0..<10).map { TimeSpan(start: Double($0), end: Double($0) + 0.5) }
+        let words = TranscriptAligner.align(text: "tylko trzy słowa", speech: speech)
+        XCTAssertEqual(words.count, 3)
+        assertOrdered(words)
+    }
+
+    func testLongTranscriptAlignsQuickly() {
+        let text = (0..<1500).map { "Zdanie numer \($0) ma kilka słów." }.joined(separator: " ")
+        let speech = (0..<700).map { TimeSpan(start: Double($0) * 4, end: Double($0) * 4 + 3) }
+        let started = Date()
+        let words = TranscriptAligner.align(text: text, speech: speech)
+        XCTAssertEqual(words.count, 9000)
+        assertOrdered(words)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 15)
+    }
+
+    func testRefineKeepsUserTextAndUsesAnchorTimes() {
+        let heard = [("dzień", 1.0, 1.4), ("dobry", 1.4, 1.9), ("nazywam", 2.5, 3.0), ("sie", 3.0, 3.1), ("ania", 3.2, 3.8)]
+            .map { TranscriptWord(text: $0.0, start: $0.1, end: $0.2) }
+        let words = TranscriptAligner.refine(text: "Dzień dobry wszystkim, nazywam się Ania.", anchors: heard)
+        XCTAssertEqual(words.map(\.text), ["Dzień", "dobry", "wszystkim,", "nazywam", "się", "Ania."])
+        XCTAssertEqual(words[0].start, 1.0, accuracy: 1e-9)
+        XCTAssertEqual(words[2].start, 1.9, accuracy: 1e-9)
+        XCTAssertEqual(words[2].end, 2.5, accuracy: 1e-9)
+        XCTAssertEqual(words[5].end, 3.8, accuracy: 1e-9)
+        assertOrdered(words)
+    }
+
+    func testRefineSkipsWordsTheUserRemoved() {
+        let heard = ["no", "więc", "yyy", "zaczynamy", "teraz"].enumerated().map {
+            TranscriptWord(text: $0.element, start: Double($0.offset), end: Double($0.offset) + 0.8)
+        }
+        let words = TranscriptAligner.refine(text: "Więc zaczynamy teraz", anchors: heard)
+        XCTAssertEqual(words.map(\.start), [1, 3, 4])
+    }
+
+    // MARK: Silence and fillers
+
+    func testPauseCutsKeepPadding() {
+        let speech = [TimeSpan(start: 0.5, end: 2), TimeSpan(start: 2.3, end: 4), TimeSpan(start: 5, end: 6)]
+        let cuts = SilenceDetector.pauseCuts(speech: speech, duration: 6.2, settings: .dynamic)
+        XCTAssertEqual(cuts.count, 2)
+        XCTAssertEqual(cuts[0].start, 0, accuracy: 1e-9)
+        XCTAssertEqual(cuts[0].end, 0.445, accuracy: 1e-9)
+        XCTAssertEqual(cuts[1].start, 4.055, accuracy: 1e-9)
+        XCTAssertEqual(cuts[1].end, 4.945, accuracy: 1e-9)
+    }
+
+    func testVoiceActivityFindsBursts() {
+        let rate = 16_000.0
+        var generator = SystemRandomNumberGenerator()
+        let samples = (0..<Int(rate * 5)).map { index -> Float in
+            let time = Double(index) / rate
+            let speaking = (1..<2).contains(time) || (3..<4.5).contains(time)
+            return Float.random(in: -0.001...0.001, using: &generator) + (speaking ? Float(0.2 * sin(time * 1400)) : 0)
+        }
+        let speech = SilenceDetector.speech(in: EnergyEnvelope(samples: samples, sampleRate: rate))
+        XCTAssertEqual(speech.count, 2)
+        XCTAssertEqual(speech[0].start, 1, accuracy: 0.03)
+        XCTAssertEqual(speech[1].end, 4.5, accuracy: 0.03)
+        XCTAssertTrue(SilenceDetector.speech(in: EnergyEnvelope(hop: 0.01, rms: [Float](repeating: 0, count: 100))).isEmpty)
+    }
+
+    func testFillers() {
+        let words = "No yyyyy, jakby to no jakby działa Eee".split(separator: " ")
+            .map { TranscriptWord(text: String($0), start: 0, end: 0) }
+        let found = FillerDetector.matches(in: words, fillers: ["yyy", "eee", "no jakby"])
+        XCTAssertEqual(words.filter { found.contains($0.id) }.map(\.text), ["yyyyy,", "no", "jakby", "Eee"])
+    }
+
+    // MARK: Edit decision list
+
+    private func makeProject() -> (ProjectDocument, UUID) {
+        var document = ProjectDocument(name: "Test")
+        var item = MediaItem(kind: .video, fileName: "a.mov", title: "A", duration: 10)
+        item.transcript = (0..<10).map { TranscriptWord(text: "s\($0)", start: Double($0) + 0.1, end: Double($0) + 0.9) }
+        document.media[item.id] = item
+        document.clips = [VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: 10)]
+        return (document, item.id)
+    }
+
+    func testCuttingAndRestoringWordsIsLossless() {
+        var (document, mediaID) = makeProject()
+        let original = document
+        document.overlays = [OverlayClip(mediaID: mediaID, start: 6, duration: 1)]
+        let ids = Set(document.media[mediaID]!.transcript[2...3].map(\.id))
+        document.setCut(true, words: ids, in: mediaID)
+        // Two neighbours disappear together with the breath between them: 2.1 ... 3.9.
+        XCTAssertEqual(document.edl.duration, 8.2, accuracy: 1e-9)
+        XCTAssertEqual(document.edl.segments.count, 2)
+        XCTAssertEqual(document.edl.captionWords(media: document.media).count, 8)
+        XCTAssertEqual(document.overlays[0].start, 4.2, accuracy: 1e-9, "the insert stays on its picture")
+        document.setCut(false, words: ids, in: mediaID)
+        XCTAssertEqual(document.edl, original.edl)
+        XCTAssertEqual(document.overlays[0].start, 6, accuracy: 1e-9)
+    }
+
+    func testTransitionOverlapsAndJCutMovesOnlyAudio() {
+        var (document, mediaID) = makeProject()
+        document.clips = [VideoClip(mediaID: mediaID, sourceStart: 0, sourceEnd: 4),
+                          VideoClip(mediaID: mediaID, sourceStart: 5, sourceEnd: 9, transition: ClipTransition(kind: .filmDissolve, duration: 1))]
+        XCTAssertEqual(document.edl.duration, 7, accuracy: 1e-9)
+        document.clips[1].transition.kind = .cut
+        document.clips[1].audioOffset = -0.5
+        var spans = document.edl.voiceSpans()
+        XCTAssertEqual(document.edl.segments[1].start, 4, accuracy: 1e-9)
+        XCTAssertEqual(spans[0].end, 3.5, accuracy: 1e-9)
+        XCTAssertEqual(spans[1].start, 3.5, accuracy: 1e-9)
+        XCTAssertEqual(spans[1].sourceStart, 4.5, accuracy: 1e-9)
+        document.clips[1].audioOffset = 0.5
+        spans = document.edl.voiceSpans()
+        XCTAssertEqual(spans[0].end, 4.5, accuracy: 1e-9)
+        XCTAssertEqual(spans[1].start, 4.5, accuracy: 1e-9)
+    }
+
+    func testSplitKeepsDurationAndMapping() {
+        var (document, _) = makeProject()
+        XCTAssertNotNil(document.split(at: 4))
+        XCTAssertEqual(document.clips.count, 2)
+        XCTAssertEqual(document.edl.duration, 10, accuracy: 1e-9)
+        XCTAssertEqual(document.edl.source(at: 7)?.time ?? 0, 7, accuracy: 1e-9)
+        XCTAssertNil(document.split(at: 4.02), "no slivers")
+    }
+
+    func testCuesBreakAtSentences() {
+        let words = "Ala ma kota. Kot ma Alę, a ona się śmieje".split(separator: " ").enumerated().map {
+            CaptionWord(id: UUID(), text: String($0.element), start: Double($0.offset) * 0.3, end: Double($0.offset) * 0.3 + 0.25, isEmphasized: false)
+        }
+        let cues = CaptionBuilder.cues(from: words, maxWords: 6)
+        XCTAssertEqual(cues.map(\.text), ["Ala ma kota.", "Kot ma Alę,", "a ona się śmieje"])
+        for (cue, next) in zip(cues, cues.dropFirst()) { XCTAssertLessThanOrEqual(cue.end, next.start) }
+    }
+
+    func testRecipesRoundTripAndReelTemplate() throws {
+        XCTAssertEqual(EditingRecipePreset.builtIn.count, 9)
+        XCTAssertEqual(Set(EditingRecipePreset.builtIn.map(\.id)).count, 9)
+        XCTAssertEqual(CaptionAnimationStyle.allCases.count, 10)
+        for recipe in EditingRecipePreset.builtIn {
+            let decoded = try JSONDecoder().decode(EditingRecipePreset.self, from: JSONEncoder().encode(recipe))
+            XCTAssertEqual(decoded, recipe)
+            XCTAssertEqual(recipe.slots.count, 4)
+        }
+
+        var document = ProjectDocument(name: "Rolka")
+        let video = MediaItem(kind: .video, fileName: "v.mov", title: "V", duration: 8)
+        let image = MediaItem(kind: .image, fileName: "s.png", title: "S")
+        document.media = [video.id: video, image.id: image]
+        document.slots[0].mediaID = video.id
+        document.slots[1].mediaID = video.id
+        document.slots[2].mediaID = image.id
+        document.buildFromSlots()
+        XCTAssertEqual(document.clips.count, 2)
+        XCTAssertEqual(document.overlays.count, 1)
+        XCTAssertGreaterThan(document.overlays[0].start, document.edl.segments[1].start)
+        XCTAssertLessThan(document.overlays[0].end, document.edl.duration)
+        let restored = try JSONDecoder().decode(ProjectDocument.self, from: JSONEncoder().encode(document))
+        XCTAssertEqual(restored, document)
+    }
+
+    func testAutoSFXFollowOverlays() {
+        var (document, mediaID) = makeProject()
+        document.overlays = [OverlayClip(mediaID: mediaID, start: 2, duration: 1), OverlayClip(mediaID: mediaID, start: 2.1, duration: 1)]
+        document.sfx = AutoSFXSettings(isEnabled: true, overlaySound: "soft_pop", volume: 0.2)
+        let pop = AudioAssetRef(origin: .bundled, path: "SFX/soft_pop.wav", title: "Pop")
+        XCTAssertEqual(pop.id, "soft_pop")
+        for _ in 0..<2 { document.refreshAutoSFX(catalog: [pop.id: pop]) }
+        XCTAssertEqual(document.audioClips.count, 1, "close events make one sound and a refresh replaces the old plan")
+        XCTAssertEqual(document.audioClips[0].start, 2)
+    }
+
+    private func assertOrdered(_ words: [TranscriptWord], file: StaticString = #filePath, line: UInt = #line) {
+        for (a, b) in zip(words, words.dropFirst()) { XCTAssertLessThanOrEqual(a.end, b.start + 1e-6, file: file, line: line) }
+        XCTAssertTrue(words.allSatisfy { $0.end > $0.start }, file: file, line: line)
+    }
+}

@@ -1,0 +1,566 @@
+import AVFoundation
+import CoreGraphics
+import ImageIO
+import MetalKit
+
+/// Encodes one finished frame: decode, transition, film look, inserts, text, output.
+/// Used by the preview and by the export, each on its own serial queue.
+final class RenderPipeline {
+    enum RenderError: Error { case pipeline, resource }
+
+    private let context: MetalContext
+    private let pool: TexturePool
+    private let kernels: [Kernel: any MTLComputePipelineState]
+    private let captionRenderer = CaptionRenderer()
+    private let segmenter = PersonSegmenter()
+    private let identityLUT: any MTLTexture
+    private var lutTexture: (lut: CubeLUT, texture: any MTLTexture)?
+    /// Small LRU cache of still images.
+    private var images: [(url: URL, texture: any MTLTexture)] = []
+    /// Last frame per track: covers the rare moment when the decoder delivers nothing at a cut.
+    private var lastFrames: [Int32: CVPixelBuffer] = [:]
+    private var matte: (texture: any MTLTexture, segment: Int, time: Double)?
+
+    private enum Kernel: String, CaseIterable {
+        case decodeFrame, gaussianBlur, encodeOutput, motionBlur, transitionBlend, extractGlow, filmGrade
+        case matteTemporal, compositeText, compositeOverlay
+    }
+
+    init(context: MetalContext) throws {
+        self.context = context
+        pool = TexturePool(device: context.device)
+        var kernels: [Kernel: any MTLComputePipelineState] = [:]
+        for kernel in Kernel.allCases {
+            guard let function = context.library.makeFunction(name: kernel.rawValue) else { throw RenderError.pipeline }
+            kernels[kernel] = try context.device.makeComputePipelineState(function: function)
+        }
+        self.kernels = kernels
+        let identity: [Float] = (0..<8).flatMap { [Float($0 & 1), Float($0 >> 1 & 1), Float($0 >> 2 & 1), 1] }
+        guard let texture = Self.makeLUT(size: 2, values: identity, device: context.device) else { throw RenderError.resource }
+        identityLUT = texture
+    }
+
+    /// Drops everything that can be created again.
+    func releaseCaches() {
+        images.removeAll()
+        lastFrames.removeAll()
+        matte = nil
+        pool.purge()
+        context.flushTextureCache()
+    }
+
+    // MARK: Frame
+
+    /// Renders synchronously, so at most one frame of memory is in flight.
+    func render(snapshot: RenderSnapshot, time: Double, frameIndex: UInt32, output: CVPixelBuffer,
+                sourceFrame: (Int32) -> CVPixelBuffer?) throws {
+        defer { pool.recycle() }
+        let width = CVPixelBufferGetWidth(output)
+        let height = CVPixelBufferGetHeight(output)
+        guard let commands = context.queue.makeCommandBuffer(),
+              let encoder = commands.makeComputeCommandEncoder(dispatchType: .serial),
+              let outputReference = context.texture(from: output, format: .bgra8Unorm),
+              let outputTexture = CVMetalTextureGetTexture(outputReference) else { throw RenderError.resource }
+        var isEncoding = true
+        defer { if isEncoding { encoder.endEncoding() } }
+        // Zero-copy textures must outlive the command buffer.
+        var retained: [CVMetalTexture] = [outputReference]
+        let aspect = Double(width) / Double(height)
+
+        let active = snapshot.activeSegments(at: time)
+        let overlays = snapshot.showsOriginal ? [] : snapshot.overlays.filter { time >= $0.clip.start && time < $0.clip.end }
+        let split = splitRegion(overlays: overlays, time: time, snapshot: snapshot)
+
+        // 1. Main track
+        var layers: [any MTLTexture] = []
+        var incomingUV = Affine2D.identity
+        var incomingFrame: CVPixelBuffer?
+        for segment in active {
+            let target = try makeTexture(width, height)
+            guard let frame = sourceFrame(segment.trackID) ?? lastFrames[segment.trackID] else {
+                try decodeBlack(into: target, encoder: encoder)
+                layers.append(target)
+                continue
+            }
+            lastFrames[segment.trackID] = frame
+            let uv = sourceTransform(segment, time: time, aspect: aspect, region: split, snapshot: snapshot)
+            try decode(frame, uv: uv, mirror: !segment.fitsWholeFrame, into: target, encoder: encoder, retained: &retained)
+            layers.append(target)
+            incomingUV = uv
+            incomingFrame = frame
+        }
+        if layers.isEmpty {
+            let target = try makeTexture(width, height)
+            try decodeBlack(into: target, encoder: encoder)
+            layers.append(target)
+        }
+
+        // 2. Transition
+        var image = layers[layers.count - 1]
+        if active.count == 2, layers.count == 2 {
+            image = try transition(from: layers[0], to: layers[1], segment: active[1].timeline, time: time,
+                                   aspect: aspect, curve: snapshot.motion.settings.curve, encoder: encoder)
+        }
+
+        // 3. Film look
+        if !snapshot.showsOriginal {
+            image = try grade(image, snapshot: snapshot, frameIndex: frameIndex, encoder: encoder,
+                              split: snapshot.compareSplit)
+        }
+
+        // 4. Text behind the speaker, inserts, text in front
+        let texts = snapshot.showsOriginal ? [] : snapshot.texts(at: time)
+        let behind = texts.filter { $0.style.animation == .behindSpeakerChapter }
+        if !behind.isEmpty {
+            let mask = try personMask(frame: incomingFrame, segment: active.last?.timeline.index ?? 0, time: time,
+                                      encoder: encoder, retained: &retained)
+            for text in behind {
+                image = try composite(text, over: image, time: time, snapshot: snapshot, mask: mask, maskUV: incomingUV, encoder: encoder)
+            }
+        }
+        for overlay in overlays {
+            image = try composite(overlay, over: image, time: time, snapshot: snapshot, frameIndex: frameIndex,
+                                  encoder: encoder, sourceFrame: sourceFrame, retained: &retained)
+        }
+        for text in texts where text.style.animation != .behindSpeakerChapter {
+            image = try composite(text, over: image, time: time, snapshot: snapshot, mask: nil, maskUV: .identity, encoder: encoder)
+        }
+
+        // 5. Output
+        var index = frameIndex
+        encoder.setBytes(&index, length: MemoryLayout<UInt32>.stride, index: 0)
+        dispatch(.encodeOutput, [image, outputTexture], size: outputTexture, encoder: encoder)
+        encoder.endEncoding()
+        isEncoding = false
+        commands.commit()
+        commands.waitUntilCompleted()
+        withExtendedLifetime(retained) {}
+        if let error = commands.error { throw error }
+    }
+
+    // MARK: Helpers
+
+    private func makeTexture(_ width: Int, _ height: Int, format: MTLPixelFormat = .rgba16Float) throws -> any MTLTexture {
+        guard let texture = pool.texture(width: width, height: height, format: format) else { throw RenderError.resource }
+        return texture
+    }
+
+    private func dispatch(_ kernel: Kernel, _ textures: [(any MTLTexture)?], size: any MTLTexture, encoder: any MTLComputeCommandEncoder) {
+        guard let state = kernels[kernel] else { return }
+        encoder.setComputePipelineState(state)
+        for (index, texture) in textures.enumerated() { encoder.setTexture(texture, index: index) }
+        let w = state.threadExecutionWidth
+        let h = max(1, state.maxTotalThreadsPerThreadgroup / w)
+        encoder.dispatchThreads(MTLSize(width: size.width, height: size.height, depth: 1),
+                                threadsPerThreadgroup: MTLSize(width: w, height: h, depth: 1))
+    }
+
+    private func sourceTransform(_ segment: RenderSnapshot.Segment, time: Double, aspect: Double,
+                                 region: CGRect, snapshot: RenderSnapshot) -> Affine2D {
+        let local = max(0, time - segment.timeline.start)
+        let zoom = snapshot.showsOriginal ? 1 : snapshot.motion.zoom(segmentIndex: segment.timeline.index, local: local, duration: segment.timeline.duration)
+        let focus = MotionEvaluator.focus(in: segment.reframePath, at: segment.timeline.sourceStart + local)
+        let regionAspect = aspect * region.width / region.height
+        let uv = segment.geometry.textureTransform(aspect: regionAspect, fits: segment.fitsWholeFrame, zoom: zoom, focus: focus)
+        // Canvas point -> point inside the region left for the main track -> texture.
+        return Affine2D.translation(-region.minX, -region.minY)
+            .then(.scale(1 / region.width, 1 / region.height)).then(uv)
+    }
+
+    /// Part of the canvas left for the main track while a split-screen insert is on.
+    private func splitRegion(overlays: [RenderSnapshot.Overlay], time: Double, snapshot: RenderSnapshot) -> CGRect {
+        guard let overlay = overlays.last(where: { $0.clip.layout.isSplit }) else { return CGRect(x: 0, y: 0, width: 1, height: 1) }
+        let share = splitProgress(overlay.clip, time: time, snapshot: snapshot) * 0.5
+        return overlay.clip.layout == .splitSide ? CGRect(x: 0, y: 0, width: 1 - share, height: 1)
+                                                 : CGRect(x: 0, y: 0, width: 1, height: 1 - share)
+    }
+
+    private func splitProgress(_ clip: OverlayClip, time: Double, snapshot: RenderSnapshot) -> Double {
+        let curve = CubicBezierCurve.cinematic
+        return min(curve.value(at: (time - clip.start) / 0.5), curve.value(at: (clip.end - time) / 0.4))
+    }
+
+    // MARK: Decode
+
+    private func decodeBlack(into target: any MTLTexture, encoder: any MTLComputeCommandEncoder) throws {
+        var uniforms = FrameColor.rgb.uniforms(uv: .translation(-9, -9), mirror: false)
+        encoder.setBytes(&uniforms, length: MemoryLayout<KadrDecodeUniforms>.stride, index: 0)
+        // Every coordinate is outside the source, so the placeholder textures are never visible.
+        let placeholder = try makeTexture(1, 1)
+        dispatch(.decodeFrame, [placeholder, placeholder, target], size: target, encoder: encoder)
+    }
+
+    private func decode(_ buffer: CVPixelBuffer, uv: Affine2D, mirror: Bool, into target: any MTLTexture,
+                        encoder: any MTLComputeCommandEncoder, retained: inout [CVMetalTexture]) throws {
+        let color = FrameColor(buffer: buffer)
+        let formats = color.planeFormats
+        var planes: [any MTLTexture] = []
+        for (plane, format) in formats.enumerated() {
+            guard let reference = context.texture(from: buffer, plane: plane, format: format),
+                  let texture = CVMetalTextureGetTexture(reference) else { throw RenderError.resource }
+            retained.append(reference)
+            planes.append(texture)
+        }
+        var uniforms = color.uniforms(uv: uv, mirror: mirror)
+        encoder.setBytes(&uniforms, length: MemoryLayout<KadrDecodeUniforms>.stride, index: 0)
+        dispatch(.decodeFrame, [planes[0], planes.count > 1 ? planes[1] : planes[0], target], size: target, encoder: encoder)
+    }
+
+    // MARK: Transition
+
+    private func transition(from outgoing: any MTLTexture, to incoming: any MTLTexture, segment: TimelineSegment, time: Double,
+                            aspect: Double, curve: CubicBezierCurve, encoder: any MTLComputeCommandEncoder) throws -> any MTLTexture {
+        let linear = min(max((time - segment.start) / max(segment.transition.duration, 1e-6), 0), 1)
+        let progress = curve.value(at: linear)
+        var a = outgoing
+        var b = incoming
+        switch segment.transition.kind {
+        case .gentleZoom:
+            // Both frames move in the same direction, so the eye reads one continuous push.
+            let blur = Float(sin(.pi * linear) * 0.05)
+            a = try blurred(a, KadrBlurUniforms(direction: .zero, radial: blur, zoom: Float(1 + 0.10 * progress)), encoder: encoder)
+            b = try blurred(b, KadrBlurUniforms(direction: .zero, radial: blur, zoom: Float(0.92 + 0.08 * progress) * 1.0), encoder: encoder)
+        case .whipPan:
+            // 180 degree shutter: the streak covers half of the distance travelled during one 1/30 s frame.
+            let perSecond = curve.velocity(at: linear) / segment.transition.duration
+            let direction = SIMD2<Float>(Float(min(perSecond / 30 * 0.5, 0.35)), 0)
+            a = try blurred(a, KadrBlurUniforms(direction: direction, radial: 0, zoom: 1), encoder: encoder)
+            b = try blurred(b, KadrBlurUniforms(direction: direction, radial: 0, zoom: 1), encoder: encoder)
+        default:
+            break
+        }
+        let result = try makeTexture(outgoing.width, outgoing.height)
+        var uniforms = KadrTransitionUniforms(kind: segment.transition.kind.shaderIndex, progress: Float(progress), aspect: Float(aspect))
+        encoder.setBytes(&uniforms, length: MemoryLayout<KadrTransitionUniforms>.stride, index: 0)
+        dispatch(.transitionBlend, [a, b, result], size: result, encoder: encoder)
+        return result
+    }
+
+    private func blurred(_ texture: any MTLTexture, _ uniforms: KadrBlurUniforms, encoder: any MTLComputeCommandEncoder) throws -> any MTLTexture {
+        let result = try makeTexture(texture.width, texture.height)
+        var uniforms = uniforms
+        encoder.setBytes(&uniforms, length: MemoryLayout<KadrBlurUniforms>.stride, index: 0)
+        dispatch(.motionBlur, [texture, result], size: result, encoder: encoder)
+        return result
+    }
+
+    // MARK: Look
+
+    private func grade(_ image: any MTLTexture, snapshot: RenderSnapshot, frameIndex: UInt32,
+                       encoder: any MTLComputeCommandEncoder, split: Double?) throws -> any MTLTexture {
+        let look = snapshot.look
+        let lut = snapshot.lut.flatMap { lutTexture(for: $0) }
+        let low = snapshot.lut?.domainMin ?? SIMD3(0, 0, 0)
+        let high = snapshot.lut?.domainMax ?? SIMD3(1, 1, 1)
+        var uniforms = KadrLookUniforms()
+        uniforms.exposureEV = Float(look.exposureEV)
+        uniforms.temperature = Float(look.temperature)
+        uniforms.tint = Float(look.tint)
+        uniforms.highlights = Float(look.highlights)
+        uniforms.shadows = Float(look.shadows)
+        uniforms.contrast = Float(look.contrast)
+        uniforms.saturation = Float(look.saturation)
+        uniforms.vignette = Float(look.vignette)
+        uniforms.halation = Float(look.halation)
+        uniforms.bloom = Float(look.bloom)
+        uniforms.grain = Float(look.grain)
+        uniforms.grainChroma = Float(look.grainChroma)
+        uniforms.acesMix = Float(look.acesMix)
+        uniforms.shadowWarmth = Float(look.shadowWarmth)
+        uniforms.highlightWarmth = Float(look.highlightWarmth)
+        uniforms.lutMix = lut == nil ? 0 : Float(look.lutMix)
+        uniforms.lutMin = low
+        uniforms.lutMax = high
+        uniforms.frameIndex = frameIndex
+        uniforms.compareSplit = Float(split ?? -1)
+        uniforms.aspect = Float(image.width) / Float(image.height)
+        uniforms.grainScale = max(1, Float(min(image.width, image.height)) / 1080 * 1.6)
+
+        // Glow buffers in 1/4 resolution. Without bloom and halation they stay tiny and black.
+        let usesGlow = look.bloom > 0 || look.halation > 0
+        let glowWidth = usesGlow ? image.width / 4 : 1
+        let glowHeight = usesGlow ? image.height / 4 : 1
+        var bloom = try makeTexture(glowWidth, glowHeight)
+        var halation = try makeTexture(glowWidth, glowHeight)
+        if usesGlow {
+            encoder.setBytes(&uniforms, length: MemoryLayout<KadrLookUniforms>.stride, index: 0)
+            dispatch(.extractGlow, [image, bloom, halation], size: bloom, encoder: encoder)
+            let unit = Float(min(image.width, image.height)) / 1080
+            for radius in [1.0, 2.2] as [Float] { bloom = try gaussian(bloom, radius: radius * unit * 1.6, encoder: encoder) }
+            halation = try gaussian(halation, radius: unit * 1.3, encoder: encoder)
+        }
+        let result = try makeTexture(image.width, image.height)
+        encoder.setBytes(&uniforms, length: MemoryLayout<KadrLookUniforms>.stride, index: 0)
+        dispatch(.filmGrade, [image, bloom, halation, lut ?? identityLUT, result], size: result, encoder: encoder)
+        return result
+    }
+
+    private func gaussian(_ texture: any MTLTexture, radius: Float, encoder: any MTLComputeCommandEncoder) throws -> any MTLTexture {
+        var current = texture
+        for axis in [SIMD2<Float>(radius, 0), SIMD2<Float>(0, radius)] {
+            let result = try makeTexture(texture.width, texture.height)
+            var axis = axis
+            encoder.setBytes(&axis, length: MemoryLayout<SIMD2<Float>>.stride, index: 0)
+            dispatch(.gaussianBlur, [current, result], size: result, encoder: encoder)
+            current = result
+        }
+        return current
+    }
+
+    private func lutTexture(for lut: CubeLUT) -> (any MTLTexture)? {
+        if let cached = lutTexture, cached.lut == lut { return cached.texture }
+        guard let texture = Self.makeLUT(size: lut.size, values: lut.values, device: context.device) else { return nil }
+        lutTexture = (lut, texture)
+        return texture
+    }
+
+    private static func makeLUT(size: Int, values: [Float], device: any MTLDevice) -> (any MTLTexture)? {
+        let descriptor = MTLTextureDescriptor()
+        descriptor.textureType = .type3D
+        // Half floats are filterable on every device; 32-bit float textures are not.
+        descriptor.pixelFormat = .rgba16Float
+        descriptor.width = size
+        descriptor.height = size
+        descriptor.depth = size
+        descriptor.usage = .shaderRead
+        descriptor.storageMode = .shared
+        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+        let half = values.map { Float16($0) }
+        half.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { return }
+            texture.replace(region: MTLRegionMake3D(0, 0, 0, size, size, size), mipmapLevel: 0, slice: 0,
+                            withBytes: base, bytesPerRow: size * 8, bytesPerImage: size * size * 8)
+        }
+        return texture
+    }
+
+    // MARK: Person mask
+
+    private func personMask(frame: CVPixelBuffer?, segment: Int, time: Double, encoder: any MTLComputeCommandEncoder,
+                            retained: inout [CVMetalTexture]) throws -> (any MTLTexture)? {
+        guard let frame, let mask = segmenter.mask(for: frame),
+              let reference = context.texture(from: mask, format: .r8Unorm),
+              let current = CVMetalTextureGetTexture(reference) else { return nil }
+        retained.append(reference)
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r16Float, width: current.width, height: current.height, mipmapped: false)
+        descriptor.usage = [.shaderRead, .shaderWrite]
+        descriptor.storageMode = .private
+        guard let result = context.device.makeTexture(descriptor: descriptor) else { return nil }
+        // The history is only valid within one shot and without seeking.
+        let isContinuous = matte.map { $0.segment == segment && time > $0.time && time - $0.time < 0.2 } ?? false
+        var k: Float = isContinuous ? 0.62 : 1
+        encoder.setBytes(&k, length: MemoryLayout<Float>.stride, index: 0)
+        dispatch(.matteTemporal, [current, matte?.texture ?? current, result], size: result, encoder: encoder)
+        matte = (result, segment, time)
+        return result
+    }
+
+    // MARK: Text
+
+    private func composite(_ text: RenderSnapshot.Text, over image: any MTLTexture, time: Double, snapshot: RenderSnapshot,
+                           mask: (any MTLTexture)?, maskUV: Affine2D, encoder: any MTLComputeCommandEncoder) throws -> any MTLTexture {
+        guard let bitmap = captionRenderer.render(cue: text.cue, style: text.style, time: time, canvasWidth: image.width,
+                                                  canvasHeight: image.height, aspect: snapshot.aspect, motion: snapshot.motion.settings),
+              let texture = pool.texture(width: bitmap.width, height: bitmap.height, format: .bgra8Unorm, cpuWritable: true) else { return image }
+        bitmap.data.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { return }
+            texture.replace(region: MTLRegionMake2D(0, 0, bitmap.width, bitmap.height), mipmapLevel: 0,
+                            withBytes: base, bytesPerRow: bitmap.bytesPerRow)
+        }
+        let result = try makeTexture(image.width, image.height)
+        var uniforms = KadrTextUniforms(
+            origin: SIMD2(Float(bitmap.x), Float(bitmap.y)), opacity: 1, isBehindSpeaker: mask == nil ? 0 : 1,
+            maskMatrix: SIMD4(Float(maskUV.a), Float(maskUV.b), Float(maskUV.c), Float(maskUV.d)),
+            maskOffset: SIMD2(Float(maskUV.tx), Float(maskUV.ty)))
+        encoder.setBytes(&uniforms, length: MemoryLayout<KadrTextUniforms>.stride, index: 0)
+        dispatch(.compositeText, [image, texture, mask ?? image, result], size: result, encoder: encoder)
+        return result
+    }
+
+    // MARK: Inserts
+
+    private func composite(_ overlay: RenderSnapshot.Overlay, over image: any MTLTexture, time: Double, snapshot: RenderSnapshot,
+                           frameIndex: UInt32, encoder: any MTLComputeCommandEncoder, sourceFrame: (Int32) -> CVPixelBuffer?,
+                           retained: inout [CVMetalTexture]) throws -> any MTLTexture {
+        let clip = overlay.clip
+        let canvas = CGSize(width: image.width, height: image.height)
+        let source = overlay.geometry.displayedSize
+        guard source.width > 0, source.height > 0 else { return image }
+        var rect = Self.overlayRect(layout: clip.layout, scale: clip.frame.scale, sourceAspect: source.width / source.height,
+                                    canvas: canvas, insets: snapshot.aspect.safeInsets)
+        // Content is decoded at its resting size, so the entry animation does not resample it every frame.
+        let content = try makeTexture(Int(rect.width.rounded()), Int(rect.height.rounded()))
+        let uv = overlay.geometry.textureTransform(aspect: rect.width / rect.height, fits: false)
+        if let trackID = overlay.trackID {
+            guard let frame = sourceFrame(trackID) ?? lastFrames[trackID] else { return image }
+            lastFrames[trackID] = frame
+            try decode(frame, uv: uv, mirror: true, into: content, encoder: encoder, retained: &retained)
+        } else if let url = overlay.imageURL, let texture = imageTexture(url) {
+            var uniforms = FrameColor.rgb.uniforms(uv: uv, mirror: true)
+            encoder.setBytes(&uniforms, length: MemoryLayout<KadrDecodeUniforms>.stride, index: 0)
+            dispatch(.decodeFrame, [texture, texture, content], size: content, encoder: encoder)
+        } else {
+            return image
+        }
+        let graded = overlay.appliesLook ? try grade(content, snapshot: snapshot, frameIndex: frameIndex, encoder: encoder, split: nil) : content
+
+        let isSplit = clip.layout.isSplit
+        let isFullscreen = clip.layout == .fullscreen
+        var presence = snapshot.motion.overlayPresence(local: time - clip.start, duration: clip.duration,
+                                                       springIn: clip.frame.springIn && !isSplit && !isFullscreen)
+        if isSplit {
+            let hidden = 1 - splitProgress(clip, time: time, snapshot: snapshot)
+            if clip.layout == .splitSide { rect.origin.x += canvas.width / 2 * hidden } else { rect.origin.y += canvas.height / 2 * hidden }
+            presence = (1, 1)
+        }
+        let scaled = rect.insetBy(dx: rect.width * (1 - presence.scale) / 2, dy: rect.height * (1 - presence.scale) / 2)
+        let isFramed = !isSplit && !isFullscreen
+        var uniforms = KadrOverlayUniforms(
+            rect: SIMD4(Float(scaled.minX), Float(scaled.minY), Float(scaled.width), Float(scaled.height)),
+            cornerRadius: isFramed ? Float(clip.frame.cornerRadius * min(scaled.width, scaled.height)) : 0,
+            shadow: isFramed ? Float(clip.frame.shadow) : 0,
+            borderWidth: isFramed && clip.frame.hasBorder ? max(1, Float(min(canvas.width, canvas.height)) / 1080) : 0,
+            opacity: Float(presence.opacity))
+        encoder.setBytes(&uniforms, length: MemoryLayout<KadrOverlayUniforms>.stride, index: 0)
+        let result = try makeTexture(image.width, image.height)
+        dispatch(.compositeOverlay, [image, graded, result], size: result, encoder: encoder)
+        return result
+    }
+
+    static func overlayRect(layout: OverlayLayout, scale: Double, sourceAspect: Double, canvas: CGSize, insets: SafeInsets) -> CGRect {
+        let bounds = CGRect(origin: .zero, size: canvas)
+        switch layout {
+        case .fullscreen: return bounds
+        case .splitSide: return CGRect(x: canvas.width / 2, y: 0, width: canvas.width / 2, height: canvas.height)
+        case .splitStack: return CGRect(x: 0, y: canvas.height / 2, width: canvas.width, height: canvas.height / 2)
+        case .framed:
+            // Slightly above the centre, which leaves room for captions.
+            let limit = CGSize(width: canvas.width * scale, height: canvas.height * min(scale, 0.62))
+            let width = min(limit.width, limit.height * sourceAspect)
+            let height = width / sourceAspect
+            return CGRect(x: (canvas.width - width) / 2, y: max(canvas.height * 0.42 - height / 2, canvas.height * 0.06), width: width, height: height)
+        default:
+            let area = canvas.width * canvas.height * 0.075 * scale / 0.82
+            let width = min((area * sourceAspect).squareRoot(), canvas.width * 0.45)
+            let height = width / sourceAspect
+            let isLeading = layout == .pipTopLeading || layout == .pipBottomLeading
+            let isTop = layout == .pipTopLeading || layout == .pipTopTrailing
+            return CGRect(x: isLeading ? canvas.width * insets.leading : canvas.width * (1 - insets.trailing) - width,
+                          y: isTop ? canvas.height * insets.top : canvas.height * (1 - insets.bottom) - height,
+                          width: width, height: height)
+        }
+    }
+
+    private func imageTexture(_ url: URL) -> (any MTLTexture)? {
+        if let index = images.firstIndex(where: { $0.url == url }) {
+            let hit = images.remove(at: index)
+            images.append(hit)
+            return hit.texture
+        }
+        // The thumbnail API applies the EXIF orientation and never decodes more pixels than needed.
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: 2600]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let bytesPerRow = image.width * 4
+        var data = [UInt8](repeating: 0, count: bytesPerRow * image.height)
+        let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        let isDrawn = data.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                                          bytesPerRow: bytesPerRow, space: space, bitmapInfo: info) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return true
+        }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: image.width, height: image.height, mipmapped: false)
+        descriptor.usage = .shaderRead
+        descriptor.storageMode = .shared
+        guard isDrawn, let texture = context.device.makeTexture(descriptor: descriptor) else { return nil }
+        data.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { return }
+            texture.replace(region: MTLRegionMake2D(0, 0, image.width, image.height), mipmapLevel: 0, withBytes: base, bytesPerRow: bytesPerRow)
+        }
+        images.append((url, texture))
+        if images.count > 8 { images.removeFirst() }
+        return texture
+    }
+}
+
+/// Colour description of a decoded frame: iPhone 13 SDR (Rec.709 or P3) and Dolby Vision (HLG, Rec.2020).
+struct FrameColor {
+    private enum Layout { case rgb, video8, full8, video10, full10 }
+    private var layout: Layout
+    private var kr = 0.2126
+    private var kb = 0.0722
+    private var transfer: UInt32 = 0
+    private var toRec709 = matrix_identity_float3x3
+
+    static let rgb = FrameColor(layout: .rgb)
+    private init(layout: Layout) { self.layout = layout }
+
+    init(buffer: CVPixelBuffer) {
+        switch CVPixelBufferGetPixelFormatType(buffer) {
+        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange: layout = .video8
+        case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange: layout = .full8
+        case kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange: layout = .video10
+        case kCVPixelFormatType_420YpCbCr10BiPlanarFullRange: layout = .full10
+        default: layout = .rgb
+        }
+        func attachment(_ key: CFString) -> String? { CVBufferCopyAttachment(buffer, key, nil) as? String }
+        switch attachment(kCVImageBufferYCbCrMatrixKey) {
+        case String(kCVImageBufferYCbCrMatrix_ITU_R_601_4): (kr, kb) = (0.299, 0.114)
+        case String(kCVImageBufferYCbCrMatrix_ITU_R_2020): (kr, kb) = (0.2627, 0.0593)
+        default: break
+        }
+        switch attachment(kCVImageBufferTransferFunctionKey) {
+        case String(kCVImageBufferTransferFunction_ITU_R_2100_HLG): transfer = 1
+        case String(kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ): transfer = 2
+        default: break
+        }
+        switch attachment(kCVImageBufferColorPrimariesKey) {
+        case String(kCVImageBufferColorPrimaries_ITU_R_2020):
+            toRec709 = simd_float3x3(rows: [SIMD3(1.660491, -0.587641, -0.072850), SIMD3(-0.124550, 1.132900, -0.008349),
+                                            SIMD3(-0.018151, -0.100579, 1.118730)])
+        case String(kCVImageBufferColorPrimaries_P3_D65):
+            toRec709 = simd_float3x3(rows: [SIMD3(1.224940, -0.224940, 0), SIMD3(-0.042057, 1.042057, 0),
+                                            SIMD3(-0.019638, -0.078636, 1.098274)])
+        default: break
+        }
+    }
+
+    var planeFormats: [MTLPixelFormat] {
+        switch layout {
+        case .rgb: [.bgra8Unorm]
+        case .video8, .full8: [.r8Unorm, .rg8Unorm]
+        case .video10, .full10: [.r16Unorm, .rg16Unorm]
+        }
+    }
+
+    func uniforms(uv: Affine2D, mirror: Bool) -> KadrDecodeUniforms {
+        // Code values as the texture unit returns them. 10-bit samples sit in the high bits of 16.
+        let (black, white, center, chroma): (Double, Double, Double, Double) = switch layout {
+        case .video8: (16.0 / 255, 235.0 / 255, 128.0 / 255, 224.0 / 255)
+        case .full8: (0, 1, 128.0 / 255, 1)
+        case .video10: (64 * 64 / 65535, 940 * 64 / 65535, 512 * 64 / 65535, 896 * 64 / 65535)
+        case .full10: (0, 1023 * 64 / 65535, 512 * 64 / 65535, 1023 * 64 / 65535)
+        case .rgb: (0, 1, 0, 1)
+        }
+        let y = 1 / (white - black)
+        let c = 1 / chroma
+        let kg = 1 - kr - kb
+        let matrix = simd_float3x3(columns: (
+            SIMD3(Float(y), Float(y), Float(y)),
+            SIMD3(0, Float(-2 * kb * (1 - kb) / kg * c), Float(2 * (1 - kb) * c)),
+            SIMD3(Float(2 * (1 - kr) * c), Float(-2 * kr * (1 - kr) / kg * c), 0)))
+        var uniforms = KadrDecodeUniforms()
+        uniforms.uvMatrix = SIMD4(Float(uv.a), Float(uv.b), Float(uv.c), Float(uv.d))
+        uniforms.uvOffset = SIMD2(Float(uv.tx), Float(uv.ty))
+        uniforms.yuvToRGB = matrix
+        uniforms.yuvOffset = SIMD3(Float(black), Float(center), Float(center))
+        uniforms.toRec709 = toRec709
+        uniforms.transfer = transfer
+        uniforms.isRGB = layout == .rgb ? 1 : 0
+        uniforms.mirrorEdges = mirror ? 1 : 0
+        return uniforms
+    }
+}

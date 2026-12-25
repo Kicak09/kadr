@@ -1,0 +1,94 @@
+import SwiftUI
+
+struct AudioTabView: View {
+    @Environment(AppState.self) private var state
+    @State private var isPickingMic = false
+
+    var body: some View {
+        voice
+        external
+        ducking
+        InspectorSection(title: L.Audio.library) {
+            Button { state.sheet = .audioLibrary } label: { Label(L.Audio.libraryOpen, systemImage: "music.note.list").frame(maxWidth: .infinity) }.buttonStyle(.studioPrimary)
+            ForEach(state.document.audioClips.filter { $0.lane != .sfx }) { clip in
+                ParameterSlider(title: "\(L.Audio.lane(clip.lane)): \(clip.asset.title)", value: Binding(
+                    get: { state.document.audioClips.first { $0.id == clip.id }?.volume ?? clip.volume },
+                    set: { value in state.edit("volume-\(clip.id)") { $0.audioClips.update(clip.id) { $0.volume = value } } }),
+                    range: 0...1, format: ParameterSlider.percent)
+            }
+        }
+        autoSFX
+        InspectorSection(title: L.Audio.beats) {
+            Button { state.detectBeats(snapCuts: false) } label: { Text(L.Audio.beatMarkers).frame(maxWidth: .infinity) }.buttonStyle(.studio)
+            Button { state.detectBeats(snapCuts: true) } label: { Text(L.Audio.beatSnap).frame(maxWidth: .infinity) }.buttonStyle(.studio)
+        }
+    }
+
+    private var voice: some View {
+        InspectorSection(title: L.Audio.voice) {
+            ToggleRow(title: L.Audio.mastering, isOn: state.binding(\.voice.masteringEnabled))
+            if state.document.voice.masteringEnabled {
+                MenuRow(title: L.Audio.preset, selection: Binding(get: { state.document.voice.preset }, set: { preset in
+                    state.edit { $0.voice.preset = preset; $0.voice.mastering = preset.settings }
+                }), options: VoicePreset.allCases, label: L.Audio.presetName)
+                ParameterSlider(title: L.Audio.noise, value: state.binding(\.voice.mastering.noiseReduction), range: 0...1, format: ParameterSlider.percent)
+                ParameterSlider(title: L.Audio.deEss, value: state.binding(\.voice.mastering.deEss), range: 0...1, format: ParameterSlider.percent)
+                ParameterSlider(title: L.Audio.ratio, value: state.binding(\.voice.mastering.compressorRatio), range: 1...6) { String(format: "%.1f:1", $0) }
+                ParameterSlider(title: L.Audio.presence, value: state.binding(\.voice.mastering.presenceDB), range: -3...6, neutral: 0) { String(format: "%+.1f dB", $0) }
+                ParameterSlider(title: L.Audio.highPass, value: state.binding(\.voice.mastering.highPassHz), range: 20...160) { String(format: "%.0f Hz", $0) }
+            }
+            ParameterSlider(title: L.Common.volume, value: state.binding(\.voice.volume), range: 0...1.5, neutral: 1, format: ParameterSlider.percent)
+        }
+    }
+
+    private var external: some View {
+        InspectorSection(title: L.Audio.external, hint: L.Audio.externalHint) {
+            if let item = state.currentVideo, let link = item.externalAudio {
+                Text(link.fileName).font(.footnote).lineLimit(1)
+                ParameterSlider(title: L.Audio.externalOffset, value: Binding(
+                    get: { state.document.media[item.id]?.externalAudio?.offset ?? link.offset },
+                    set: { value in state.edit("sync-offset") { $0.media[item.id]?.externalAudio?.offset = value } }),
+                    range: (link.offset - 0.25)...(link.offset + 0.25)) { String(format: "%.3f s", $0) }
+                    .id(link.fileName)
+                Button { state.edit { $0.media[item.id]?.externalAudio = nil } } label: { Text(L.Audio.externalRemove).frame(maxWidth: .infinity) }.buttonStyle(.studio)
+            }
+            Button { isPickingMic = true } label: { Label(L.Audio.externalAdd, systemImage: "mic").frame(maxWidth: .infinity) }
+                .buttonStyle(.studio).disabled(state.document.clips.isEmpty)
+        }
+        .fileImporter(isPresented: $isPickingMic, allowedContentTypes: [.audio]) { result in
+            if case .success(let url) = result { state.importExternalAudio(url) }
+        }
+    }
+
+    private var ducking: some View {
+        InspectorSection(title: L.Audio.ducking) {
+            ToggleRow(title: L.Audio.ducking, isOn: state.binding(\.ducking.isEnabled))
+            if state.document.ducking.isEnabled {
+                ParameterSlider(title: L.Audio.musicReduction, value: state.binding(\.ducking.musicReductionDB), range: -24...0, neutral: -12, format: ParameterSlider.decibels)
+                ParameterSlider(title: L.Audio.ambientReduction, value: state.binding(\.ducking.ambientReductionDB), range: -24...0, neutral: -8, format: ParameterSlider.decibels)
+                ParameterSlider(title: L.Audio.attack, value: state.binding(\.ducking.attackMs), range: 20...500, neutral: 120) { String(format: "%.0f ms", $0) }
+                ParameterSlider(title: L.Audio.release, value: state.binding(\.ducking.releaseMs), range: 100...2000, neutral: 650) { String(format: "%.0f ms", $0) }
+            }
+        }
+    }
+
+    private var autoSFX: some View {
+        InspectorSection(title: L.Audio.autoSFX, hint: L.Audio.autoSFXHint) {
+            ToggleRow(title: L.Audio.autoSFX, isOn: state.binding(\.sfx.isEnabled))
+            if state.document.sfx.isEnabled {
+                soundMenu(L.Audio.onOverlay, state.binding(\.sfx.overlaySound))
+                soundMenu(L.Audio.onTitle, state.binding(\.sfx.titleSound))
+                soundMenu(L.Audio.onKeyword, state.binding(\.sfx.emphasisSound))
+                soundMenu(L.Audio.onTransition, state.binding(\.sfx.transitionSound))
+                ParameterSlider(title: L.Common.volume, value: state.binding(\.sfx.volume), range: 0...1, neutral: 0.25, format: ParameterSlider.percent)
+            }
+        }
+    }
+
+    private func soundMenu(_ title: String, _ selection: Binding<String?>) -> some View {
+        let sounds = state.audioLibrary.sounds.filter { $0.lane == .sfx && $0.asset.origin == .bundled }
+        return MenuRow(title: title, selection: selection, options: [nil] + sounds.map { Optional($0.asset.id) }) { id in
+            sounds.first { $0.asset.id == id }?.asset.title ?? L.Common.none
+        }
+    }
+}

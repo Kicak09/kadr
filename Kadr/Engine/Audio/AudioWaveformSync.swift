@@ -1,0 +1,126 @@
+import Foundation
+
+struct SyncResult: Sendable, Equatable {
+    /// external time = camera time + offset
+    var offset: Double
+    /// Peak of the normalised correlation, 0...1
+    var confidence: Double
+}
+
+/// Finds the offset between the camera sound and a separate recorder (e.g. PreSonus Studio 24c)
+/// by normalised cross-correlation of their energy envelopes.
+enum AudioWaveformSync {
+    static func align(camera: EnergyEnvelope, external: EnergyEnvelope, minimumOverlap: Double = 2) -> SyncResult? {
+        guard camera.hop == external.hop, camera.rms.count > 20, external.rms.count > 20 else { return nil }
+        let a = features(camera)
+        let b = features(external)
+
+        // Coarse search over every lag at 1/8 resolution, then full resolution around the best ones.
+        let factor = 8
+        let coarseA = decimate(a, factor)
+        let coarseB = decimate(b, factor)
+        let overlap = max(4, min(Int(minimumOverlap / camera.hop), min(a.count, b.count) / 2))
+        let coarseOverlap = max(2, overlap / factor)
+        let lags = (coarseOverlap - coarseA.count)...(coarseB.count - coarseOverlap)
+        guard !lags.isEmpty else { return nil }
+        let ranked = lags.map { ($0, correlation(coarseA, coarseB, lag: $0)) }.sorted { $0.1 > $1.1 }
+
+        var best = (lag: 0, value: -1.0)
+        for (coarse, _) in ranked.prefix(6) {
+            for lag in (coarse * factor - factor)...(coarse * factor + factor) {
+                guard min(a.count, b.count - lag) - max(0, -lag) >= overlap else { continue }
+                let value = correlation(a, b, lag: lag)
+                if value > best.value { best = (lag, value) }
+            }
+        }
+        guard best.value > 0 else { return nil }
+
+        // Parabola through the peak: finer than one 10 ms hop.
+        let left = correlation(a, b, lag: best.lag - 1)
+        let right = correlation(a, b, lag: best.lag + 1)
+        let curvature = left - 2 * best.value + right
+        let shift = abs(curvature) > 1e-9 ? min(max(0.5 * (left - right) / curvature, -0.5), 0.5) : 0
+        return SyncResult(offset: (Double(best.lag) + shift) * camera.hop, confidence: min(1, best.value))
+    }
+
+    /// Log energy: two microphones at different gains still look alike.
+    private static func features(_ envelope: EnergyEnvelope) -> [Double] {
+        let floor = pow(10, envelope.percentile(0.1) / 20)
+        return envelope.rms.map { log(1 + Double($0) / max(floor * 2, 1e-5)) }
+    }
+
+    private static func decimate(_ x: [Double], _ factor: Int) -> [Double] {
+        stride(from: 0, to: x.count, by: factor).map { start in
+            let slice = x[start..<min(start + factor, x.count)]
+            return slice.reduce(0, +) / Double(slice.count)
+        }
+    }
+
+    /// Pearson correlation of a[i] with b[i + lag] over the overlap.
+    private static func correlation(_ a: [Double], _ b: [Double], lag: Int) -> Double {
+        let start = max(0, -lag)
+        let end = min(a.count, b.count - lag)
+        let n = Double(end - start)
+        guard end - start > 1 else { return -1 }
+        var sa = 0.0, sb = 0.0, saa = 0.0, sbb = 0.0, sab = 0.0
+        a.withUnsafeBufferPointer { a in
+            b.withUnsafeBufferPointer { b in
+                for i in start..<end {
+                    let x = a[i]
+                    let y = b[i + lag]
+                    sa += x; sb += y; saa += x * x; sbb += y * y; sab += x * y
+                }
+            }
+        }
+        let variance = (saa - sa * sa / n) * (sbb - sb * sb / n)
+        guard variance > 1e-12 else { return -1 }
+        let r = (sab - sa * sb / n) / variance.squareRoot()
+        // Short overlaps correlate by chance: trust them less.
+        return r * (n / (n + 100)).squareRoot()
+    }
+}
+
+/// Onsets of the music, used for markers and for cuts in rhythm.
+enum BeatDetector {
+    static func beats(in envelope: EnergyEnvelope, minimumInterval: Double = 0.28) -> [Double] {
+        let values = envelope.rms.map { log(1 + 100 * Double($0)) }
+        guard values.count > 20 else { return [] }
+        var flux = [Double](repeating: 0, count: values.count)
+        for index in 2..<values.count { flux[index] = max(0, values[index] - values[index - 2]) }
+        let window = max(4, Int(0.4 / envelope.hop))
+        var beats: [(time: Double, strength: Double)] = []
+        var sum = flux.prefix(window).reduce(0, +)
+        for index in flux.indices {
+            if index + window < flux.count { sum += flux[index + window] }
+            if index - window - 1 >= 0 { sum -= flux[index - window - 1] }
+            let count = min(flux.count - 1, index + window) - max(0, index - window) + 1
+            let threshold = sum / Double(count) * 1.8 + 0.05
+            let isPeak = flux[index] > threshold && flux[index] >= (index > 0 ? flux[index - 1] : 0)
+                && flux[index] > (index + 1 < flux.count ? flux[index + 1] : 0)
+            guard isPeak else { continue }
+            let time = Double(index) * envelope.hop
+            if let last = beats.last, time - last.time < minimumInterval {
+                if flux[index] > last.strength { beats[beats.count - 1] = (time, flux[index]) }
+            } else {
+                beats.append((time, flux[index]))
+            }
+        }
+        return beats.map(\.time)
+    }
+
+    /// Shortens clips slightly, so that their cuts land on beats. Never adds material.
+    static func snap(clips: [VideoClip], media: [UUID: MediaItem], beats: [Double], maximumTrim: Double = 0.35) -> [VideoClip] {
+        var result = clips
+        for index in result.indices.dropLast() {
+            let edl = EditDecisionList(clips: result, media: media)
+            guard let next = edl.segments.first(where: { $0.clipID == result[index + 1].id }),
+                  let last = edl.segments.last(where: { $0.clipID == result[index].id }) else { continue }
+            // The visual cut sits in the middle of a transition.
+            let cut = next.start + next.transition.duration / 2
+            guard let beat = beats.last(where: { $0 <= cut + 0.001 }), cut - beat <= maximumTrim,
+                  last.duration - (cut - beat) > 0.4 else { continue }
+            result[index].sourceEnd = last.sourceEnd - (cut - beat)
+        }
+        return result
+    }
+}

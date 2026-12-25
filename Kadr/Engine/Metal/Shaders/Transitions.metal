@@ -1,0 +1,50 @@
+#include "ShaderFunctions.h"
+
+// Same order as TransitionKind in TimelineModels.swift.
+enum TransitionIndex : uint { cutKind = 0, filmDissolve = 1, lumaFade = 2, softFilmFlash = 3, gentleZoom = 4, whipPan = 5 };
+
+/// All transitions mix light, not gamma-encoded values: a dissolve never dips into muddy grey.
+kernel void transitionBlend(texture2d<float, access::sample> outgoing [[texture(0)]],
+                            texture2d<float, access::sample> incoming [[texture(1)]],
+                            texture2d<float, access::write> output [[texture(2)]],
+                            constant KadrTransitionUniforms &u [[buffer(0)]],
+                            uint2 gid [[thread_position_in_grid]]) {
+    float2 uv = (float2(gid) + 0.5) / float2(output.get_width(), output.get_height());
+    float p = saturate(u.progress);
+    float3 result;
+
+    if (u.kind == whipPan) {
+        // Both frames travel together; the blur along the velocity comes from motionBlur before this pass.
+        float x = uv.x + p;
+        result = x < 1.0 ? outgoing.sample(linearSampler, float2(x, uv.y)).rgb
+                         : incoming.sample(linearSampler, float2(x - 1.0, uv.y)).rgb;
+    } else {
+        float3 a = outgoing.sample(linearSampler, uv).rgb;
+        float3 b = incoming.sample(linearSampler, uv).rgb;
+        switch (u.kind) {
+            case filmDissolve:
+                result = mix(a, b, p);
+                break;
+            case lumaFade: {
+                // The new image arrives through its own highlights first, with a wide feather.
+                float key = saturate(linearToSrgb(float3(luminance(b))).r);
+                const float feather = 0.45;
+                float edge = (1.0 - key) * (1.0 - feather);
+                result = mix(a, b, smoothstep(edge, edge + feather, p));
+                break;
+            }
+            case softFilmFlash: {
+                // Warm additive light, strongest at the cut, spreading from the brighter parts.
+                float3 base = mix(a, b, smoothstep(0.35, 0.65, p));
+                float flash = pow(sin(p * M_PI_F), 3.0);
+                float vignette = 1.0 - 0.45 * length((uv - 0.5) * float2(min(u.aspect, 1.0), min(1.0 / u.aspect, 1.0)));
+                result = base * (1.0 + flash * 1.1) + float3(1.0, 0.78, 0.48) * flash * 0.55 * vignette;
+                break;
+            }
+            default:  // cut and gentleZoom, whose scale and radial blur are applied before this pass
+                result = mix(a, b, smoothstep(0.2, 0.8, p));
+                break;
+        }
+    }
+    output.write(float4(result, 1.0), gid);
+}

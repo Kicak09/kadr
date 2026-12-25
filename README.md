@@ -1,0 +1,53 @@
+# Kadr
+
+Prywatne studio montażu i napisów na iPada. Reels, Shorts, TikTok i YouTube. Działa offline: bez kont, kluczy API i telemetrii. Sieć jest potrzebna raz, do pobrania modelu mowy WhisperKit.
+
+Swift 6, SwiftUI, Metal, Vision, AVFoundation. Wymaga iPadOS 17 lub nowszego. Projektowane pod iPad Air M2 (8 GB) i materiał z iPhone'a 13.
+
+## Jak zbudować .ipa bez Maca
+
+1. Na GitHubie otwórz **Actions → Build Unsigned IPA → Run workflow**.
+2. Po zakończeniu pobierz artefakt **Kadr-ipa** i rozpakuj go. W środku jest `Kadr.ipa`.
+3. Zainstaluj [Sideloadly](https://sideloadly.io) na Windowsie, podłącz iPada kablem, przeciągnij `Kadr.ipa` i zaloguj się swoim Apple ID.
+4. Na iPadzie: **Ustawienia → Ogólne → VPN i zarządzanie urządzeniem** → zaufaj swojemu Apple ID. Włącz też **Prywatność i ochrona → Tryb dewelopera**.
+
+Z darmowym Apple ID aplikacja działa 7 dni, potem trzeba ją wgrać ponownie. Projekty zostają, jeśli wgrywasz ją na poprzednią wersję.
+
+> Workflow uruchamia się tylko ręcznie albo po dodaniu taga `v*`. W prywatnym repozytorium minuty macOS liczą się 10-krotnie.
+
+## Własne zmiany z Windowsa
+
+```bash
+git clone https://github.com/Kicak09/kadr.git
+```
+
+```bash
+git add -A && git commit -m "Opis zmiany" && git push
+```
+
+Na Macu: `brew install xcodegen && xcodegen generate && open Kadr.xcodeproj`.
+
+## Pierwsza rolka
+
+1. **Szablon Rolki**: wybierz przepis, wrzuć ujęcia do slotów, naciśnij „Zbuduj podgląd”.
+2. **Napisy i Tekst**: „Transkrybuj” albo „Import / wklej”. Dotknij słowa, żeby wyciąć je z filmu.
+3. **Auto-Look**: aplikacja ogląda 6 kadrów i proponuje kolor.
+4. **Eksport**: HEVC lub H.264, 1080p lub 4K, napisy `.srt` / `.vtt`, lista cięć `.fcpxml`.
+
+Skróty: Spacja odtwarza, `S` dzieli, `X` lub Backspace usuwa, `M` stawia znacznik, `⌘Z` / `⇧⌘Z` cofa i ponawia.
+Na osi czasu palec przewija 1:1, a Apple Pencil cztery razy wolniej, klatka po klatce.
+
+## Budowa kodu
+
+| Folder | Co tam jest |
+| --- | --- |
+| `Kadr/Models` | Dokument projektu i przepisy. Typy wartościowe, cofanie to stos kopii. |
+| `Kadr/Engine/Timeline` | Lista cięć (EDL) i kompozycja. Cięcia nie zmieniają oryginałów. |
+| `Kadr/Engine/Metal` | Jeden potok obrazu dla podglądu i eksportu, więc oba wyglądają tak samo. |
+| `Kadr/Engine/Audio` | Mastering głosu, ducking, pętle, synchronizacja z mikrofonem zewnętrznym. |
+| `Kadr/Engine/Transcript` | WhisperKit, import napisów, dopasowanie wklejonego tekstu, pauzy. |
+| `Kadr/UI` | Interfejs. Wszystkie teksty są w `UI/Localization/L10n.swift`. |
+
+Eksport jest w SDR Rec.709. Materiał Dolby Vision / HLG jest mapowany tonalnie. Żeby zachować oryginalny Dolby Vision, użyj „Audio Passthrough Remux”.
+
+Czcionki: SIL Open Font License, licencje w `Kadr/Resources/Fonts/Licenses`. Dźwięki: [AUDIO_SOURCES.md](AUDIO_SOURCES.md).

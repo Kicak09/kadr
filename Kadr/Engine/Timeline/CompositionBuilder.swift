@@ -1,0 +1,266 @@
+import AVFoundation
+
+/// Loaded properties of a media file. Loading is asynchronous and slow, so results are kept.
+actor MediaAssetCache {
+    static let shared = MediaAssetCache()
+
+    struct Entry: @unchecked Sendable {
+        var asset: AVURLAsset
+        var video: AVAssetTrack?
+        var videoEnd: Double
+        var audio: AVAssetTrack?
+        var audioEnd: Double
+        var geometry: SourceGeometry
+        var duration: Double
+    }
+
+    private var entries: [URL: Entry] = [:]
+
+    func entry(for url: URL) async throws -> Entry {
+        if let entry = entries[url] { return entry }
+        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let (duration, _) = try await asset.load(.duration, .isPlayable)
+        let video = try await Self.mainVideoTrack(of: asset)
+        let audio = try await asset.loadTracks(withMediaType: .audio).first
+        var geometry = SourceGeometry(naturalWidth: 0, naturalHeight: 0)
+        var videoEnd = 0.0
+        if let video {
+            let (size, transform, range) = try await video.load(.naturalSize, .preferredTransform, .timeRange)
+            geometry = SourceGeometry(naturalWidth: size.width, naturalHeight: size.height, preferredTransform: Affine2D(transform))
+            videoEnd = range.end.seconds
+        }
+        var audioEnd = 0.0
+        if let audio { audioEnd = try await audio.load(.timeRange).end.seconds }
+        let entry = Entry(asset: asset, video: video, videoEnd: videoEnd, audio: audio, audioEnd: audioEnd,
+                          geometry: geometry, duration: duration.seconds)
+        entries[url] = entry
+        return entry
+    }
+
+    /// Cinematic mode files carry a second, disabled track with the disparity map.
+    static func mainVideoTrack(of asset: AVAsset) async throws -> AVAssetTrack? {
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        for track in tracks where try await track.load(.isEnabled) { return track }
+        return tracks.first
+    }
+
+    func purge() { entries.removeAll() }
+}
+
+extension Affine2D {
+    init(_ t: CGAffineTransform) {
+        self.init(a: t.a, b: t.b, c: t.c, d: t.d, tx: t.tx, ty: t.ty)
+    }
+}
+
+/// Structure of the film: tracks and audio automation. Colours, captions and motion are not part of it,
+/// so those can change without touching the tracks.
+struct TimelineBuild: @unchecked Sendable {
+    struct Overlay {
+        var clip: OverlayClip
+        var trackID: Int32?
+        var imageURL: URL?
+        var geometry: SourceGeometry
+    }
+
+    var composition: AVComposition
+    var audioMix: AVAudioMix
+    var segments: [RenderSnapshot.Segment]
+    var overlays: [Overlay]
+    var duration: Double
+}
+
+struct RenderOptions: Equatable, Sendable {
+    var showsOriginal = false
+    var compareSplit: Double?
+}
+
+enum CompositionBuilder {
+    /// - Parameter requiresMastering: the export waits for the mastered voice; the preview uses the raw one until it is ready
+    static func build(_ document: ProjectDocument, requiresMastering: Bool) async throws -> TimelineBuild {
+        let edl = document.edl
+        guard !edl.segments.isEmpty else { throw KadrError.emptyTimeline }
+        let composition = AVMutableComposition()
+        let video = TrackAllocator(composition: composition, mediaType: .video)
+        let cache = MediaAssetCache.shared
+
+        // Main track
+        var segments: [RenderSnapshot.Segment] = []
+        for segment in edl.segments {
+            try Task.checkCancellation()
+            guard let item = document.media[segment.mediaID] else { continue }
+            let entry = try await cache.entry(for: AppFolders.media.appendingPathComponent(item.fileName))
+            guard let source = entry.video else { throw KadrError.noVideoTrack }
+            let start = CMTime.timeline(segment.start)
+            var length = CMTime.timeline(segment.end) - start
+            // The picture is often a few milliseconds shorter than the sound.
+            length = min(length, .timeline(entry.videoEnd - segment.sourceStart))
+            guard length > .zero, let track = try video.insert(source, range: CMTimeRange(start: .timeline(segment.sourceStart), duration: length), at: start) else { continue }
+            var snapped = segment
+            snapped.start = start.seconds
+            segments.append(RenderSnapshot.Segment(
+                timeline: snapped, trackID: track.trackID, geometry: entry.geometry,
+                fitsWholeFrame: document.clips.first { $0.id == segment.clipID }?.fitsWholeFrame ?? false,
+                reframePath: item.reframePath))
+        }
+
+        // Voice
+        let mixer = AudioMixerAndDucking(composition: composition)
+        let voiceSpans = edl.voiceSpans()
+        var activity: [UUID: [TimeSpan]] = [:]
+        for item in document.media.values where item.kind == .video && voiceSpans.contains(where: { $0.mediaID == item.id }) {
+            guard item.hasAudio || item.externalAudio != nil else { continue }
+            activity[item.id] = await speech(of: item)
+        }
+        for span in voiceSpans where span.volume > 0 {
+            try Task.checkCancellation()
+            guard let item = document.media[span.mediaID],
+                  let voice = try await voiceSource(for: item, span: span, document: document, requiresMastering: requiresMastering),
+                  let track = voice.entry.audio else { continue }
+            let gain = GainCurve.fades(start: span.start, end: span.end, fadeIn: span.fadeIn, fadeOut: span.fadeOut,
+                                       volume: span.volume * document.voice.volume)
+            try mixer.add(track, sourceEnd: voice.entry.audioEnd, sourceStart: span.sourceStart + voice.offset,
+                          start: span.start, duration: span.duration, gain: gain)
+        }
+
+        // Inserts
+        var overlays: [TimelineBuild.Overlay] = []
+        for clip in document.overlays.sorted(by: { $0.start < $1.start }) where clip.start < edl.duration {
+            guard let item = document.media[clip.mediaID] else { continue }
+            let url = AppFolders.media.appendingPathComponent(item.fileName)
+            if item.kind == .image {
+                overlays.append(.init(clip: clip, trackID: nil, imageURL: url,
+                                      geometry: SourceGeometry(naturalWidth: item.width, naturalHeight: item.height)))
+                continue
+            }
+            let entry = try await cache.entry(for: url)
+            guard let source = entry.video else { continue }
+            var clip = clip
+            clip.duration = min(clip.duration, entry.videoEnd - clip.sourceStart, edl.duration - clip.start)
+            let start = CMTime.timeline(clip.start)
+            let range = CMTimeRange(start: .timeline(clip.sourceStart), duration: .timeline(clip.end) - start)
+            guard range.duration > .zero, let track = try video.insert(source, range: range, at: start) else { continue }
+            overlays.append(.init(clip: clip, trackID: track.trackID, imageURL: nil, geometry: entry.geometry))
+            if clip.volume > 0, let audio = entry.audio {
+                try mixer.add(audio, sourceEnd: entry.audioEnd, sourceStart: clip.sourceStart, start: clip.start, duration: clip.duration,
+                              gain: .fades(start: clip.start, end: clip.end, fadeIn: 0.2, fadeOut: 0.25, volume: clip.volume))
+            }
+        }
+
+        // Music, ambient, SFX
+        let speech = DuckingEnvelope.timelineSpeech(spans: voiceSpans, activity: activity)
+        func ducking(_ reduction: Double) -> GainCurve {
+            guard document.ducking.isEnabled else { return GainCurve(constant: 1) }
+            return DuckingEnvelope.curve(speech: speech, duration: edl.duration, reductionDB: reduction,
+                                         attackMs: document.ducking.attackMs, releaseMs: document.ducking.releaseMs)
+        }
+        let curves: [AudioLane: GainCurve] = [.music: ducking(document.ducking.musicReductionDB),
+                                              .ambient: ducking(document.ducking.ambientReductionDB), .sfx: GainCurve(constant: 1)]
+        for clip in document.audioClips where clip.start < edl.duration && clip.volume > 0 {
+            guard let url = AudioLibraryManager.url(for: clip.asset), let entry = try? await cache.entry(for: url),
+                  let track = entry.audio, let curve = curves[clip.lane] else { continue }
+            try mixer.add(clip, source: track, sourceDuration: entry.audioEnd, filmDuration: edl.duration, ducking: curve)
+        }
+        return TimelineBuild(composition: composition, audioMix: mixer.audioMix, segments: segments, overlays: overlays, duration: edl.duration)
+    }
+
+    private static func speech(of item: MediaItem) async -> [TimeSpan] {
+        // The replaced track is cleaner than the camera sound, so prefer it.
+        if let link = item.externalAudio,
+           let spans = try? await AudioAnalyzer.shared.speech(in: AppFolders.media.appendingPathComponent(link.fileName)) {
+            return spans.map { TimeSpan(start: $0.start - link.offset, end: $0.end - link.offset) }
+        }
+        if let spans = try? await AudioAnalyzer.shared.speech(in: AppFolders.media.appendingPathComponent(item.fileName)) { return spans }
+        return SilenceDetector.speech(from: item.transcript)
+    }
+
+    private static func voiceSource(for item: MediaItem, span: VoiceSpan, document: ProjectDocument,
+                                    requiresMastering: Bool) async throws -> (entry: MediaAssetCache.Entry, offset: Double)? {
+        let cache = MediaAssetCache.shared
+        func load(_ url: URL) async throws -> MediaAssetCache.Entry {
+            let voice = document.voice
+            guard voice.masteringEnabled else { return try await cache.entry(for: url) }
+            if requiresMastering {
+                return try await cache.entry(for: AudioMasteringEngine.shared.master(url, preset: voice.preset, settings: voice.mastering))
+            }
+            return try await cache.entry(for: AudioMasteringEngine.finishedURL(for: url, preset: voice.preset, settings: voice.mastering) ?? url)
+        }
+        if let link = item.externalAudio {
+            let entry = try await load(AppFolders.media.appendingPathComponent(link.fileName))
+            // Outside of the external recording the camera sound takes over.
+            if span.sourceStart + link.offset >= 0, span.sourceEnd + link.offset <= entry.audioEnd + 0.05 { return (entry, link.offset) }
+        }
+        guard item.hasAudio else { return nil }
+        return (try await load(AppFolders.media.appendingPathComponent(item.fileName)), 0)
+    }
+
+    /// Voice files that still have to be mastered for this project.
+    static func pendingMastering(_ document: ProjectDocument) -> [URL] {
+        guard document.voice.masteringEnabled else { return [] }
+        let used = Set(document.clips.map(\.mediaID))
+        return document.media.values.filter { used.contains($0.id) }.flatMap { item -> [URL] in
+            var files: [String] = []
+            if let link = item.externalAudio { files.append(link.fileName) } else if item.hasAudio { files.append(item.fileName) }
+            return files.map { AppFolders.media.appendingPathComponent($0) }
+        }.filter { AudioMasteringEngine.finishedURL(for: $0, preset: document.voice.preset, settings: document.voice.mastering) == nil }
+    }
+
+    // MARK: Rendering description
+
+    static func snapshot(_ document: ProjectDocument, build: TimelineBuild, lut: CubeLUT?, options: RenderOptions) -> RenderSnapshot {
+        var snapshot = RenderSnapshot()
+        snapshot.segments = build.segments
+        // Layout and frame come from the live document: they need no new tracks.
+        let current = Dictionary(document.overlays.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        snapshot.overlays = build.overlays.map { overlay in
+            var clip = overlay.clip
+            if let live = current[clip.id] {
+                clip.layout = live.layout
+                clip.frame = live.frame
+            }
+            return RenderSnapshot.Overlay(clip: clip, trackID: overlay.trackID, imageURL: overlay.imageURL, geometry: overlay.geometry,
+                                          appliesLook: overlay.trackID != nil && clip.frame.appliesLook)
+        }
+        snapshot.captions = document.captionsVisible ? document.captionCues(using: document.edl) : []
+        snapshot.captionStyle = document.captionStyle
+        snapshot.titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style) }
+        snapshot.look = document.look.scaled(document.lookIntensity)
+        snapshot.lut = lut
+        snapshot.motion = MotionEvaluator(settings: document.motion)
+        snapshot.aspect = document.aspect
+        snapshot.showsOriginal = options.showsOriginal
+        snapshot.compareSplit = options.compareSplit
+        return snapshot
+    }
+
+    static func videoComposition(build: TimelineBuild, snapshot: RenderSnapshot, frameRate: Int, scale: Double) -> AVVideoComposition {
+        let composition = AVMutableVideoComposition()
+        composition.customVideoCompositorClass = FrameProcessor.self
+        composition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, frameRate)))
+        composition.renderSize = CGSize(width: Double(snapshot.aspect.canvasWidth) * scale, height: Double(snapshot.aspect.canvasHeight) * scale)
+        composition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
+        composition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
+        composition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
+
+        // One instruction per combination of tracks: only the videos on screen are decoded.
+        let end = CMTime.timeline(build.duration)
+        var edges: Set<CMTimeValue> = [0, end.value]
+        for segment in snapshot.segments {
+            edges.insert(CMTime.timeline(segment.timeline.start).value)
+            edges.insert(CMTime.timeline(segment.timeline.end).value)
+        }
+        for overlay in snapshot.overlays where overlay.trackID != nil {
+            edges.insert(CMTime.timeline(overlay.clip.start).value)
+            edges.insert(CMTime.timeline(overlay.clip.end).value)
+        }
+        let times = edges.filter { $0 >= 0 && $0 <= end.value }.sorted()
+        composition.instructions = zip(times, times.dropFirst()).map { from, to in
+            let middle = Double(from + to) / 2 / 90_000
+            var tracks = snapshot.activeSegments(at: middle).map(\.trackID)
+            tracks += snapshot.overlays.filter { middle >= $0.clip.start && middle < $0.clip.end }.compactMap(\.trackID)
+            let range = CMTimeRange(start: CMTime(value: from, timescale: 90_000), end: CMTime(value: to, timescale: 90_000))
+            return KadrInstruction(timeRange: range, trackIDs: tracks, snapshot: snapshot)
+        }
+        return composition
+    }
+}

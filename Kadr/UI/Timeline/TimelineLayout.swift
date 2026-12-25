@@ -1,0 +1,118 @@
+import CoreGraphics
+import Foundation
+
+enum TimelineLane: Int, CaseIterable, Identifiable {
+    case titles, overlays, video, voice, music, ambient, sfx
+    var id: Int { rawValue }
+
+    var baseHeight: CGFloat {
+        switch self {
+        case .video: 54
+        case .overlays: 38
+        case .voice: 32
+        default: 27
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .titles: L.Timeline.titles
+        case .overlays: L.Timeline.overlays
+        case .video: L.Timeline.video
+        case .voice: L.Audio.voice
+        case .music: L.Timeline.music
+        case .ambient: L.Timeline.ambient
+        case .sfx: L.Timeline.sfx
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .titles: "textformat"
+        case .overlays: "rectangle.on.rectangle"
+        case .video: "film"
+        case .voice: "waveform"
+        case .music: "music.note"
+        case .ambient: "cloud.rain"
+        case .sfx: "sparkle"
+        }
+    }
+
+    init(_ lane: AudioLane) {
+        self = switch lane {
+        case .music: .music
+        case .ambient: .ambient
+        case .sfx: .sfx
+        }
+    }
+}
+
+/// A selectable bar on the timeline.
+struct TimelineBar: Identifiable {
+    var id: UUID
+    var lane: TimelineLane
+    var selection: TimelineSelection
+    var start: Double
+    var end: Double
+    var title: String
+}
+
+/// Time to points and back. The playhead stays in the middle and the film moves under it.
+struct TimelineLayout {
+    static let rulerHeight: CGFloat = 22
+    static let gap: CGFloat = 3
+
+    var size: CGSize
+    var headerWidth: CGFloat
+    var pointsPerSecond: Double
+    var currentTime: Double
+
+    var playheadX: CGFloat { headerWidth + (size.width - headerWidth) / 2 }
+    var visible: TimeSpan { TimeSpan(start: time(at: headerWidth), end: time(at: size.width)) }
+
+    func x(_ time: Double) -> CGFloat { playheadX + CGFloat((time - currentTime) * pointsPerSecond) }
+    func time(at x: CGFloat) -> Double { currentTime + Double(x - playheadX) / pointsPerSecond }
+
+    private var heightScale: CGFloat {
+        let total = TimelineLane.allCases.reduce(0) { $0 + $1.baseHeight }
+        let free = size.height - Self.rulerHeight - Self.gap * CGFloat(TimelineLane.allCases.count + 1)
+        return min(max(free / total, 0.7), 1.35)
+    }
+
+    func rows() -> [(lane: TimelineLane, y: CGFloat, height: CGFloat)] {
+        var y = Self.rulerHeight + Self.gap
+        return TimelineLane.allCases.map { lane in
+            let height = lane.baseHeight * heightScale
+            defer { y += height + Self.gap }
+            return (lane, y, height)
+        }
+    }
+
+    func row(_ lane: TimelineLane) -> (y: CGFloat, height: CGFloat) {
+        let row = rows()[lane.rawValue]
+        return (row.y, row.height)
+    }
+
+    func rect(_ bar: TimelineBar) -> CGRect {
+        let row = row(bar.lane)
+        return CGRect(x: x(bar.start), y: row.y, width: max(4, CGFloat((bar.end - bar.start) * pointsPerSecond)), height: row.height)
+    }
+}
+
+extension ProjectDocument {
+    func timelineBars(edl: EditDecisionList, audioLength: (AudioClip) -> Double) -> [TimelineBar] {
+        var bars: [TimelineBar] = clips.compactMap { clip in
+            let pieces = edl.segments.filter { $0.clipID == clip.id }
+            guard let first = pieces.first, let last = pieces.last else { return nil }
+            return TimelineBar(id: clip.id, lane: .video, selection: .clip(clip.id), start: first.start, end: last.end, title: media[clip.mediaID]?.title ?? "")
+        }
+        bars += overlays.map { TimelineBar(id: $0.id, lane: .overlays, selection: .overlay($0.id), start: $0.start, end: $0.end, title: media[$0.mediaID]?.title ?? "") }
+        bars += titles.map { TimelineBar(id: $0.id, lane: .titles, selection: .title($0.id), start: $0.start, end: $0.start + $0.duration, title: $0.text) }
+        bars += audioClips.map { clip in
+            let length = audioLength(clip)
+            let end = clip.duration.map { clip.start + $0 } ?? (clip.loops ? edl.duration : min(clip.start + length, max(edl.duration, clip.start + 0.1)))
+            return TimelineBar(id: clip.id, lane: TimelineLane(clip.lane), selection: .audio(clip.id), start: clip.start, end: max(end, clip.start + 0.1), title: clip.asset.title)
+        }
+        return bars
+    }
+}

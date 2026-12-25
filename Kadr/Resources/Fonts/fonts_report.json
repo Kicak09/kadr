@@ -1,0 +1,232 @@
+[
+  {
+    "family": "Cormorant Garamond",
+    "file": "CormorantGaramond.ttf",
+    "ok": true,
+    "bytes": 1195560,
+    "familyName": "Cormorant Garamond",
+    "postScriptName": "CormorantGaramond-Light",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Cormorant Garamond",
+    "file": "CormorantGaramond-Italic.ttf",
+    "ok": true,
+    "bytes": 715644,
+    "familyName": "Cormorant Garamond",
+    "postScriptName": "CormorantGaramond-LightItalic",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "EB Garamond",
+    "file": "EBGaramond.ttf",
+    "ok": true,
+    "bytes": 851176,
+    "familyName": "EB Garamond",
+    "postScriptName": "EBGaramond-Regular",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "EB Garamond",
+    "file": "EBGaramond-Italic.ttf",
+    "ok": true,
+    "bytes": 754468,
+    "familyName": "EB Garamond",
+    "postScriptName": "EBGaramond-Italic",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Playfair Display",
+    "file": "PlayfairDisplay.ttf",
+    "ok": true,
+    "bytes": 300724,
+    "familyName": "Playfair Display",
+    "postScriptName": "PlayfairDisplay-Regular",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Playfair Display",
+    "file": "PlayfairDisplay-Italic.ttf",
+    "ok": true,
+    "bytes": 278688,
+    "familyName": "Playfair Display",
+    "postScriptName": "PlayfairDisplay-Italic",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Libre Baskerville",
+    "file": "LibreBaskerville.ttf",
+    "ok": true,
+    "bytes": 171900,
+    "familyName": "Libre Baskerville",
+    "postScriptName": "LibreBaskerville-Regular",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Libre Baskerville",
+    "file": "LibreBaskerville-Italic.ttf",
+    "ok": true,
+    "bytes": 167456,
+    "familyName": "Libre Baskerville",
+    "postScriptName": "LibreBaskerville-Italic",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Instrument Serif",
+    "file": "InstrumentSerif.ttf",
+    "ok": true,
+    "bytes": 70012,
+    "familyName": "Instrument Serif",
+    "postScriptName": "InstrumentSerif-Regular",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Instrument Serif",
+    "file": "InstrumentSerif-Italic.ttf",
+    "ok": true,
+    "bytes": 71592,
+    "familyName": "Instrument Serif",
+    "postScriptName": "InstrumentSerif-Italic",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Fraunces",
+    "file": "Fraunces.ttf",
+    "ok": true,
+    "bytes": 360440,
+    "familyName": "Fraunces",
+    "postScriptName": "Fraunces-9ptBlack",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Fraunces",
+    "file": "Fraunces-Italic.ttf",
+    "ok": true,
+    "bytes": 414904,
+    "familyName": "Fraunces",
+    "postScriptName": "Fraunces-9ptBlackItalic",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Noto Serif",
+    "file": "NotoSerif.ttf",
+    "ok": true,
+    "bytes": 1887192,
+    "familyName": "Noto Serif",
+    "postScriptName": "NotoSerif-Regular",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Vollkorn",
+    "file": "Vollkorn.ttf",
+    "ok": true,
+    "bytes": 577864,
+    "familyName": "Vollkorn",
+    "postScriptName": "Vollkorn-Regular",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Vollkorn",
+    "file": "Vollkorn-Italic.ttf",
+    "ok": true,
+    "bytes": 441264,
+    "familyName": "Vollkorn",
+    "postScriptName": "Vollkorn-Italic",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Inter",
+    "file": "Inter.ttf",
+    "ok": true,
+    "bytes": 876576,
+    "familyName": "Inter",
+    "postScriptName": "Inter-Regular",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Plus Jakarta Sans",
+    "file": "PlusJakartaSans.ttf",
+    "ok": true,
+    "bytes": 176288,
+    "familyName": "Plus Jakarta Sans",
+    "postScriptName": "PlusJakartaSans-Regular",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "DM Sans",
+    "file": "DMSans.ttf",
+    "ok": true,
+    "bytes": 240164,
+    "familyName": "DM Sans",
+    "postScriptName": "DMSans-9ptRegular",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Space Grotesk",
+    "file": "SpaceGrotesk.ttf",
+    "ok": true,
+    "bytes": 136676,
+    "familyName": "Space Grotesk",
+    "postScriptName": "SpaceGrotesk-Light",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Noto Sans",
+    "file": "NotoSans.ttf",
+    "ok": true,
+    "bytes": 2049096,
+    "familyName": "Noto Sans",
+    "postScriptName": "NotoSans-Regular",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "Caveat",
+    "file": "Caveat.ttf",
+    "ok": true,
+    "bytes": 403648,
+    "familyName": "Caveat",
+    "postScriptName": "Caveat-Regular",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "JetBrains Mono",
+    "file": "JetBrainsMono.ttf",
+    "ok": true,
+    "bytes": 187208,
+    "familyName": "JetBrains Mono",
+    "postScriptName": "JetBrainsMono-Regular",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  },
+  {
+    "family": "IBM Plex Mono",
+    "file": "IBMPlexMono.ttf",
+    "ok": true,
+    "bytes": 136704,
+    "familyName": "IBM Plex Mono",
+    "postScriptName": "IBMPlexMono-Medium",
+    "missingPolish": "",
+    "missingPunctuation": ""
+  }
+]

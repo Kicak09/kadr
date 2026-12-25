@@ -1,0 +1,159 @@
+import AVFoundation
+import Observation
+import UIKit
+
+/// Plays the edited film. The frames come from the same compositor as the export.
+@MainActor @Observable
+final class PreviewEngine {
+    private(set) var currentTime: Double = 0
+    private(set) var duration: Double = 0
+    private(set) var isPlaying = false
+    private(set) var isBuilding = false
+    private(set) var errorMessage: String?
+
+    @ObservationIgnored let player = AVPlayer()
+    @ObservationIgnored private(set) var videoOutput: AVPlayerItemVideoOutput?
+    @ObservationIgnored private var build: TimelineBuild?
+    @ObservationIgnored private var buildTask: Task<Void, Never>?
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var observers: [any NSObjectProtocol] = []
+    @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var isSeeking = false
+    @ObservationIgnored private var pendingSeek: Double?
+
+    init() {
+        player.actionAtItemEnd = .pause
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] time in
+            MainActor.assumeIsolated {
+                guard let self, self.isPlaying, !self.isSeeking else { return }
+                self.currentTime = min(max(0, time.seconds), self.duration)
+            }
+        }
+        observers.append(NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
+            let item = note.object as? AVPlayerItem
+            let identifier = item.map(ObjectIdentifier.init)
+            MainActor.assumeIsolated {
+                guard let self, identifier == self.player.currentItem.map(ObjectIdentifier.init) else { return }
+                self.isPlaying = false
+                self.currentTime = self.duration
+            }
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
+            MetalContext.shared?.flushTextureCache()
+            Task { await AudioAnalyzer.shared.purge() }
+        })
+    }
+
+    // MARK: Transport
+
+    func togglePlayback() { isPlaying ? pause() : play() }
+
+    func play() {
+        guard build != nil, duration > 0 else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        if currentTime >= duration - 0.05 { seek(to: 0) }
+        isPlaying = true
+        player.play()
+    }
+
+    func pause() {
+        isPlaying = false
+        player.pause()
+    }
+
+    /// Frame-exact. While a seek is running only the newest target is kept, so scrubbing stays fluid.
+    func seek(to time: Double) {
+        let target = min(max(0, time), duration)
+        currentTime = target
+        guard !isSeeking else {
+            pendingSeek = target
+            return
+        }
+        performSeek(target)
+    }
+
+    private func performSeek(_ time: Double) {
+        isSeeking = true
+        player.seek(to: .timeline(min(time, max(0, duration - 0.02))), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.isSeeking = false
+                if let next = self.pendingSeek {
+                    self.pendingSeek = nil
+                    self.performSeek(next)
+                }
+            }
+        }
+    }
+
+    // MARK: Content
+
+    /// New tracks. Short edits in a row are merged into one rebuild.
+    func rebuild(_ document: ProjectDocument, lut: CubeLUT?, options: @escaping @MainActor () -> RenderOptions) {
+        buildTask?.cancel()
+        refreshTask?.cancel()
+        guard !document.clips.isEmpty else {
+            pause()
+            player.replaceCurrentItem(with: nil)
+            build = nil
+            videoOutput = nil
+            duration = 0
+            currentTime = 0
+            isBuilding = false
+            return
+        }
+        isBuilding = true
+        buildTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(120))
+                let build = try await CompositionBuilder.build(document, requiresMastering: false)
+                try Task.checkCancellation()
+                self?.install(build, document: document, lut: lut, options: options())
+            } catch is CancellationError {
+                return
+            } catch {
+                self?.isBuilding = false
+                self?.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func install(_ build: TimelineBuild, document: ProjectDocument, lut: CubeLUT?, options: RenderOptions) {
+        self.build = build
+        duration = build.duration
+        currentTime = min(currentTime, duration)
+        isBuilding = false
+        errorMessage = nil
+        let item = AVPlayerItem(asset: build.composition)
+        item.audioMix = build.audioMix
+        item.videoComposition = videoComposition(build, document, lut, options)
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferMetalCompatibilityKey as String: true,
+        ])
+        item.add(output)
+        videoOutput = output
+        player.replaceCurrentItem(with: item)
+        isSeeking = false
+        pendingSeek = nil
+        performSeek(currentTime)
+        if isPlaying { player.play() }
+    }
+
+    /// Colours, captions, motion or layout changed: the tracks stay, only the description is replaced.
+    func refresh(_ document: ProjectDocument, lut: CubeLUT?, options: RenderOptions) {
+        guard let build, !isBuilding else { return }
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(25))
+            guard !Task.isCancelled, let self, let item = self.player.currentItem else { return }
+            item.videoComposition = self.videoComposition(build, document, lut, options)
+            if !self.isPlaying { self.seek(to: self.currentTime) }
+        }
+    }
+
+    private func videoComposition(_ build: TimelineBuild, _ document: ProjectDocument, _ lut: CubeLUT?, _ options: RenderOptions) -> AVVideoComposition {
+        let snapshot = CompositionBuilder.snapshot(document, build: build, lut: lut, options: options)
+        return CompositionBuilder.videoComposition(build: build, snapshot: snapshot, frameRate: document.frameRate, scale: 1)
+    }
+}

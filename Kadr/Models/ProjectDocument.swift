@@ -1,0 +1,220 @@
+import Foundation
+
+/// The whole project. A value type, so undo is a stack of copies.
+struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
+    var id = UUID()
+    var name: String
+    var createdAt = Date()
+    var modifiedAt = Date()
+    var aspect: AspectPreset = .reels
+    var frameRate: Int = 30
+    var recipeID: String = "igMinimal"
+
+    var media: [UUID: MediaItem] = [:]
+    var clips: [VideoClip] = []
+    var overlays: [OverlayClip] = []
+    var titles: [TitleClip] = []
+    var audioClips: [AudioClip] = []
+    var markers: [TimelineMarker] = []
+    var slots: [ReelSlot] = []
+
+    var look: LookParameters
+    /// 0...1, strength of the look as a whole
+    var lookIntensity: Double = 1
+    var captionStyle: CaptionStyle
+    var titleStyle: CaptionStyle
+    var captionsVisible = true
+    var motion: MotionSettings
+    var pauses: PauseSettings
+    var voice = VoiceSettings()
+    var ducking: DuckingSettings
+    var sfx: AutoSFXSettings
+    var overlayFrame: OverlayFrameStyle
+    var overlayLayout: OverlayLayout
+    var fillerWords: [String] = FillerDetector.defaultPolishFillers
+
+    init(name: String, recipe: EditingRecipePreset = .igMinimal) {
+        self.name = name
+        look = recipe.look
+        captionStyle = recipe.captionStyle
+        titleStyle = recipe.titleStyle
+        motion = recipe.motion
+        pauses = recipe.pauses
+        ducking = recipe.ducking
+        sfx = recipe.sfx
+        overlayFrame = recipe.overlayFrame
+        overlayLayout = recipe.overlayLayout
+        slots = recipe.slots
+        recipeID = recipe.id
+    }
+
+    var edl: EditDecisionList { EditDecisionList(clips: clips, media: media) }
+
+    func captionCues(using edl: EditDecisionList) -> [CaptionCue] {
+        CaptionBuilder.cues(from: edl.captionWords(media: media), maxWords: captionStyle.maxWordsPerCue,
+                            maxCharacters: aspect.isVertical ? 38 : 64)
+    }
+
+    // MARK: Recipes
+
+    /// Applies a full recipe. Footage, cuts, overlays and manual sounds stay; sounds suggested by the
+    /// previous recipe are replaced.
+    mutating func apply(_ recipe: EditingRecipePreset, catalog: [AudioAssetRef.ID: AudioAssetRef]) {
+        recipeID = recipe.id
+        look = recipe.look
+        lookIntensity = 1
+        captionStyle = recipe.captionStyle
+        titleStyle = recipe.titleStyle
+        motion = recipe.motion
+        pauses = recipe.pauses
+        ducking = recipe.ducking
+        sfx = recipe.sfx
+        overlayFrame = recipe.overlayFrame
+        overlayLayout = recipe.overlayLayout
+        for index in clips.indices.dropFirst() { clips[index].transition = recipe.motion.defaultTransition }
+        for index in overlays.indices { overlays[index].frame = recipe.overlayFrame }
+
+        // Keep the footage already placed in slots.
+        let assigned = slots.map(\.mediaID)
+        slots = recipe.slots
+        for index in slots.indices where index < assigned.count { slots[index].mediaID = assigned[index] }
+
+        audioClips.removeAll { $0.isAutomatic && $0.lane != .sfx }
+        if let id = recipe.ambientSound, let asset = catalog[id] {
+            audioClips.append(AudioClip(lane: .ambient, asset: asset, volume: recipe.ambientVolume,
+                                        fadeIn: 1.2, fadeOut: 2, loops: true, isAutomatic: true))
+        }
+        if let id = recipe.musicSound, let asset = catalog[id] {
+            audioClips.append(AudioClip(lane: .music, asset: asset, volume: recipe.musicVolume,
+                                        fadeIn: 1.5, fadeOut: 2.5, loops: true, isAutomatic: true))
+        }
+    }
+
+    /// Current settings as a reusable recipe.
+    func makeRecipe(named name: String) -> EditingRecipePreset {
+        let ambient = audioClips.first { $0.lane == .ambient && $0.asset.origin == .bundled }
+        let music = audioClips.first { $0.lane == .music && $0.asset.origin == .bundled }
+        var emptySlots = slots
+        for index in emptySlots.indices { emptySlots[index].mediaID = nil }
+        return EditingRecipePreset(
+            id: "user-\(UUID().uuidString)", name: name, summary: "Własny preset",
+            look: look.scaled(lookIntensity), captionStyle: captionStyle, titleStyle: titleStyle,
+            motion: motion, pauses: pauses,
+            ambientSound: ambient?.asset.catalogID, ambientVolume: ambient?.volume ?? 0.2,
+            musicSound: music?.asset.catalogID, musicVolume: music?.volume ?? 0.3,
+            ducking: ducking, sfx: sfx, overlayFrame: overlayFrame, overlayLayout: overlayLayout,
+            slots: emptySlots)
+    }
+
+    // MARK: Structural edits
+
+    /// Runs an edit that changes the timeline and keeps overlays, titles, sounds and markers attached
+    /// to the picture they were placed on.
+    mutating func editTimeline(_ change: (inout ProjectDocument) -> Void) {
+        let before = edl
+        change(&self)
+        let after = edl
+        guard before != after, before.duration > 0 else { return }
+        func moved(_ time: Double) -> Double { before.remap(time, to: after) }
+        for index in overlays.indices { overlays[index].start = moved(overlays[index].start) }
+        for index in titles.indices { titles[index].start = moved(titles[index].start) }
+        for index in markers.indices { markers[index].time = moved(markers[index].time) }
+        for index in audioClips.indices where audioClips[index].lane == .sfx {
+            audioClips[index].start = moved(audioClips[index].start)
+        }
+    }
+
+    /// Splits the clip under the playhead. Returns the new right-hand clip.
+    @discardableResult
+    mutating func split(at time: Double) -> UUID? {
+        guard let position = edl.source(at: time),
+              let index = clips.firstIndex(where: { $0.id == position.clipID }) else { return nil }
+        let clip = clips[index]
+        guard position.time - clip.sourceStart > 0.1, clip.sourceEnd - position.time > 0.1 else { return nil }
+        var right = clip
+        right.id = UUID()
+        right.sourceStart = position.time
+        right.transition = ClipTransition(kind: .cut, duration: motion.defaultTransition.duration)
+        right.audioOffset = 0
+        clips[index].sourceEnd = position.time
+        clips.insert(right, at: index + 1)
+        return right.id
+    }
+
+    mutating func setCut(_ isCut: Bool, words ids: Set<UUID>, in mediaID: UUID) {
+        editTimeline { document in
+            guard var item = document.media[mediaID] else { return }
+            for index in item.transcript.indices where ids.contains(item.transcript[index].id) {
+                item.transcript[index].isCut = isCut
+            }
+            document.media[mediaID] = item
+        }
+    }
+
+    /// Recomputes the sounds that accompany inserts, titles, emphasised words and transitions.
+    mutating func refreshAutoSFX(catalog: [AudioAssetRef.ID: AudioAssetRef]) {
+        audioClips.removeAll { $0.lane == .sfx && $0.isAutomatic }
+        guard sfx.isEnabled else { return }
+        let edl = self.edl
+        var planned: [(time: Double, sound: String)] = []
+        if let sound = sfx.overlaySound { planned += overlays.map { ($0.start, sound) } }
+        if let sound = sfx.titleSound { planned += titles.map { ($0.start, sound) } }
+        if let sound = sfx.transitionSound {
+            planned += edl.segments.filter { $0.transition.kind != .cut }.map { ($0.start, sound) }
+        }
+        if let sound = sfx.emphasisSound, captionsVisible {
+            planned += edl.captionWords(media: media).filter(\.isEmphasized).map { ($0.start, sound) }
+        }
+        var lastTime = -Double.infinity
+        for event in planned.sorted(by: { $0.time < $1.time }) where event.time < edl.duration {
+            guard event.time - lastTime >= 0.35, let asset = catalog[event.sound] else { continue }
+            audioClips.append(AudioClip(lane: .sfx, asset: asset, start: event.time, volume: sfx.volume, isAutomatic: true))
+            lastTime = event.time
+        }
+    }
+
+    // MARK: Reel template
+
+    /// Builds the timeline from the filled slots.
+    mutating func buildFromSlots() {
+        clips = []
+        overlays = []
+        titles = []
+        var pendingInserts: [(clipCount: Int, slot: ReelSlot, item: MediaItem)] = []
+        for slot in slots {
+            guard let mediaID = slot.mediaID, let item = media[mediaID] else { continue }
+            if slot.role == .insert || item.kind == .image {
+                pendingInserts.append((clips.count, slot, item))
+            } else {
+                // Spoken slots keep the whole take: the user trims by transcript later.
+                let transition = clips.isEmpty ? ClipTransition(kind: .cut, duration: motion.defaultTransition.duration)
+                                               : motion.defaultTransition
+                clips.append(VideoClip(mediaID: mediaID, sourceStart: 0, sourceEnd: item.duration, transition: transition))
+            }
+        }
+        // An insert covers the end of the clip before it, so the voice keeps going underneath.
+        let edl = self.edl
+        for insert in pendingInserts {
+            let anchor = clips.indices.contains(insert.clipCount - 1) ? clips[insert.clipCount - 1].id : clips.first?.id
+            guard let last = edl.segments.last(where: { $0.clipID == anchor }) else { continue }
+            let first = edl.segments.first { $0.clipID == anchor }?.start ?? 0
+            var length = min(insert.slot.suggestedDuration, (last.end - first) * 0.6)
+            if insert.item.kind == .video { length = min(length, insert.item.duration) }
+            overlays.append(OverlayClip(mediaID: insert.item.id, start: max(first, last.end - length - 0.4),
+                                        duration: length, layout: overlayLayout, frame: overlayFrame))
+        }
+    }
+
+    var usedFileNames: Set<String> {
+        Set(media.values.map(\.fileName) + media.values.compactMap { $0.externalAudio?.fileName })
+    }
+}
+
+extension AudioAssetRef: Identifiable {
+    var id: String { catalogID ?? path }
+    /// Bundled sounds are named after their catalogue id: "Ambient/soft_rain.wav" -> "soft_rain".
+    var catalogID: String? {
+        guard origin == .bundled, let file = path.split(separator: "/").last else { return nil }
+        return file.split(separator: ".").first.map(String.init)
+    }
+}

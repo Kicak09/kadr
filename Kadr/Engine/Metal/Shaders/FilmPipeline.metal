@@ -1,0 +1,138 @@
+#include "ShaderFunctions.h"
+
+// MARK: Primary correction
+
+static float3 whiteBalance(float3 c, float temperature, float tint) {
+    // Gains in stops per channel, then the original luminance is restored.
+    float3 gain = pow(float3(2.0), float3(0.55 * temperature + 0.18 * tint, -0.35 * tint, -0.70 * temperature + 0.18 * tint));
+    float3 balanced = c * gain;
+    float before = luminance(c);
+    return balanced * (before / max(luminance(balanced), 1e-5));
+}
+
+static float3 shadowsAndHighlights(float3 c, float shadows, float highlights) {
+    float y = sqrt(saturate(luminance(c)));  // roughly perceptual
+    float shadowMask = 1.0 - smoothstep(0.0, 0.55, y);
+    float highlightMask = smoothstep(0.45, 1.0, y);
+    return c * pow(2.0, shadows * 1.6 * shadowMask + highlights * 1.2 * highlightMask);
+}
+
+static float3 contrastAroundGrey(float3 c, float contrast) {
+    // A power around 0.18 keeps black at black and does not shift mid grey.
+    float y = max(luminance(c), 1e-5);
+    float target = 0.18 * pow(y / 0.18, contrast);
+    return c * (target / y);
+}
+
+static float3 splitTone(float3 c, float shadowWarmth, float highlightWarmth) {
+    float y = sqrt(saturate(luminance(c)));
+    float amount = shadowWarmth * (1.0 - smoothstep(0.0, 0.6, y)) + highlightWarmth * smoothstep(0.4, 1.0, y);
+    return whiteBalance(c, amount * 0.6, 0.0);
+}
+
+static float3 sampleLUT(texture3d<float, access::sample> lut, float3 color, constant KadrLookUniforms &u) {
+    float size = float(lut.get_width());
+    float3 position = saturate((color - u.lutMin) / (u.lutMax - u.lutMin));
+    // Texel centres: without this the outer half texel is clamped and black and white shift.
+    return lut.sample(linearSampler, (position * (size - 1.0) + 0.5) / size).rgb;
+}
+
+// MARK: Bloom and halation sources (quarter resolution)
+
+kernel void extractGlow(texture2d<float, access::sample> input [[texture(0)]],
+                        texture2d<float, access::write> bloom [[texture(1)]],
+                        texture2d<float, access::write> halation [[texture(2)]],
+                        constant KadrLookUniforms &u [[buffer(0)]],
+                        uint2 gid [[thread_position_in_grid]]) {
+    float2 size = float2(bloom.get_width(), bloom.get_height());
+    float2 uv = (float2(gid) + 0.5) / size;
+    float2 texel = 1.0 / float2(input.get_width(), input.get_height());
+    float gain = pow(2.0, u.exposureEV);
+    float3 taps[4];
+    taps[0] = input.sample(linearSampler, uv + texel * float2(-1, -1)).rgb * gain;
+    taps[1] = input.sample(linearSampler, uv + texel * float2(1, -1)).rgb * gain;
+    taps[2] = input.sample(linearSampler, uv + texel * float2(-1, 1)).rgb * gain;
+    taps[3] = input.sample(linearSampler, uv + texel * float2(1, 1)).rgb * gain;
+    float3 color = (taps[0] + taps[1] + taps[2] + taps[3]) * 0.25;
+
+    // Soft knee: light fades into the bloom instead of switching on.
+    const float threshold = 0.55, knee = 0.35;
+    float peak = max(color.r, max(color.g, color.b));
+    float soft = clamp(peak - threshold + knee, 0.0, 2.0 * knee);
+    soft = soft * soft / (4.0 * knee);
+    bloom.write(float4(color * max(soft, peak - threshold) / max(peak, 1e-4), 1.0), gid);
+
+    // Halation: light that passed the emulsion and came back from the film base. Only bright areas next
+    // to dark ones show it.
+    float2 reach = 3.0 / size;
+    float left = luminance(input.sample(linearSampler, uv - float2(reach.x, 0)).rgb);
+    float right = luminance(input.sample(linearSampler, uv + float2(reach.x, 0)).rgb);
+    float up = luminance(input.sample(linearSampler, uv - float2(0, reach.y)).rgb);
+    float down = luminance(input.sample(linearSampler, uv + float2(0, reach.y)).rgb);
+    float y = luminance(color);
+    float edge = smoothstep(0.08, 0.45, y - gain * min(min(left, right), min(up, down)));
+    float bright = smoothstep(0.45, 0.95, y);
+    halation.write(float4(float3(y * bright * edge), 1.0), gid);
+}
+
+// MARK: Grade
+
+kernel void filmGrade(texture2d<float, access::read> input [[texture(0)]],
+                      texture2d<float, access::sample> bloom [[texture(1)]],
+                      texture2d<float, access::sample> halation [[texture(2)]],
+                      texture3d<float, access::sample> lut [[texture(3)]],
+                      texture2d<float, access::write> output [[texture(4)]],
+                      constant KadrLookUniforms &u [[buffer(0)]],
+                      uint2 gid [[thread_position_in_grid]]) {
+    float2 uv = (float2(gid) + 0.5) / float2(output.get_width(), output.get_height());
+    float3 original = input.read(gid).rgb;
+    if (uv.x < u.compareSplit) {
+        output.write(float4(original, 1.0), gid);
+        return;
+    }
+
+    float3 c = original * pow(2.0, u.exposureEV);
+    c = whiteBalance(c, u.temperature, u.tint);
+    c = shadowsAndHighlights(c, u.shadows, u.highlights);
+    c = contrastAroundGrey(c, u.contrast);
+    c = splitTone(c, u.shadowWarmth, u.highlightWarmth);
+    c = max(mix(float3(luminance(c)), c, u.saturation), 0.0);
+
+    // Unused glow buffers are uninitialised, so they must not be read. Black and white keeps a neutral glow.
+    if (u.bloom > 0.0) {
+        float3 light = bloom.sample(linearSampler, uv).rgb;
+        c += mix(float3(luminance(light)), light, saturate(u.saturation)) * u.bloom * 0.9;
+    }
+    if (u.halation > 0.0) {
+        float3 tint = mix(float3(0.42), float3(1.0, 0.30, 0.10), saturate(u.saturation));
+        c += halation.sample(linearSampler, uv).r * tint * u.halation * 1.3;
+    }
+
+    // Optical falloff of a lens (cos^4 shape), never pure black corners.
+    float2 fromCenter = (uv - 0.5) * float2(u.aspect, 1.0) / length(float2(u.aspect, 1.0) * 0.5);
+    float cosine = 1.0 / (1.0 + dot(fromCenter, fromCenter) * 0.75);
+    c *= mix(1.0, cosine * cosine, u.vignette);
+
+    // Values above 1 must roll off before the display limits them.
+    c = mix(rollOffHighlights(c), acesFilmic(c * 0.8), u.acesMix);
+
+    float3 display = linearToSrgb(saturate(c));
+    if (u.lutMix > 0.0) {
+        display = saturate(mix(display, sampleLUT(lut, display, u), u.lutMix));
+    }
+
+    if (u.grain > 0.0) {
+        float luma = dot(display, float3(0.2126, 0.7152, 0.0722));
+        float response = clamp(4.0 * luma * (1.0 - luma) + 0.15, 0.0, 1.0);
+        float2 p = float2(gid) / u.grainScale;
+        float mono = grainNoise(p, u.frameIndex, 0) * 0.7 + grainNoise(p * 0.53 + 17.0, u.frameIndex, 1) * 0.5;
+        float3 chroma = float3(grainNoise(p + 31.0, u.frameIndex, 1), grainNoise(p + 57.0, u.frameIndex, 2),
+                               grainNoise(p + 83.0, u.frameIndex, 3));
+        display = saturate(display + mix(float3(mono), chroma, u.grainChroma) * u.grain * response * 0.16);
+    }
+
+    // Thin line at the before/after border.
+    float lineWidth = 1.5 / float(output.get_width());
+    if (u.compareSplit > 0.0 && uv.x - u.compareSplit < lineWidth) { display = float3(0.96, 0.92, 0.85); }
+    output.write(float4(srgbToLinear(display), 1.0), gid);
+}

@@ -1,0 +1,44 @@
+import Foundation
+
+/// Every folder the app writes to. Documents is visible in the Files app.
+enum AppFolders {
+    static let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    static let projects = make(documents, "Projects")
+    static let media = make(documents, "Media")
+    static let userFonts = make(documents, "UserFonts")
+    static let userAudio = make(documents, "UserAudio")
+    static let presets = make(documents, "Presets")
+    static let luts = make(documents, "LUT")
+    static let exports = make(FileManager.default.temporaryDirectory, "Exports")
+    static let models = make(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], "WhisperKit")
+    static let audioCache = make(FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0], "Audio")
+
+    private static func make(_ base: URL, _ name: String) -> URL {
+        let url = base.appendingPathComponent(name, isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    /// Copies a picked file into a folder and keeps the name readable.
+    static func importFile(_ source: URL, to folder: URL) throws -> URL {
+        let isScoped = source.startAccessingSecurityScopedResource()
+        defer { if isScoped { source.stopAccessingSecurityScopedResource() } }
+        let stem = source.deletingPathExtension().lastPathComponent
+        let suffix = source.pathExtension
+        var target = folder.appendingPathComponent(source.lastPathComponent)
+        var counter = 2
+        while FileManager.default.fileExists(atPath: target.path) {
+            target = folder.appendingPathComponent("\(stem)-\(counter)").appendingPathExtension(suffix)
+            counter += 1
+        }
+        try FileManager.default.copyItem(at: source, to: target)
+        return target
+    }
+
+    /// Safe file name from a project or preset title.
+    static func fileName(_ title: String) -> String {
+        let cleaned = title.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>\n\r")).joined(separator: "-")
+            .trimmingCharacters(in: .whitespaces)
+        return cleaned.isEmpty ? "Kadr" : String(cleaned.prefix(80))
+    }
+}

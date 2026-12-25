@@ -1,0 +1,174 @@
+import Foundation
+
+/// Half-open range in seconds.
+struct TimeSpan: Codable, Sendable, Equatable, Hashable {
+    var start: Double
+    var end: Double
+
+    var duration: Double { max(0, end - start) }
+    func contains(_ time: Double) -> Bool { time >= start && time < end }
+
+    /// Sorted, merged copy without empty spans.
+    static func union(_ spans: [TimeSpan], joiningGap: Double = 0) -> [TimeSpan] {
+        var result: [TimeSpan] = []
+        for span in spans.sorted(by: { $0.start < $1.start }) where span.end > span.start {
+            if let last = result.last, span.start <= last.end + joiningGap {
+                result[result.count - 1].end = max(last.end, span.end)
+            } else {
+                result.append(span)
+            }
+        }
+        return result
+    }
+
+    /// The parts of `self` that no cut covers.
+    func subtracting(_ cuts: [TimeSpan]) -> [TimeSpan] {
+        var result: [TimeSpan] = []
+        var cursor = start
+        for cut in TimeSpan.union(cuts) where cut.end > start && cut.start < end {
+            if cut.start > cursor { result.append(TimeSpan(start: cursor, end: cut.start)) }
+            cursor = max(cursor, cut.end)
+        }
+        if cursor < end { result.append(TimeSpan(start: cursor, end: end)) }
+        return result
+    }
+}
+
+enum SourceColorFormat: String, Codable, Sendable {
+    /// 8-bit Rec.709 / P3 iPhone video, photos
+    case sdr
+    /// Dolby Vision 8.4 base layer
+    case hlg
+    case pq
+}
+
+/// One recognised or pasted word, in the time of its source file.
+struct TranscriptWord: Codable, Sendable, Equatable, Identifiable {
+    var id = UUID()
+    var text: String
+    var start: Double
+    var end: Double
+    var isCut = false
+    var isEmphasized = false
+}
+
+/// A separately recorded voice track (e.g. PreSonus Studio 24c) that replaces the camera sound.
+struct ExternalAudioLink: Codable, Sendable, Equatable {
+    var fileName: String
+    /// external time = camera time + offset
+    var offset: Double
+    var confidence: Double
+}
+
+struct ReframeKey: Codable, Sendable, Equatable {
+    var time: Double
+    /// Subject centre in the displayed frame, 0...1, y down.
+    var x: Double
+    var y: Double
+}
+
+struct MediaItem: Codable, Sendable, Equatable, Identifiable {
+    enum Kind: String, Codable, Sendable { case video, image }
+
+    var id = UUID()
+    var kind: Kind
+    /// File inside Documents/Media.
+    var fileName: String
+    var title: String
+    var duration: Double = 0
+    /// Displayed size, after the preferred transform.
+    var width: Double = 0
+    var height: Double = 0
+    var frameRate: Double = 30
+    var colorFormat: SourceColorFormat = .sdr
+    /// Cinematic mode of iPhone 13 (1080p 30, with a disparity track)
+    var isCinematic = false
+    var hasAudio = false
+    var transcript: [TranscriptWord] = []
+    var pauseCuts: [TimeSpan] = []
+    var externalAudio: ExternalAudioLink?
+    var reframePath: [ReframeKey] = []
+
+    /// Everything removed from this source: cut words and shortened pauses.
+    var effectiveCuts: [TimeSpan] {
+        var spans = pauseCuts
+        for (index, word) in transcript.enumerated() where word.isCut {
+            // Two cut neighbours also remove the breath between them.
+            let next = index + 1 < transcript.count ? transcript[index + 1] : nil
+            let end = next.map { $0.isCut ? max(word.end, $0.start) : min(word.end, max($0.start, word.start)) }
+            spans.append(TimeSpan(start: word.start, end: end ?? word.end))
+        }
+        return TimeSpan.union(spans, joiningGap: 0.03)
+    }
+}
+
+enum TransitionKind: String, Codable, CaseIterable, Sendable, Identifiable {
+    case cut, filmDissolve, lumaFade, softFilmFlash, gentleZoom, whipPan
+    var id: String { rawValue }
+    var shaderIndex: UInt32 { UInt32(Self.allCases.firstIndex(of: self) ?? 0) }
+}
+
+struct ClipTransition: Codable, Sendable, Equatable {
+    var kind: TransitionKind = .cut
+    var duration: Double = 0.5
+}
+
+/// A piece of the main track. Word cuts and pauses are stored on the media, never here.
+struct VideoClip: Codable, Sendable, Equatable, Identifiable {
+    var id = UUID()
+    var mediaID: UUID
+    var sourceStart: Double
+    var sourceEnd: Double
+    /// Transition from the previous clip into this one.
+    var transition = ClipTransition()
+    /// Moves the audio edge against the video edge: negative = J-cut, positive = L-cut.
+    var audioOffset: Double = 0
+    var volume: Double = 1
+    var fitsWholeFrame = false
+}
+
+enum OverlayLayout: String, Codable, CaseIterable, Sendable, Identifiable {
+    case framed, fullscreen, pipTopLeading, pipTopTrailing, pipBottomLeading, pipBottomTrailing
+    case splitSide, splitStack
+
+    var id: String { rawValue }
+    var isSplit: Bool { self == .splitSide || self == .splitStack }
+    var isPiP: Bool {
+        switch self {
+        case .pipTopLeading, .pipTopTrailing, .pipBottomLeading, .pipBottomTrailing: true
+        default: false
+        }
+    }
+}
+
+struct OverlayFrameStyle: Codable, Sendable, Equatable {
+    /// Fraction of the shorter overlay edge.
+    var cornerRadius: Double = 0.05
+    var shadow: Double = 0.45
+    var hasBorder = false
+    /// Width of a framed overlay as a fraction of the canvas.
+    var scale: Double = 0.82
+    var springIn = true
+    /// Applies the colour look to video inserts as well.
+    var appliesLook = true
+}
+
+/// Screenshot, photo or B-roll above the main track (seconds on the timeline).
+struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
+    var id = UUID()
+    var mediaID: UUID
+    var start: Double
+    var duration: Double
+    var sourceStart: Double = 0
+    var layout: OverlayLayout = .framed
+    var frame = OverlayFrameStyle()
+    /// 0 = muted
+    var volume: Double = 0
+    var end: Double { start + duration }
+}
+
+struct TimelineMarker: Codable, Sendable, Equatable, Identifiable {
+    var id = UUID()
+    var time: Double
+    var title: String = ""
+}
