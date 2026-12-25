@@ -86,6 +86,21 @@ Pobrał je i przygotował `scripts/fetch_cc0_audio.py` (wybór fragmentu, wyrów
 | Słodka gitara 82 BPM | Seth_Makes_Sounds | [sweet_guitar](https://freesound.org/people/Seth_Makes_Sounds/sounds/720408/) |
 | Bez pośpiechu | Seth_Makes_Sounds | [easy_going](https://freesound.org/people/Seth_Makes_Sounds/sounds/691837/) |
 | Powolny jazz-funk | Drumartist | [slow_funk](https://freesound.org/people/Drumartist/sounds/512671/) |
+| Miękki jazz-funk | Drumartist | [soft_funk](https://freesound.org/s/512670/) |
+| Miotełki i kontrabas | tripjazz | [brush_upright](https://freesound.org/s/648744/) |
+| Gładki jazz | amandedou | [smooth_jazz](https://freesound.org/s/317673/) |
+| Trąbka i gitara nocą | GaryRea | [night_trumpet](https://freesound.org/s/730752/) |
+| Akustyczna gitara jazzowa | BaDoink | [acoustic_jazz](https://freesound.org/s/548171/) |
+| Rhodes w deszczu | modcam.music | [dusty_rhodes](https://freesound.org/s/676586/) |
+| Leniwe pianino | Bigvegie | [lazy_piano](https://freesound.org/s/695992/) |
+| Blues na Rhodesie | kasa90 | [rhodes_blues](https://freesound.org/s/162184/) |
+| Małe trio | bainmack | [short_trio](https://freesound.org/s/579700/) |
+| Pianino i kontrabas | Elmatute | [piano_bass](https://freesound.org/s/652935/) |
+| Jazzowy zespół 120 BPM | BaDoink | [jazz_band](https://freesound.org/s/519621/) |
+| Żwawy jazz 140 BPM | BaDoink | [quick_jazz](https://freesound.org/s/568773/) |
+| Bluesowa gitara | Ncone | [blues_guitar](https://freesound.org/s/721148/) |
+| Spokój w moll | MadGravityStudio | [minor_serenity](https://freesound.org/s/648639/) |
+| Noir z saksofonem | plasterbrain | [noir](https://freesound.org/s/464923/) |
 | Wesoła gitara | Seth_Makes_Sounds | [fun_guitar](https://freesound.org/people/Seth_Makes_Sounds/sounds/686611/) |
 | Ukulele | _steef | [ukulele](https://freesound.org/people/_steef/sounds/173122/) |
 | Radosny pop | Seth_Makes_Sounds | [happy_ad](https://freesound.org/people/Seth_Makes_Sounds/sounds/674939/) |

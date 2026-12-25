@@ -120,6 +120,21 @@ music|Skupienie|Lo-fi|lofi_organ|629154|Jazzowe organy
 music|Skupienie|Lo-fi|sweet_guitar|720408|Słodka gitara 82 BPM
 music|Skupienie|Lo-fi|easy_going|691837|Bez pośpiechu
 music|Skupienie|Jazz|slow_funk|512671|Powolny jazz-funk
+music|Skupienie|Jazz|soft_funk|512670|Miękki jazz-funk
+music|Skupienie|Jazz|brush_upright|648744|Miotełki i kontrabas
+music|Spokój|Jazz|smooth_jazz|317673|Gładki jazz
+music|Spokój|Jazz|night_trumpet|730752|Trąbka i gitara nocą
+music|Spokój|Jazz|acoustic_jazz|548171|Akustyczna gitara jazzowa
+music|Ciepło i nostalgia|Jazz|dusty_rhodes|676586|Rhodes w deszczu
+music|Ciepło i nostalgia|Jazz|lazy_piano|695992|Leniwe pianino
+music|Ciepło i nostalgia|Jazz|rhodes_blues|162184|Blues na Rhodesie
+music|Pogodnie|Jazz|short_trio|579700|Małe trio
+music|Pogodnie|Jazz|piano_bass|652935|Pianino i kontrabas
+music|Pogodnie|Jazz|jazz_band|519621|Jazzowy zespół 120 BPM
+music|Pogodnie|Jazz|quick_jazz|568773|Żwawy jazz 140 BPM
+music|Pogodnie|Jazz|blues_guitar|721148|Bluesowa gitara
+music|Melancholia|Jazz|minor_serenity|648639|Spokój w moll
+music|Napięcie i tajemnica|Jazz|noir|464923|Noir z saksofonem
 music|Pogodnie|Gitara|fun_guitar|686611|Wesoła gitara
 music|Pogodnie|Ukulele|ukulele|173122|Ukulele
 music|Pogodnie|Pop|happy_ad|674939|Radosny pop
@@ -289,12 +304,25 @@ def write_sources(catalog: list[dict]) -> None:
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    # "--add search.json": only the sounds that are not in the catalogue yet, described by a saved answer of a
+    # search with the filter license:"Creative Commons 0".
+    saved = Path(sys.argv[2]) if len(sys.argv) == 3 and sys.argv[1] == "--add" else None
     key = os.environ.get("FREESOUND_API_KEY", "").strip()
-    if not key:
+    if not key and not saved:
         print("Brak klucza. Ustaw zmienną FREESOUND_API_KEY w terminalu (opis na początku skryptu).", file=sys.stderr)
         return 2
     rows = [line.split("|") for line in SELECTION.strip().splitlines()]
-    sounds = describe(key, [int(row[4]) for row in rows])
+    path = OUT / "catalog.json"
+    previous = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    order = [row[3] for row in rows]
+    if saved:
+        known = {entry["id"] for entry in previous if "author" in entry}
+        rows = [row for row in rows if row[3] not in known]
+        wanted = {int(row[4]) for row in rows}
+        sounds = {s["id"]: {"license": "publicdomain/zero", "url": f"https://freesound.org/s/{s['id']}/", **s}
+                  for s in json.loads(saved.read_text(encoding="utf-8")) if s["id"] in wanted}
+    else:
+        sounds = describe(key, [int(row[4]) for row in rows])
 
     def work(row: list[str]) -> dict | None:
         kind, mood, category, name, number, title = row
@@ -317,8 +345,9 @@ def main() -> int:
         concurrent.futures.wait([pool.submit(download, sound) for sound in sounds.values()])
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         recorded = [entry for entry in pool.map(work, rows) if entry]
-    path = OUT / "catalog.json"
-    previous = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    if saved:
+        recorded += [entry for entry in previous if "author" in entry]
+        recorded.sort(key=lambda entry: order.index(entry["id"]) if entry["id"] in order else len(order))
     replaced = {entry["id"] for entry in recorded}
     for entry in previous:
         if entry["id"] in replaced and entry["file"].endswith(".wav"):
@@ -331,8 +360,8 @@ def main() -> int:
             file.unlink()
     path.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     write_sources(catalog)
-    print(f"\n{len(recorded)} z {len(rows)} nagrań gotowych.")
-    return 0 if len(recorded) == len(rows) else 1
+    print(f"\n{len(recorded)} z {len(order)} nagrań gotowych.")
+    return 0 if len(recorded) == len(order) else 1
 
 
 if __name__ == "__main__":
