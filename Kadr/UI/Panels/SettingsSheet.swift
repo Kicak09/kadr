@@ -10,6 +10,11 @@ struct SettingsSheet: View {
     @State private var unused = 0
     @State private var asksAboutUnused = false
 
+    private static func details(_ project: AppState.ProjectSummary) -> String {
+        let date = project.modifiedAt.formatted(.dateTime.day().month().hour().minute())
+        return "\(TimeFormat.ruler(project.duration)) · \(date)"
+    }
+
     var body: some View {
         @Bindable var state = state
         NavigationStack {
@@ -22,7 +27,7 @@ struct SettingsSheet: View {
                                 ProjectPicture(item: project.picture)
                                 VStack(alignment: .leading) {
                                     Text(project.name).foregroundStyle(StudioTheme.text)
-                                    Text(TimeFormat.ruler(project.duration) + " · " + project.modifiedAt.formatted(.dateTime.day().month().hour().minute())).font(.caption).foregroundStyle(StudioTheme.secondary)
+                                    Text(Self.details(project)).font(.caption).foregroundStyle(StudioTheme.secondary)
                                 }
                                 Spacer()
                                 if project.id == state.document.id { Image(systemName: "checkmark") }

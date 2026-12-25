@@ -120,10 +120,13 @@ struct MultiTrackTimelineView: View {
     /// Snaps to the playhead, cuts and markers within 8 points, otherwise to whole frames.
     private func snapped(_ time: Double, _ drag: DragState, except own: Double? = nil) -> Double {
         // The film before the gesture: its cuts do not move away while the finger moves.
-        let targets = ([0, drag.startTime] + drag.base.edl.segments.map(\.start) + drag.base.markers.map(\.time)).filter { own == nil || abs($0 - (own ?? 0)) > 0.001 }
+        var targets: [Double] = [0, drag.startTime]
+        targets += drag.base.edl.segments.map(\.start)
+        targets += drag.base.markers.map(\.time)
+        if let own { targets.removeAll { abs($0 - own) <= 0.001 } }
         let rate = Double(max(1, state.document.frameRate))
-        guard let nearest = targets.min(by: { abs($0 - time) < abs($1 - time) }), abs(nearest - time) * pointsPerSecond < 8 else { return (time * rate).rounded() / rate }
-        return nearest
+        let nearest: Double = targets.min { abs($0 - time) < abs($1 - time) } ?? 0
+        return abs(nearest - time) * pointsPerSecond < 8 ? nearest : (time * rate).rounded() / rate
     }
 
     private func move(_ bar: TimelineBar, by seconds: Double, _ drag: DragState) {
