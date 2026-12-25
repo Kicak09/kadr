@@ -34,8 +34,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # speech: real transcription with the real models
-        task: [app, tests, speech]
+        # selfcheck: the slowest test on its own; speech: real transcription with the real models
+        task: [app, tests, selfcheck, speech]
     runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 45
     steps:
@@ -63,7 +63,7 @@ jobs:
         run: xcodegen generate
 
       - name: Tests
-        if: matrix.task == 'tests'
+        if: matrix.task == 'tests' || matrix.task == 'selfcheck'
         env:
           TEST_RUNNER_KADR_SCREENSHOTS: ${{ runner.temp }}/screenshots
         run: |
@@ -88,8 +88,9 @@ jobs:
               done
             done ) &
           trap 'kill %1' EXIT
+          ONLY=${{ matrix.task == 'selfcheck' && '-only-testing' || '-skip-testing' }}
           xcodebuild test -project Kadr.xcodeproj -scheme Kadr -destination "platform=iOS Simulator,id=$DEVICE" \
-            -derivedDataPath build/DerivedData -skipMacroValidation -skipPackagePluginValidation \
+            "$ONLY:KadrTests/ExportPipelineTests/testSelfCheck" -derivedDataPath build/DerivedData -skipMacroValidation -skipPackagePluginValidation \
             -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|warning: .*Kadr/|Test Case.*(passed|failed|skipped)|^CHECK|Executed|\*\* " || {
               echo "::group::End of the log"; tail -80 "$RUNNER_TEMP/test.log"; echo "::endgroup::"; exit 1; }
