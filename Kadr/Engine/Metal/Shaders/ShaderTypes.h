@@ -16,6 +16,8 @@ typedef uint32_t KadrUInt;
 typedef struct {
     simd_float4 uvMatrix;       // a, b, c, d
     simd_float2 uvOffset;       // tx, ty
+    simd_float4 steadyMatrix;   // texture to stabilized texture
+    simd_float2 steadyOffset;
     simd_float3x3 yuvToRGB;
     simd_float3 yuvOffset;
     simd_float3x3 toRec709;

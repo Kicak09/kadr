@@ -8,13 +8,9 @@ struct ReelTemplateBuilderView: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                Text(L.Reel.title).font(.system(size: 14, weight: .semibold))
-                Picker(L.Presets.title, selection: Binding(get: { state.currentRecipe.id }, set: { id in
+                MenuPicker(title: L.Presets.title, selection: Binding(get: { state.currentRecipe.id }, set: { id in
                     if let recipe = state.recipes.first(where: { $0.id == id }) { state.applyRecipe(recipe) }
-                })) {
-                    ForEach(state.recipes) { Text($0.name).tag($0.id) }
-                }
-                .fixedSize()
+                }), options: state.recipes.map(\.id)) { id in state.recipes.first { $0.id == id }?.name ?? "" }
                 Spacer(minLength: 4)
                 if let id = state.currentRecipe.ambientSound, let sound = state.audioLibrary.sounds.first(where: { $0.asset.id == id }) {
                     Button { state.audioLibrary.togglePlayback(sound) } label: {

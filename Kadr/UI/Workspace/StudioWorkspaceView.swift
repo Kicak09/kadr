@@ -63,6 +63,7 @@ private struct PreviewArea: View {
                     if state.showsSafeZones { SafeZoneOverlay(aspect: state.document.aspect) }
                     TransformGestureLayer()
                     CompareSplitHandle()
+                    ObjectSelectionLayer()
                     if state.preview.isBuilding { ProgressView().controlSize(.large) }
                     if let error = state.preview.errorMessage {
                         Text(error).font(.callout).padding(16).background(StudioTheme.panel, in: RoundedRectangle(cornerRadius: StudioTheme.radius)).padding()

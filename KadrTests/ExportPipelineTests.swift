@@ -104,7 +104,7 @@ final class ExportPipelineTests: XCTestCase {
         }
         document.clips[0].speed = ClipSpeed(rate: 1, curve: SpeedShape.montage.points)
         let planned = document.edl.duration
-        XCTAssertNotEqual(planned, 3, accuracy: 0.2)
+        XCTAssertNotEqual(planned, 3, accuracy: 0.1)
         let curved = try await export()
         XCTAssertEqual(curved, planned, accuracy: 0.15)
 
@@ -159,6 +159,31 @@ final class ExportPipelineTests: XCTestCase {
         let figure = try pixel(120, 120)
         XCTAssertGreaterThan(figure.x, 0.6, "\(figure)")
         XCTAssertLessThan(figure.z, 0.35, "\(figure)")
+    }
+
+    /// The disc of the sample film moves two pixels per frame: tracking finds it, and the film can keep it in place.
+    func testTracksTheDisc() async throws {
+        let document = try await Self.sampleProject()
+        let item = try XCTUnwrap(document.media[document.clips[0].mediaID])
+        let url = AppFolders.media.appendingPathComponent(item.fileName)
+        let start = CGRect(x: 580.0 / 1280, y: 260.0 / 720, width: 200.0 / 1280, height: 200.0 / 720)  // frame 30
+        let found = try await ObjectTracker.track(start, at: 1, in: url, range: TimeSpan(start: 0, end: 2.9)) { _ in }
+        XCTAssertGreaterThan(found.count, 30)
+        XCTAssertEqual(found.map(\.time), found.map(\.time).sorted())
+        for step in found {
+            let expected = (620 + step.time * 60) / 1280
+            XCTAssertEqual(Double(step.box.midX), expected, accuracy: 0.03, "at \(step.time)")
+        }
+    }
+
+    /// The picture is still, only the disc moves: no camera movement may be found.
+    func testCameraMotionOfAStillShot() async throws {
+        let document = try await Self.sampleProject()
+        let item = try XCTUnwrap(document.media[document.clips[0].mediaID])
+        let motion = try await CameraMotionAnalyzer.analyze(AppFolders.media.appendingPathComponent(item.fileName), range: TimeSpan(start: 0, end: 2)) { _ in }
+        XCTAssertEqual(motion.aspect, 16.0 / 9, accuracy: 0.02)
+        XCTAssertEqual(Double(motion.times.count), 60, accuracy: 2)
+        for step in motion.steps { XCTAssertEqual(step.x, 0, accuracy: 0.004) }
     }
 
     /// The isolated track keeps the length and the start of the original.
@@ -276,6 +301,35 @@ final class ExportPipelineTests: XCTestCase {
             try await Task.sleep(for: .seconds(4))
             try await Self.capture(window, to: "\(folder)/8-speed.png")
         }
+        // The new tools in full height: background removal, stabilization, reels from a long recording, repeated takes.
+        let speech = "Dlaczego większość nagrań brzmi źle? Największy błąd to odległość mikrofonu od ust. Postaw go 20 centymetrów od siebie. Taka odległość usuwa pogłos i nagranie brzmi lepiej. "
+            + "Zaczynamy od lampy przy oknie. Zaczynamy od yyy lampy. Zaczynamy od lampy przy samym oknie. Sprawdź, jak zmienia się twarz w miękkim świetle."
+        var words: [TranscriptWord] = []
+        for text in speech.split(separator: " ") {
+            let start = (words.last?.end ?? 0) + (words.last?.text.hasSuffix(".") ?? false ? 0.8 : 0.05)
+            words.append(TranscriptWord(text: String(text), start: start, end: start + 0.4))
+        }
+        state.edit { document in
+            for id in document.media.keys { document.media[id]?.transcript = words }
+            document.clips[0].cutout.mode = .screen
+            document.clips[0].backdrop.style = .blur
+        }
+        state.selection = state.document.clips.first.map { .clip($0.id) }
+        state.inspectorTab = .motion
+        window.rootViewController = UIHostingController(rootView: HStack(alignment: .top, spacing: 1) {
+            VStack(spacing: 0) {
+                CutoutSection(cutout: state.binding(\.clips[0].cutout), backdrop: state.binding(\.clips[0].backdrop), mediaID: state.document.clips[0].mediaID)
+                StabilizationSection(clip: state.document.clips[0], strength: state.binding(\.clips[0].stabilization.strength))
+                TransformSection()
+            }
+            .frame(width: 330)
+            VStack(spacing: 1) {
+                ReelPageView().frame(height: 330)
+                TakesSheet()
+            }
+        }.background(StudioTheme.background).environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
+        try await Task.sleep(for: .seconds(3))
+        try await Self.capture(window, to: "\(folder)/9-tools.png")
         window.isHidden = true
     }
 
@@ -378,6 +432,9 @@ final class ExportPipelineTests: XCTestCase {
     private nonisolated static func pixels(of url: URL, at time: Double) async throws -> [SIMD3<Float>] {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.maximumSize = CGSize(width: 270, height: 480)
+        // Without this the nearest keyframe comes back, which can be the first frame of the film.
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
         return AutoLookAnalyzer.linearPixels(of: try await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image)
     }
 

@@ -71,6 +71,8 @@ enum L {
         static var syncing: String { tr("jobs.syncing", "Synchronizuję dźwięk") }
         static var highlights: String { tr("jobs.highlights", "Szukam najlepszych fragmentów") }
         static var reels: String { tr("jobs.reels", "Tworzę rolki") }
+        static var tracking: String { tr("jobs.tracking", "Śledzę obiekt") }
+        static var stabilizing: String { tr("jobs.stabilizing", "Mierzę ruch kamery") }
         static var beats: String { tr("jobs.beats", "Szukam rytmu") }
         static var exporting: String { tr("jobs.exporting", "Eksportuję") }
     }
@@ -109,6 +111,23 @@ enum L {
         static var previousFrame: String { tr("preview.previousFrame", "Poprzednia klatka") }
         static var nextFrame: String { tr("preview.nextFrame", "Następna klatka") }
         static var play: String { tr("preview.play", "Odtwórz lub zatrzymaj") }
+    }
+
+    enum Tracking {
+        static var stabilization: String { tr("tracking.stabilization", "Stabilizacja") }
+        static var stabilize: String { tr("tracking.stabilize", "Uspokój obraz") }
+        static var strength: String { tr("tracking.strength", "Siła") }
+        static func crop(_ percent: Int) -> String { tr("tracking.crop", "Kadr przybliżony o %ld%%, żeby ukryć ruchome brzegi.", percent) }
+        static var attach: String { tr("tracking.attach", "Przyklej do obiektu") }
+        static var position: String { tr("tracking.position", "Podążaj za położeniem") }
+        static var positionAndSize: String { tr("tracking.positionAndSize", "Podążaj za położeniem i rozmiarem") }
+        static var reframe: String { tr("tracking.reframe", "Śledź wskazany obiekt") }
+        static var draw: String { tr("tracking.draw", "Obrysuj obiekt palcem") }
+        static var outside: String { tr("tracking.outside", "Ramka jest poza obrazem. Obrysuj coś, co widać w filmie.") }
+        static var notVisible: String { tr("tracking.notVisible", "Ustaw głowicę na momencie, w którym widać ten element.") }
+        static var lost: String { tr("tracking.lost", "Nie da się śledzić tego obiektu. Obrysuj wyraźniejszy fragment.") }
+        static var done: String { tr("tracking.done", "Gotowe. Możesz to cofnąć.") }
+        static func partly(_ seconds: Double) -> String { tr("tracking.partly", "Obiekt był widoczny przez %.1f s. Potem zostaje ostatnie położenie.", seconds) }
     }
 
     enum Cutout {

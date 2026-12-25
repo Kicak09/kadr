@@ -43,6 +43,13 @@ struct SourceGeometry: Sendable, Equatable {
         return (xs.min()!, ys.min()!, xs.max()! - xs.min()!, ys.max()! - ys.min()!)
     }
 
+    /// Texture position (0...1) to the position in the upright frame (0...1).
+    func displayedPoint(texture: (x: Double, y: Double)) -> (x: Double, y: Double) {
+        let bounds = displayedBounds
+        let point = preferredTransform.apply(texture.x * naturalWidth, texture.y * naturalHeight)
+        return ((point.x - bounds.x) / max(bounds.width, 1e-9), (point.y - bounds.y) / max(bounds.height, 1e-9))
+    }
+
     var displayedSize: (width: Double, height: Double) { (displayedBounds.width, displayedBounds.height) }
 
     /// Maps a point of the target area (0...1, y down) to the texture (0...1, y down).

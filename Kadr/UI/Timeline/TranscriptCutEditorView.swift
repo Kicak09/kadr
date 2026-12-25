@@ -39,9 +39,8 @@ struct TranscriptCutEditorView: View {
             .frame(maxWidth: 270)
             let sources = mediaInOrder
             if sources.count > 1 {
-                Picker(L.Transcript.source, selection: Binding(get: { state.transcriptItem?.id }, set: { state.transcriptMediaID = $0 })) {
-                    ForEach(sources) { Text($0.title).tag(Optional($0.id)) }
-                }
+                MenuPicker(title: L.Transcript.source, selection: Binding(get: { state.transcriptItem?.id }, set: { state.transcriptMediaID = $0 }),
+                           options: sources.map { Optional($0.id) }) { id in sources.first { $0.id == id }?.title ?? "" }
                 .frame(maxWidth: 160)
             }
             Spacer(minLength: 4)
@@ -173,8 +172,7 @@ private struct PauseBar: View {
     var body: some View {
         let pauses = state.document.pauses
         HStack(spacing: 8) {
-            Text("\(L.Transcript.pauses) \(String(format: "%.2f", pauses.threshold)) s").font(.footnote).monospacedDigit().foregroundStyle(StudioTheme.secondary).lineLimit(1)
-            Slider(value: state.binding(\.pauses.threshold), in: 0.2...1.5).frame(minWidth: 80).accessibilityLabel(L.Transcript.pauses)
+            ParameterSlider(title: L.Transcript.pauses, value: state.binding(\.pauses.threshold), range: 0.2...1.5) { String(format: "%.2f s", $0) }
             Button(L.Transcript.dynamic) { select(.dynamic) }.buttonStyle(.studio(active: pauses == .dynamic))
             Button(L.Transcript.natural) { select(.natural) }.buttonStyle(.studio(active: pauses == .natural))
             Button(L.Transcript.apply) { state.applyPauses() }.buttonStyle(.studioPrimary)

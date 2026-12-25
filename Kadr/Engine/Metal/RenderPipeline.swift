@@ -91,9 +91,10 @@ final class RenderPipeline {
                 continue
             }
             lastFrames[segment.trackID] = frame
-            let placement = snapshot.showsOriginal ? .identity : segment.transform.value(at: segment.timeline.map.source(at: max(0, time - segment.timeline.start)))
-            let uv = placement.matrix(aspect: aspect).inverse.then(sourceTransform(segment, time: time, aspect: aspect, region: split, snapshot: snapshot))
-            try decode(frame, uv: uv, mirror: !segment.fitsWholeFrame && !placement.movesPicture, opacity: placement.opacity, into: target, encoder: encoder, retained: &retained)
+            let place = segment.placement(at: time, aspect: aspect, region: split, motion: snapshot.motion, showsOriginal: snapshot.showsOriginal)
+            let placement = place.frame
+            let uv = place.texture
+            try decode(frame, uv: place.uv, steady: place.steady, mirror: !segment.fitsWholeFrame && !placement.movesPicture, opacity: placement.opacity, into: target, encoder: encoder, retained: &retained)
             var layer = target
             if !snapshot.showsOriginal {
                 if segment.cutout.isActive {
@@ -180,18 +181,6 @@ final class RenderPipeline {
         }
     }
 
-    private func sourceTransform(_ segment: RenderSnapshot.Segment, time: Double, aspect: Double,
-                                 region: CGRect, snapshot: RenderSnapshot) -> Affine2D {
-        let local = max(0, time - segment.timeline.start)
-        let zoom = snapshot.showsOriginal ? 1 : snapshot.motion.zoom(segmentIndex: segment.timeline.index, local: local, duration: segment.timeline.duration)
-        let focus = MotionEvaluator.focus(in: segment.reframePath, at: segment.timeline.map.source(at: local))
-        let regionAspect = aspect * region.width / region.height
-        let uv = segment.geometry.textureTransform(aspect: regionAspect, fits: segment.fitsWholeFrame, zoom: zoom, focus: focus)
-        // Canvas point -> point inside the region left for the main track -> texture.
-        return Affine2D.translation(-region.minX, -region.minY)
-            .then(.scale(1 / region.width, 1 / region.height)).then(uv)
-    }
-
     /// Part of the canvas left for the main track while a split-screen insert is on.
     private func splitRegion(overlays: [RenderSnapshot.Overlay], time: Double, snapshot: RenderSnapshot) -> CGRect {
         guard let overlay = overlays.last(where: { $0.clip.layout.isSplit }) else { return CGRect(x: 0, y: 0, width: 1, height: 1) }
@@ -215,7 +204,7 @@ final class RenderPipeline {
         dispatch(.decodeFrame, [placeholder, placeholder, target], size: target, encoder: encoder)
     }
 
-    private func decode(_ buffer: CVPixelBuffer, uv: Affine2D, mirror: Bool, opacity: Double = 1, into target: any MTLTexture,
+    private func decode(_ buffer: CVPixelBuffer, uv: Affine2D, steady: Affine2D = .identity, mirror: Bool, opacity: Double = 1, into target: any MTLTexture,
                         encoder: any MTLComputeCommandEncoder, retained: inout [CVMetalTexture]) throws {
         let color = FrameColor(buffer: buffer)
         let formats = color.planeFormats
@@ -228,6 +217,8 @@ final class RenderPipeline {
         }
         var uniforms = color.uniforms(uv: uv, mirror: mirror)
         uniforms.opacity = Float(opacity)
+        uniforms.steadyMatrix = SIMD4(Float(steady.a), Float(steady.b), Float(steady.c), Float(steady.d))
+        uniforms.steadyOffset = SIMD2(Float(steady.tx), Float(steady.ty))
         encoder.setBytes(&uniforms, length: MemoryLayout<KadrDecodeUniforms>.stride, index: 0)
         dispatch(.decodeFrame, [planes[0], planes.count > 1 ? planes[1] : planes[0], target], size: target, encoder: encoder)
     }
@@ -664,6 +655,7 @@ struct FrameColor {
             SIMD3(0, Float(-2 * kb * (1 - kb) / kg * c), Float(2 * (1 - kb) * c)),
             SIMD3(Float(2 * (1 - kr) * c), Float(-2 * kr * (1 - kr) / kg * c), 0)))
         var uniforms = KadrDecodeUniforms()
+        uniforms.steadyMatrix = SIMD4(1, 0, 0, 1)
         uniforms.uvMatrix = SIMD4(Float(uv.a), Float(uv.b), Float(uv.c), Float(uv.d))
         uniforms.uvOffset = SIMD2(Float(uv.tx), Float(uv.ty))
         uniforms.yuvToRGB = matrix

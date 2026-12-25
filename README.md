@@ -29,10 +29,18 @@ Na Macu: `brew install xcodegen && xcodegen generate && open Kadr.xcodeproj`.
 
 ## Pierwsza rolka
 
-1. **Szablon Rolki**: wybierz przepis, wrzuć ujęcia do slotów, naciśnij „Zbuduj podgląd”.
-2. **Napisy i Tekst**: „Transkrybuj” albo „Import / wklej”. Dotknij słowa, żeby wyciąć je z filmu.
-3. **Auto-Look**: aplikacja ogląda 6 kadrów i proponuje kolor.
+1. **Rolka → Szablon rolki**: wybierz przepis, wrzuć ujęcia do slotów, naciśnij „Zbuduj podgląd”.
+2. **Tekst**: „Transkrybuj” albo „Import / wklej”. Dotknij słowa, żeby wyciąć je z filmu.
+3. **Kolor**: wybierz look albo Auto-Look, który ogląda 6 kadrów i proponuje kolor.
 4. **Eksport**: HEVC lub H.264, 1080p lub 4K, napisy `.srt` / `.vtt`, lista cięć `.fcpxml`.
+
+## Co jeszcze potrafi
+
+- **Rolka → Z długiego nagrania**: wybiera z transkrypcji fragmenty na osobne pionowe rolki.
+- **Tekst → Powtórki**: znajduje zdania powiedziane kilka razy i zostawia najlepsze ujęcie.
+- **Ruch** (po zaznaczeniu klipu): tempo z krzywą, klatki kluczowe, stabilizacja, wycinanie osoby, zielony ekran, tło pod spodem.
+- **Przyklej do obiektu**: tytuł lub nakładka podąża za tym, co obrysujesz palcem w podglądzie.
+- **Dźwięk → Izolacja głosu**: oddziela mowę od ulicy, wentylatora i pogłosu.
 
 Skróty: Spacja odtwarza, `S` dzieli, `X` lub Backspace usuwa, `M` stawia znacznik, `⌘Z` / `⇧⌘Z` cofa i ponawia.
 Na osi czasu palec przewija 1:1, a Apple Pencil cztery razy wolniej, klatka po klatce.

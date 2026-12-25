@@ -12,6 +12,28 @@ struct RenderSnapshot: Sendable {
         var cutout = Cutout()
         var backdrop = Backdrop()
         var backdropURL: URL?
+        var stabilizer: StabilizedPath?
+
+        /// Canvas position to texture position: once for the visible area, and once with the steadied sampling.
+        struct Placement {
+            var frame: FrameTransform
+            var uv: Affine2D
+            var steady: Affine2D
+            var texture: Affine2D { uv.then(steady) }
+        }
+
+        func placement(at time: Double, aspect: Double, region: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), motion: MotionEvaluator, showsOriginal: Bool = false) -> Placement {
+            let local = max(0, time - timeline.start)
+            let source = timeline.map.source(at: local)
+            let frame = showsOriginal ? FrameTransform.identity : transform.value(at: source)
+            let zoom = showsOriginal ? 1 : motion.zoom(segmentIndex: timeline.index, local: local, duration: timeline.duration)
+            let uv = geometry.textureTransform(aspect: aspect * region.width / region.height, fits: fitsWholeFrame, zoom: zoom,
+                                               focus: MotionEvaluator.focus(in: reframePath, at: source))
+            // Canvas point -> point inside the region left for the main track -> texture.
+            let placed = frame.matrix(aspect: aspect).inverse
+                .then(.translation(-region.minX, -region.minY)).then(.scale(1 / region.width, 1 / region.height)).then(uv)
+            return Placement(frame: frame, uv: placed, steady: showsOriginal ? .identity : stabilizer?.texture(at: source) ?? .identity)
+        }
     }
 
     struct Overlay: Sendable {

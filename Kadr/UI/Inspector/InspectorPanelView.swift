@@ -47,6 +47,7 @@ private struct SelectionInspector: View {
             if let index = state.document.clips.firstIndex(where: { $0.id == id }) {
                 clip(state.document.clips[index], index)
                 SpeedSection(clip: state.document.clips[index])
+                StabilizationSection(clip: state.document.clips[index], strength: bind(\.clips, state.document.clips[index], \.stabilization.strength))
                 CutoutSection(cutout: bind(\.clips, state.document.clips[index], \.cutout), backdrop: bind(\.clips, state.document.clips[index], \.backdrop), mediaID: state.document.clips[index].mediaID)
             }
         case .overlay(let id):

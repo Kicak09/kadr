@@ -129,6 +129,7 @@ struct VideoClip: Codable, Sendable, Equatable, Identifiable {
     var transform = TransformTrack()
     var cutout = Cutout()
     var backdrop = Backdrop()
+    var stabilization = Stabilization()
 }
 
 enum OverlayLayout: String, Codable, CaseIterable, Sendable, Identifiable {

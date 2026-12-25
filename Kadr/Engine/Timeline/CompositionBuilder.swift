@@ -215,6 +215,7 @@ enum CompositionBuilder {
                 segment.transform = live.transform
                 segment.cutout = live.cutout
                 segment.backdrop = live.backdrop
+                segment.stabilizer = StabilizerCache.shared.path(for: live.stabilization)
                 segment.backdropURL = live.backdrop.pictureID.flatMap { document.media[$0] }.map { AppFolders.media.appendingPathComponent($0.fileName) }
             }
             return segment

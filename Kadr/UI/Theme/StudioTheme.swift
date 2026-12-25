@@ -245,14 +245,43 @@ struct MenuRow<Value: Hashable, Options: RandomAccessCollection>: View where Opt
         HStack {
             Text(title).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
             Spacer()
+            MenuPicker(title: title, selection: $selection, options: options, label: label)
+        }
+        .frame(minHeight: 32)
+    }
+}
+
+/// Menu with the chosen value in the type size of the studio; the system picker ignores fonts.
+struct MenuPicker<Value: Hashable, Options: RandomAccessCollection>: View where Options.Element == Value {
+    let title: String
+    @Binding var selection: Value
+    let options: Options
+    let label: (Value) -> String
+
+    var body: some View {
+        Menu {
             Picker(title, selection: $selection) {
                 ForEach(Array(options), id: \.self) { Text(label($0)).tag($0) }
             }
-            .labelsHidden()
-            .tint(StudioTheme.text)
-            .fixedSize()
+        } label: {
+            MenuLabel(text: label(selection))
         }
+        .accessibilityLabel(title)
+        .accessibilityValue(label(selection))
+    }
+}
+
+struct MenuLabel: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(text).font(.system(size: 12)).lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(StudioTheme.secondary)
+        }
+        .foregroundStyle(StudioTheme.text)
         .frame(minHeight: 32)
+        .contentShape(Rectangle())
     }
 }
 

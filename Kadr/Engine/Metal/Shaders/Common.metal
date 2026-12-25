@@ -22,7 +22,7 @@ kernel void decodeFrame(texture2d<float, access::sample> plane0 [[texture(0)]],
             return;
         }
     }
-    uv = mirrorToEdge(uv);
+    uv = mirrorToEdge(applyAffine(u.steadyMatrix, u.steadyOffset, uv));
 
     float3 rgb;
     float alpha = 1.0;

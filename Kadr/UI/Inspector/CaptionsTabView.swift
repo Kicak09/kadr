@@ -73,18 +73,20 @@ struct CaptionsTabView: View {
         HStack {
             Text(title).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
             Spacer()
-            Picker(title, selection: selection) {
-                ForEach(FontCategory.allCases) { category in
-                    let fonts = state.fonts.filter { $0.category == category }
-                    if !fonts.isEmpty {
-                        Section(L.Captions.category(category)) {
-                            ForEach(fonts) { font in Text(font.file == nil ? "\(font.id) (\(L.Captions.missing))" : font.id).tag(font.id) }
+            Menu {
+                Picker(title, selection: selection) {
+                    ForEach(FontCategory.allCases) { category in
+                        let fonts = state.fonts.filter { $0.category == category }
+                        if !fonts.isEmpty {
+                            Section(L.Captions.category(category)) {
+                                ForEach(fonts) { font in Text(font.file == nil ? "\(font.id) (\(L.Captions.missing))" : font.id).tag(font.id) }
+                            }
                         }
                     }
                 }
-            }
-            .labelsHidden()
-            .tint(StudioTheme.text)
+            } label: { MenuLabel(text: selection.wrappedValue) }
+                .accessibilityLabel(title)
+                .accessibilityValue(selection.wrappedValue)
         }
     }
 

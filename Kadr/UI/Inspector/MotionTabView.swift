@@ -39,6 +39,8 @@ struct MotionTabView: View {
         }
         InspectorSection(title: L.Motion.reframe, hint: L.Motion.reframeHint) {
             Button { state.autoReframe() } label: { Text(L.Motion.reframe).frame(maxWidth: .infinity) }.buttonStyle(.studio).disabled(state.document.clips.isEmpty)
+            Button { state.chooseObject(for: .reframe) } label: { Text(L.Tracking.reframe).frame(maxWidth: .infinity) }.buttonStyle(.studio)
+                .disabled(state.document.clips.isEmpty || state.job != nil)
             if let item = state.currentVideo, !item.reframePath.isEmpty {
                 Button(L.Common.reset) { state.edit { $0.media[item.id]?.reframePath = [] } }.buttonStyle(.studio)
             }

@@ -22,6 +22,10 @@ struct TransformSection: View {
                 } label: { Text(L.Transform.moves).frame(maxWidth: .infinity) }
                     .menuStyle(.button)
                     .buttonStyle(.studio)
+                switch state.selection {
+                case .overlay, .title: AttachButton()
+                case .clip, .audio, nil: EmptyView()
+                }
                 ParameterSlider(title: L.Transform.scale, value: bind(\.scale, track, time), range: 0.1...4, neutral: 1, isCentered: true, format: ParameterSlider.percent)
                 ParameterSlider(title: L.Transform.x, value: bind(\.x, track, time), range: -1...1, neutral: 0)
                 ParameterSlider(title: L.Transform.y, value: bind(\.y, track, time), range: -1...1, neutral: 0)

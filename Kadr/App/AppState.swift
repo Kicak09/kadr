@@ -45,6 +45,8 @@ final class AppState {
     let audioLibrary = AudioLibraryManager()
 
     var selection: TimelineSelection?
+    /// Set while the user draws a box around an object in the preview.
+    var tracking: TrackingGoal?
     var page = WorkspacePage.edit {
         didSet { if page != oldValue { arrangePanels() } }
     }
