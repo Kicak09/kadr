@@ -90,7 +90,7 @@ jobs:
           xcodebuild test -project Kadr.xcodeproj -scheme Kadr -destination "platform=iOS Simulator,id=$DEVICE" \
             -derivedDataPath build/DerivedData -skipMacroValidation -skipPackagePluginValidation \
             -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
-            2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|warning: .*Kadr/|Test Case.*(passed|failed|skipped)|Executed|\*\* " || {
+            2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|warning: .*Kadr/|Test Case.*(passed|failed|skipped)|^CHECK|Executed|\*\* " || {
               echo "::group::End of the log"; tail -80 "$RUNNER_TEMP/test.log"; echo "::endgroup::"; exit 1; }
 
       - name: Screenshots in the log

@@ -190,8 +190,10 @@ final class ExportPipelineTests: XCTestCase {
     func testSelfCheck() async throws {
         final class Log { var results: [SelfCheck.Result] = [] }
         let log = Log()
-        await SelfCheck.run(ProjectDocument(name: "Pusty", recipe: .essay), speechModel: .turbo) { log.results.append($0) }
-        for result in log.results { print("CHECK \(result.state) \(result.title): \(result.detail)") }
+        await SelfCheck.run(ProjectDocument(name: "Pusty", recipe: .essay), speechModel: .turbo) { result in
+            log.results.append(result)
+            print("CHECK \(Date().formatted(date: .omitted, time: .standard)) \(result.state) \(result.title): \(result.detail)")
+        }
         XCTAssertGreaterThan(log.results.count, 9)
         let failed = log.results.filter { $0.state == .failed && $0.title != L.Audio.isolation }  // the simulator may lack sound isolation
         XCTAssertTrue(failed.isEmpty, failed.map { "\($0.title): \($0.detail)" }.joined(separator: "; "))
