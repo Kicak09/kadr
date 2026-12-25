@@ -8,6 +8,10 @@ struct AutoReframer: Sendable {
     var deadZone = 0.05
 
     func analyze(url: URL, duration: Double, progress: @Sendable (Double) -> Void) async throws -> [ReframeKey] {
+        try await analyze(url: url, range: TimeSpan(start: 0, end: max(0, duration - 0.05)), progress: progress)
+    }
+
+    func analyze(url: URL, range: TimeSpan, progress: @Sendable (Double) -> Void) async throws -> [ReframeKey] {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 512, height: 512)
@@ -16,10 +20,10 @@ struct AutoReframer: Sendable {
         generator.requestedTimeToleranceAfter = tolerance
 
         var keys: [ReframeKey] = []
-        let count = max(1, Int(duration / interval))
+        let count = max(1, Int(range.duration / interval))
         for index in 0...count {
             try Task.checkCancellation()
-            let time = min(Double(index) * interval, max(0, duration - 0.05))
+            let time = min(range.start + Double(index) * interval, range.end)
             if let image = try? await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image,
                let subject = Self.subject(in: image) {
                 keys.append(ReframeKey(time: time, x: subject.x, y: subject.y))

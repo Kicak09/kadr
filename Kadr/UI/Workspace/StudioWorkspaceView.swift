@@ -36,6 +36,7 @@ struct StudioWorkspaceView: View {
                 switch sheet {
                 case .autoLook: AutoLookSheet()
                 case .transcriptImport: TranscriptImportSheet()
+                case .takes: TakesSheet()
                 case .export: ExportSheet()
                 case .settings: SettingsSheet()
                 }
@@ -113,7 +114,7 @@ private struct BottomPanel: View {
             switch state.bottomMode {
             case .timeline: MultiTrackTimelineView()
             case .transcript: TranscriptCutEditorView()
-            case .reel: ReelTemplateBuilderView()
+            case .reel: ReelPageView()
             }
         }
         .background(StudioTheme.panel)

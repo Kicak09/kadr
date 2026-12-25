@@ -46,6 +46,7 @@ struct TranscriptCutEditorView: View {
             }
             Spacer(minLength: 4)
             Button(L.Transcript.fillers) { state.cutFillers() }.disabled(state.transcriptItem?.transcript.isEmpty ?? true)
+            Button(L.Takes.title) { state.sheet = .takes }.disabled(state.transcriptItem?.transcript.isEmpty ?? true)
             Button { state.sheet = .transcriptImport } label: { Text(L.Transcript.importOrPaste) }
             Button { state.transcribe() } label: { Label(L.Transcript.transcribe, systemImage: "waveform.badge.mic") }
         }

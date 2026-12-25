@@ -69,6 +69,8 @@ enum L {
         static var pauses: String { tr("jobs.pauses", "Szukam pauz") }
         static var reframing: String { tr("jobs.reframing", "Śledzę mówcę") }
         static var syncing: String { tr("jobs.syncing", "Synchronizuję dźwięk") }
+        static var highlights: String { tr("jobs.highlights", "Szukam najlepszych fragmentów") }
+        static var reels: String { tr("jobs.reels", "Tworzę rolki") }
         static var beats: String { tr("jobs.beats", "Szukam rytmu") }
         static var exporting: String { tr("jobs.exporting", "Eksportuję") }
     }
@@ -107,6 +109,38 @@ enum L {
         static var previousFrame: String { tr("preview.previousFrame", "Poprzednia klatka") }
         static var nextFrame: String { tr("preview.nextFrame", "Następna klatka") }
         static var play: String { tr("preview.play", "Odtwórz lub zatrzymaj") }
+    }
+
+    enum Highlights {
+        static var title: String { tr("highlights.title", "Z długiego nagrania") }
+        static var find: String { tr("highlights.find", "Znajdź najlepsze fragmenty") }
+        static var select: String { tr("highlights.select", "Wybierz") }
+        static var none: String { tr("highlights.none", "Nie ma tu fragmentu o tej długości. Wybierz krótszy przedział.") }
+        static var needsText: String { tr("highlights.needsText", "Fragmenty wybieram po tym, co mówisz. Najpierw zamień mowę na tekst, wszystko dzieje się na iPadzie.") }
+        static var hint: String { tr("highlights.hint", "Wskażę fragmenty z mocnym początkiem, jednym tematem i domkniętą myślą. Z każdego powstanie osobna pionowa rolka w Twoim stylu, a ten projekt zostanie bez zmian.") }
+        static func range(_ from: Int, _ to: Int) -> String { tr("highlights.range", "%ld–%ld s", from, to) }
+        static func create(_ count: Int) -> String { tr("highlights.create", "Utwórz rolki (%ld)", count) }
+        static func created(_ count: Int) -> String { tr("highlights.created", "Gotowe rolki: %ld. Są na liście projektów.", count) }
+        static func reason(_ reason: Highlight.Reason) -> String {
+            switch reason {
+            case .question: tr("highlights.question", "pytanie na start")
+            case .promise: tr("highlights.promise", "mocna zapowiedź")
+            case .number: tr("highlights.number", "konkretna liczba")
+            case .direct: tr("highlights.direct", "do widza")
+            case .lively: tr("highlights.lively", "żywy głos")
+            case .focused: tr("highlights.focused", "jeden temat")
+            case .complete: tr("highlights.complete", "domknięta myśl")
+            }
+        }
+    }
+
+    enum Takes {
+        static var title: String { tr("takes.title", "Powtórki") }
+        static var apply: String { tr("takes.apply", "Wytnij powtórki") }
+        static var keepAll: String { tr("takes.keepAll", "To nie powtórka, zostaw wszystko") }
+        static var hint: String { tr("takes.hint", "Te zdania padły więcej niż raz. Najlepsze ujęcie jest zaznaczone, dotknij innego, jeśli wolisz je.") }
+        static var none: String { tr("takes.none", "Brak zdań powiedzianych dwa razy.") }
+        static func done(_ count: Int) -> String { tr("takes.done", "Wycięte powtórki: %ld", count) }
     }
 
     enum Speed {

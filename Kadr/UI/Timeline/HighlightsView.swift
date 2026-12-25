@@ -1,0 +1,177 @@
+import SwiftUI
+
+/// "Rolka" page: fill a template, or let the app pick parts of a long recording.
+struct ReelPageView: View {
+    private enum Mode: Hashable { case highlights, template }
+    @State private var mode = Mode.highlights
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Segments(selection: $mode, options: [.highlights, .template]) { $0 == .highlights ? L.Highlights.title : L.Reel.title }.frame(width: 330)
+                Spacer()
+            }
+            .padding(.horizontal, 12).padding(.top, 8)
+            switch mode {
+            case .highlights: HighlightsView()
+            case .template: ReelTemplateBuilderView()
+            }
+        }
+    }
+}
+
+private struct HighlightsView: View {
+    private enum Length: Hashable {
+        case short, medium, long
+        var range: ClosedRange<Double> {
+            switch self {
+            case .short: 12...30
+            case .medium: 28...60
+            case .long: 55...90
+            }
+        }
+    }
+
+    @Environment(AppState.self) private var state
+    @State private var length = Length.medium
+    @State private var highlights: [Highlight] = []
+    @State private var selected: Set<Double> = []
+
+    var body: some View {
+        let item = state.transcriptItem
+        let hasWords = !(item?.transcript.isEmpty ?? true)
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Segments(selection: $length, options: [.short, .medium, .long]) { L.Highlights.range(Int($0.range.lowerBound), Int($0.range.upperBound)) }.frame(width: 270)
+                Button { find() } label: { Text(L.Highlights.find) }.buttonStyle(.studio).disabled(!hasWords)
+                Spacer(minLength: 4)
+                Button { state.createReels(highlights.filter { selected.contains($0.id) }) { state.sheet = .settings } } label: { Text(L.Highlights.create(selected.count)) }
+                    .buttonStyle(.studioPrimary).disabled(selected.isEmpty)
+            }
+            if !hasWords {
+                message(L.Highlights.needsText) {
+                    Button { state.transcribe() } label: { Text(L.Transcript.transcribe) }.buttonStyle(.studio).disabled(item == nil)
+                }
+            } else if highlights.isEmpty {
+                message(L.Highlights.hint) { EmptyView() }
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) { ForEach(highlights) { card($0, item) } }
+                }
+            }
+        }
+        .padding(12)
+        .onChange(of: item?.id) { (highlights, selected) = ([], []) }
+        .onChange(of: length) { if !highlights.isEmpty { find() } }
+    }
+
+    private func find() {
+        state.findHighlights(length: length.range) { found in
+            highlights = found
+            selected = Set(found.prefix(3).map(\.id))
+        }
+    }
+
+    private func message(_ text: String, @ViewBuilder action: () -> some View) -> some View {
+        VStack(spacing: 10) {
+            Text(text).font(.system(size: 13)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
+            action()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func card(_ highlight: Highlight, _ item: MediaItem?) -> some View {
+        let isSelected = selected.contains(highlight.id)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("\(highlight.score)").font(StudioTheme.number(18)).foregroundStyle(StudioTheme.text)
+                Spacer()
+                Text("\(TimeFormat.ruler(highlight.span.start)) · \(Int(highlight.duration.rounded())) s").font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary)
+            }
+            Text(highlight.title).font(.system(size: 14, weight: .medium)).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
+            Text(highlight.reasons.map(L.Highlights.reason).joined(separator: ", ")).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary).lineLimit(2)
+            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                Button { if let item { state.seek(toSource: highlight.span.start, of: item.id); state.preview.play() } } label: { Image(systemName: "play.fill").frame(width: 20) }
+                    .accessibilityLabel(L.Preview.play)
+                Button { if isSelected { selected.remove(highlight.id) } else { selected.insert(highlight.id) } } label: {
+                    Label(L.Highlights.select, systemImage: isSelected ? "checkmark.square.fill" : "square").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.studio(active: isSelected))
+            }
+            .buttonStyle(.studio)
+        }
+        .padding(10)
+        .frame(width: 220)
+        .frame(maxHeight: .infinity)
+        .background(StudioTheme.bar, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+        .overlay(RoundedRectangle(cornerRadius: StudioTheme.radius).strokeBorder(isSelected ? StudioTheme.accent : StudioTheme.hairline))
+    }
+}
+
+/// Repeated sentences with the suggested take marked.
+struct TakesSheet: View {
+    @Environment(AppState.self) private var state
+    @Environment(\.dismiss) private var dismiss
+    @State private var groups: [TakeGroup] = []
+    @State private var chosen: [UUID: Int] = [:]
+    @State private var skipped: Set<UUID> = []
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(groups.isEmpty ? L.Takes.none : L.Takes.hint).font(.system(size: 13)).foregroundStyle(StudioTheme.secondary)
+                    ForEach(groups) { group($0) }
+                }
+                .padding(20)
+            }
+            .background(StudioTheme.panel)
+            .navigationTitle(L.Takes.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L.Common.cancel) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L.Takes.apply) {
+                        state.keepTakes(groups.filter { !skipped.contains($0.id) }, chosen: chosen)
+                        dismiss()
+                    }
+                    .disabled(groups.count == skipped.count)
+                }
+            }
+        }
+        .onAppear { groups = state.repeatedTakes() }
+        .onDisappear { state.preview.pause() }
+    }
+
+    private func group(_ group: TakeGroup) -> some View {
+        let isSkipped = skipped.contains(group.id)
+        return VStack(alignment: .leading, spacing: 1) {
+            ForEach(Array(group.takes.enumerated()), id: \.element.id) { index, take in
+                let isKept = (chosen[group.id] ?? group.best) == index
+                HStack(spacing: 10) {
+                    Button { state.seek(toSource: take.start, of: take.mediaID); state.preview.play() } label: { Image(systemName: "play.fill") }
+                        .buttonStyle(.tool).accessibilityLabel(L.Preview.play)
+                    Button { chosen[group.id] = index } label: {
+                        HStack {
+                            Text(take.text).font(.system(size: 14)).strikethrough(!isKept && !isSkipped, color: StudioTheme.danger)
+                                .multilineTextAlignment(.leading)
+                                .foregroundStyle(isKept || isSkipped ? StudioTheme.text : StudioTheme.secondary)
+                            Spacer(minLength: 8)
+                            Text(TimeFormat.ruler(take.start)).font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary)
+                            Image(systemName: isKept ? "largecircle.fill.circle" : "circle").foregroundStyle(isKept ? StudioTheme.accent : StudioTheme.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isKept ? .isSelected : [])
+                }
+                .padding(.horizontal, 8).frame(minHeight: 44)
+                .background(StudioTheme.bar)
+            }
+            ToggleRow(title: L.Takes.keepAll, isOn: Binding(get: { isSkipped }, set: { value in if value { skipped.insert(group.id) } else { skipped.remove(group.id) } }))
+                .padding(.horizontal, 10).background(StudioTheme.bar)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: StudioTheme.radius))
+    }
+}

@@ -19,7 +19,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
 }
 
 enum ActiveSheet: String, Identifiable {
-    case autoLook, transcriptImport, export, settings
+    case autoLook, transcriptImport, takes, export, settings
     var id: String { rawValue }
 }
 
@@ -711,13 +711,13 @@ final class AppState {
 
     // MARK: Projects
 
-    private static var encoder: JSONEncoder {
+    static var encoder: JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return encoder
     }
 
-    private static func projectURL(_ id: UUID) -> URL { AppFolders.projects.appendingPathComponent(id.uuidString + ".json") }
+    static func projectURL(_ id: UUID) -> URL { AppFolders.projects.appendingPathComponent(id.uuidString + ".json") }
 
     private static func loadProject(_ id: UUID) -> ProjectDocument? {
         try? JSONDecoder().decode(ProjectDocument.self, from: Data(contentsOf: projectURL(id)))
