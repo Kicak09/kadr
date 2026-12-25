@@ -40,6 +40,7 @@ final class CaptionRenderer {
     func render(cue: CaptionCue, style: CaptionStyle, time: Double, canvasWidth: Int, canvasHeight: Int,
                 aspect: AspectPreset, motion: MotionSettings) -> CaptionBitmap? {
         guard !cue.words.isEmpty else { return nil }
+        let cue = style.cased(cue)
         let canvas = CGSize(width: canvasWidth, height: canvasHeight)
         let fontSize = CGFloat(style.size) * min(canvas.width, canvas.height)
         let maximumWidth = Self.maximumWidth(style, canvas, aspect)
@@ -79,6 +80,7 @@ final class CaptionRenderer {
     /// Resting place of the text block in canvas pixels, y down.
     func bounds(cue: CaptionCue, style: CaptionStyle, canvasWidth: Int, canvasHeight: Int, aspect: AspectPreset) -> CGRect? {
         guard !cue.words.isEmpty else { return nil }
+        let cue = style.cased(cue)
         let canvas = CGSize(width: canvasWidth, height: canvasHeight)
         let fontSize = CGFloat(style.size) * min(canvas.width, canvas.height)
         let layout = makeLayout(cue: cue, style: style, fontSize: fontSize, tracking: CGFloat(style.tracking) * fontSize, maximumWidth: Self.maximumWidth(style, canvas, aspect))
@@ -194,6 +196,8 @@ final class CaptionRenderer {
         let count = layout.words.count
         let characters = max(1, cue.words.reduce(0) { $0 + $1.text.count })
 
+        drawBoxes(layout, style: style, alpha: entrance(local) * exit, fontSize: fontSize, in: context)
+
         // Marker strokes lie under all letters, including those of neighbouring words.
         if style.animation == .markerHighlight {
             for word in layout.words where word.isDecorated {
@@ -270,6 +274,36 @@ final class CaptionRenderer {
         }
     }
 
+    /// One label per line, like strips of tape.
+    private func drawBoxes(_ layout: Layout, style: CaptionStyle, alpha: Double, fontSize: CGFloat, in context: CGContext) {
+        guard let color = style.boxColor, alpha > 0.002 else { return }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.setFillColor(cgColor(color, alpha))
+        for (baseline, words) in Dictionary(grouping: layout.words, by: \.baseline).sorted(by: { $0.key > $1.key }) {
+            let left = words.map(\.x).min() ?? 0
+            let right = words.map { $0.x + $0.width }.max() ?? 0
+            let box = CGRect(x: left - fontSize * 0.24, y: baseline - fontSize * 0.27, width: right - left + fontSize * 0.48, height: fontSize * 1.18)
+            context.addPath(CGPath(roundedRect: box, cornerWidth: fontSize * 0.07, cornerHeight: fontSize * 0.07, transform: nil))
+            context.fillPath()
+        }
+    }
+
+    /// The contour goes below the letters, so it never makes them thinner.
+    private func drawContour(_ text: NSAttributedString, at point: CGPoint, style: CaptionStyle, alpha: Double = 1, in context: CGContext) {
+        guard let width = style.outline, width > 0.001 else { return }
+        let brightness = style.textColor.red * 0.3 + style.textColor.green * 0.6 + style.textColor.blue * 0.1
+        let contour = NSMutableAttributedString(attributedString: text)
+        let all = NSRange(location: 0, length: contour.length)
+        contour.addAttribute(NSAttributedString.Key(kCTStrokeWidthAttributeName as String), value: width * 200, range: all)
+        contour.addAttribute(NSAttributedString.Key(kCTStrokeColorAttributeName as String), value: CGColor(gray: brightness > 0.45 ? 0.04 : 1, alpha: CGFloat(alpha)), range: all)
+        context.saveGState()
+        context.setLineJoin(.round)
+        context.textPosition = point
+        CTLineDraw(CTLineCreateWithAttributedString(contour), context)
+        context.restoreGState()
+    }
+
     private func rect(_ word: Word, _ fontSize: CGFloat) -> CGRect {
         CGRect(x: word.x, y: word.baseline - fontSize * 0.25, width: word.width, height: fontSize)
     }
@@ -310,7 +344,9 @@ final class CaptionRenderer {
         } else {
             context.setShadow(offset: CGSize(width: 0, height: -fontSize * 0.03), blur: fontSize * 0.22, color: CGColor(gray: 0, alpha: CGFloat(style.shadowOpacity)))
         }
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: word.word.text, attributes: attributes(word.font, tracking, cgColor(color))))
+        let text = NSAttributedString(string: word.word.text, attributes: attributes(word.font, tracking, cgColor(color)))
+        drawContour(text, at: CGPoint(x: word.x, y: word.baseline), style: style, in: context)
+        let line = CTLineCreateWithAttributedString(text)
         context.textPosition = CGPoint(x: word.x, y: word.baseline)
         CTLineDraw(line, context)
     }
@@ -318,15 +354,18 @@ final class CaptionRenderer {
     private func drawTyped(_ word: Word, visible: Double, style: CaptionStyle, tracking: CGFloat, alpha: Double, fontSize: CGFloat, in context: CGContext) {
         guard visible > 0, alpha > 0.002 else { return }
         let text = NSMutableAttributedString(string: "")
+        var written = 0
         for (index, character) in word.word.text.enumerated() {
             // Hidden letters are transparent, not absent, so nothing moves while typing.
             let shown = min(max((visible - Double(index)) / 1.6, 0), 1)
+            if shown > 0.5 { written = index + 1 }
             text.append(NSAttributedString(string: String(character), attributes: attributes(word.font, tracking, cgColor(style.textColor, shown))))
         }
         context.saveGState()
         defer { context.restoreGState() }
         context.setAlpha(CGFloat(alpha))
         context.setShadow(offset: CGSize(width: 0, height: -fontSize * 0.03), blur: fontSize * 0.22, color: CGColor(gray: 0, alpha: CGFloat(style.shadowOpacity)))
+        drawContour(text.attributedSubstring(from: NSRange(location: 0, length: String(word.word.text.prefix(written)).utf16.count)), at: CGPoint(x: word.x, y: word.baseline), style: style, in: context)
         context.textPosition = CGPoint(x: word.x, y: word.baseline)
         CTLineDraw(CTLineCreateWithAttributedString(text), context)
     }

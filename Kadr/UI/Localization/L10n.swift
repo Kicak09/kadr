@@ -218,13 +218,15 @@ enum L {
     enum Packs {
         static var title: String { tr("packs.title", "Paczki") }
         static var effects: String { tr("packs.effects", "efekty na film") }
+        static var titles: String { tr("packs.titles", "gotowe napisy") }
+        static var graphics: String { tr("packs.graphics", "grafiki") }
         static var importFile: String { tr("packs.import", "Wgraj paczkę .kadrpack") }
         static var importing: String { tr("packs.importing", "Rozpakowuję paczkę") }
-        static var hint: String { tr("packs.hint", "Paczka może mieć filtry, style, czcionki, efekty i dźwięki. Po wgraniu wszystko pojawia się na swoim miejscu. Aby usunąć paczkę, przesuń ją w lewo.") }
+        static var hint: String { tr("packs.hint", "Paczka może mieć filtry, style, gotowe napisy, grafiki, czcionki, efekty i dźwięki. Po wgraniu wszystko pojawia się na swoim miejscu. Aby usunąć paczkę, przesuń ją w lewo.") }
         static var failed: String { tr("packs.failed", "Nie udało się wgrać paczki. Plik jest uszkodzony albo to nie jest paczka Kadru.") }
         static func installed(_ name: String) -> String { tr("packs.installed", "Paczka „%@” jest gotowa.", name) }
-        static func contents(looks: Int, styles: Int, fonts: Int, effects: Int, sounds: Int) -> String {
-            tr("packs.contents", "Filtry: %ld, style: %ld, czcionki: %ld, efekty: %ld, dźwięki: %ld", looks, styles, fonts, effects, sounds)
+        static func contents(looks: Int, styles: Int, titles: Int, graphics: Int, fonts: Int, effects: Int, sounds: Int) -> String {
+            tr("packs.contents", "Filtry: %ld, style: %ld, napisy: %ld, grafiki: %ld, czcionki: %ld, efekty: %ld, dźwięki: %ld", looks, styles, titles, graphics, fonts, effects, sounds)
         }
     }
 
@@ -459,6 +461,10 @@ enum L {
         static var visible: String { tr("captions.visible", "Pokaż napisy") }
         static var style: String { tr("captions.style", "Animacja") }
         static var font: String { tr("captions.font", "Czcionka") }
+        static var box: String { tr("captions.box", "Etykieta pod tekstem") }
+        static var boxColor: String { tr("captions.boxColor", "Kolor etykiety") }
+        static var outline: String { tr("captions.outline", "Obrys liter") }
+        static var uppercase: String { tr("captions.uppercase", "WIELKIE LITERY") }
         static var fix: String { tr("captions.fix", "Popraw ten napis") }
         static var accentFont: String { tr("captions.accentFont", "Czcionka akcentu") }
         static var importFont: String { tr("captions.importFont", "Importuj .ttf / .otf") }

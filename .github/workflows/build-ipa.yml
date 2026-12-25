@@ -36,7 +36,8 @@ jobs:
       matrix:
         # selfcheck: the slowest test on its own; speech: real transcription with the real models
         task: [app, tests, selfcheck, speech]
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    # The speech models need the fast processor.
+    runs-on: ${{ matrix.task == 'speech' && 'macos-26' || inputs.runner || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +65,7 @@ jobs:
 
       - name: Tests
         if: matrix.task == 'tests' || matrix.task == 'selfcheck'
+        timeout-minutes: 32
         env:
           TEST_RUNNER_KADR_SCREENSHOTS: ${{ runner.temp }}/screenshots
         run: |
@@ -92,11 +94,12 @@ jobs:
           xcodebuild test -project Kadr.xcodeproj -scheme Kadr -destination "platform=iOS Simulator,id=$DEVICE" \
             "$ONLY:KadrTests/ExportPipelineTests/testSelfCheck" -derivedDataPath build/DerivedData -skipMacroValidation -skipPackagePluginValidation \
             -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
-            2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|warning: .*Kadr/|Test Case.*(passed|failed|skipped)|^CHECK|Executed|\*\* " || {
+            2>&1 | tee "$RUNNER_TEMP/test.log" | grep --line-buffered -E "error:|warning: .*Kadr/|Test Case.*(started|passed|failed|skipped)|^CHECK|Executed|\*\* " || {
               echo "::group::End of the log"; tail -80 "$RUNNER_TEMP/test.log"; echo "::endgroup::"; exit 1; }
 
       - name: Speech
         if: matrix.task == 'speech'
+        timeout-minutes: 32
         env:
           TEST_RUNNER_KADR_SPEECH: ${{ runner.temp }}/speech.m4a
         run: |
@@ -108,8 +111,14 @@ jobs:
           xcodebuild test -project Kadr.xcodeproj -scheme Kadr -destination "platform=iOS Simulator,id=$DEVICE" -only-testing:KadrTests/SpeechTests \
             -derivedDataPath build/DerivedData -skipMacroValidation -skipPackagePluginValidation \
             CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
-            2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E "error:|Test Case.*(passed|failed|skipped)|^SPEECH|Executed|\*\* " || {
+            2>&1 | tee "$RUNNER_TEMP/test.log" | grep --line-buffered -E "error:|Test Case.*(started|passed|failed|skipped)|^SPEECH|Executed|\*\* " || {
               echo "::group::End of the log"; tail -80 "$RUNNER_TEMP/test.log"; echo "::endgroup::"; exit 1; }
+
+      - name: Where it stopped
+        if: (failure() || cancelled()) && matrix.task != 'app'
+        run: |
+          pid=$(pgrep -x Kadr | head -1); [ -z "$pid" ] || sample "$pid" 3 2>/dev/null | sed -n '/Call graph/,/Total number/p' | cut -c1-200 | head -n 120
+          tail -n 60 "$RUNNER_TEMP/test.log"
 
       - name: Screenshots in the log
         if: always() && matrix.task == 'tests' && inputs.images_in_log

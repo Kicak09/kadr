@@ -8,6 +8,25 @@ struct PackSections: View {
 
     var body: some View {
         ForEach(state.packs) { pack in
+            if !pack.titles.isEmpty {
+                header("\(pack.name): \(L.Packs.titles)")
+                CardGrid {
+                    ForEach(pack.titles) { title in
+                        Button { state.addPackTitle(title) } label: { BrowserCard(image: nil, title: title.name) { TitlePicture(title: title) } }.buttonStyle(.plain)
+                    }
+                }
+            }
+            if !pack.graphics.isEmpty {
+                header("\(pack.name): \(L.Packs.graphics)")
+                CardGrid {
+                    ForEach(pack.graphics) { graphic in
+                        Button { state.addGraphic(graphic, of: pack) } label: {
+                            BrowserCard(image: nil, title: graphic.name) { EffectPicture(url: PackLibrary.effectURL(graphic.file, of: pack), isWhole: true).padding(8) }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
             if !pack.looks.isEmpty {
                 header(pack.name)
                 CardGrid {
@@ -40,12 +59,30 @@ struct PackSections: View {
     }
 }
 
+private struct TitlePicture: View {
+    let title: AssetPack.Title
+
+    var body: some View {
+        let style = title.style
+        Text(style.isUppercase == true ? title.text.uppercased() : title.text)
+            .font(FontLibraryManager.shared.swiftUIFont(style, size: 22))
+            .foregroundStyle(Color(style.textColor))
+            .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
+            .padding(.horizontal, 6)
+            .background(style.boxColor.map { Color($0) } ?? .clear)
+            .shadow(color: .black.opacity(style.outline == nil ? 0 : 1), radius: 1)
+            .rotationEffect(.degrees(title.rotation ?? 0))
+            .padding(6)
+    }
+}
+
 private struct EffectPicture: View {
     let url: URL
+    var isWhole = false
     @State private var picture: CGImage?
 
     var body: some View {
-        ZStack { if let picture { Image(decorative: picture, scale: 1).resizable().scaledToFill() } }
+        ZStack { if let picture { Image(decorative: picture, scale: 1).resizable().aspectRatio(contentMode: isWhole ? .fit : .fill) } }
             .task(id: url) { picture = try? await FrameGrabber.picture(at: url, isImage: true, time: 0, maximumSize: 360).value }
     }
 }
@@ -71,7 +108,7 @@ struct PackSettings: View {
             ForEach(state.packs) { pack in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(pack.name).foregroundStyle(StudioTheme.text)
-                    Text(L.Packs.contents(looks: pack.looks.count, styles: pack.styles.count, fonts: pack.fonts.count, effects: pack.effects.count, sounds: pack.sounds.count))
+                    Text(L.Packs.contents(looks: pack.looks.count, styles: pack.styles.count, titles: pack.titles.count, graphics: pack.graphics.count, fonts: pack.fonts.count, effects: pack.effects.count, sounds: pack.sounds.count))
                         .font(.caption).foregroundStyle(StudioTheme.secondary)
                 }
                 .swipeActions { Button(L.Common.delete, role: .destructive) { state.deletePack(pack) } }

@@ -36,6 +36,22 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
         var picture: String
     }
 
+    /// A text ready to be put into the film and rewritten.
+    struct Title: Codable, Sendable, Equatable, Identifiable {
+        var id: String
+        var name: String
+        var text: String
+        var style: CaptionStyle
+        var rotation: Double?
+    }
+
+    /// Transparent picture: arrow, label, frame of a word.
+    struct Graphic: Codable, Sendable, Equatable, Identifiable {
+        var id: String
+        var name: String
+        var file: String
+    }
+
     var id: String
     var name: String
     var version: Int
@@ -45,6 +61,8 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
     var fonts: [Font]
     var sounds: [Sound]
     var effects: [Effect]
+    var titles: [Title]
+    var graphics: [Graphic]
 
     /// Every file is named after its pack, so packs never overwrite each other or the user's own files.
     func installedName(_ file: String) -> String { id + "-" + (file.split(separator: "/").last.map(String.init) ?? file) }
@@ -63,14 +81,22 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
             return item
         }
         let styles = try list("styles").map { item -> [String: Any] in
-            guard let base = EditingRecipePreset.builtIn.first(where: { $0.id == item["base"] as? String }) else { throw Failure.invalid("base") }
+            // An installed pack is already complete and names no base.
+            let base = item["base"] as? String ?? EditingRecipePreset.igMinimal.id
+            guard let base = EditingRecipePreset.builtIn.first(where: { $0.id == base }) else { throw Failure.invalid("base") }
             var style = merged(try object(base), item)
             style["base"] = nil
             style["isBuiltIn"] = false
             return style
         }
+        let plain = try object(CaptionStyle())
+        root["titles"] = list("titles").map { item in
+            var item = item
+            item["style"] = merged(plain, item["style"] as? [String: Any] ?? [:])
+            return item
+        }
         (root["looks"], root["styles"]) = (looks, styles)
-        for key in ["fonts", "sounds", "effects"] where root[key] == nil { root[key] = [Any]() }
+        for key in ["fonts", "sounds", "effects", "graphics"] where root[key] == nil { root[key] = [Any]() }
         let pack = try JSONDecoder().decode(AssetPack.self, from: JSONSerialization.data(withJSONObject: root))
         guard !pack.id.isEmpty, pack.id.count <= 40, pack.id.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") }) else { throw Failure.invalid("id") }
         return pack

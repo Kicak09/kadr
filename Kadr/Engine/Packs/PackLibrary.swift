@@ -4,7 +4,7 @@ import Foundation
 enum PackLibrary {
     static func installed() -> [AssetPack] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: AppFolders.packs, includingPropertiesForKeys: nil)) ?? []
-        return folders.compactMap { try? JSONDecoder().decode(AssetPack.self, from: Data(contentsOf: $0.appendingPathComponent("pack.json"))) }
+        return folders.compactMap { try? AssetPack.decode(Data(contentsOf: $0.appendingPathComponent("pack.json"))) }
             .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
     }
 
@@ -29,6 +29,7 @@ enum PackLibrary {
             files.append((effect.file, effectURL(effect.file, of: pack)))
             files.append((effect.picture, effectURL(effect.picture, of: pack)))
         }
+        for graphic in pack.graphics { files.append((graphic.file, effectURL(graphic.file, of: pack))) }
         for table in Set(pack.looks.compactMap(\.look.lutFileName) + pack.styles.compactMap(\.look.lutFileName)) {
             files.append((table, AppFolders.luts.appendingPathComponent(pack.installedName(table))))
         }

@@ -75,6 +75,19 @@ struct CaptionStyle: Codable, Sendable, Equatable {
     var accentColor: RGBAColor = .sage
     var shadowOpacity: Double = 0.35
     var maxWordsPerCue: Int = 6
+    /// Label behind every line; `nil` = none
+    var boxColor: RGBAColor?
+    /// Dark (or light, for dark letters) contour in em; `nil` = none
+    var outline: Double?
+    var isUppercase: Bool?
+
+    /// The words as they are drawn.
+    func cased(_ cue: CaptionCue) -> CaptionCue {
+        guard isUppercase == true else { return cue }
+        var cue = cue
+        for index in cue.words.indices { cue.words[index].text = cue.words[index].text.uppercased(with: Locale(identifier: "pl_PL")) }
+        return cue
+    }
 }
 
 /// One word placed on the timeline (seconds).
