@@ -67,8 +67,8 @@ final class SpeedAndTransformTests: XCTestCase {
         var document = project { [VideoClip(mediaID: $0, sourceStart: 0, sourceEnd: 10, speed: ClipSpeed(rate: 2))] }
         let item = document.media.values.first!
         document.setCut(true, words: [item.transcript[3].id], in: item.id)
-        XCTAssertEqual(document.edl.duration, 4.6, accuracy: 1e-9)
-        XCTAssertEqual(document.edl.segments[1].start, 1.55, accuracy: 1e-9)
+        XCTAssertEqual(document.edl.duration, 4.5, accuracy: 1e-9)
+        XCTAssertEqual(document.edl.segments[1].start, 1.5, accuracy: 1e-9)
     }
 
     func testJCutInAFastClip() {

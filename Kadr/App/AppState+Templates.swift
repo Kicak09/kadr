@@ -22,9 +22,9 @@ extension AppState {
             }
             guard let first = shots.first else { self.message = L.Jobs.notImported(failed.joined(separator: ", "), reason, all: true); return }
             // A shot is never cut into somebody's first word.
-            var speech: [UUID: Double] = [:]
+            var speech: [UUID: [TimeSpan]] = [:]
             for shot in shots where shot.hasAudio {
-                if let begin = try? await AudioAnalyzer.shared.speech(in: AppFolders.media.appendingPathComponent(shot.fileName)).first?.start { speech[shot.id] = begin }
+                if let spans = try? await AudioAnalyzer.shared.speech(in: AppFolders.media.appendingPathComponent(shot.fileName)) { speech[shot.id] = spans }
             }
             let pictures = try await self.pictures(for: template, of: pack)
             var film = ProjectDocument.fresh(name: self.freeName(template.name))
@@ -33,11 +33,17 @@ extension AppState {
             film.aspectIsAutomatic = nil
             film.apply(self.recipe(of: template, pack) ?? .igMinimal, catalog: self.audioLibrary.catalog)
             for shot in shots { film.media[shot.id] = shot }
-            film.clips = template.clips(for: shots, speech: speech)
+            film.clips = template.clips(for: shots, speech: speech.compactMapValues { $0.first?.start })
+            // The pack only writes down special transitions. Everywhere else the style decides.
+            for index in film.clips.indices.dropFirst() {
+                let place = template.scene(ofClip: index, count: film.clips.count)
+                if template.scenes.indices.contains(place), template.scenes[place].transition == nil, template.scenes[place].clip == nil { film.clips[index].transition = film.motion.defaultTransition }
+            }
             template.decorate(&film, pack: pack, media: pictures) { AudioLibraryManager.url(for: $0).map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
             film.refreshAutoSFX(catalog: self.audioLibrary.catalog)
             self.openNew(film)
             self.usedTemplate = template
+            self.templateSpeech = speech
             self.transcriptMediaID = first.id
             // All words in one place, so that nothing of the template stays in the film by accident.
             self.sheet = .templateTexts
@@ -65,7 +71,7 @@ extension AppState {
     func setWhole(_ isWhole: Bool, _ id: UUID) {
         guard let index = document.clips.firstIndex(where: { $0.id == id }), let item = document.media[document.clips[index].mediaID] else { return }
         let count = document.clips.count
-        let made = usedTemplate.map { template in template.clips(for: Array(repeating: item, count: count))[index] }
+        let made = usedTemplate.map { template in template.clips(for: Array(repeating: item, count: count), speech: templateSpeech.compactMapValues { $0.first?.start })[index] }
         edit { document in
             document.editTimeline { document in
                 document.clips.update(id) { clip in

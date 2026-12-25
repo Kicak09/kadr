@@ -36,6 +36,7 @@ private struct HighlightsView: View {
     @State private var length = Length.medium
     @State private var highlights: [Highlight] = []
     @State private var selected: Set<Double> = []
+    @State private var withTitle = false
 
     var body: some View {
         let item = state.transcriptItem
@@ -45,7 +46,8 @@ private struct HighlightsView: View {
                 Segments(selection: $length, options: [.short, .medium, .long]) { L.Highlights.range(Int($0.range.lowerBound), Int($0.range.upperBound)) }.frame(width: 270)
                 Button { find() } label: { Text(L.Highlights.find) }.buttonStyle(.studio).disabled(!hasWords)
                 Spacer(minLength: 4)
-                Button { state.createReels(highlights.filter { selected.contains($0.id) }) { state.sheet = .export } } label: { Text(L.Highlights.create(selected.count)) }
+                ToggleRow(title: L.Highlights.withTitle, isOn: $withTitle).fixedSize()
+                Button { state.createReels(highlights.filter { selected.contains($0.id) }, withTitle: withTitle) { state.sheet = .export } } label: { Text(L.Highlights.create(selected.count)) }
                     .buttonStyle(.studioPrimary).disabled(selected.isEmpty)
             }
             if !hasWords {

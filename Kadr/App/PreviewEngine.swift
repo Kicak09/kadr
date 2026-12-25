@@ -24,12 +24,14 @@ final class PreviewEngine {
     @ObservationIgnored private var playbackStart: Date?
     /// Moment to show once the next build is ready
     @ObservationIgnored private var timeAfterBuild: Double?
+    @ObservationIgnored private var stopTask: Task<Void, Never>?
 
     init() {
         player.actionAtItemEnd = .pause
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] time in
             MainActor.assumeIsolated {
-                guard let self, self.isPlaying, !self.isSeeking else { return }
+                // While new tracks are on their way the player still counts in the old film.
+                guard let self, self.isPlaying, !self.isSeeking, self.timeAfterBuild == nil else { return }
                 self.currentTime = min(max(0, time.seconds), self.duration)
             }
         }
@@ -78,6 +80,8 @@ final class PreviewEngine {
     }
 
     func pause() {
+        stopTask?.cancel()
+        stopTask = nil
         finishPlaybackReport()
         isPlaying = false
         player.pause()
@@ -92,6 +96,7 @@ final class PreviewEngine {
         }
         let target = min(max(0, time), duration)
         currentTime = target
+        timeAfterBuild = nil
         guard !isSeeking else {
             pendingSeek = target
             return
@@ -102,6 +107,23 @@ final class PreviewEngine {
     /// After an edit: the old tracks still have the old times, so the seek waits for the new ones.
     func showAfterBuild(_ time: Double) {
         if isBuilding { timeAfterBuild = max(0, time) } else { seek(to: time) }
+    }
+
+    /// The film changed in front of this moment. Playback goes on with the same picture.
+    func follow(_ time: Double) {
+        currentTime = max(0, time)
+        if isBuilding { timeAfterBuild = currentTime } else { seek(to: currentTime) }
+    }
+
+    /// Plays a short part, for example the sound around a cut.
+    func play(from start: Double, to end: Double) {
+        pause()
+        seek(to: start)
+        play()
+        stopTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0.2, end - start)))
+            if !Task.isCancelled { self?.pause() }
+        }
     }
 
     private func performSeek(_ time: Double) {

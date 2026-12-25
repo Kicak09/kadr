@@ -209,8 +209,9 @@ struct PeakLimiter {
         historySum = Double(latency)
     }
 
-    mutating func process(_ x: Double) -> Double {
-        let wanted = min(1, ceiling / max(abs(x), 1e-9))
+    /// - Parameter peak: loudest value of all channels at this moment
+    mutating func process(_ x: Double, peak: Double? = nil) -> Double {
+        let wanted = min(1, ceiling / max(peak ?? abs(x), 1e-9))
         while queue.count > queueHead, queue[queue.count - 1].gain >= wanted { queue.removeLast() }
         queue.append((position, wanted))
         while queue[queueHead].index <= position - latency - 1 { queueHead += 1 }

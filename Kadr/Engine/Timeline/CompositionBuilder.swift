@@ -125,13 +125,14 @@ enum CompositionBuilder {
         }
         for span in voiceSpans where span.volume > 0 {
             try Task.checkCancellation()
-            guard let item = document.media[span.mediaID], !item.isMissing,
-                  let voice = try await voiceSource(for: item, span: span, document: document, requiresMastering: requiresMastering),
-                  let track = voice.entry.audio else { continue }
-            let gain = GainCurve.fades(start: span.start, end: span.end, fadeIn: span.fadeIn, fadeOut: span.fadeOut,
-                                       volume: span.volume * document.voice.volume)
-            try mixer.add(track, sourceEnd: voice.entry.audioEnd, map: span.map.shifted(bySource: voice.offset),
-                          start: span.start, gain: gain)
+            guard let item = document.media[span.mediaID], !item.isMissing else { continue }
+            for voice in try await voiceSources(for: item, span: span, document: document, requiresMastering: requiresMastering) {
+                guard let track = voice.entry.audio else { continue }
+                let gain = GainCurve.fades(start: voice.span.start, end: voice.span.end, fadeIn: voice.span.fadeIn, fadeOut: voice.span.fadeOut,
+                                           volume: voice.span.volume * document.voice.volume)
+                try mixer.add(track, sourceEnd: voice.entry.audioEnd, map: voice.span.map.shifted(bySource: voice.offset),
+                              start: voice.span.start, gain: gain)
+            }
         }
 
         // Inserts
@@ -189,34 +190,46 @@ enum CompositionBuilder {
     }
 
     private static func speech(of item: MediaItem) async -> [TimeSpan] {
-        // The replaced track is cleaner than the camera sound, so prefer it.
+        // The place around the shot does not push the music back.
+        guard item.isVoice else { return [] }
+        let camera = item.hasAudio ? try? await AudioAnalyzer.shared.speech(in: AppFolders.media.appendingPathComponent(item.fileName)) : nil
+        // The replaced track is cleaner than the camera sound, so prefer it where it was running.
         if let link = item.externalAudio,
            let spans = try? await AudioAnalyzer.shared.speech(in: AppFolders.media.appendingPathComponent(link.fileName)) {
-            return spans.map { TimeSpan(start: link.cameraTime(of: $0.start), end: link.cameraTime(of: $0.end)) }
+            return TimeSpan.union(spans.map { TimeSpan(start: link.cameraTime(of: $0.start), end: link.cameraTime(of: $0.end)) }
+                + (camera ?? []).flatMap { $0.subtracting([link.covered]) })
         }
-        if let spans = try? await AudioAnalyzer.shared.speech(in: AppFolders.media.appendingPathComponent(item.fileName)) { return spans }
-        return SilenceDetector.speech(from: item.transcript)
+        return camera ?? SilenceDetector.speech(from: item.transcript)
     }
 
-    private static func voiceSource(for item: MediaItem, span: VoiceSpan, document: ProjectDocument,
-                                    requiresMastering: Bool) async throws -> (entry: MediaAssetCache.Entry, offset: Double)? {
+    private struct VoiceSource {
+        var entry: MediaAssetCache.Entry
+        var offset: Double
+        var span: VoiceSpan
+    }
+
+    private static func voiceSources(for item: MediaItem, span: VoiceSpan, document: ProjectDocument, requiresMastering: Bool) async throws -> [VoiceSource] {
         let cache = MediaAssetCache.shared
         func load(_ url: URL) async throws -> MediaAssetCache.Entry {
             let voice = document.voice
-            guard voice.masteringEnabled else { return try await cache.entry(for: url) }
+            // The sea or a street raised to the loudness of a voice would drown it.
+            guard voice.masteringEnabled, item.isVoice else { return try await cache.entry(for: url) }
             if requiresMastering {
                 return try await cache.entry(for: AudioMasteringEngine.shared.master(url, preset: voice.preset, settings: voice.mastering))
             }
             return try await cache.entry(for: AudioMasteringEngine.finishedURL(for: url, preset: voice.preset, settings: voice.mastering) ?? url)
         }
-        if let link = item.externalAudio {
-            let entry = try await load(AppFolders.media.appendingPathComponent(link.fileName))
-            // Outside of the external recording the camera sound takes over.
-            let offset = link.offset(at: (span.sourceStart + span.sourceEnd) / 2)
-            if span.sourceStart + offset >= 0, span.sourceEnd + offset <= entry.audioEnd + 0.05 { return (entry, offset) }
+        let camera = AppFolders.media.appendingPathComponent(item.fileName)
+        guard let link = item.externalAudio else { return item.hasAudio ? [VoiceSource(entry: try await load(camera), offset: 0, span: span)] : [] }
+        let recorder = try await load(AppFolders.media.appendingPathComponent(link.fileName))
+        let covered = TimeSpan(start: link.cameraTime(of: 0), end: link.cameraTime(of: recorder.audioEnd))
+        // Outside of the external recording the camera sound takes over.
+        var sources: [VoiceSource] = []
+        for part in span.divided(by: covered, hasCameraSound: item.hasAudio) {
+            let offset = part.usesRecorder ? link.offset(at: (part.span.sourceStart + part.span.sourceEnd) / 2) : 0
+            sources.append(VoiceSource(entry: part.usesRecorder ? recorder : try await load(camera), offset: offset, span: part.span))
         }
-        guard item.hasAudio else { return nil }
-        return (try await load(AppFolders.media.appendingPathComponent(item.fileName)), 0)
+        return sources
     }
 
     /// Voice files that still have to be mastered for this project.
@@ -224,9 +237,10 @@ enum CompositionBuilder {
         guard document.voice.masteringEnabled else { return [] }
         let used = Set(document.clips.map(\.mediaID))
         let narration = document.audioClips.filter { $0.lane == .narration }.compactMap { AudioLibraryManager.url(for: $0.asset) }
-        return (document.media.values.filter { used.contains($0.id) && !$0.isMissing }.flatMap { item -> [URL] in
+        return (document.media.values.filter { used.contains($0.id) && !$0.isMissing && $0.isVoice }.flatMap { item -> [URL] in
             var files: [String] = []
-            if let link = item.externalAudio { files.append(link.fileName) } else if item.hasAudio { files.append(item.fileName) }
+            if let link = item.externalAudio { files.append(link.fileName) }
+            if item.hasAudio, item.externalAudio.map({ $0.covered.start > 0.05 || $0.covered.end < item.duration - 0.05 }) ?? true { files.append(item.fileName) }
             return files.map { AppFolders.media.appendingPathComponent($0) }
         } + narration).filter { AudioMasteringEngine.finishedURL(for: $0, preset: document.voice.preset, settings: document.voice.mastering) == nil }
     }

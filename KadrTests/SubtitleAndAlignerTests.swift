@@ -172,21 +172,94 @@ final class SubtitleAndAlignerTests: XCTestCase {
         document.overlays = [OverlayClip(mediaID: mediaID, start: 6, duration: 1)]
         let ids = Set(document.media[mediaID]!.transcript[2...3].map(\.id))
         document.setCut(true, words: ids, in: mediaID)
-        // Two neighbours disappear together with the breath between them: 2.1 ... 3.9.
-        XCTAssertEqual(document.edl.duration, 8.2, accuracy: 1e-9)
+        // Two neighbours disappear together with the breath between them, and one of the two breaths around them: 2.0 ... 4.0.
+        XCTAssertEqual(document.edl.duration, 8, accuracy: 1e-9)
         XCTAssertEqual(document.edl.segments.count, 2)
         XCTAssertEqual(document.edl.captionWords(media: document.media).count, 8)
-        XCTAssertEqual(document.overlays[0].start, 4.2, accuracy: 1e-9, "the insert stays on its picture")
+        XCTAssertEqual(document.overlays[0].start, 4, accuracy: 1e-9, "the insert stays on its picture")
         document.setCut(false, words: ids, in: mediaID)
         XCTAssertEqual(document.edl, original.edl)
         XCTAssertEqual(document.overlays[0].start, 6, accuracy: 1e-9)
+    }
+
+    func testASplitShotKeepsItsSound() {
+        var (document, _) = makeProject()
+        XCTAssertNotNil(document.split(at: 3.5))
+        let spans = document.edl.voiceSpans()
+        XCTAssertEqual(spans.count, 2)
+        XCTAssertEqual(spans[0].fadeOut, 0)
+        XCTAssertEqual(spans[1].fadeIn, 0)
+        XCTAssertEqual(spans[0].fadeIn, EditDecisionList.declick)
+    }
+
+    func testRecorderThatStartsLateAndStopsEarly() {
+        let span = VoiceSpan(clipID: UUID(), mediaID: UUID(), map: TimeMap(sourceStart: 10, sourceEnd: 30), start: 5, fadeIn: 0.01, fadeOut: 0.01, volume: 1)
+        let parts = span.divided(by: TimeSpan(start: 12, end: 25), hasCameraSound: true)
+        XCTAssertEqual(parts.map(\.usesRecorder), [false, true, false])
+        XCTAssertEqual(parts[1].span.start, 7, accuracy: 1e-9)
+        XCTAssertEqual(parts[1].span.sourceStart, 12, accuracy: 1e-9)
+        XCTAssertEqual(parts[1].span.end, 20, accuracy: 1e-9)
+        XCTAssertGreaterThan(parts[0].span.end, parts[1].span.start)
+        XCTAssertEqual(span.divided(by: TimeSpan(start: 0, end: 40), hasCameraSound: true).count, 1)
+        XCTAssertEqual(span.divided(by: TimeSpan(start: 50, end: 60), hasCameraSound: true).map(\.usesRecorder), [false])
+        XCTAssertEqual(span.divided(by: TimeSpan(start: 12, end: 25), hasCameraSound: false).map(\.usesRecorder), [true])
+    }
+
+    func testAnEdgeMovesFromWhereItIsSeen() {
+        var (document, mediaID) = makeProject()
+        document.media[mediaID]?.pauseCuts = [TimeSpan(start: 8, end: 10)]
+        XCTAssertEqual(document.edl.duration, 8, accuracy: 1e-9)
+        document.moveEdge(of: document.clips[0].id, isStart: false, by: -0.5)
+        XCTAssertEqual(document.edl.duration, 7.5, accuracy: 1e-9)
+        document.moveEdge(of: document.clips[0].id, isStart: false, by: 1.5)
+        XCTAssertEqual(document.edl.duration, 9, accuracy: 1e-9)
+    }
+
+    func testOnePauseIsLeftAroundACutSentence() {
+        var item = MediaItem(kind: .video, fileName: "a.mov", title: "A", duration: 10)
+        item.transcript = [TranscriptWord(text: "a", start: 1, end: 2), TranscriptWord(text: "b", start: 3, end: 4, isCut: true), TranscriptWord(text: "c", start: 5.5, end: 6)]
+        item.closeJoints()
+        let cut = item.effectiveCuts
+        XCTAssertEqual(cut.count, 1)
+        // 1 s and 1.5 s of silence become half a second.
+        XCTAssertEqual(cut[0].start, 2.25, accuracy: 1e-9)
+        XCTAssertEqual(cut[0].end, 5.25, accuracy: 1e-9)
+        item.transcript[1].isCut = false
+        item.closeJoints()
+        XCTAssertTrue(item.effectiveCuts.isEmpty)
+    }
+
+    func testChaptersThatYouTubeAccepts() {
+        var document = ProjectDocument(name: "Test")
+        document.titles = [TitleClip(text: "A", start: 0, style: document.titleStyle), TitleClip(text: "B", start: 20, style: document.titleStyle)]
+        XCTAssertNotNil(document.chapterProblem)
+        document.titles.append(TitleClip(text: "C", start: 40, style: document.titleStyle))
+        XCTAssertNil(document.chapterProblem)
+        document.titles.append(TitleClip(text: "D", start: 44, style: document.titleStyle))
+        XCTAssertNotNil(document.chapterProblem)
     }
 
     func testTransitionOverlapsAndJCutMovesOnlyAudio() {
         var (document, mediaID) = makeProject()
         document.clips = [VideoClip(mediaID: mediaID, sourceStart: 0, sourceEnd: 4),
                           VideoClip(mediaID: mediaID, sourceStart: 5, sourceEnd: 9, transition: ClipTransition(kind: .filmDissolve, duration: 1))]
+        // The trimmed picture on both sides fills the transition; nobody loses a word.
+        XCTAssertEqual(document.edl.duration, 8, accuracy: 1e-9)
+        XCTAssertEqual(document.edl.segments[0].end, 4.5, accuracy: 1e-9)
+        XCTAssertEqual(document.edl.segments[1].start, 3.5, accuracy: 1e-9)
+        XCTAssertEqual(document.edl.segments[1].sourceStart, 5, accuracy: 1e-9)
+        XCTAssertEqual(document.edl.voiceSpans()[1].start, 4, accuracy: 1e-9)
+        XCTAssertEqual(document.edl.captionWords(media: document.media).count, 8)
+        // Films from before keep their length.
+        document.usesHandles = nil
         XCTAssertEqual(document.edl.duration, 7, accuracy: 1e-9)
+        document.usesHandles = true
+        // Without spare picture the shots give their own.
+        document.clips[0].sourceEnd = 10
+        document.clips[1].sourceStart = 0
+        XCTAssertEqual(document.edl.duration, 18, accuracy: 1e-9)
+        document.clips[0].sourceEnd = 4
+        document.clips[1].sourceStart = 5
         document.clips[1].transition.kind = .cut
         document.clips[1].audioOffset = -0.5
         var spans = document.edl.voiceSpans()

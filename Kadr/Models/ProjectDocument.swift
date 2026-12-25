@@ -23,6 +23,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     /// Inserts and texts that lost a part of their scene, with the place they had
     var displaced: [DisplacedElement]?
     var slots: [ReelSlot] = []
+    /// Transitions use trimmed picture. Older films keep their length and their timing.
+    var usesHandles: Bool? = true
 
     var look: LookParameters
     /// 0...1, strength of the look as a whole
@@ -64,7 +66,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         recipeID = recipe.id
     }
 
-    var edl: EditDecisionList { EditDecisionList(clips: clips, media: media) }
+    var edl: EditDecisionList { EditDecisionList(clips: clips, media: media, usesHandles: usesHandles == true) }
 
     func captionCues(using edl: EditDecisionList) -> [CaptionCue] {
         CaptionBuilder.cues(from: spokenWords(using: edl), maxWords: captionStyle.maxWordsPerCue,
@@ -152,7 +154,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         overlayFrame = recipe.overlayFrame
         overlayLayout = recipe.overlayLayout
         // Photos and screenshots follow the style; light effects and drawings keep their own frame.
-        for index in overlays.indices where overlays[index].blend == nil && overlays[index].animation == nil { overlays[index].frame = recipe.overlayFrame }
+        for index in overlays.indices where overlays[index].isInsert && overlays[index].animation == nil { overlays[index].frame = recipe.overlayFrame }
 
         // Keep the footage already placed in slots.
         let assigned = slots.map(\.mediaID)
@@ -194,6 +196,21 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             && !media.values.contains { $0.transcript.contains(where: \.isCut) || !$0.pauseCuts.isEmpty }
     }
 
+    /// Used anywhere in the film, visible or waiting for its scene
+    func isPlaced(_ id: UUID) -> Bool {
+        clips.contains { $0.mediaID == id || $0.backdrop.pictureID == id } || overlays.contains { $0.mediaID == id }
+            || slots.contains { $0.mediaID == id } || (parked ?? []).contains { $0.overlay?.mediaID == id }
+    }
+
+    /// What YouTube would not accept about the chapters
+    var chapterProblem: String? {
+        let marked = titles.filter { $0.isChapter == true }.isEmpty ? titles.count : titles.filter { $0.isChapter == true }.count
+        let written = chapters.isEmpty ? [] : chapters.components(separatedBy: "\n")
+        let own = written.filter { !$0.hasSuffix(" " + L.Export.chapterStart) }.count
+        if written.count < 3 { return L.Export.fewChapters(written.count) }
+        return own < marked ? L.Export.skippedChapters(marked - own) : nil
+    }
+
     /// Chapters for the description on YouTube, from the titles of the film.
     var chapters: String {
         // Titles marked as chapters, or all of them while none is marked.
@@ -228,7 +245,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     /// Photos and film inserts get the place and frame of one of them. Drawings and light effects keep their own.
     mutating func useLayout(of id: UUID) {
         guard let model = overlays.first(where: { $0.id == id }) else { return }
-        for index in overlays.indices where overlays[index].animation == nil && overlays[index].blend == nil {
+        for index in overlays.indices where overlays[index].isInsert {
             (overlays[index].layout, overlays[index].frame) = (model.layout, model.frame)
         }
     }
@@ -271,10 +288,9 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         }
         for index in overlays.indices {
             let clip = overlays[index]
-            (overlays[index].start, overlays[index].duration) = place(clip.id, clip.start, clip.duration, shrinks: clip.blend == nil && clip.animation == nil)
+            (overlays[index].start, overlays[index].duration) = place(clip.id, clip.start, clip.duration, shrinks: clip.isInsert)
         }
         for index in titles.indices { titles[index].start = place(titles[index].id, titles[index].start, titles[index].duration, shrinks: false).start }
-        displaced = known.isEmpty ? nil : known.values.sorted { $0.id.uuidString < $1.id.uuidString }
 
         let songs = audioClips.filter { $0.lane == .music }
         for index in markers.indices {
@@ -286,10 +302,16 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         // Music from the first frame on stays; what starts later belongs to its scene.
         for index in audioClips.indices {
             let clip = audioClips[index]
-            if !clip.lane.isBed || clip.start > 0.05 { audioClips[index].start = moved(clip.start) }
+            if !clip.lane.isBed || clip.start > 0.05 { audioClips[index].start = place(clip.id, clip.start, clip.duration ?? 1, shrinks: false).start }
             // The end of a bed belongs to a scene too. Otherwise two halves would play at once.
-            if clip.lane.isBed, let length = clip.duration { audioClips[index].duration = max(0.1, moved(clip.start + length) - audioClips[index].start) }
+            if clip.lane.isBed, let length = clip.duration { 
+                let end = moved(clip.start + length)
+                // Scenes that changed places can put the end in front of the start; then the length counts.
+                audioClips[index].duration = end > audioClips[index].start + 0.3 ? end - audioClips[index].start : length
+            }
         }
+        displaced = known.isEmpty ? nil : known.values.sorted { $0.id.uuidString < $1.id.uuidString }
+        audioClips += back.compactMap(\.audio)
         overlays += back.compactMap(\.overlay)
         titles += back.compactMap(\.title)
     }
@@ -310,7 +332,11 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         var list = parked ?? []
         for clip in overlays { if let at = place(clip.start, clip.duration) { list.append(ParkedElement(place: at, lead: clip.duration / 2, overlay: clip)) } }
         for title in titles { if let at = place(title.start, title.duration) { list.append(ParkedElement(place: at, lead: title.duration / 2, title: title)) } }
+        for clip in audioClips where clip.lane == .sfx && !clip.isAutomatic {
+            if let at = place(clip.start, clip.duration ?? 0.5) { list.append(ParkedElement(place: at, lead: (clip.duration ?? 0.5) / 2, audio: clip)) }
+        }
         let gone = Set(list.map(\.id))
+        audioClips.removeAll { gone.contains($0.id) }
         overlays.removeAll { gone.contains($0.id) }
         titles.removeAll { gone.contains($0.id) }
         parked = list.isEmpty ? nil : list
@@ -325,6 +351,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             guard let middle = after.keptTime(of: element.place) else { waiting.append(element); continue }
             element.overlay?.start = max(0, middle - element.lead)
             element.title?.start = max(0, middle - element.lead)
+            element.audio?.start = max(0, middle - element.lead)
             back.append(element)
         }
         parked = waiting.isEmpty ? nil : waiting
@@ -348,12 +375,31 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         return right.id
     }
 
+    /// Moves one edge of a shot, counted from the edge that is seen: a shortened pause may hide the real one.
+    mutating func moveEdge(of id: UUID, isStart: Bool, by seconds: Double) {
+        guard let shot = clips.first(where: { $0.id == id }), let item = media[shot.mediaID] else { return }
+        let pieces = edl.segments.filter { $0.clipID == id }
+        let (from, to) = (pieces.first?.sourceStart ?? shot.sourceStart, pieces.last?.sourceEnd ?? shot.sourceEnd)
+        func moved(_ edge: Double) -> Double { shot.map.source(at: shot.map.time(ofSource: edge) + seconds) }
+        let target = isStart ? min(max(0, moved(from)), to - 0.2) : max(min(item.duration, moved(to)), from + 0.2)
+        editTimeline { document in
+            let opened = isStart ? TimeSpan(start: target, end: from) : TimeSpan(start: to, end: target)
+            if opened.duration > 0 {
+                // What comes into the shot is wanted, silent or not.
+                document.media[shot.mediaID]?.pauseCuts = item.pauseCuts.flatMap { $0.subtracting([opened]) }
+                document.media[shot.mediaID]?.joinCuts = item.joinCuts?.flatMap { $0.subtracting([opened]) }
+            }
+            document.clips.update(id) { if isStart { $0.trim(start: target) } else { $0.trim(end: target) } }
+        }
+    }
+
     mutating func setCut(_ isCut: Bool, words ids: Set<UUID>, in mediaID: UUID) {
         editTimeline { document in
             guard var item = document.media[mediaID] else { return }
             for index in item.transcript.indices where ids.contains(item.transcript[index].id) {
                 item.transcript[index].isCut = isCut
             }
+            item.closeJoints()
             document.media[mediaID] = item
         }
     }
@@ -436,7 +482,8 @@ struct ParkedElement: Codable, Sendable, Equatable, Identifiable {
     var lead: Double
     var overlay: OverlayClip?
     var title: TitleClip?
-    var id: UUID? { overlay?.id ?? title?.id }
+    var audio: AudioClip?
+    var id: UUID? { overlay?.id ?? title?.id ?? audio?.id }
 }
 
 extension AudioAssetRef: Identifiable {
@@ -445,5 +492,12 @@ extension AudioAssetRef: Identifiable {
     var catalogID: String? {
         guard origin == .bundled, let file = path.split(separator: "/").last else { return nil }
         return file.split(separator: ".").first.map(String.init)
+    }
+}
+
+extension Array where Element: Identifiable {
+    mutating func update(_ id: Element.ID, _ change: (inout Element) -> Void) {
+        guard let index = firstIndex(where: { $0.id == id }) else { return }
+        change(&self[index])
     }
 }

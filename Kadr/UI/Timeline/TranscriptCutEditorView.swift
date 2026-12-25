@@ -31,6 +31,7 @@ struct TranscriptCutEditorView: View {
         .alert(L.Transcript.editWord, isPresented: Binding(get: { editedWord != nil }, set: { if !$0 { editedWord = nil } })) {
             TextField("", text: $editedText)
             Button(L.Common.save) { saveWord() }
+            if let word = editedWord, let count = state.occurrences(of: word.text), count > 1 { Button(L.Transcript.everywhere(count)) { state.replaceEverywhere(word.text, with: editedText) } }
             Button(L.Common.cancel, role: .cancel) {}
         }
         .photosPicker(isPresented: $picksCover, selection: $cover, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
@@ -205,8 +206,11 @@ struct TranscriptCutEditorView: View {
         .contextMenu {
             Button(L.Transcript.editWord, systemImage: "pencil") { editedText = word.text; editedWord = word }
             Button(L.Transcript.toolSeek, systemImage: "arrow.right.to.line") { seek(word, item) }
+            Button(L.Transcript.listen, systemImage: "speaker.wave.2") { state.listen(to: word, of: item.id) }
             // A cut that clips a syllable is moved here.
             Button(L.Transcript.edgeEarlier, systemImage: "arrow.left.to.line.compact") { state.nudge(word.id, in: item.id, start: -0.05, end: 0) }
+            Button(L.Transcript.edgeStartLater, systemImage: "arrow.right.to.line.compact") { state.nudge(word.id, in: item.id, start: 0.05, end: 0) }
+            Button(L.Transcript.edgeEndEarlier, systemImage: "arrow.left.to.line.compact") { state.nudge(word.id, in: item.id, start: 0, end: -0.05) }
             Button(L.Transcript.edgeLater, systemImage: "arrow.right.to.line.compact") { state.nudge(word.id, in: item.id, start: 0, end: 0.05) }
         }
     }

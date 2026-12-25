@@ -59,7 +59,7 @@ private struct SelectionInspector: View {
         case .overlay(let id):
             if let overlay = state.document.overlays.first(where: { $0.id == id }) {
                 self.overlay(overlay)
-                if overlay.animation == nil, overlay.blend == nil { InsertColorSection(clip: overlay) }
+                if overlay.isInsert { InsertColorSection(clip: overlay) }
                 CutoutSection(cutout: bind(\.overlays, overlay, \.cutout), mediaID: overlay.mediaID)
             }
         case .title(let id):
@@ -108,6 +108,11 @@ private struct SelectionInspector: View {
                 Text(L.Timeline.audioOffsetHint).font(.caption).foregroundStyle(StudioTheme.secondary)
             }
             ParameterSlider(title: L.Common.volume, value: bind(\.clips, clip, \.volume), range: 0...2, neutral: 1, format: ParameterSlider.percent)
+            if let item = state.document.media[clip.mediaID], item.hasAudio || item.externalAudio != nil {
+                MenuRow(title: L.Timeline.soundKind, selection: Binding(get: { state.document.media[item.id]?.isVoice ?? true }, set: { isVoice in state.edit { $0.media[item.id]?.isAmbience = !isVoice } }),
+                        options: [true, false]) { $0 ? L.Timeline.soundVoice : L.Timeline.soundPlace }
+                Text(L.Timeline.soundKindHint).font(.caption).foregroundStyle(StudioTheme.secondary)
+            }
             ToggleRow(title: L.Timeline.fit, isOn: bind(\.clips, clip, \.fitsWholeFrame))
         }
     }
@@ -117,9 +122,9 @@ private struct SelectionInspector: View {
         if !overlay.layout.isSplit { ElementAnimationSection(clip: overlay) }
         InspectorSection(title: state.document.media[overlay.mediaID]?.title ?? L.Timeline.overlays, hint: L.Timeline.overlaysHint) {
             Button { state.beginCrop() } label: { Label(L.Crop.title, systemImage: "crop").frame(maxWidth: .infinity) }.buttonStyle(.studio)
-            if overlay.animation == nil, overlay.blend == nil { InsertSource(clip: overlay) }
+            if overlay.isInsert { InsertSource(clip: overlay) }
             MenuRow(title: L.Timeline.layout, selection: bind(\.overlays, overlay, \.layout), options: OverlayLayout.allCases, label: L.Timeline.layoutName)
-            if state.document.overlays.filter({ $0.animation == nil && $0.blend == nil }).count > 1, overlay.animation == nil, overlay.blend == nil {
+            if state.document.overlays.filter({ $0.isInsert }).count > 1, overlay.isInsert {
                 Button(L.Timeline.layoutForAll) { state.edit { $0.useLayout(of: overlay.id) } }.buttonStyle(.studio)
             }
             if overlay.layout != .fullscreen, !overlay.layout.isSplit {

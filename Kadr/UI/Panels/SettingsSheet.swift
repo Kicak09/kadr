@@ -6,10 +6,13 @@ struct SettingsSheet: View {
     @State private var fillers = ""
     @State private var projectToDelete: AppState.ProjectSummary?
     @State private var modelRevision = 0
-    @State private var damaged = 0
+    @State private var damaged: [UUID] = []
     /// `nil` = cannot be told now
     @State private var unused: Int?
     @State private var exported = 0
+    @State private var ofVersions = 0
+    @State private var asksAboutExports = false
+    @State private var asksAboutVersions = false
     @State private var asksAboutUnused = false
 
     private static func details(_ project: AppState.ProjectSummary) -> String {
@@ -19,10 +22,16 @@ struct SettingsSheet: View {
 
     private static func size(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
 
+    @ViewBuilder private func actions(_ project: AppState.ProjectSummary) -> some View {
+        Button(L.Project.duplicate, systemImage: "plus.square.on.square") { state.duplicateProject(project.id); dismiss() }
+        versions(project.id, L.Project.versions)
+        Button(L.Common.delete, systemImage: "trash", role: .destructive) { projectToDelete = project }
+    }
+
     /// Older days of a film, each one opened as a film of its own.
-    private func versions(_ project: AppState.ProjectSummary) -> some View {
-        let files = AppState.versions(of: project.id)
-        return Menu(L.Project.versions) {
+    private func versions(_ id: UUID, _ title: String) -> some View {
+        let files = AppState.versions(of: id)
+        return Menu(title) {
             ForEach(files, id: \.self) { file in Button(file.deletingPathExtension().lastPathComponent) { state.openVersion(file); dismiss() } }
         }
         .disabled(files.isEmpty)
@@ -35,36 +44,41 @@ struct SettingsSheet: View {
                 Section(L.Project.list) {
                     Button { state.newProject(); dismiss() } label: { Label(L.Project.new, systemImage: "plus") }
                     ForEach(state.projectList) { project in
-                        Button { state.openProject(project.id); dismiss() } label: {
-                            HStack(spacing: 12) {
-                                MediaPicture(item: project.picture, time: 0)
-                                VStack(alignment: .leading) {
-                                    Text(project.name).foregroundStyle(StudioTheme.text)
-                                    Text(Self.details(project)).font(.caption).foregroundStyle(StudioTheme.secondary)
+                        HStack(spacing: 4) {
+                            Button { state.openProject(project.id); dismiss() } label: {
+                                HStack(spacing: 12) {
+                                    MediaPicture(item: project.picture, time: 0)
+                                    VStack(alignment: .leading) {
+                                        Text(project.name).foregroundStyle(StudioTheme.text)
+                                        Text(Self.details(project)).font(.caption).foregroundStyle(StudioTheme.secondary)
+                                    }
+                                    Spacer()
+                                    if project.id == state.document.id { Image(systemName: "checkmark") }
                                 }
-                                Spacer()
-                                if project.id == state.document.id { Image(systemName: "checkmark") }
                             }
+                            .buttonStyle(.plain)
+                            Menu { actions(project) } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle()) }
+                                .menuStyle(.button).buttonStyle(.plain).accessibilityLabel(L.Project.more)
                         }
                         .swipeActions { Button(L.Common.delete) { projectToDelete = project }.tint(StudioTheme.danger) }
-                        .contextMenu {
-                            Button(L.Project.duplicate, systemImage: "plus.square.on.square") { state.duplicateProject(project.id); dismiss() }
-                            versions(project)
-                            Button(L.Common.delete, systemImage: "trash", role: .destructive) { projectToDelete = project }
-                        }
+                        .contextMenu { actions(project) }
                     }
                 }
                 Section(L.Project.storage) {
-                    if damaged > 0 { Text(L.Project.damaged(damaged)).font(.footnote).foregroundStyle(StudioTheme.danger) }
+                    if !damaged.isEmpty {
+                        Text(L.Project.damaged(damaged.count)).font(.footnote).foregroundStyle(StudioTheme.danger)
+                        ForEach(damaged, id: \.self) { id in if !AppState.versions(of: id).isEmpty { versions(id, L.Project.olderOfDamaged) } }
+                    }
                     if let unused, unused > 0 {
                         Button(L.Project.unused(Self.size(unused)), role: .destructive) { asksAboutUnused = true }
                     } else {
-                        Text(unused == 0 ? L.Project.allUsed : damaged > 0 ? L.Project.damagedStorage : L.Project.unknownStorage).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                        Text(unused == 0 ? L.Project.allUsed : !damaged.isEmpty ? L.Project.damagedStorage : L.Project.unknownStorage).font(.footnote).foregroundStyle(StudioTheme.secondary)
                     }
                     if exported > 0 {
-                        Button(L.Project.exports(Self.size(exported)), role: .destructive) { state.deleteExports(); exported = AppState.size(of: AppState.exportedFiles()) }.disabled(state.job != nil)
+                        Button(L.Project.exports(Self.size(exported)), role: .destructive) { asksAboutExports = true }.disabled(state.job != nil)
                         Text(L.Project.exportsHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
                     }
+                    if ofVersions > 0 { Button(L.Project.versionsSize(Self.size(ofVersions)), role: .destructive) { asksAboutVersions = true }.disabled(state.job != nil) }
                 }
                 PackSettings()
                 Section(L.Settings.transcription) {
@@ -103,12 +117,25 @@ struct SettingsSheet: View {
             damaged = AppState.damagedProjects()
             unused = state.unusedFiles()?.bytes
             exported = AppState.size(of: AppState.exportedFiles())
+            ofVersions = state.bytesOfVersions()
             fillers = state.document.fillerWords.joined(separator: ", ")
         }
         .confirmationDialog(L.Project.unusedQuestion, isPresented: $asksAboutUnused, titleVisibility: .visible) {
             Button(L.Common.delete, role: .destructive) {
                 state.deleteUnusedFiles()
                 unused = state.unusedFiles()?.bytes
+            }
+        }
+        .confirmationDialog(L.Project.exportsQuestion(state.finished.filter { $0.isFilm && !$0.isSaved }.count), isPresented: $asksAboutExports, titleVisibility: .visible) {
+            Button(L.Common.delete, role: .destructive) {
+                state.deleteExports()
+                exported = AppState.size(of: AppState.exportedFiles())
+            }
+        }
+        .confirmationDialog(L.Project.versionsQuestion, isPresented: $asksAboutVersions, titleVisibility: .visible) {
+            Button(L.Common.delete, role: .destructive) {
+                state.deleteVersions()
+                ofVersions = state.bytesOfVersions()
             }
         }
         .onChange(of: fillers) { _, text in

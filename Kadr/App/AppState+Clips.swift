@@ -85,6 +85,44 @@ extension AppState {
     func slip(_ clip: VideoClip, to start: Double) { edit("slip-\(clip.id)") { $0.slip(clip.id, to: start) } }
 
     /// Moves the edge of a word, for cuts that catch a syllable. Neighbours never overlap.
+    /// How often the word was said in the film; `nil` for a word without letters
+    func occurrences(of text: String) -> Int? {
+        let wanted = Self.bare(text)
+        guard !wanted.core.isEmpty else { return nil }
+        return document.media.values.reduce(0) { $0 + $1.transcript.filter { Self.bare($0.text).core.lowercased() == wanted.core.lowercased() }.count }
+    }
+
+    /// A name that was misheard once was misheard every time.
+    func replaceEverywhere(_ old: String, with new: String) {
+        let (wanted, fresh) = (Self.bare(old).core.lowercased(), Self.bare(new).core)
+        guard !wanted.isEmpty, !fresh.isEmpty else { return }
+        edit { document in
+            for id in document.media.keys {
+                for index in (document.media[id]?.transcript ?? []).indices {
+                    guard let word = document.media[id]?.transcript[index] else { continue }
+                    let parts = Self.bare(word.text)
+                    if parts.core.lowercased() == wanted { document.media[id]?.transcript[index].text = parts.lead + fresh + parts.tail }
+                }
+            }
+        }
+    }
+
+    /// The word without the punctuation around it
+    private static func bare(_ text: String) -> (lead: String, core: String, tail: String) {
+        let isSign: (Character) -> Bool = { !$0.isLetter && !$0.isNumber }
+        let lead = String(text.prefix(while: isSign))
+        let rest = text.dropFirst(lead.count)
+        let tail = String(rest.reversed().prefix(while: isSign).reversed())
+        return (lead, String(rest.dropLast(tail.count)), tail)
+    }
+
+    /// The sound around a word and the cut next to it
+    func listen(to word: TranscriptWord, of media: UUID) {
+        let clip = document.clips.first { $0.mediaID == media && word.start >= $0.sourceStart - 0.01 && word.start < $0.sourceEnd }?.id
+        guard let time = edl.timelineTime(of: SourcePosition(mediaID: media, clipID: clip ?? UUID(), time: word.start)) else { return }
+        preview.play(from: max(0, time - 1.2), to: time + word.end - word.start + 1.2)
+    }
+
     func nudge(_ word: UUID, in media: UUID, start: Double, end: Double) {
         edit { document in
             document.editTimeline { document in
@@ -97,6 +135,7 @@ extension AppState {
                 document.media[media]?.transcript[index].end = max(to, from + 0.05)
                 if index > 0, words[index - 1].end > from { document.media[media]?.transcript[index - 1].end = from }
                 if index + 1 < words.count, words[index + 1].start < to { document.media[media]?.transcript[index + 1].start = to }
+                document.media[media]?.closeJoints()
             }
         }
     }
@@ -114,11 +153,17 @@ extension AppState {
 
     // MARK: Colour of one shot
 
+    /// The other shots with their numbers, to choose the one that looks right
+    func otherShots(than id: UUID) -> [(id: UUID, name: String)] {
+        document.clips.enumerated().filter { $0.element.id != id }.map { ($0.element.id, "\($0.offset + 1). \(document.media[$0.element.mediaID]?.title ?? "")") }
+    }
+
     /// Brightness, white balance and saturation like in the shot before (or after, for the first one).
-    func matchColor(of id: UUID) {
+    /// - Parameter other: the shot to follow; `nil` = the neighbour
+    func matchColor(of id: UUID, to other: UUID? = nil) {
         guard let index = document.clips.firstIndex(where: { $0.id == id }), document.clips.count > 1 else { return }
         let clip = document.clips[index]
-        let model = document.clips[index > 0 ? index - 1 : 1]
+        let model = document.clips.first { $0.id == other } ?? document.clips[index > 0 ? index - 1 : 1]
         run(L.Jobs.colors) { _ in
             guard let own = await self.statistics(clip.mediaID, from: clip.sourceStart, to: clip.sourceEnd), let wanted = await self.statistics(model.mediaID, from: model.sourceStart, to: model.sourceEnd) else { throw KadrError.cannotReadFrames }
             let color = ClipColor.matching(own, to: wanted, adjusted: model.color ?? ClipColor())
@@ -141,16 +186,7 @@ extension AppState {
     func stepEdge(of id: UUID, isStart: Bool, frames: Int) {
         let seconds = Double(frames) / Double(max(1, document.frameRate))
         edit("edge-\(id)-\(isStart)") { document in
-            guard let shot = document.clips.first(where: { $0.id == id }), let item = document.media[shot.mediaID] else { return }
-            document.editTimeline { document in
-                document.clips.update(id) { clip in
-                    if isStart {
-                        clip.trim(start: min(max(0, shot.map.source(at: seconds)), shot.sourceEnd - 0.2))
-                    } else {
-                        clip.trim(end: max(min(item.duration, shot.map.source(at: shot.map.duration + seconds)), shot.sourceStart + 0.2))
-                    }
-                }
-            }
+            document.moveEdge(of: id, isStart: isStart, by: seconds)
         }
         guard let place = document.clips.firstIndex(where: { $0.id == id }) else { return }
         let pieces = edl.segments.filter { $0.clipID == document.clips[place].id }
@@ -158,6 +194,26 @@ extension AppState {
     }
 
     // MARK: Inserts
+
+    /// Moves one edge of an insert by whole frames; the rest of its picture stays where it is.
+    func stepInsertEdge(of id: UUID, isStart: Bool, frames: Int) {
+        let seconds = Double(frames) / Double(max(1, document.frameRate))
+        edit("insert-edge-\(id)-\(isStart)") { document in
+            let length = document.overlays.first { $0.id == id }.flatMap { document.media[$0.mediaID] }.flatMap { $0.kind == .video ? $0.duration : nil }
+            document.overlays.update(id) { clip in
+                let rate = max(clip.speed.rate, 0.1)
+                if isStart {
+                    let shift = min(max(seconds, -clip.start, length == nil ? -.infinity : -clip.sourceStart / rate), clip.duration - 0.1)
+                    clip.start += shift
+                    clip.duration -= shift
+                    if length != nil { clip.sourceStart += shift * rate }
+                } else {
+                    clip.duration = max(0.1, min(clip.duration + seconds, length.map { ($0 - clip.sourceStart) / rate } ?? .infinity))
+                }
+            }
+        }
+        if let clip = document.overlays.first(where: { $0.id == id }) { preview.showAfterBuild(isStart ? clip.start : clip.end - 1 / Double(max(1, document.frameRate))) }
+    }
 
     /// Another picture or film with the same place, frame and movement.
     func replaceInsert(_ id: UUID, with photo: PhotosPickerItem) {
@@ -183,10 +239,18 @@ extension AppState {
 
     func cover(_ words: [UUID], of mediaID: UUID, with item: MediaItem) {
         let wanted = Set(words)
-        // Only what is still in the film can be covered.
-        let spoken = edl.captionWords(media: document.media).filter { wanted.contains($0.id) }
-        guard let first = spoken.first, let last = spoken.last else { message = L.Transcript.nothingToCover; return }
-        let length = max(last.end - first.start, 0.5)
+        // A sentence that is also in the opening of the film stands there twice: the shot under the playhead wins.
+        let spoken = (document.media[mediaID]?.transcript ?? []).filter { wanted.contains($0.id) && !$0.isCut }
+        let shots = document.clips.filter { clip in clip.mediaID == mediaID && spoken.contains { $0.start < clip.sourceEnd && $0.end > clip.sourceStart } }
+        let current = edl.source(at: preview.currentTime)?.clipID
+        let shot = shots.first { $0.id == current } ?? shots.first
+        let times = spoken.filter { word in shot.map { word.start < $0.sourceEnd && word.end > $0.sourceStart } ?? false }
+        guard let shot, let start = times.first?.start, let end = times.last?.end,
+              let from = edl.timelineTime(of: SourcePosition(mediaID: mediaID, clipID: shot.id, time: max(start, shot.sourceStart))),
+              let to = edl.timelineTime(of: SourcePosition(mediaID: mediaID, clipID: shot.id, time: min(end, shot.sourceEnd) - 0.001)), to > from
+        else { message = L.Transcript.nothingToCover; return }
+        let first = (start: from, end: to)
+        let length = max(first.end - first.start, 0.5)
         var clip = OverlayClip(mediaID: item.id, start: first.start, duration: item.kind == .image ? length : min(length, item.duration), layout: .fullscreen, frame: document.overlayFrame)
         // Not the first second: there the hand still lets go of the button.
         if item.kind == .video { clip.sourceStart = min(max(0, item.duration - clip.duration) / 2, 0.8) }

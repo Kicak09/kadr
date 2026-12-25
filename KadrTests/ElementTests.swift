@@ -190,6 +190,7 @@ final class ElementTests: XCTestCase {
         var film = ProjectDocument(name: "Test")
         var arrow = OverlayClip(mediaID: UUID(), start: 0, duration: 1)
         arrow.animation = ElementAnimation()
+        arrow.isGraphic = true
         film.overlays = [OverlayClip(mediaID: UUID(), start: 0, duration: 1, layout: .fullscreen), OverlayClip(mediaID: UUID(), start: 2, duration: 1), arrow]
         film.useLayout(of: film.overlays[0].id)
         XCTAssertEqual(film.overlays.map(\.layout), [.fullscreen, .fullscreen, .framed])

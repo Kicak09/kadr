@@ -23,12 +23,12 @@ struct FilmSwatches: View {
     private func row(_ title: String, _ colors: [RGBAColor]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
-            HStack(spacing: 6) {
+            HStack(spacing: 0) {
                 ForEach(colors, id: \.self) { swatch in
                     Button { color = swatch } label: {
                         Circle().fill(Color(swatch)).frame(width: 28, height: 28)
                             .overlay { Circle().strokeBorder(swatch == color ? StudioTheme.accent : StudioTheme.separator, lineWidth: swatch == color ? 3 : 1) }
-                            .contentShape(Circle())
+                            .padding(4).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(title)

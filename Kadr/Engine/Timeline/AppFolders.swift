@@ -11,7 +11,8 @@ enum AppFolders {
     static let presets = make(documents, "Presets")
     static let luts = make(documents, "LUT")
     static let packs = make(documents, "Packs")
-    static let exports = make(FileManager.default.temporaryDirectory, "Exports")
+    /// Finished films: iPadOS empties the temporary folder whenever it likes, so they are kept with the documents.
+    static let exports = make(documents, "Exports")
     static let models = make(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], "WhisperKit")
     static let audioCache = make(FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0], "Audio")
 

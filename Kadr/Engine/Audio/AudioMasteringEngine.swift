@@ -11,7 +11,7 @@ actor AudioMasteringEngine {
     static func targetURL(for source: URL, preset: VoicePreset, settings: MasteringSettings) -> URL {
         let parameters = [settings.highPassHz, settings.deEss, settings.compressorThresholdDB, settings.compressorRatio, settings.presenceDB,
                           settings.noiseReduction, settings.targetLUFS, settings.ceilingDB, settings.isolation.amount].map { String(format: "%.3f", $0) }.joined(separator: "_")
-        let key = AudioAnalyzer.cacheKey(source, "voice4|\(channels(for: preset))|\(parameters)")
+        let key = AudioAnalyzer.cacheKey(source, "voice5|\(channels(for: preset))|\(parameters)")
         return AppFolders.audioCache.appendingPathComponent(key + ".caf")
     }
 
@@ -33,6 +33,7 @@ actor AudioMasteringEngine {
             let envelope = try await AudioAnalyzer.shared.envelope(of: source)
             var noiseFloor = pow(10, envelope.percentile(0.1) / 20)
             let speech = (try? await AudioAnalyzer.shared.speech(in: source)) ?? []
+            // Both steps together stay below 30 dB: an empty room must not become as loud as a voice.
             // Speech arrives at one level first, because de-esser and compressor work with fixed thresholds.
             let before = pow(10, min(max(-20 - envelope.percentile(0.7, in: speech), -12), 24) / 20)
             var input = source
@@ -83,7 +84,7 @@ actor AudioMasteringEngine {
         var gain = 1.0
         if !levels.isEmpty {
             let power = levels.reduce(0) { $0 + pow(10, $1 / 10) } * (channels == 1 ? 2 : 1)
-            gain = pow(10, min(max(settings.targetLUFS - 10 * log10(power), -20), 26) / 20)
+            gain = pow(10, min(max(settings.targetLUFS - 10 * log10(power), -20), 26, max(6, 30 - 20 * log10(before))) / 20)
         }
 
         // Pass 3: gain and limiter into the final file.
@@ -103,8 +104,10 @@ actor AudioMasteringEngine {
                       let data = buffer.floatChannelData else { return }
                 var count = 0
                 for frame in 0..<frames {
+                    // One gain for both sides, so the stereo image stays still.
+                    let peak = (0..<channels).reduce(0.0) { max($0, abs(value(frame, $1) * gain)) }
                     for channel in 0..<channels {
-                        let limited = limiters[channel].process(value(frame, channel) * gain)
+                        let limited = limiters[channel].process(value(frame, channel) * gain, peak: peak)
                         if toSkip == 0 { data[channel][count] = Float(limited) }
                     }
                     if toSkip > 0 { toSkip -= 1 } else { count += 1 }  // the look-ahead delay is cut off the start

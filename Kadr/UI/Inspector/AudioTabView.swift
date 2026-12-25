@@ -30,6 +30,8 @@ struct AudioTabView: View {
 
     private var voice: some View {
         InspectorSection(title: L.Audio.voice) {
+            Button { state.measureLoudness() } label: { Label(L.Audio.measure, systemImage: "gauge.with.needle").frame(maxWidth: .infinity) }
+                .buttonStyle(.studio).disabled(state.job != nil || state.document.clips.isEmpty)
             ToggleRow(title: L.Audio.mastering, isOn: state.binding(\.voice.masteringEnabled))
             if state.document.voice.masteringEnabled {
                 MenuRow(title: L.Audio.preset, selection: Binding(get: { state.document.voice.preset }, set: { preset in
@@ -116,7 +118,7 @@ struct AudioTabView: View {
     }
 
     private func soundMenu(_ title: String, _ selection: Binding<String?>) -> some View {
-        let sounds = state.audioLibrary.sounds.filter { $0.lane == .sfx && $0.asset.origin == .bundled }
+        let sounds = state.audioLibrary.sounds.filter { $0.lane == .sfx }
         return MenuRow(title: title, selection: selection, options: [nil] + sounds.map { Optional($0.asset.id) }) { id in
             sounds.first { $0.asset.id == id }?.asset.title ?? L.Common.none
         }

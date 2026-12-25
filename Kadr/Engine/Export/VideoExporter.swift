@@ -137,6 +137,31 @@ enum VideoExporter {
         return limiter.loudness
     }
 
+    /// Loudness of the film as it would be exported, without writing one.
+    static func loudness(of build: TimelineBuild) async throws -> (loudness: Double?, peak: Double) {
+        let tracks = try await build.composition.loadTracks(withMediaType: .audio)
+        guard !tracks.isEmpty else { return (nil, 0) }
+        let source = Unchecked((composition: build.composition, tracks: tracks, mix: build.audioMix))
+        return try await Task.detached(priority: .userInitiated) {
+            let reader = try AVAssetReader(asset: source.value.composition)
+            let output = AVAssetReaderAudioMixOutput(audioTracks: source.value.tracks, audioSettings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
+                AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
+            ])
+            output.audioMix = source.value.mix
+            reader.add(output)
+            guard reader.startReading() else { throw KadrError.exportFailed(reader.error?.localizedDescription ?? "AVAssetReader") }
+            let limiter = MasterLimiter()
+            while autoreleasepool(invoking: { () -> Bool in
+                guard let sample = output.copyNextSampleBuffer() else { return false }
+                limiter.process(sample)
+                return true
+            }) { try Task.checkCancellation() }
+            if reader.status == .failed { throw KadrError.exportFailed(reader.error?.localizedDescription ?? "AVAssetReader") }
+            return (limiter.loudness, limiter.highestPeak)
+        }.value
+    }
+
     private static func pump(_ output: Unchecked<some AVAssetReaderOutput>, into input: Unchecked<AVAssetWriterInput>, label: String, limiter: MasterLimiter? = nil,
                              onSample: @escaping @Sendable (Double) -> Void) async {
         let queue = DispatchQueue(label: label, qos: .userInitiated)
@@ -169,6 +194,9 @@ final class MasterLimiter: @unchecked Sendable {
     private var samples: [Float] = []
     private var meters = [LoudnessMeter(rate: 48_000), LoudnessMeter(rate: 48_000)]
 
+    /// Loudest value in front of the limiter; above 0.89 it had to work
+    private(set) var highestPeak = 0.0
+
     /// Integrated loudness of everything that went through
     var loudness: Double? { LoudnessMeter.integrated(meters) }
 
@@ -180,8 +208,15 @@ final class MasterLimiter: @unchecked Sendable {
         samples.withUnsafeMutableBytes { bytes in
             guard let base = bytes.baseAddress, CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: bytes.count, destination: base) == noErr else { return }
             let values = bytes.bindMemory(to: Float.self)
+            // One gain for both sides, so the stereo image stays still.
+            var peak = 0.0
             for index in values.indices {
-                let limited = channels[index & 1].process(Double(values[index]))
+                let other = index ^ 1
+                if index & 1 == 0 {
+                    peak = Double(max(abs(values[index]), other < values.count ? abs(values[other]) : 0))
+                    highestPeak = max(highestPeak, peak)
+                }
+                let limited = channels[index & 1].process(Double(values[index]), peak: peak)
                 meters[index & 1].add(limited)
                 values[index] = Float(limited)
             }

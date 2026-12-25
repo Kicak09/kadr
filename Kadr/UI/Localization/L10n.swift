@@ -12,6 +12,7 @@ enum L {
     }
 
     enum Errors {
+        static var interruptedCaptions: String { tr("errors.interruptedCaptions", "Tworzenie napisów się przerwało, bo iPad zatrzymał Kadr w tle. Zostaw Kadr otwarty i naciśnij „Generuj napisy” jeszcze raz. Gotowe nagrania nie będą słuchane drugi raz.") }
         static func missingSound(_ name: String) -> String { tr("errors.missingSound", "Brakuje dźwięku „%@”. Usuń go z osi czasu albo dodaj jeszcze raz w zakładce Dźwięki.", name) }
         static func missingFile(_ name: String) -> String { tr("errors.missingFile", "Brakuje pliku „%@”. W zakładce Media dotknij go i wybierz „Wskaż plik ponownie”.", name) }
         static func diskFull(_ size: String) -> String { tr("errors.diskFull", "Za mało miejsca na iPadzie. Film zajmie około %@. Usuń coś albo wybierz niższą jakość.", size) }
@@ -50,11 +51,17 @@ enum L {
             format.dateFormat = "d MMMM"
             return tr("project.dated", "Film z %@", format.string(from: day))
         }
+        static var lastDamaged: String { tr("project.lastDamaged", "Nie da się odczytać ostatniego projektu. Nic nie zostało usunięte. Wcześniejszą wersję otworzysz w: Projekty → Miejsce na iPadzie.") }
+        static var olderOfDamaged: String { tr("project.olderOfDamaged", "Otwórz wcześniejszą wersję uszkodzonego projektu") }
+        static func exportsQuestion(_ unsaved: Int) -> String { unsaved == 0 ? tr("project.exportsQuestion", "Usunąć gotowe filmy z pamięci Kadru? Wszystkie są już w Zdjęciach.") : tr("project.exportsUnsaved", "Usunąć gotowe filmy? Jeszcze nie zapisano w Zdjęciach: %ld.", unsaved) }
+        static func versionsSize(_ size: String) -> String { tr("project.versionsSize", "Usuń wersje z poprzednich dni (%@)", size) }
+        static var versionsQuestion: String { tr("project.versionsQuestion", "Usunąć wszystkie wersje z poprzednich dni i nagrania, których potrzebują tylko one? Obecne projekty zostają.") }
+        static var more: String { tr("project.more", "Więcej o projekcie") }
         static var versions: String { tr("project.versions", "Wersje z poprzednich dni") }
         static var unknownStorage: String { tr("project.unknownStorage", "Teraz nie da się sprawdzić, które nagrania są używane. Poczekaj, aż skończy się praca w tle.") }
         static var damagedStorage: String { tr("project.damagedStorage", "Dopóki jest uszkodzony projekt, Kadr nie usuwa żadnych nagrań, bo mogą być w nim potrzebne.") }
         static func exports(_ size: String) -> String { tr("project.exports", "Usuń gotowe filmy z pamięci Kadru (%@)", size) }
-        static var exportsHint: String { tr("project.exportsHint", "Filmy zapisane w Zdjęciach zostają. Kadr sam usuwa swoje kopie po jednym dniu.") }
+        static var exportsHint: String { tr("project.exportsHint", "Filmy zapisane w Zdjęciach zostają. Kadr usuwa ich kopie po jednym dniu. Pozostałe czekają tutaj, aż je zapiszesz albo usuniesz.") }
         static func damaged(_ count: Int) -> String { tr("project.damaged", "Nie da się odczytać projektów: %ld. Ich pliki zostają na iPadzie, nic nie zostało usunięte.", count) }
         static var storage: String { tr("project.storage", "Miejsce na iPadzie") }
         static var allUsed: String { tr("project.allUsed", "Nie ma nagrań do usunięcia: każde jest w jakimś projekcie.") }
@@ -85,6 +92,7 @@ enum L {
     }
 
     enum Jobs {
+        static var loudness: String { tr("jobs.loudness", "Mierzę głośność") }
         static var colors: String { tr("jobs.colors", "Porównuję kolory") }
         static func busy(_ job: String) -> String { tr("jobs.busy", "Poczekaj chwilę, trwa: %@. Potem spróbuj jeszcze raz.", job) }
         static func queued(_ job: String) -> String { tr("jobs.queued", "Dodam to, gdy skończy się: %@.", job) }
@@ -119,7 +127,7 @@ enum L {
     }
 
     enum Bar {
-        static var safeZones: String { tr("bar.safeZones", "Strefy") }
+        static var safeZones: String { tr("bar.safeZones", "Strefy przycisków") }
         static var autoLook: String { tr("bar.autoLook", "Dobierz filtr sam") }
         static var export: String { tr("bar.export", "Eksport") }
         static var undo: String { tr("bar.undo", "Cofnij") }
@@ -203,6 +211,7 @@ enum L {
     }
 
     enum Highlights {
+        static var withTitle: String { tr("highlights.withTitle", "Tytuł na początku") }
         static var title: String { tr("highlights.title", "Z długiego nagrania") }
         static var find: String { tr("highlights.find", "Znajdź najlepsze fragmenty") }
         static var select: String { tr("highlights.select", "Wybierz") }
@@ -369,6 +378,9 @@ enum L {
     }
 
     enum Templates {
+        static var later: String { tr("templates.later", "Później") }
+        static var pauses: String { tr("templates.pauses", "Skróć pauzy w mówieniu") }
+        static var speechCut: String { tr("templates.speechCut", "Mowa trwa dłużej niż to miejsce. Włącz „Całe ujęcie”, żeby jej nie uciąć.") }
         static var shotsTitle: String { tr("templates.shotsTitle", "Ujęcia") }
         static func shot(_ number: Int) -> String { tr("templates.shot", "Ujęcie %ld", number) }
         static var whole: String { tr("templates.whole", "Całe ujęcie") }
@@ -376,8 +388,8 @@ enum L {
         static var repeated: String { tr("templates.repeated", "Dodatkowe ujęcie w tym samym miejscu") }
         static var photos: String { tr("templates.photos", "Zdjęcia z szablonu") }
         static func leftOut(_ count: Int) -> String { tr("templates.leftOut", "Szablon zapisany w Paczki → Moje. Filmowe nakładki nie weszły do środka (%ld), bo należą do tego filmu. Dodasz nowe po jego użyciu.", count) }
-        static var texts: String { tr("templates.texts", "Teksty w filmie") }
-        static var textsHint: String { tr("templates.textsHint", "Wpisz własne słowa. Puste pole usuwa napis.") }
+        static var texts: String { tr("templates.texts", "Tytuły w filmie") }
+        static var textsHint: String { tr("templates.textsHint", "Wpisz własne słowa. Puste pole usuwa tytuł.") }
         static var captions: String { tr("templates.captions", "Dodaj też napisy z tego, co mówisz") }
         static var title: String { tr("templates.title", "Szablony filmów") }
         static var newFilm: String { tr("templates.newFilm", "Nowy film z moich nagrań") }
@@ -405,6 +417,7 @@ enum L {
     }
 
     enum Browser {
+        static var remove: String { tr("browser.remove", "Usuń z projektu") }
         static var missing: String { tr("browser.missing", "Brak pliku") }
         static var relink: String { tr("browser.relink", "Wskaż plik ponownie") }
         static func tab(_ tab: BrowserTab) -> String {
@@ -422,7 +435,12 @@ enum L {
     }
 
     enum Timeline {
-        static func parked(_ count: Int) -> String { tr("timeline.parked", "Schowane razem z wyciętą sceną: %ld (nakładki lub tytuły). Wrócą, gdy ją przywrócisz.", count) }
+        static var soundKind: String { tr("timeline.soundKind", "Dźwięk nagrania") }
+        static var soundVoice: String { tr("timeline.soundVoice", "Mowa") }
+        static var soundPlace: String { tr("timeline.soundPlace", "Otoczenie") }
+        static var soundKindHint: String { tr("timeline.soundKindHint", "Mowa jest oczyszczana i wyrównywana, a muzyka pod nią cichnie. Otoczenie zostaje takie, jak nagrane.") }
+        static var matchChosen: String { tr("timeline.matchChosen", "Dopasuj do wybranego ujęcia") }
+        static func parked(_ count: Int) -> String { tr("timeline.parked", "Schowane razem z wyciętą sceną: %ld (nakładki, tytuły lub dźwięki). Wrócą, gdy ją przywrócisz.", count) }
         static var layoutForAll: String { tr("timeline.layoutForAll", "Taki układ dla wszystkich nakładek") }
         static var dragHint: String { tr("timeline.dragHint", "Przytrzymaj ujęcie na osi czasu i przesuń je na nowe miejsce.") }
         static var isChapter: String { tr("timeline.isChapter", "Początek rozdziału na YouTube") }
@@ -501,6 +519,13 @@ enum L {
     }
 
     enum Transcript {
+        static func everywhere(_ count: Int) -> String { tr("transcript.everywhere", "Popraw wszędzie (%ld)", count) }
+        static var listen: String { tr("transcript.listen", "Posłuchaj tego miejsca") }
+        static var edgeStartLater: String { tr("transcript.edgeStartLater", "Zacznij słowo 0,05 s później") }
+        static var edgeEndEarlier: String { tr("transcript.edgeEndEarlier", "Skończ słowo 0,05 s wcześniej") }
+        static var againAll: String { tr("transcript.againAll", "Zapisz od nowa cały film") }
+        static func againOne(_ name: String) -> String { tr("transcript.againOne", "Tylko nagranie „%@”", name) }
+        static var noSpeechTitle: String { tr("transcript.noSpeechTitle", "W tych nagraniach nie było słychać mowy. Spróbować jeszcze raz?") }
         static var usedTwice: String { tr("transcript.usedTwice", "Ten fragment jest w filmie dwa razy, więc zmienił się w obu ujęciach.") }
         static var nothingToCover: String { tr("transcript.nothingToCover", "Tych słów nie ma już w filmie.") }
         static var toolCover: String { tr("transcript.toolCover", "Nakładka") }
@@ -729,6 +754,10 @@ enum L {
     }
 
     enum Audio {
+        static var measure: String { tr("audio.measure", "Zmierz głośność całego filmu") }
+        static func tooLoud(_ value: Double) -> String { tr("audio.tooLoud", "W najgłośniejszym miejscu dźwięk jest za głośny o %.1f dB i zostanie ściszony przy eksporcie. Jeśli to słychać, ścisz muzykę albo efekty.", value) }
+        static var peaksFine: String { tr("audio.peaksFine", "Najgłośniejsze miejsca mieszczą się w normie.") }
+        static func syncedPart(_ from: String, _ to: String) -> String { tr("audio.syncedPart", "Zsynchronizowano. Mikrofon nagrywał od %@ do %@. W pozostałych miejscach zostaje dźwięk z kamery.", from, to) }
         static func deleteQuestion(_ name: String) -> String { tr("audio.deleteQuestion", "Usunąć dźwięk „%@”? Zniknie też z filmów, w których jest. Tego nie można cofnąć.", name) }
         static var captionNarration: String { tr("audio.captionNarration", "Generuj napisy z tego nagrania") }
         static var narration: String { tr("audio.narration", "Lektor") }
@@ -804,11 +833,15 @@ enum L {
     }
 
     enum Export {
-        static func putAway(_ name: String) -> String { tr("export.putAway", "Usuń z listy: %@", name) }
+        static func fewChapters(_ count: Int) -> String { tr("export.fewChapters", "Skopiowane, ale YouTube potrzebuje co najmniej trzech rozdziałów, a jest: %ld. Rozdział robi się z tytułu.", count) }
+        static func skippedChapters(_ count: Int) -> String { tr("export.skippedChapters", "Skopiowane. Pominięte tytuły: %ld, bo rozdział musi trwać co najmniej 10 sekund.", count) }
+        static func someFailed(_ count: Int, _ all: Int, _ list: String) -> String { tr("export.someFailed", "Nie udało się wyeksportować %ld z %ld filmów. Pozostałe są gotowe.\n%@", count, all, list) }
+        static func deleteUnsaved(_ name: String) -> String { tr("export.deleteUnsaved", "Usunąć „%@”? Tego filmu nie ma jeszcze w Zdjęciach.", name) }
+        static func putAway(_ name: String) -> String { tr("export.putAway", "Usuń: %@", name) }
         static func more(_ count: Int) -> String { tr("export.more", "i jeszcze %ld", count) }
         static var chapterStart: String { tr("export.chapterStart", "Początek") }
         static var chapters: String { tr("export.chapters", "Kopiuj rozdziały do opisu na YouTube") }
-        static var chaptersCopied: String { tr("export.chaptersCopied", "Rozdziały skopiowane. YouTube potrzebuje co najmniej trzech.") }
+        static var chaptersCopied: String { tr("export.chaptersCopied", "Rozdziały skopiowane. Wklej je w opisie filmu.") }
         static var keepOpen: String { tr("export.keepOpen", "Zostaw Kadr otwarty. Po przejściu do innej aplikacji iPad może przerwać eksport.") }
         static var dismiss: String { tr("export.dismiss", "Schowaj") }
         static var title: String { tr("export.title", "Eksport") }
@@ -980,7 +1013,7 @@ enum KadrError: LocalizedError, Equatable {
     case cannotReadFrames, noVideoTrack, noAudioTrack, emptyTimeline, metalUnavailable
     case fontNotReadable, syncFailed, noSpeech, modelDownload, modelMissing
     case exportFailed(String)
-    case interrupted
+    case interrupted, interruptedCaptions
     case missingFile(String)
     case missingSound(String)
     case diskFull(Int64)
@@ -999,6 +1032,7 @@ enum KadrError: LocalizedError, Equatable {
         case .modelMissing: L.Errors.modelMissing
         case .exportFailed(let reason): L.Errors.export(reason)
         case .interrupted: L.Errors.interrupted
+        case .interruptedCaptions: L.Errors.interruptedCaptions
         case .missingFile(let name): L.Errors.missingFile(name)
         case .missingSound(let name): L.Errors.missingSound(name)
         case .diskFull(let bytes): L.Errors.diskFull(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))

@@ -56,7 +56,7 @@ enum FCPXMLExporter {
 
         // FCPXML spine items touch each other: a dissolve is a separate element over the joint, so the
         // overlap is divided between both neighbours. All edges are rounded once, on the timeline.
-        struct Piece { var segment: TimelineSegment; var start: Int; var end: Int; var source: Int }
+        struct Piece { var segment: TimelineSegment; var start: Int; var end: Int; var source: Int; var usesRecorder = false; var isFirst = true }
         var pieces: [Piece] = []
         for segment in edl.segments {
             let start = frames(segment.start + segment.transition.duration / 2)
@@ -65,18 +65,31 @@ enum FCPXMLExporter {
                                 source: segment.map.isRealTime ? frames(segment.map.source(at: segment.transition.duration / 2)) : 0))
         }
         pieces.removeAll { $0.end <= $0.start }
+        // Where the recorder started late or stopped early the camera sound has to go on: a cut divides both parts.
+        pieces = pieces.flatMap { piece -> [Piece] in
+            guard piece.segment.map.isRealTime, let link = document.media[piece.segment.mediaID]?.externalAudio else { return [piece] }
+            func place(_ time: Double) -> Int { min(max(piece.start, piece.start + frames(link.cameraTime(of: time)) - piece.source), piece.end) }
+            let from = place(0)
+            let to = soundLength(link.fileName).map(place) ?? piece.end
+            let edges = [piece.start, from, max(from, to), piece.end]
+            var parts: [Piece] = []
+            for (a, b) in zip(edges, edges.dropFirst()) where b > a {
+                parts.append(Piece(segment: piece.segment, start: a, end: b, source: piece.source + a - piece.start, usesRecorder: a >= from && b <= to, isFirst: parts.isEmpty))
+            }
+            return parts
+        }
 
         var spine = ""
         for (index, piece) in pieces.enumerated() {
             let segment = piece.segment
             guard let item = document.media[segment.mediaID], let ref = refs[segment.mediaID] else { continue }
-            if segment.transition.kind != .cut {
+            if segment.transition.kind != .cut, piece.isFirst {
                 let half = max(1, frames(segment.transition.duration / 2))
                 spine += "                    <transition name=\"Cross Dissolve\" offset=\"\(time(piece.start - half))\" duration=\"\(time(half * 2))\"/>\n"
             }
             var children = segment.map.isRealTime ? "" : timeMap(segment, from: Double(piece.start) / Double(rate), to: Double(piece.end) / Double(rate))
             // The volume belongs behind the time map and in front of everything connected.
-            if let volume = document.clips.first(where: { $0.id == segment.clipID })?.volume, abs(volume - 1) > 0.01, item.hasAudio {
+            if let volume = document.clips.first(where: { $0.id == segment.clipID })?.volume, abs(volume - 1) > 0.01, item.hasAudio, !piece.usesRecorder {
                 children += "                        <adjust-volume amount=\"\(decibels(volume))\"/>\n"
             }
             let isLastPiece = index == pieces.count - 1
@@ -94,11 +107,12 @@ enum FCPXMLExporter {
             }
             // Voice from the separate recorder, in place of the camera sound
             let recorder = item.externalAudio.flatMap { link in soundRefs[link.fileName].map { (ref: $0, link: link) } }
-            if let recorder, segment.map.isRealTime {
-                let from = segment.map.source(at: Double(piece.start) / Double(rate) - segment.start)
-                    + recorder.link.offset(at: segment.map.source(at: Double(piece.start) / Double(rate) - segment.start))
-                if from >= 0 {
-                    children += "                        <asset-clip ref=\"\(recorder.ref)\" lane=\"-1\" offset=\"\(time(piece.source))\" name=\"\(escape(recorder.link.fileName))\" start=\"\(time(frames(from)))\" duration=\"\(time(piece.end - piece.start))\" audioRole=\"dialogue\"/>\n"
+            if let recorder, piece.usesRecorder {
+                let camera = Double(piece.source) / Double(rate)
+                let from = max(0, camera + recorder.link.offset(at: camera))
+                let volume = document.clips.first { $0.id == segment.clipID }?.volume ?? 1
+                do {
+                    children += "                        <asset-clip ref=\"\(recorder.ref)\" lane=\"-1\" offset=\"\(time(piece.source))\" name=\"\(escape(recorder.link.fileName))\" start=\"\(time(frames(from)))\" duration=\"\(time(piece.end - piece.start))\" audioRole=\"dialogue\"" + (abs(volume - 1) > 0.01 ? "><adjust-volume amount=\"\(decibels(volume))\"/></asset-clip>\n" : "/>\n")
                 }
             }
             for clip in document.audioClips {
@@ -118,7 +132,7 @@ enum FCPXMLExporter {
                 guard at >= piece.start, at < piece.end else { continue }
                 children += "                        <marker start=\"\(time(piece.source + at - piece.start))\" duration=\"1/\(rate)s\" value=\"\(escape(marker.title.isEmpty ? "Kadr" : marker.title))\"/>\n"
             }
-            let head = "                    <asset-clip ref=\"\(ref)\" offset=\"\(time(piece.start))\" name=\"\(escape(item.title))\" start=\"\(time(piece.source))\" duration=\"\(time(piece.end - piece.start))\"" + (recorder != nil && segment.map.isRealTime ? " srcEnable=\"video\"" : "")
+            let head = "                    <asset-clip ref=\"\(ref)\" offset=\"\(time(piece.start))\" name=\"\(escape(item.title))\" start=\"\(time(piece.source))\" duration=\"\(time(piece.end - piece.start))\"" + (piece.usesRecorder ? " srcEnable=\"video\"" : "")
             spine += children.isEmpty ? head + "/>\n" : head + ">\n" + children + "                    </asset-clip>\n"
         }
 

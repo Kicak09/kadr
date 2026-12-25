@@ -10,8 +10,8 @@ enum PassthroughRemuxer {
         guard let videoTrack = picture.video else { throw KadrError.noVideoTrack }
 
         let soundFile = item.externalAudio.map { AppFolders.media.appendingPathComponent($0.fileName) } ?? camera
-        let offset = item.externalAudio?.offset ?? 0
-        let sound = voice.masteringEnabled
+        let link = item.externalAudio
+        let sound = voice.masteringEnabled && item.isVoice
             ? try await cache.entry(for: AudioMasteringEngine.shared.master(soundFile, preset: voice.preset, settings: voice.mastering))
             : try await cache.entry(for: soundFile)
         guard let audioTrack = sound.audio else { throw KadrError.noAudioTrack }
@@ -24,12 +24,18 @@ enum PassthroughRemuxer {
         let length = CMTime.timeline(picture.videoEnd)
         try video.insertTimeRange(CMTimeRange(start: .zero, duration: length), of: videoTrack, at: .zero)
         video.preferredTransform = try await videoTrack.load(.preferredTransform)
-        // external time = camera time + offset
-        let sourceStart = max(0, offset)
-        let timelineStart = max(0, -offset)
-        let duration = min(sound.audioEnd - sourceStart, picture.videoEnd - timelineStart)
-        guard duration > 0 else { throw KadrError.syncFailed }
-        try audio.insertTimeRange(CMTimeRange(start: .timeline(sourceStart), duration: .timeline(duration)), of: audioTrack, at: .timeline(timelineStart))
+        // external time = camera time + offset. The clocks drift apart, so every half minute is placed anew.
+        let from = max(0, link?.cameraTime(of: 0) ?? 0)
+        let to = min(picture.videoEnd, link?.cameraTime(of: sound.audioEnd) ?? sound.audioEnd)
+        guard to > from else { throw KadrError.syncFailed }
+        let step = (link?.drift ?? 0) == 0 ? to - from : 30
+        var place = from
+        while place < to - 0.001 {
+            let length = min(step, to - place)
+            let start = max(0, place + (link?.offset(at: place + length / 2) ?? 0))
+            try audio.insertTimeRange(CMTimeRange(start: .timeline(start), duration: .timeline(min(length, sound.audioEnd - start))), of: audioTrack, at: .timeline(place))
+            place += length
+        }
 
         try? FileManager.default.removeItem(at: url)
         guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {

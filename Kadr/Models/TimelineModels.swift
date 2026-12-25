@@ -62,6 +62,11 @@ struct ExternalAudioLink: Codable, Sendable, Equatable {
     var confidence: Double
     /// Seconds by which the clock of the recorder gains on the camera, per second
     var drift: Double?
+    /// Seconds of the recording; unknown in older films
+    var duration: Double?
+
+    /// Camera time in which the recorder was running
+    var covered: TimeSpan { TimeSpan(start: cameraTime(of: 0), end: duration.map(cameraTime) ?? .greatestFiniteMagnitude) }
 
     func offset(at cameraTime: Double) -> Double { offset + (drift ?? 0) * cameraTime }
     func cameraTime(of time: Double) -> Double { (time - offset) / (1 + (drift ?? 0)) }
@@ -106,8 +111,14 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
     var hasAudio = false
     /// Listened to, and nobody speaks
     var hasNoSpeech: Bool?
+    /// Chosen by hand: the sound of the place instead of a voice
+    var isAmbience: Bool?
+    /// Its sound is treated and mixed as a voice
+    var isVoice: Bool { !(isAmbience ?? (hasNoSpeech == true && transcript.isEmpty)) }
     var transcript: [TranscriptWord] = []
     var pauseCuts: [TimeSpan] = []
+    /// Breaths around cut words that would add up to a hole
+    var joinCuts: [TimeSpan]?
     var externalAudio: ExternalAudioLink?
     var reframePath: [ReframeKey] = []
 
@@ -117,9 +128,30 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
         return TimeSpan(start: link.cameraTime(of: span.start), end: link.cameraTime(of: span.end))
     }
 
+    /// Around a removed sentence two breaths would add up. One of them, half a second at most, is enough.
+    mutating func closeJoints() {
+        var joints: [TimeSpan] = []
+        var index = 0
+        while index < transcript.count {
+            guard transcript[index].isCut else { index += 1; continue }
+            let first = index
+            while index < transcript.count, transcript[index].isCut { index += 1 }
+            guard first > 0, index < transcript.count else { continue }
+            let (before, after) = (transcript[first - 1].end, transcript[index].start)
+            let (left, right) = (max(0, transcript[first].start - before), max(0, after - transcript[index - 1].end))
+            let breath = min(max(left, right), 0.5)
+            guard left + right > breath + 0.04 else { continue }
+            var kept = (left: min(left, breath / 2), right: 0.0)
+            kept.right = min(right, breath - kept.left)
+            kept.left = min(left, breath - kept.right)
+            joints.append(TimeSpan(start: before + kept.left, end: after - kept.right))
+        }
+        joinCuts = joints.isEmpty ? nil : joints
+    }
+
     /// Everything removed from this source: cut words and shortened pauses.
     var effectiveCuts: [TimeSpan] {
-        var spans = pauseCuts
+        var spans = pauseCuts + (joinCuts ?? [])
         for (index, word) in transcript.enumerated() where word.isCut {
             // Two cut neighbours also remove the breath between them.
             let next = index + 1 < transcript.count ? transcript[index + 1] : nil
@@ -227,6 +259,8 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var animation: ElementAnimation?
     /// One colour for the whole shape; light and dark parts stay. `nil` = as drawn
     var tint: RGBAColor?
+    /// A drawing from a pack, not a photo or film of the user
+    var isGraphic: Bool? = false
     /// Placed by a film template; the next one replaces it.
     var isFromTemplate: Bool?
     /// Correction of this insert alone
@@ -235,6 +269,9 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var transform = TransformTrack()
     var cutout = Cutout()
     var end: Double { start + duration }
+
+    /// A photo or film of the user above the shots
+    var isInsert: Bool { blend == nil && !(isGraphic ?? (animation != nil)) }
 
     /// What is played, with older films included.
     var motion: ElementAnimation {

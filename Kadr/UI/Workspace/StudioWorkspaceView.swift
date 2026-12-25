@@ -53,9 +53,10 @@ struct StudioWorkspaceView: View {
         .alert(state.message ?? "", isPresented: Binding(get: { state.message != nil && state.sheet == nil }, set: { if !$0 { state.message = nil } })) {
             Button(L.Common.done) { state.message = nil }
         }
-        .confirmationDialog(L.Transcript.againTitle, isPresented: $state.asksForNewTranscript, titleVisibility: .visible) {
-            Button(L.Transcript.againGo, role: .destructive) { state.transcribe(again: true) }
-        } message: { Text(L.Transcript.againText) }
+        .confirmationDialog(state.speechSources.contains { !$0.transcript.isEmpty } ? L.Transcript.againTitle : L.Transcript.noSpeechTitle, isPresented: $state.asksForNewTranscript, titleVisibility: .visible) {
+            Button(L.Transcript.againAll, role: .destructive) { state.transcribe(again: true, all: true) }
+            if state.speechSources.count > 1, let item = state.transcriptItem { Button(L.Transcript.againOne(item.title), role: .destructive) { state.transcribe(again: true) } }
+        } message: { if state.speechSources.contains(where: { !$0.transcript.isEmpty }) { Text(L.Transcript.againText) } }
     }
 }
 

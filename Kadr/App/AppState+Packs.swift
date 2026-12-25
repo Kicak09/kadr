@@ -53,7 +53,7 @@ extension AppState {
         // Two packs may have arrows of the same name in other colours.
         let title = "\(effect.name) (\(pack.name))"
         let start = min(preview.currentTime, max(0, edl.duration - 1))
-        run(L.Jobs.importing) { _ in
+        aside {
             var item = if let known = self.document.media.values.first(where: { $0.title == title && $0.kind == .video }) { known } else {
                 try await MediaImporter.load(PackLibrary.effectURL(effect.file, of: pack))
             }
@@ -86,7 +86,7 @@ extension AppState {
         let title = "\(graphic.name) (\(pack.name))"
         let isWhole = graphic.isWholeFilm == true
         let start = isWhole ? 0 : min(preview.currentTime, max(0, edl.duration - 1))
-        run(L.Jobs.importing) { _ in
+        aside {
             var item = if let known = self.document.media.values.first(where: { $0.title == title && $0.kind == .image }) { known } else {
                 try await MediaImporter.load(PackLibrary.effectURL(graphic.file, of: pack))
             }
@@ -102,6 +102,14 @@ extension AppState {
             self.selection = .overlay(added.id)
             self.showElement(startingAt: start, duration: added.duration)
             if self.matchesFilm, graphic.isColorful != true, graphic.template == nil { await self.match(.overlay(added.id)) }
+        }
+    }
+
+    /// Small files of the app itself. They do not wait until captions or an export are ready.
+    private func aside(_ operation: @escaping @MainActor () async throws -> Void) {
+        let film = document.id
+        Task {
+            do { if film == document.id { try await operation() } } catch { message = error.localizedDescription }
         }
     }
 }

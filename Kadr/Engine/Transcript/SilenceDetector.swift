@@ -93,7 +93,10 @@ enum SilenceDetector {
     static func speech(in envelope: EnergyEnvelope, configuration: Configuration = Configuration()) -> [TimeSpan] {
         guard !envelope.rms.isEmpty else { return [] }
         let floor = envelope.percentile(0.10)
-        let level = envelope.percentile(0.92)
+        var level = envelope.percentile(0.92)
+        // Somebody who says three sentences in half an hour does not reach this share of the file.
+        let rare = envelope.percentile(0.985)
+        if level - floor < 12, rare - level > 8, envelope.duration > 20 { level = rare }
         // Digital silence, or one constant tone: there is nothing to separate.
         guard level > -60 else { return [] }
         guard level - floor > 6 else { return [TimeSpan(start: 0, end: envelope.duration)] }

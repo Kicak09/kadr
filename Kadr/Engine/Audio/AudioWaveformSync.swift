@@ -129,10 +129,10 @@ enum BeatDetector {
     }
 
     /// Moves the cuts to the nearest beat. A shot is only extended when the recording goes on and nobody speaks there.
-    static func snap(clips: [VideoClip], media: [UUID: MediaItem], beats: [Double], maximumTrim: Double = 0.35) -> [VideoClip] {
+    static func snap(clips: [VideoClip], media: [UUID: MediaItem], beats: [Double], usesHandles: Bool = true, maximumTrim: Double = 0.35) -> [VideoClip] {
         var result = clips
         for index in result.indices.dropLast() {
-            let edl = EditDecisionList(clips: result, media: media)
+            let edl = EditDecisionList(clips: result, media: media, usesHandles: usesHandles)
             guard let next = edl.segments.first(where: { $0.clipID == result[index + 1].id }),
                   let last = edl.segments.last(where: { $0.clipID == result[index].id }) else { continue }
             // The visual cut sits in the middle of a transition.
@@ -142,7 +142,7 @@ enum BeatDetector {
                 let change = beat - cut
                 if change <= 0.001 {
                     guard last.duration + change > 0.4 else { continue }
-                    result[index].trim(end: last.map.source(at: last.duration + change))
+                    result[index].trim(end: last.map.source(at: last.duration - last.tail + change))
                 } else {
                     let clip = result[index]
                     let end = clip.sourceEnd + change * last.map.tailRate

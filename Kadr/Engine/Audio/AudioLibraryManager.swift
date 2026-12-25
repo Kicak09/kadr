@@ -29,7 +29,7 @@ final class AudioLibraryManager {
 
     /// Bundled sounds by catalogue id, for recipes.
     var catalog: [String: AudioAssetRef] {
-        Dictionary(sounds.filter { $0.asset.origin == .bundled }.map { ($0.asset.id, $0.asset) }, uniquingKeysWith: { first, _ in first })
+        Dictionary(sounds.map { ($0.asset.id, $0.asset) }, uniquingKeysWith: { first, _ in first })
     }
 
     nonisolated static func url(for asset: AudioAssetRef) -> URL? {

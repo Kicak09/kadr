@@ -75,7 +75,7 @@ struct ExportSheet: View {
                     textRow(L.Export.vtt, "vtt")
                     textRow(L.Export.fcpxml, "fcpxml")
                     if state.document.titles.count > 1 {
-                        Button(L.Export.chapters) { UIPasteboard.general.string = state.document.chapters; chapterNote = L.Export.chaptersCopied }
+                        Button(L.Export.chapters) { UIPasteboard.general.string = state.document.chapters; chapterNote = state.document.chapterProblem ?? L.Export.chaptersCopied }
                         if let chapterNote { Text(chapterNote).font(.footnote).foregroundStyle(StudioTheme.secondary) }
                     }
                 }
@@ -109,13 +109,14 @@ struct ExportSheet: View {
 private struct FinishedFileRow: View {
     let file: FinishedFile
     @Environment(AppState.self) private var state
+    @State private var asks = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(file.url.lastPathComponent).font(StudioTheme.ui(14, weight: .medium)).lineLimit(1)
                 Spacer()
-                Button { state.finished.removeAll { $0.id == file.id } } label: { Image(systemName: "xmark").frame(width: 32, height: 32) }
+                Button { if file.isFilm, !file.isSaved { asks = true } else { state.deleteFinished(file.id) } } label: { Image(systemName: "trash").frame(width: 44, height: 40) }
                     .foregroundStyle(StudioTheme.secondary).accessibilityLabel(L.Export.putAway(file.url.lastPathComponent))
             }
             HStack(spacing: 10) {
@@ -131,6 +132,9 @@ private struct FinishedFileRow: View {
         }
         .buttonStyle(.borderless)
         .padding(.vertical, 4)
+        .confirmationDialog(L.Export.deleteUnsaved(file.url.lastPathComponent), isPresented: $asks, titleVisibility: .visible) {
+            Button(L.Common.delete, role: .destructive) { state.deleteFinished(file.id) }
+        }
     }
 }
 

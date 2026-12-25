@@ -8,6 +8,8 @@ struct FilmTemplate: Codable, Sendable, Equatable, Identifiable {
         var hint: String
         /// Seconds on the timeline; 0 = the whole shot
         var duration: Double
+        /// How long the whole shot was in the film the template was made from
+        var length: Double?
         var transition: ClipTransition?
         /// Movement, speed, crop and volume of the shot; its times and its medium are not used
         var clip: VideoClip?
@@ -74,7 +76,7 @@ extension FilmTemplate {
             id: UUID().uuidString.lowercased(), name: name, about: about, aspect: document.aspect,
             scenes: document.clips.indices.map { index in
                 // The long main shot may have any length next time.
-                Scene(hint: "", duration: isSpoken(document.clips[index]) || lengths[index] > 20 && lengths[index] == lengths.max() ? 0 : lengths[index],
+                Scene(hint: "", duration: isSpoken(document.clips[index]) || lengths[index] > 20 && lengths[index] == lengths.max() ? 0 : lengths[index], length: lengths[index],
                       transition: index == 0 ? nil : document.clips[index].transition, clip: Self.prototype(document.clips[index]))
             },
             titles: document.titles.map { title in
@@ -163,14 +165,25 @@ extension FilmTemplate {
         /// What ended with its shot ends with the new one as well, however short that is.
         func time(_ scene: Int, _ offset: Double, _ duration: Double) -> TimeSpan? {
             guard let span = spans[scene], scenes.indices.contains(scene) else { return nil }
+            let old = scenes[scene].duration > 0 ? scenes[scene].duration : scenes[scene].length ?? 0
             let isInside = duration > 0 && (scenes[scene].duration == 0 || offset + duration <= scenes[scene].duration + 0.05)
             let limit = isInside ? span.end : edl.duration
-            let start = isInside ? span.start + min(offset, span.duration * 0.4) : span.start + offset
+            var place = offset
+            if isInside, old > 0, abs(old - span.duration) > 0.1 {
+                // What opened the shot opens it again, what closed it closes it, and the rest keeps its share.
+                let rest = old - offset - duration
+                if offset > min(4, old * 0.3) { place = rest < min(4, old * 0.3) ? span.duration - rest - duration : offset * span.duration / old }
+            }
+            if isInside { place = min(place, max(0, span.duration - duration)) }
+            let start = span.start + max(0, place)
             guard limit - start > 0.3 else { return nil }
             return TimeSpan(start: start, end: duration == 0 ? limit : min(start + duration, limit))
         }
+        // Sounds set by hand go with the text or picture they belong to.
+        var moved: [(scene: Int, offset: Double, start: Double)] = []
         for place in titles {
             guard let time = time(place.scene, place.offset, place.duration) else { continue }
+            moved.append((place.scene, place.offset, time.start))
             var title: TitleClip
             if let own = place.title { title = own } else {
                 guard let ready = pack.titles.first(where: { $0.id == place.titleID }) else { continue }
@@ -185,7 +198,9 @@ extension FilmTemplate {
         for place in graphics {
             guard let time = time(place.scene, place.offset, place.duration), let item = media[place.graphicID],
                   let graphic = pack.graphics.first(where: { $0.id == place.graphicID }) else { continue }
+            moved.append((place.scene, place.offset, time.start))
             var clip = place.clip ?? graphic.clip(of: item.id)
+            if place.clip == nil { clip.isGraphic = true }
             (clip.id, clip.mediaID, clip.isFromTemplate) = (UUID(), item.id, true)
             (clip.start, clip.duration) = (time.start, item.kind == .video ? min(time.duration, item.duration) : time.duration)
             document.media[item.id] = item
@@ -195,9 +210,12 @@ extension FilmTemplate {
         guard let sounds else { return }
         document.audioClips.removeAll { $0.isAutomatic && $0.lane.isBed }
         for place in sounds where hasSound(place.clip.asset) {
-            guard let span = spans[place.scene], span.start + place.offset < edl.duration else { continue }
+            guard let span = spans[place.scene] else { continue }
+            let partner = place.clip.lane == .sfx ? moved.filter { $0.scene == place.scene && abs($0.offset - place.offset) < 0.6 }.min { abs($0.offset - place.offset) < abs($1.offset - place.offset) } : nil
+            let start = max(0, partner.map { $0.start + place.offset - $0.offset } ?? time(place.scene, place.offset, place.clip.lane == .sfx ? 0.5 : 0)?.start ?? span.start + place.offset)
+            guard start < edl.duration else { continue }
             var clip = place.clip
-            (clip.id, clip.start, clip.isAutomatic, clip.isFromTemplate) = (UUID(), span.start + place.offset, false, true)
+            (clip.id, clip.start, clip.isAutomatic, clip.isFromTemplate) = (UUID(), start, false, true)
             document.audioClips.append(clip)
         }
     }
@@ -207,13 +225,14 @@ extension AssetPack.Graphic {
     /// The graphic at the place and with the movement it was made for.
     func clip(of mediaID: UUID) -> OverlayClip {
         if var clip = template {
-            (clip.id, clip.mediaID) = (UUID(), mediaID)
+            (clip.id, clip.mediaID, clip.isGraphic) = (UUID(), mediaID, true)
             return clip
         }
         var frame = OverlayFrameStyle()
         (frame.appliesLook, frame.shadow, frame.cornerRadius, frame.scale) = (false, 0, 0, scale ?? 0.4)
         var clip = OverlayClip(mediaID: mediaID, start: 0, duration: 3, layout: isFullscreen == true ? .fullscreen : .framed, frame: frame)
         clip.animation = animation ?? ElementAnimation()
+        clip.isGraphic = true
         (clip.transform.base.x, clip.transform.base.y) = (x ?? 0, y ?? 0)
         return clip
     }

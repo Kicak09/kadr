@@ -249,6 +249,7 @@ private struct MediaBrowser: View {
             }
             if item.kind == .video { Button(L.Browser.toMain, systemImage: "film") { state.placeMedia(item.id, at: .mainTrack) } }
             Button(L.Browser.toOverlay, systemImage: "rectangle.on.rectangle") { state.placeMedia(item.id, at: .overlay) }.disabled(state.document.clips.isEmpty)
+            if !state.document.isPlaced(item.id) { Button(L.Browser.remove, systemImage: "trash", role: .destructive) { state.removeMedia(item.id) } }
         } label: {
             BrowserCard(image: cache.revision >= 0 ? cache.thumbnail(item, at: 0) : nil, title: isMissing ? L.Browser.missing + ": " + item.title : item.title) {
                 if isMissing { Image(systemName: "exclamationmark.triangle").font(StudioTheme.ui(20)).foregroundStyle(StudioTheme.danger) } else if item.kind == .video {

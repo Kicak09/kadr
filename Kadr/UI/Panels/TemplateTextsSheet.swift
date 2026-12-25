@@ -7,6 +7,7 @@ struct TemplateTextsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var texts: [UUID: String] = [:]
     @State private var wantsCaptions = false
+    @State private var wantsShortPauses = false
 
     var body: some View {
         NavigationStack {
@@ -25,7 +26,10 @@ struct TemplateTextsSheet: View {
                     }
                 } header: { Text(L.Templates.texts) } footer: { Text(L.Templates.textsHint) } }
                 if state.speechSources.contains(where: \.transcript.isEmpty) {
-                    Section { Toggle(L.Templates.captions, isOn: $wantsCaptions) }
+                    Section {
+                        Toggle(L.Templates.captions, isOn: $wantsCaptions)
+                        Toggle(L.Templates.pauses, isOn: $wantsShortPauses)
+                    }
                 }
             }
             .scrollContentBackground(.hidden)
@@ -33,7 +37,7 @@ struct TemplateTextsSheet: View {
             .navigationTitle(L.Project.new)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L.Common.cancel) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(L.Templates.later) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(L.Common.done) { apply() } }
             }
         }
@@ -55,7 +59,7 @@ struct TemplateTextsSheet: View {
     }
 
     private var photos: [OverlayClip] {
-        state.document.overlays.filter { $0.isFromTemplate == true && $0.animation == nil && $0.blend == nil && state.document.media[$0.mediaID]?.kind == .image }.sorted { $0.start < $1.start }
+        state.document.overlays.filter { $0.isFromTemplate == true && $0.isInsert && state.document.media[$0.mediaID]?.kind == .image }.sorted { $0.start < $1.start }
     }
 
     private var titles: [TitleClip] { state.document.titles.filter { $0.isFromTemplate == true }.sorted { $0.start < $1.start } }
@@ -71,7 +75,8 @@ struct TemplateTextsSheet: View {
             }
         }
         dismiss()
-        if wantsCaptions { state.transcribe() }
+        if wantsShortPauses { state.applyPauses() }
+        if wantsCaptions { state.transcribe(waits: wantsShortPauses) }
     }
 }
 
@@ -93,10 +98,14 @@ private struct TemplateShotRow: View {
                 Text("\(number). " + (hint.isEmpty ? L.Templates.shot(number) : hint)).font(StudioTheme.ui(14))
                 Text(TimeFormat.short(clip.map.duration)).font(StudioTheme.number(12)).foregroundStyle(StudioTheme.secondary)
                 if isRepeated { Text(L.Templates.repeated).font(.caption).foregroundStyle(StudioTheme.secondary) }
+                if wanted > 0, !isWhole, (state.templateSpeech[clip.mediaID] ?? []).contains(where: { $0.start < clip.sourceEnd - 0.05 && $0.end > clip.sourceEnd + 0.2 || $0.start >= clip.sourceEnd && $0.start < clip.sourceEnd + 0.8 }) {
+                    Text(L.Templates.speechCut).font(.caption).foregroundStyle(StudioTheme.accent)
+                }
                 if wanted > 0, clip.map.duration < wanted - 0.15 {
                     Text(L.Templates.tooShort(Self.seconds(clip.map.duration), Self.seconds(wanted))).font(.caption).foregroundStyle(StudioTheme.accent)
                 }
             }
+            // Somebody is still talking where the shot ends.
             Spacer(minLength: 4)
             if wanted > 0, !isWhole || clip.map.duration > wanted + 0.05 {
                 Toggle(L.Templates.whole, isOn: Binding(get: { isWhole }, set: { state.setWhole($0, clip.id) })).fixedSize().font(StudioTheme.ui(12))

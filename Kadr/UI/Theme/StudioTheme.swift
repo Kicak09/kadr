@@ -130,7 +130,7 @@ struct Segments<Value: Hashable>: View {
                         .font(StudioTheme.ui(12, weight: .medium))
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .padding(.horizontal, 6)
-                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .frame(maxWidth: .infinity, minHeight: 38)
                         .foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
                         .background(isActive ? StudioTheme.raised : StudioTheme.well)
                         .contentShape(Rectangle())
@@ -201,7 +201,8 @@ struct ParameterSlider: View {
                 .frame(width: 60, height: 22, alignment: .trailing)
                 .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: 2))
         }
-        .frame(height: 32)
+        .frame(height: 38)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(format(value))
@@ -252,7 +253,7 @@ struct MenuRow<Value: Hashable, Options: RandomAccessCollection>: View where Opt
             Spacer()
             MenuPicker(title: title, selection: $selection, options: options, label: label)
         }
-        .frame(minHeight: 32)
+        .frame(minHeight: 40)
     }
 }
 
@@ -285,7 +286,7 @@ struct MenuLabel: View {
             Image(systemName: "chevron.up.chevron.down").font(StudioTheme.ui(9)).foregroundStyle(StudioTheme.secondary)
         }
         .foregroundStyle(StudioTheme.text)
-        .frame(minHeight: 32)
+        .frame(minHeight: 40)
         .contentShape(Rectangle())
     }
 }
@@ -306,7 +307,7 @@ struct ToggleRow: View {
                     .background(isOn ? StudioTheme.accent : StudioTheme.well, in: RoundedRectangle(cornerRadius: 2))
                     .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(StudioTheme.hairline))
             }
-            .frame(minHeight: 32)
+            .frame(minHeight: 40)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

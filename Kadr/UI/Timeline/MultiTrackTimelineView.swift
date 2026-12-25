@@ -233,19 +233,9 @@ struct MultiTrackTimelineView: View {
             switch bar.selection {
             case .clip(let id):
                 let seconds = edge - origin
-                guard let original = drag.base.clips.first(where: { $0.id == id }), let item = drag.base.media[original.mediaID] else { return }
                 // Always from the state before the gesture, so inserts return when the trim is undone by hand.
                 document = drag.base
-                document.editTimeline { document in
-                    document.clips.update(id) { clip in
-                        // The picture under the finger: fast clips move through more material.
-                        if isStart {
-                            clip.trim(start: min(max(0, original.map.source(at: seconds)), original.sourceEnd - 0.2))
-                        } else {
-                            clip.trim(end: max(min(item.duration, original.map.source(at: original.map.duration + seconds)), original.sourceStart + 0.2))
-                        }
-                    }
-                }
+                document.moveEdge(of: id, isStart: isStart, by: seconds)
             case .overlay(let id):
                 guard let original = drag.base.overlays.first(where: { $0.id == id }), let item = drag.base.media[original.mediaID] else { return }
                 document.overlays.update(id) { clip in
@@ -285,13 +275,6 @@ struct MultiTrackTimelineView: View {
         // The preview shows the frame at the new edge as soon as the film is ready again.
         guard let new = state.document.timelineBars(edl: state.edl, audioLength: audioLength).first(where: { $0.id == bar.id }) else { return }
         state.preview.showAfterBuild(isStart ? new.start : max(new.start, new.end - 1 / Double(max(1, state.document.frameRate))))
-    }
-}
-
-extension Array where Element: Identifiable {
-    mutating func update(_ id: Element.ID, _ change: (inout Element) -> Void) {
-        guard let index = firstIndex(where: { $0.id == id }) else { return }
-        change(&self[index])
     }
 }
 

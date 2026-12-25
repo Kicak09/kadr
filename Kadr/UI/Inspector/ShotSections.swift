@@ -67,6 +67,8 @@ struct InsertSource: View {
 
     var body: some View {
         ReplaceInsertButton(clip: clip)
+        FrameSteps(title: L.Timeline.edgeStart) { state.stepInsertEdge(of: clip.id, isStart: true, frames: $0) }
+        FrameSteps(title: L.Timeline.edgeEnd) { state.stepInsertEdge(of: clip.id, isStart: false, frames: $0) }
         if let item = state.document.media[clip.mediaID], item.kind == .video {
             let spare = item.duration - clip.duration * clip.speed.rate
             if spare > 0.1 {
@@ -85,7 +87,8 @@ struct ShotColorSection: View {
     var body: some View {
         ClipColorSection(id: clip.id, title: L.Timeline.shotColor, matchTitle: L.Timeline.matchPrevious,
                          color: { $0.clips.first { $0.id == clip.id }?.color }, set: { document, color in document.clips.update(clip.id) { $0.color = color } },
-                         match: state.document.clips.count > 1 ? { state.matchColor(of: clip.id) } : nil)
+                         match: state.document.clips.count > 1 ? { state.matchColor(of: clip.id) } : nil,
+                         others: state.otherShots(than: clip.id), matchOther: { state.matchColor(of: clip.id, to: $0) })
     }
 }
 
@@ -108,12 +111,18 @@ private struct ClipColorSection: View {
     let color: (ProjectDocument) -> ClipColor?
     let set: (inout ProjectDocument, ClipColor?) -> Void
     var match: (() -> Void)?
+    var others: [(id: UUID, name: String)] = []
+    var matchOther: (UUID) -> Void = { _ in }
     @Environment(AppState.self) private var state
 
     var body: some View {
         InspectorSection(title: title) {
             if let match {
                 Button { match() } label: { Label(matchTitle, systemImage: "eyedropper.halffull").frame(maxWidth: .infinity) }.buttonStyle(.studio)
+            }
+            if others.count > 1 {
+                Menu(L.Timeline.matchChosen) { ForEach(others, id: \.id) { other in Button(other.name) { matchOther(other.id) } } }
+                    .menuStyle(.button).buttonStyle(.studio)
             }
             ParameterSlider(title: L.Color.exposure, value: bind(\.exposure), range: -2...2, neutral: 0) { String(format: "%+.2f", $0) }
             ParameterSlider(title: L.Color.temperature, value: bind(\.temperature), range: -1...1, neutral: 0) { String(format: "%+.0f", $0 * 100) }

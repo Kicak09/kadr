@@ -18,7 +18,8 @@ extension AppState {
     }
 
     /// Saves every part as a vertical project of its own with the current style. The open project does not change.
-    func createReels(_ highlights: [Highlight], completion: @escaping @MainActor () -> Void) {
+    /// - Parameter withTitle: the first words stand large over the opening seconds
+    func createReels(_ highlights: [Highlight], withTitle: Bool, completion: @escaping @MainActor () -> Void) {
         guard let item = transcriptItem, !highlights.isEmpty else { return }
         let base = document
         run(L.Jobs.reels) { report in
@@ -33,6 +34,11 @@ extension AppState {
                         report(share + done / Double(highlights.count), highlight.title)
                     }
                     reel.media[item.id]?.reframePath = keys
+                }
+                if withTitle {
+                    var title = TitleClip(text: highlight.title.trimmingCharacters(in: CharacterSet(charactersIn: ".… ")), start: 0.1, style: reel.titleStyle)
+                    title.duration = min(3, reel.edl.duration)
+                    reel.titles = [title]
                 }
                 reel.refreshAutoSFX(catalog: self.audioLibrary.catalog)
                 try Self.encoder.encode(reel).write(to: Self.projectURL(reel.id), options: .atomic)

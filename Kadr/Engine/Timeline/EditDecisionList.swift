@@ -11,9 +11,13 @@ struct TimelineSegment: Sendable, Equatable {
     var start: Double
     var transition: ClipTransition
     var isClipStart: Bool
+    /// Trimmed picture that is only seen inside of the transitions, in timeline seconds
+    var head = 0.0
+    var tail = 0.0
 
-    var sourceStart: Double { map.sourceStart }
-    var sourceEnd: Double { map.sourceEnd }
+    /// What the shot keeps. The trimmed picture under a transition does not belong to it.
+    var sourceStart: Double { head > 0 ? map.source(at: head) : map.sourceStart }
+    var sourceEnd: Double { tail > 0 ? map.source(at: map.duration - tail) : map.sourceEnd }
     var duration: Double { map.duration }
     var end: Double { start + duration }
 }
@@ -32,6 +36,28 @@ struct VoiceSpan: Sendable, Equatable {
     var sourceEnd: Double { map.sourceEnd }
     var duration: Double { map.duration }
     var end: Double { start + duration }
+}
+
+extension VoiceSpan {
+    /// Divides the span where a separate recorder begins or stops.
+    /// - Parameter recorder: part of the camera time in which the recorder was running
+    func divided(by recorder: TimeSpan, hasCameraSound: Bool, overlap: Double = 0.04) -> [(span: VoiceSpan, usesRecorder: Bool)] {
+        let from = min(max(0, map.time(ofSource: recorder.start)), duration)
+        let to = min(max(0, map.time(ofSource: recorder.end)), duration)
+        if from <= 0.001, to >= duration - 0.05 { return [(self, true)] }
+        guard to - from > 0.3 else { return hasCameraSound ? [(self, false)] : [] }
+        func part(_ a: Double, _ b: Double, _ fadeIn: Double, _ fadeOut: Double) -> VoiceSpan {
+            var part = self
+            (part.map, part.start, part.fadeIn, part.fadeOut) = (map.window(a, b), start + a, fadeIn, fadeOut)
+            return part
+        }
+        let startsLate = from > overlap
+        let stopsEarly = to < duration - overlap
+        var parts = [(span: part(from, to, startsLate ? overlap : fadeIn, stopsEarly ? overlap : fadeOut), usesRecorder: true)]
+        if hasCameraSound, startsLate { parts.insert((part(0, from + overlap, fadeIn, overlap), false), at: 0) }
+        if hasCameraSound, stopsEarly { parts.append((part(to - overlap, duration, overlap, fadeOut), false)) }
+        return parts
+    }
 }
 
 struct SourcePosition: Codable, Sendable, Equatable {
@@ -54,7 +80,8 @@ struct EditDecisionList: Sendable, Equatable {
     private let clips: [VideoClip]
     private let mediaDurations: [UUID: Double]
 
-    init(clips: [VideoClip], media: [UUID: MediaItem]) {
+    /// - Parameter usesHandles: transitions first use the picture that was trimmed away, so the film loses nothing
+    init(clips: [VideoClip], media: [UUID: MediaItem], usesHandles: Bool = true) {
         var result: [TimelineSegment] = []
         for clip in clips {
             guard let item = media[clip.mediaID] else { continue }
@@ -67,10 +94,26 @@ struct EditDecisionList: Sendable, Equatable {
             for (offset, span) in kept.enumerated() {
                 var transition = ClipTransition(kind: .cut, duration: 0)
                 var start = result.last?.end ?? 0
-                let map = clip.speed.map(span, in: clip.sourceRange)
+                var head = 0.0
+                var map = clip.speed.map(span, in: clip.sourceRange)
                 if offset == 0, let previous = result.last, clip.transition.kind != .cut {
                     // Leave the previous segment its own head transition, plus some still image.
-                    let available = min((previous.duration - previous.transition.duration) * 0.9, map.duration * 0.45)
+                    if usesHandles, clip.transition.duration >= 0.06, let before = clips.first(where: { $0.id == previous.clipID }), before.speed.curve.isEmpty, clip.speed.curve.isEmpty {
+                        // The picture is often a few frames shorter than the sound, so the very end stays out of it.
+                        let spare = (media[previous.mediaID]?.duration ?? 0) - 0.1 - previous.sourceEnd
+                        let half = clip.transition.duration / 2
+                        let tail = min(half, max(0, spare / previous.map.tailRate), previous.duration * 0.9)
+                        head = min(half, span.start / map.headRate, map.duration * 0.45)
+                        if tail < 0.06 { result[result.count - 1].tail = 0 } else {
+                            result[result.count - 1].map = previous.map.window(0, previous.duration + tail)
+                            result[result.count - 1].tail = tail
+                            start += tail
+                        }
+                        if head < 0.06 { head = 0 } else { map = map.window(-head, map.duration) }
+                    }
+                    // What is missing comes out of the shots themselves.
+                    let borrowed = head + result[result.count - 1].tail
+                    let available = borrowed + min((previous.duration - previous.transition.duration) * 0.9, (map.duration - head) * 0.45)
                     let length = min(clip.transition.duration, available)
                     if length >= 0.06 {
                         transition = ClipTransition(kind: clip.transition.kind, duration: length)
@@ -80,7 +123,7 @@ struct EditDecisionList: Sendable, Equatable {
                 result.append(TimelineSegment(
                     index: result.count, clipID: clip.id, mediaID: clip.mediaID,
                     map: map, start: start,
-                    transition: transition, isClipStart: offset == 0))
+                    transition: transition, isClipStart: offset == 0, head: head))
             }
         }
         segments = result
@@ -115,15 +158,15 @@ struct EditDecisionList: Sendable, Equatable {
         let sameClip = segments.filter { $0.clipID == position.clipID }
         let candidates = sameClip.isEmpty ? segments.filter { $0.mediaID == position.mediaID } : sameClip
         for segment in candidates {
-            if position.time < segment.sourceStart { return segment.start }
+            if position.time < segment.sourceStart { return segment.start + max(0, segment.map.time(ofSource: position.time)) }
             if position.time < segment.sourceEnd { return segment.start + segment.map.time(ofSource: position.time) }
         }
-        return candidates.last?.end
+        return candidates.last.map { $0.start + min($0.duration, max($0.duration - $0.tail, $0.map.time(ofSource: position.time))) }
     }
 
     /// Timeline time of a source moment, `nil` when it is cut out.
     func keptTime(of position: SourcePosition) -> Double? {
-        let found = segments.filter { $0.mediaID == position.mediaID && position.time >= $0.sourceStart && position.time < $0.sourceEnd }
+        let found = segments.filter { $0.mediaID == position.mediaID && position.time >= $0.map.sourceStart && position.time < $0.map.sourceEnd }
         return (found.first { $0.clipID == position.clipID } ?? found.first).map { $0.start + $0.map.time(ofSource: position.time) }
     }
 
@@ -143,11 +186,19 @@ struct EditDecisionList: Sendable, Equatable {
         let clipsByID = Dictionary(clips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for segment in segments {
             let clip = clipsByID[segment.clipID]
-            let fade = segment.transition.kind == .cut ? Self.declick : segment.transition.duration
+            // Only the picture uses what was trimmed away. The voices follow each other.
+            let hasHandles = segment.head > 0 || segment.tail > 0
             var span = VoiceSpan(clipID: segment.clipID, mediaID: segment.mediaID,
-                                 map: segment.map, start: segment.start, fadeIn: fade, fadeOut: Self.declick,
+                                 map: hasHandles ? segment.map.window(segment.head, segment.duration - segment.tail) : segment.map,
+                                 start: segment.start + segment.head, fadeIn: Self.declick, fadeOut: Self.declick,
                                  volume: clip?.volume ?? 1)
             if let last = spans.indices.last {
+                var fade = segment.transition.kind == .cut ? Self.declick : max(Self.declick * 3, spans[last].end - span.start)
+                let continues = spans[last].mediaID == span.mediaID && abs(spans[last].sourceEnd - span.sourceStart) < 0.0005 && abs(spans[last].end - span.start) < 0.0005
+                    && abs(spans[last].map.tailRate - span.map.headRate) < 0.001 && spans[last].volume == span.volume && (clip?.audioOffset ?? 0) == 0
+                // A split shot is still one recording: no dip in the middle of a word.
+                if continues { fade = 0 }
+                span.fadeIn = fade
                 spans[last].fadeOut = fade
                 if segment.isClipStart, let offset = clip?.audioOffset, offset != 0 {
                     let shift = clampedOffset(offset, previous: spans[last], next: span)
