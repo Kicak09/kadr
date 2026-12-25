@@ -387,6 +387,12 @@ final class ExportPipelineTests: XCTestCase {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
+        // The simulator stands upright and cannot be turned from here, so the whole landscape window is turned in it.
+        if scene.screen.bounds.height > scene.screen.bounds.width {
+            window.bounds = CGRect(x: 0, y: 0, width: scene.screen.bounds.height, height: scene.screen.bounds.width)
+            window.center = CGPoint(x: scene.screen.bounds.midX, y: scene.screen.bounds.midY)
+            window.transform = CGAffineTransform(rotationAngle: .pi / 2)
+        }
         window.makeKeyAndVisible()
         try await Task.sleep(for: .seconds(6))
         state.preview.seek(to: 1.0)
@@ -533,6 +539,14 @@ final class ExportPipelineTests: XCTestCase {
             }
             PackLibrary.remove(theme.id)
         }
+        state.selection = nil
+        for (index, sheet) in [ActiveSheet.export, .settings, .takes].enumerated() {
+            state.sheet = sheet
+            try await Task.sleep(for: .seconds(4))
+            try await Self.capture(window, to: "\(folder)/\(20 + index)-sheet-\(sheet.rawValue).png")
+            state.sheet = nil
+            try await Task.sleep(for: .seconds(2))
+        }
         PackLibrary.remove(pack.id)
         XCTAssertFalse(PackLibrary.installed().contains { $0.id == pack.id })
         state.reloadPacks()
@@ -549,7 +563,8 @@ final class ExportPipelineTests: XCTestCase {
     private static func capture(_ window: UIWindow, to path: String) async throws {
         let request = path + ".want"
         try Data().write(to: URL(fileURLWithPath: request))
-        for _ in 0..<60 {
+        // Slow machines need long. A late picture would show the next page under the name of this one.
+        for _ in 0..<180 {
             if FileManager.default.fileExists(atPath: path) { return }
             try await Task.sleep(for: .milliseconds(250))
         }

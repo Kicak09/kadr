@@ -61,7 +61,10 @@ jobs:
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
 
       - name: Generate project
-        run: xcodegen generate
+        run: |
+          # The pictures need the whole screen of a simulator that stands upright. The app itself stays landscape only.
+          if [ "${{ matrix.task }}" = tests ]; then plutil -insert UISupportedInterfaceOrientations.0 -string UIInterfaceOrientationPortrait Kadr/App/Info.plist; fi
+          xcodegen generate
 
       - name: Tests
         if: matrix.task == 'tests' || matrix.task == 'selfcheck'
@@ -125,7 +128,8 @@ jobs:
         run: |
           for image in "$RUNNER_TEMP"/screenshots/*.png; do
             [ -f "$image" ] || continue
-            sips -Z 1400 -s format jpeg -s formatOptions 70 "$image" --out "$RUNNER_TEMP/small.jpg" > /dev/null
+            turn=0; [ "$(sips -g pixelHeight "$image" | awk 'END{print $2}')" -gt "$(sips -g pixelWidth "$image" | awk 'END{print $2}')" ] && case "$(basename "$image")" in [0-9]*) turn=270;; esac
+            sips -r $turn -Z 1700 -s format jpeg -s formatOptions 72 "$image" --out "$RUNNER_TEMP/small.jpg" > /dev/null
             echo "IMAGE-BEGIN $(basename "$image" .png)"
             base64 -b 4000 -i "$RUNNER_TEMP/small.jpg" | sed 's/^/IMAGE-DATA /'
           done
