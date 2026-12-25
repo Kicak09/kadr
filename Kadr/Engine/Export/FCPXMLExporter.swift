@@ -3,11 +3,18 @@ import Foundation
 /// Cut list for Final Cut Pro, DaVinci Resolve and other editors (FCPXML 1.9).
 enum FCPXMLExporter {
     /// - Parameter mediaURL: location written into the file for a media file name
-    static func export(_ document: ProjectDocument, mediaURL: (String) -> URL) -> String {
+    /// - Parameter soundLength: seconds of a sound file; `nil` = long enough
+    static func export(_ document: ProjectDocument, soundLength: (String) -> Double? = { _ in nil }, mediaURL: (String) -> URL) -> String {
         let edl = document.edl
         let rate = max(1, document.frameRate)
         func frames(_ seconds: Double) -> Int { Int((seconds * Double(rate)).rounded()) }
         func time(_ frames: Int) -> String { frames == 0 ? "0s" : "\(frames)/\(rate)s" }
+
+        /// NTSC rates have their own frame length.
+        func frameDuration(_ rate: Double) -> String {
+            let whole = max(1, rate.rounded())
+            return abs(rate - whole * 1000 / 1001) < 0.004 ? "1001/\(Int(whole) * 1000)s" : "1/\(Int(whole))s"
+        }
 
         let usedIDs = Set(edl.segments.map(\.mediaID)).union(document.overlays.map(\.mediaID))
         let media = document.media.values.filter { usedIDs.contains($0.id) }.sorted { $0.fileName < $1.fileName }
@@ -19,12 +26,27 @@ enum FCPXMLExporter {
         for (index, item) in media.enumerated() {
             let id = "r\(index + 2)"
             refs[item.id] = id
+            let format = "f\(index + 2)"
+            resources += "        <format id=\"\(format)\" frameDuration=\"\(frameDuration(item.kind == .image ? Double(rate) : item.frameRate))\" width=\"\(Int(item.width))\" height=\"\(Int(item.height))\"/>\n"
             let isImage = item.kind == .image
             let length = isImage ? "0s" : time(frames(item.duration))
             let audio = item.hasAudio ? " hasAudio=\"1\" audioSources=\"1\" audioChannels=\"2\"" : ""
             resources += """
-                    <asset id="\(id)" name="\(escape(item.title))" start="0s" duration="\(length)" hasVideo="1" format="r1"\(audio)>
+                    <asset id="\(id)" name="\(escape(item.title))" start="0s" duration="\(length)" hasVideo="1" format="\(format)"\(audio)>
                         <media-rep kind="original-media" src="\(escape(mediaURL(item.fileName).absoluteString))"/>
+                    </asset>
+
+            """
+        }
+
+        // Sounds: separate recordings of the voice, music, ambience, effects and commentary
+        var soundRefs: [String: String] = [:]
+        for name in (edl.segments.compactMap { document.media[$0.mediaID]?.externalAudio?.fileName } + document.audioClips.map(\.asset.exportName)) where soundRefs[name] == nil {
+            let id = "a\(soundRefs.count + 1)"
+            soundRefs[name] = id
+            resources += """
+                    <asset id="\(id)" name="\(escape(name))" start="0s" duration="\(time(frames(soundLength(name) ?? 86_400)))" hasAudio="1" audioSources="1" audioChannels="2" audioRate="48000">
+                        <media-rep kind="original-media" src="\(escape(mediaURL(name).absoluteString))"/>
                     </asset>
 
             """
@@ -62,12 +84,33 @@ enum FCPXMLExporter {
                 let sourceStart = overlayItem.kind == .image ? 0 : frames(overlay.sourceStart)
                 children += "                        <\(tag) ref=\"\(overlayRef)\" lane=\"1\" offset=\"\(time(offset))\" name=\"\(escape(overlayItem.title))\" start=\"\(time(sourceStart))\" duration=\"\(time(max(1, frames(overlay.duration))))\"/>\n"
             }
+            // Voice from the separate recorder, in place of the camera sound
+            let recorder = item.externalAudio.flatMap { link in soundRefs[link.fileName].map { (ref: $0, link: link) } }
+            if let recorder, segment.map.isRealTime {
+                let from = segment.map.source(at: Double(piece.start) / Double(rate) - segment.start) + recorder.link.offset
+                if from >= 0 {
+                    children += "                        <asset-clip ref=\"\(recorder.ref)\" lane=\"-1\" offset=\"\(time(piece.source))\" name=\"\(escape(recorder.link.fileName))\" start=\"\(time(frames(from)))\" duration=\"\(time(piece.end - piece.start))\" audioRole=\"dialogue\"/>\n"
+                }
+            }
+            for clip in document.audioClips {
+                guard let sound = soundRefs[clip.asset.exportName] else { continue }
+                let end = min(clip.duration.map { clip.start + $0 } ?? edl.duration, edl.duration)
+                let (lane, role) = clip.lane.exportRole
+                let gain = String(format: "%.1f", 20 * log10(max(clip.volume, 0.001)))
+                // A loop is written out as its passes.
+                for pass in LoopPlanner.passes(start: clip.start, end: end, sourceStart: clip.sourceStart, sourceDuration: soundLength(clip.asset.exportName) ?? 86_400, loops: clip.loops) {
+                    let start = frames(pass.start)
+                    guard start >= piece.start, start < piece.end else { continue }
+                    children += "                        <asset-clip ref=\"\(sound)\" lane=\"\(lane)\" offset=\"\(time(piece.source + start - piece.start))\" name=\"\(escape(clip.asset.title))\" start=\"\(time(frames(pass.sourceStart)))\" duration=\"\(time(max(1, frames(pass.duration))))\" audioRole=\"\(role)\">\n"
+                        + "                            <adjust-volume amount=\"\(gain)dB\"/>\n                        </asset-clip>\n"
+                }
+            }
             for marker in document.markers {
                 let at = frames(marker.time)
                 guard at >= piece.start, at < piece.end else { continue }
                 children += "                        <marker start=\"\(time(piece.source + at - piece.start))\" duration=\"1/\(rate)s\" value=\"\(escape(marker.title.isEmpty ? "Kadr" : marker.title))\"/>\n"
             }
-            let head = "                    <asset-clip ref=\"\(ref)\" offset=\"\(time(piece.start))\" name=\"\(escape(item.title))\" start=\"\(time(piece.source))\" duration=\"\(time(piece.end - piece.start))\""
+            let head = "                    <asset-clip ref=\"\(ref)\" offset=\"\(time(piece.start))\" name=\"\(escape(item.title))\" start=\"\(time(piece.source))\" duration=\"\(time(piece.end - piece.start))\"" + (recorder != nil && segment.map.isRealTime ? " srcEnable=\"video\"" : "")
             spine += children.isEmpty ? head + "/>\n" : head + ">\n" + children + "                    </asset-clip>\n"
         }
 
@@ -104,5 +147,21 @@ enum FCPXMLExporter {
     static func escape(_ text: String) -> String {
         text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
+    }
+}
+
+extension AudioAssetRef {
+    /// Name of the copy next to the recordings
+    var exportName: String { "dzwiek-" + (path.split(separator: "/").last.map(String.init) ?? path) }
+}
+
+extension AudioLane {
+    fileprivate var exportRole: (lane: Int, role: String) {
+        switch self {
+        case .narration: (-2, "dialogue")
+        case .music: (-3, "music")
+        case .ambient: (-4, "effects.ambience")
+        case .sfx: (-5, "effects")
+        }
     }
 }

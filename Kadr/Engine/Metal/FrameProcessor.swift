@@ -18,7 +18,7 @@ final class KadrInstruction: NSObject, AVVideoCompositionInstructionProtocol, @u
 }
 
 /// Custom compositor: AVPlayer and AVAssetReader both render through the same Metal pipeline.
-final class FrameProcessor: NSObject, AVVideoCompositing, @unchecked Sendable {
+class FrameProcessor: NSObject, AVVideoCompositing, @unchecked Sendable {
     let sourcePixelBufferAttributes: [String: any Sendable]? = [
         kCVPixelBufferPixelFormatTypeKey as String: [
             kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
@@ -26,10 +26,10 @@ final class FrameProcessor: NSObject, AVVideoCompositing, @unchecked Sendable {
         ],
         kCVPixelBufferMetalCompatibilityKey as String: true,
     ]
-    let requiredPixelBufferAttributesForRenderContext: [String: any Sendable] = [
-        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-        kCVPixelBufferMetalCompatibilityKey as String: true,
-    ]
+    var requiredPixelBufferAttributesForRenderContext: [String: any Sendable] {
+        [kCVPixelBufferPixelFormatTypeKey as String: outputFormat, kCVPixelBufferMetalCompatibilityKey as String: true]
+    }
+    var outputFormat: OSType { kCVPixelFormatType_32BGRA }
     // HLG frames arrive untouched; the tone mapping to Rec.709 is ours.
     let supportsWideColorSourceFrames = true
     let supportsHDRSourceFrames = true
@@ -41,7 +41,7 @@ final class FrameProcessor: NSObject, AVVideoCompositing, @unchecked Sendable {
     private var pipeline: RenderPipeline?
     private var memoryObserver: (any NSObjectProtocol)?
 
-    override init() {
+    required override init() {
         super.init()
         memoryObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil) { [weak self] _ in
@@ -101,4 +101,9 @@ final class FrameProcessor: NSObject, AVVideoCompositing, @unchecked Sendable {
         }
         return output
     }
+}
+
+/// The same picture in half floats, for the ProRes master.
+final class MasterFrameProcessor: FrameProcessor, @unchecked Sendable {
+    override var outputFormat: OSType { kCVPixelFormatType_64RGBAHalf }
 }

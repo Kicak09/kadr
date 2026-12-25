@@ -10,7 +10,7 @@ actor LookThumbnailer {
     private var tables: [String: CubeLUT] = [:]
 
     func render(_ image: Unchecked<CGImage>, look: LookParameters, width: Int = 288, height: Int = 192,
-                cutout: Cutout = Cutout(), backdrop: Backdrop = Backdrop()) -> Unchecked<CGImage>? {
+                cutout: Cutout = Cutout(), backdrop: Backdrop = Backdrop(), isLog: Bool = false) -> Unchecked<CGImage>? {
         guard let context = MetalContext.shared,
               let source = Self.buffer(width: image.value.width, height: image.value.height),
               let output = Self.buffer(width: width, height: height) else { return nil }
@@ -25,7 +25,7 @@ actor LookThumbnailer {
                 timeline: TimelineSegment(index: 0, clipID: UUID(), mediaID: UUID(), map: TimeMap(sourceStart: 0, sourceEnd: 1), start: 0,
                                           transition: ClipTransition(), isClipStart: true),
                 trackID: 1, geometry: SourceGeometry(naturalWidth: Double(image.value.width), naturalHeight: Double(image.value.height)),
-                fitsWholeFrame: false, reframePath: [], cutout: cutout, backdrop: backdrop)]
+                fitsWholeFrame: false, reframePath: [], cutout: cutout, backdrop: backdrop, isLog: isLog)]
             try pipeline.render(snapshot: snapshot, time: 0, frameIndex: 1, output: output) { _ in source }
         } catch { return nil }
         var result: CGImage?

@@ -11,7 +11,8 @@ enum TranscriptEngine {
     static func transcribe(_ item: MediaItem, model: WhisperModel, onText: @escaping @Sendable (String) -> Void) async throws -> [TranscriptWord] {
         let source = audioSource(of: item)
         let words = try await WhisperKitService.shared.transcribe(source.url, model: model, onText: onText)
-        return shifted(words, by: -source.offset, limit: item.duration)
+        let refined = (try? await AudioAnalyzer.shared.envelope(of: source.url)).map { WordEdges.refined(words, envelope: $0) } ?? words
+        return shifted(refined, by: -source.offset, limit: item.duration)
     }
 
     static func importFile(_ url: URL, limit: Double) throws -> [TranscriptWord] {

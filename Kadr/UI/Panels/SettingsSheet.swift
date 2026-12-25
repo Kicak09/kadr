@@ -34,6 +34,10 @@ struct SettingsSheet: View {
                             }
                         }
                         .swipeActions { Button(L.Common.delete) { projectToDelete = project }.tint(StudioTheme.danger) }
+                        .contextMenu {
+                            Button(L.Project.duplicate, systemImage: "plus.square.on.square") { state.duplicateProject(project.id); dismiss() }
+                            Button(L.Common.delete, systemImage: "trash", role: .destructive) { projectToDelete = project }
+                        }
                     }
                 }
                 Section(L.Project.storage) {

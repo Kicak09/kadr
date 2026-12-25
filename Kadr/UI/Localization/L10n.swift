@@ -12,6 +12,8 @@ enum L {
     }
 
     enum Errors {
+        static func missingFile(_ name: String) -> String { tr("errors.missingFile", "Brakuje pliku „%@”. W zakładce Media dotknij go i wybierz „Wskaż plik ponownie”.", name) }
+        static func diskFull(_ size: String) -> String { tr("errors.diskFull", "Za mało miejsca na iPadzie. Film zajmie około %@. Usuń coś albo wybierz niższą jakość.", size) }
         static var interrupted: String { tr("errors.interrupted", "Eksport się przerwał, bo Kadr zniknął z ekranu. Uruchom go jeszcze raz i zostaw aplikację otwartą.") }
         static var subtitleFormat: String { tr("errors.subtitleFormat", "Nie rozpoznaję tego formatu napisów. Obsługiwane: .srt, .vtt i .json z Whispera.") }
         static var subtitleEmpty: String { tr("errors.subtitleEmpty", "W pliku nie ma żadnych napisów z czasem.") }
@@ -38,6 +40,8 @@ enum L {
     }
 
     enum Project {
+        static func copy(_ name: String) -> String { tr("project.copy", "%@ (kopia)", name) }
+        static var duplicate: String { tr("project.duplicate", "Duplikuj") }
         /// "Film z 25 grudnia"
         static func dated(_ day: Date) -> String {
             let format = DateFormatter()
@@ -79,7 +83,7 @@ enum L {
         static func busy(_ job: String) -> String { tr("jobs.busy", "Poczekaj chwilę, trwa: %@. Potem spróbuj jeszcze raz.", job) }
         static func queued(_ job: String) -> String { tr("jobs.queued", "Dodam to, gdy skończy się: %@.", job) }
         static func notImported(_ names: String) -> String { tr("jobs.notImported", "Nie udało się dodać: %@. Reszta jest już w filmie.", names) }
-        static func logFootage(_ name: String) -> String { tr("jobs.logFootage", "„%@” jest nagrane w Apple Log, więc będzie szare i blade. Wczytaj w zakładce Kolor plik .cube „Apple Log do Rec.709” albo nagrywaj w zwykłym HDR.", name) }
+        static func logFootage(_ name: String) -> String { tr("jobs.logFootage", "„%@” jest nagrane w Apple Log, a Kadr sam zamienia je na zwykłe kolory. Nie wczytuj już pliku .cube „Apple Log do Rec.709”.", name) }
         static var importing: String { tr("jobs.importing", "Importuję") }
         static var transcribing: String { tr("jobs.transcribing", "Słucham i zapisuję") }
         static var downloadingModel: String { tr("jobs.downloading", "Pobieram model mowy (tylko raz)") }
@@ -376,6 +380,8 @@ enum L {
     }
 
     enum Browser {
+        static var missing: String { tr("browser.missing", "Brak pliku") }
+        static var relink: String { tr("browser.relink", "Wskaż plik ponownie") }
         static func tab(_ tab: BrowserTab) -> String {
             switch tab {
             case .looks: tr("browser.looks", "Filtry")
@@ -391,6 +397,9 @@ enum L {
     }
 
     enum Timeline {
+        static func parked(_ count: Int) -> String { tr("timeline.parked", "Schowane razem z wyciętą sceną: %ld (przebitki lub napisy). Wrócą, gdy ją przywrócisz.", count) }
+        static var layoutForAll: String { tr("timeline.layoutForAll", "Taki układ dla wszystkich przebitek") }
+        static var dragHint: String { tr("timeline.dragHint", "Przytrzymaj ujęcie na osi czasu i przesuń je na nowe miejsce.") }
         static var place: String { tr("timeline.place", "Miejsce") }
         static func placeNumber(_ number: Int) -> String { tr("timeline.placeNumber", "Jako ujęcie %ld", number) }
         static var slip: String { tr("timeline.slip", "Który fragment nagrania") }
@@ -545,6 +554,7 @@ enum L {
         static var saturation: String { tr("color.saturation", "Nasycenie") }
         static var wheels: String { tr("color.wheels", "Koła koloru") }
         static var midtones: String { tr("color.midtones", "Środek") }
+        static var parade: String { tr("color.parade", "Osobno czerwony, zielony i niebieski") }
         static var scope: String { tr("color.scope", "Wykres jasności") }
         static var noLook: String { tr("color.noLook", "Bez filtra") }
         static func lookName(_ look: LookPreset) -> String {
@@ -684,6 +694,7 @@ enum L {
         static func cutsMoved(_ count: Int, _ all: Int) -> String { tr("audio.cutsMoved", "Cięcia dopasowane do rytmu: %ld z %ld. Pozostałe były za daleko od uderzenia.", count, all) }
         static var title: String { tr("audio.title", "Dźwięk") }
         static var imported: String { tr("audio.imported", "Moje pliki") }
+        static func syncedSeveral(_ count: Int, _ all: Int) -> String { tr("audio.syncedSeveral", "Dźwięk dopasowany do %ld z %ld nagrań.", count, all) }
         static func synced(_ offset: Double, _ confidence: Int) -> String { tr("audio.synced", "Zsynchronizowano: %.2f s, pewność %ld%%", offset, confidence) }
         static var needsMusic: String { tr("audio.needsMusic", "Najpierw dodaj muzykę.") }
         static func beatsFound(_ count: Int) -> String { tr("audio.beatsFound", "Znalezione uderzenia: %ld", count) }
@@ -757,7 +768,13 @@ enum L {
         static var start: String { tr("export.start", "Eksportuj film") }
         static var codec: String { tr("export.codec", "Kodek") }
         static var hevc: String { tr("export.hevc", "HEVC (zalecany)") }
-        static var h264: String { tr("export.h264", "H.264") }
+        static var h264: String { tr("export.h264", "H.264 (starsze urządzenia)") }
+        static var master: String { tr("export.master", "ProRes (do dalszej obróbki)") }
+        static func size(_ size: String) -> String { tr("export.size", "Rozmiar około %@", size) }
+        static func loudness(_ value: Double) -> String { tr("export.loudness", "Głośność filmu: %@ LUFS. YouTube i Instagram wyrównują do około −14.", String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",").replacingOccurrences(of: "-", with: "−")) }
+        static var several: String { tr("export.several", "Kilka filmów naraz") }
+        static func startSeveral(_ count: Int) -> String { tr("export.startSeveral", "Eksportuj wybrane (%ld)", count) }
+        static func saveAll(_ count: Int) -> String { tr("export.saveAll", "Zapisz wszystkie w Zdjęciach (%ld)", count) }
         static var resolution: String { tr("export.resolution", "Rozdzielczość") }
         static var quality: String { tr("export.quality", "Jakość (Mb/s)") }
         static var frameRate: String { tr("export.frameRate", "Klatki na sekundę") }
@@ -916,6 +933,8 @@ enum KadrError: LocalizedError, Equatable {
     case fontNotReadable, syncFailed, noSpeech, modelDownload, modelMissing
     case exportFailed(String)
     case interrupted
+    case missingFile(String)
+    case diskFull(Int64)
 
     var errorDescription: String? {
         switch self {
@@ -931,6 +950,8 @@ enum KadrError: LocalizedError, Equatable {
         case .modelMissing: L.Errors.modelMissing
         case .exportFailed(let reason): L.Errors.export(reason)
         case .interrupted: L.Errors.interrupted
+        case .missingFile(let name): L.Errors.missingFile(name)
+        case .diskFull(let bytes): L.Errors.diskFull(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
         }
     }
 }

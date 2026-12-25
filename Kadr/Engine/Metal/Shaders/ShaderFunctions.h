@@ -21,6 +21,15 @@ static inline float3 linearToSrgb(float3 c) {
 /// Rec.709 luma of linear light.
 static inline float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 
+/// Published curve of Apple Log: code value to scene reflectance, middle grey = 0.18.
+static inline float3 appleLogToLinear(float3 v) {
+    const float r0 = -0.05641088, rt = 0.01, c = 47.28711236, beta = 0.00964052, gamma = 0.08550479, delta = 0.69336945;
+    const float pt = c * (rt - r0) * (rt - r0);
+    float3 bright = exp2((v - delta) / gamma) - beta;
+    float3 dark = sqrt(max(v, 0.0) / c) + r0;
+    return select(dark, bright, v >= pt);
+}
+
 /// ARIB STD-B67 inverse OETF: signal to scene light.
 static inline float3 hlgToScene(float3 e) {
     e = saturate(e);

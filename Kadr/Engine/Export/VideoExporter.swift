@@ -3,55 +3,85 @@ import AVFoundation
 struct ExportSettings: Codable, Sendable, Equatable {
     enum Codec: String, Codable, CaseIterable, Sendable, Identifiable {
         case hevc, h264
+        /// ProRes 422 with uncompressed sound, for further work
+        case master
         var id: String { rawValue }
+        var fileExtension: String { self == .master ? "mov" : "mp4" }
     }
     var codec: Codec = .hevc
     var is4K = false
     /// Megabits per second at 1080p 30
     var quality: Double = 16
+
+    /// Bits per second of the picture
+    func bitrate(width: Double, height: Double, frameRate: Int) -> Double {
+        let share = width * height / (1920 * 1080)
+        // Apple's target for ProRes 422 is 147 Mb/s at 1080p 30.
+        if codec == .master { return 147_000_000 * share * Double(frameRate) / 30 }
+        return quality * 1_000_000 * pow(share, 0.75) * Double(frameRate) / 30 * (codec == .hevc ? 1 : 1.4)
+    }
+
+    /// Expected size of the file in bytes
+    func size(of document: ProjectDocument) -> Int64 {
+        let scale = is4K ? 2.0 : 1
+        let picture = bitrate(width: Double(document.aspect.canvasWidth) * scale, height: Double(document.aspect.canvasHeight) * scale, frameRate: document.frameRate)
+        return Int64((picture + (codec == .master ? 2_304_000 : 256_000)) / 8 * document.edl.duration)
+    }
 }
 
 /// Streaming export: one frame is decoded, rendered and encoded at a time, so memory use does not
 /// depend on the length of the film.
 enum VideoExporter {
+    /// - Returns: loudness of the whole film in LUFS, `nil` without sound
+    @discardableResult
     static func export(_ document: ProjectDocument, lut: CubeLUT?, settings: ExportSettings, to url: URL,
-                       progress: @escaping @Sendable (Double) -> Void) async throws {
+                       progress: @escaping @Sendable (Double) -> Void) async throws -> Double? {
+        let isMaster = settings.codec == .master
+        // A film with black holes must not leave the app unnoticed.
+        if let missing = document.missingMedia.first { throw KadrError.missingFile(missing.title) }
+        let free = (try? url.deletingLastPathComponent().resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+        if let free, free > 0, free < settings.size(of: document) + 200_000_000 { throw KadrError.diskFull(settings.size(of: document)) }
         let build = try await CompositionBuilder.build(document, requiresMastering: true)
         let snapshot = CompositionBuilder.snapshot(document, build: build, lut: lut, options: RenderOptions(isFinal: true))
-        let videoComposition = CompositionBuilder.videoComposition(build: build, snapshot: snapshot, frameRate: document.frameRate, scale: settings.is4K ? 2 : 1)
+        let videoComposition = CompositionBuilder.videoComposition(build: build, snapshot: snapshot, frameRate: document.frameRate, scale: settings.is4K ? 2 : 1, isMaster: isMaster)
         try? FileManager.default.removeItem(at: url)
 
         let reader = try AVAssetReader(asset: build.composition)
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
-        writer.shouldOptimizeForNetworkUse = true
+        let writer = try AVAssetWriter(outputURL: url, fileType: isMaster ? .mov : .mp4)
+        writer.shouldOptimizeForNetworkUse = !isMaster
         reader.timeRange = CMTimeRange(start: .zero, duration: .timeline(build.duration))
 
         let videoTracks = try await build.composition.loadTracks(withMediaType: .video)
         let videoOutput = AVAssetReaderVideoCompositionOutput(videoTracks: videoTracks, videoSettings: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferPixelFormatTypeKey as String: isMaster ? kCVPixelFormatType_64RGBAHalf : kCVPixelFormatType_32BGRA,
         ])
         videoOutput.videoComposition = videoComposition
         videoOutput.alwaysCopiesSampleData = false
         reader.add(videoOutput)
 
         let size = videoComposition.renderSize
-        let pixelScale = size.width * size.height / (1920 * 1080)
-        let bitrate = settings.quality * 1_000_000 * pow(pixelScale, 0.75) * Double(document.frameRate) / 30 * (settings.codec == .hevc ? 1 : 1.4)
+        let bitrate = settings.bitrate(width: size.width, height: size.height, frameRate: document.frameRate)
         var compression: [String: Any] = [
             AVVideoAverageBitRateKey: Int(bitrate), AVVideoExpectedSourceFrameRateKey: document.frameRate,
             AVVideoMaxKeyFrameIntervalKey: document.frameRate * 2,
         ]
         if settings.codec == .h264 { compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel }
-        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: settings.codec == .hevc ? AVVideoCodecType.hevc : AVVideoCodecType.h264,
+        let codec: AVVideoCodecType = switch settings.codec {
+        case .hevc: .hevc
+        case .h264: .h264
+        case .master: .proRes422
+        }
+        var picture: [String: Any] = [
+            AVVideoCodecKey: codec,
             AVVideoWidthKey: Int(size.width), AVVideoHeightKey: Int(size.height),
-            AVVideoCompressionPropertiesKey: compression,
             AVVideoColorPropertiesKey: [
                 AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
                 AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
                 AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
             ],
-        ])
+        ]
+        if !isMaster { picture[AVVideoCompressionPropertiesKey] = compression }
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: picture)
         videoInput.expectsMediaDataInRealTime = false
         writer.add(videoInput)
 
@@ -64,9 +94,10 @@ enum VideoExporter {
             ])
             output.audioMix = build.audioMix
             reader.add(output)
-            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 256_000,
-            ])
+            let compressed: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 256_000]
+            let plain: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
+                                        AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false]
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: isMaster ? plain : compressed)
             input.expectsMediaDataInRealTime = false
             writer.add(input)
             audio = (output, input)
@@ -78,15 +109,16 @@ enum VideoExporter {
 
         let total = build.duration
         let session = Unchecked((reader: reader, writer: writer))
-        let picture = Unchecked((output: videoOutput, input: videoInput))
+        let frames = Unchecked((output: videoOutput, input: videoInput))
+        let limiter = MasterLimiter()
         let sound = Unchecked(audio)
         try await withTaskCancellationHandler {
-            async let video: Void = pump(Unchecked(picture.value.output), into: Unchecked(picture.value.input), label: "kadr.export.video") { time in
+            async let video: Void = pump(Unchecked(frames.value.output), into: Unchecked(frames.value.input), label: "kadr.export.video") { time in
                 progress(min(time / max(total, 0.01), 1))
             }
             async let audio: Void = {
                 guard let tracks = sound.value else { return }
-                await pump(Unchecked(tracks.output), into: Unchecked(tracks.input), label: "kadr.export.audio", limiter: MasterLimiter()) { _ in }
+                await pump(Unchecked(tracks.output), into: Unchecked(tracks.input), label: "kadr.export.audio", limiter: limiter) { _ in }
             }()
             _ = await (video, audio)
             try Task.checkCancellation()
@@ -102,6 +134,7 @@ enum VideoExporter {
         await writer.finishWriting()
         guard writer.status == .completed else { throw KadrError.exportFailed(writer.error?.localizedDescription ?? "?") }
         progress(1)
+        return limiter.loudness
     }
 
     private static func pump(_ output: Unchecked<some AVAssetReaderOutput>, into input: Unchecked<AVAssetWriterInput>, label: String, limiter: MasterLimiter? = nil,
@@ -134,6 +167,10 @@ enum VideoExporter {
 final class MasterLimiter: @unchecked Sendable {
     private var channels = [PeakLimiter(ceilingDB: -1, rate: 48_000), PeakLimiter(ceilingDB: -1, rate: 48_000)]
     private var samples: [Float] = []
+    private var meters = [LoudnessMeter(rate: 48_000), LoudnessMeter(rate: 48_000)]
+
+    /// Integrated loudness of everything that went through
+    var loudness: Double? { LoudnessMeter.integrated(meters) }
 
     /// Changes interleaved stereo samples in place. The delay of 4 ms is far below one frame.
     func process(_ buffer: CMSampleBuffer) {
@@ -143,7 +180,11 @@ final class MasterLimiter: @unchecked Sendable {
         samples.withUnsafeMutableBytes { bytes in
             guard let base = bytes.baseAddress, CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: bytes.count, destination: base) == noErr else { return }
             let values = bytes.bindMemory(to: Float.self)
-            for index in values.indices { values[index] = Float(channels[index & 1].process(Double(values[index]))) }
+            for index in values.indices {
+                let limited = channels[index & 1].process(Double(values[index]))
+                meters[index & 1].add(limited)
+                values[index] = Float(limited)
+            }
             CMBlockBufferReplaceDataBytes(with: base, blockBuffer: block, offsetIntoDestination: 0, dataLength: bytes.count)
         }
     }

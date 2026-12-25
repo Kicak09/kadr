@@ -5,10 +5,13 @@ import UIKit
 /// they tell a finger from an Apple Pencil: the Pencil scrubs four times slower and frame by frame.
 struct TimelineGestureSurface: UIViewRepresentable {
     enum Phase { case began(CGPoint), moved(CGFloat), ended }
+    enum Lift { case began(CGPoint), moved(CGPoint), ended, cancelled }
 
     var onTap: (CGPoint) -> Void
     var onPan: (Phase, _ isPencil: Bool) -> Void
     var onPinch: (_ scale: CGFloat, _ isStart: Bool) -> Void
+    /// Touch and hold, then drag
+    var onLift: (Lift) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -26,6 +29,9 @@ struct TimelineGestureSurface: UIViewRepresentable {
         view.addGestureRecognizer(pencil)
         view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap)))
         view.addGestureRecognizer(UIPinchGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pinch)))
+        let hold = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.hold))
+        hold.minimumPressDuration = 0.35
+        view.addGestureRecognizer(hold)
         return view
     }
 
@@ -49,6 +55,17 @@ struct TimelineGestureSurface: UIViewRepresentable {
                 surface.onPan(.began(CGPoint(x: location.x - translation.x, y: location.y - translation.y)), isPencil)
             case .changed: surface.onPan(.moved(translation.x), isPencil)
             case .ended, .cancelled, .failed: surface.onPan(.ended, isPencil)
+            default: break
+            }
+        }
+
+        @objc func hold(_ recognizer: UILongPressGestureRecognizer) {
+            let point = recognizer.location(in: recognizer.view)
+            switch recognizer.state {
+            case .began: surface.onLift(.began(point))
+            case .changed: surface.onLift(.moved(point))
+            case .ended: surface.onLift(.ended)
+            case .cancelled, .failed: surface.onLift(.cancelled)
             default: break
             }
         }

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Observation
 import PhotosUI
@@ -122,6 +123,12 @@ final class AppState {
 
     /// The last finished film or text file, until it is dismissed
     var finishedExport: URL?
+    /// Reels made a moment ago, already chosen in the export
+    var newReels: Set<UUID> = []
+    /// All films of the last series
+    var finishedExports: [URL] = []
+    /// LUFS of the last film
+    var finishedLoudness: Double?
     /// Asks before a text that has already been worked on is made again.
     var asksForNewTranscript = false
     var recorder: NarrationRecorder?
@@ -252,6 +259,8 @@ final class AppState {
             Guide.mark(GuideStep.finished(from: before, to: after))
         }
         commit(after, from: before)
+        let hidden = (after.parked?.count ?? 0) - (before.parked?.count ?? 0)
+        if hidden > 0, key == nil { message = L.Timeline.parked(hidden) }
     }
 
     /// Two-way binding into the document for controls.
@@ -420,7 +429,7 @@ final class AppState {
 
     // MARK: Media
 
-    enum ImportTarget: Sendable { case mainTrack, overlay, slot(UUID) }
+    enum ImportTarget: Sendable { case mainTrack, overlay, library, slot(UUID) }
 
     func importPhotos(_ items: [PhotosPickerItem], to target: ImportTarget) {
         importAll(items, to: target, name: { _ in "" }) { try await MediaImporter.load($0) }
@@ -467,6 +476,8 @@ final class AppState {
             // "Nowy film" ten times over says nothing in the list of projects.
             if document.clips.isEmpty, document.name == L.Project.untitled { document.name = L.Project.dated(Date()) }
             document.media[item.id] = item
+            // Kept for later. Without a film the first recording starts it.
+            if case .library = target, !document.clips.isEmpty { return }
             if document.aspectIsAutomatic == true {
                 switch target {
                 case .slot: document.aspect = .reels
@@ -799,22 +810,38 @@ final class AppState {
     }
 
     func importExternalAudio(_ url: URL) {
-        guard let item = currentVideo else { message = L.Errors.emptyTimeline; return }
-        run(L.Jobs.syncing) { _ in
+        guard let current = currentVideo else { message = L.Errors.emptyTimeline; return }
+        // One recording usually belongs to all shots of the day: every shot looks for its place in it.
+        var seen: Set<UUID> = [current.id]
+        let others = document.clips.compactMap { seen.insert($0.mediaID).inserted ? document.media[$0.mediaID] : nil }.filter { $0.externalAudio == nil }
+        let items = ([current] + others).filter { $0.hasAudio && !$0.isMissing }
+        run(L.Jobs.syncing) { report in
             let file = try AppFolders.importFile(url, to: AppFolders.media)
-            let external = try await AudioAnalyzer.shared.envelope(of: file)
-            let camera = try await AudioAnalyzer.shared.envelope(of: AppFolders.media.appendingPathComponent(item.fileName))
-            let result = await Task.detached { AudioWaveformSync.align(camera: camera, external: external) }.value
-            guard let result, result.confidence > 0.35 else {
+            var links: [UUID: ExternalAudioLink] = [:]
+            do {
+                let external = try await AudioAnalyzer.shared.envelope(of: file)
+                for (index, item) in items.enumerated() {
+                    try Task.checkCancellation()
+                    report(Double(index) / Double(items.count), item.title)
+                    guard let camera = try? await AudioAnalyzer.shared.envelope(of: AppFolders.media.appendingPathComponent(item.fileName)) else { continue }
+                    let result = await Task.detached { AudioWaveformSync.align(camera: camera, external: external) }.value
+                    // Shots that were not chosen by hand need a clearer match.
+                    guard let result, result.confidence > (item.id == current.id ? 0.35 : 0.55) else { continue }
+                    links[item.id] = ExternalAudioLink(fileName: file.lastPathComponent, offset: result.offset, confidence: result.confidence)
+                }
+                if links.isEmpty { throw KadrError.syncFailed }
+            } catch {
                 try? FileManager.default.removeItem(at: file)
-                throw KadrError.syncFailed
+                throw error
             }
             self.edit { document in
-                document.media[item.id]?.externalAudio = ExternalAudioLink(fileName: file.lastPathComponent, offset: result.offset, confidence: result.confidence)
+                for (id, link) in links { document.media[id]?.externalAudio = link }
                 document.voice.preset = .externalMic
                 document.voice.mastering = VoicePreset.externalMic.settings
             }
-            self.message = L.Audio.synced(result.offset, Int(result.confidence * 100))
+            if items.count > 1 { self.message = L.Audio.syncedSeveral(links.count, items.count) } else if let link = links.values.first {
+                self.message = L.Audio.synced(link.offset, Int(link.confidence * 100))
+            }
         }
     }
 
@@ -876,25 +903,49 @@ final class AppState {
     func exportVideo(_ settings: ExportSettings, completion: @escaping @MainActor (URL) -> Void) {
         preview.pause()
         let document = self.document
-        let lut = lut?.value
-        let name = AppFolders.fileName(document.name) + (settings.is4K ? " 4K" : "")
         run(L.Jobs.exporting) { report in
-            DiagnosticLog.shared.add("EXPORT", "4K \(settings.is4K), film \(String(format: "%.1f", document.edl.duration)) s")
-            // An unfinished film never replaces a finished one.
-            let partial = AppFolders.exports.appendingPathComponent(UUID().uuidString).appendingPathExtension("mp4")
-            defer { try? FileManager.default.removeItem(at: partial) }
-            do {
-                try await VideoExporter.export(document, lut: lut, settings: settings, to: partial) { report($0, "") }
-            } catch {
-                if !(error is CancellationError), !Task.isCancelled, UIApplication.shared.applicationState != .active { throw KadrError.interrupted }
-                throw error
-            }
-            let url = AppFolders.free(name, "mp4", in: AppFolders.exports)
-            try FileManager.default.moveItem(at: partial, to: url)
-            Guide.mark([.export])
-            self.finishedExport = url
-            completion(url)
+            completion(try await self.export(document, settings) { report($0, "") })
         }
+    }
+
+    /// Several films one after another, for example all reels of one recording.
+    func exportProjects(_ ids: [UUID], _ settings: ExportSettings) {
+        preview.pause()
+        save()
+        let films = ids.compactMap(Self.loadProject)
+        guard !films.isEmpty else { return }
+        run(L.Jobs.exporting) { report in
+            var done: [URL] = []
+            for (index, film) in films.enumerated() {
+                let share = Double(index) / Double(films.count)
+                done.append(try await self.export(film, settings) { report(share + $0 / Double(films.count), "\(index + 1)/\(films.count) \(film.name)") })
+                self.finishedExports = done
+            }
+        }
+    }
+
+    private func export(_ document: ProjectDocument, _ settings: ExportSettings, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
+        let lut = document.look.lutFileName.flatMap(PackLibrary.lut)
+        let name = AppFolders.fileName(document.name) + (settings.is4K ? " 4K" : "")
+        let type = settings.codec.fileExtension
+        DiagnosticLog.shared.add("EXPORT", "\(settings.codec.rawValue), 4K \(settings.is4K), film \(String(format: "%.1f", document.edl.duration)) s")
+        // An unfinished film never replaces a finished one.
+        let partial = AppFolders.exports.appendingPathComponent(UUID().uuidString).appendingPathExtension(type)
+        defer { try? FileManager.default.removeItem(at: partial) }
+        let loudness: Double?
+        do {
+            loudness = try await VideoExporter.export(document, lut: lut, settings: settings, to: partial, progress: progress)
+        } catch {
+            if !(error is CancellationError), !Task.isCancelled, UIApplication.shared.applicationState != .active { throw KadrError.interrupted }
+            throw error
+        }
+        let url = AppFolders.free(name, type, in: AppFolders.exports)
+        try FileManager.default.moveItem(at: partial, to: url)
+        Guide.mark([.export])
+        finishedExports = []
+        finishedExport = url
+        finishedLoudness = loudness
+        return url
     }
 
     func exportPassthrough(completion: @escaping @MainActor (URL) -> Void) {
@@ -914,7 +965,16 @@ final class AppState {
         switch fileExtension {
         case "srt": text = SubtitleExporter.export(document.captionCues(using: edl), format: .srt)
         case "vtt": text = SubtitleExporter.export(document.captionCues(using: edl), format: .vtt)
-        default: text = FCPXMLExporter.export(document) { URL(fileURLWithPath: "/Kadr/Media").appendingPathComponent($0) }
+        default:
+            // Sounds of the library live inside of the app: copies next to the recordings go along.
+            for clip in document.audioClips {
+                guard let source = AudioLibraryManager.url(for: clip.asset) else { continue }
+                let target = AppFolders.media.appendingPathComponent(clip.asset.exportName)
+                if !FileManager.default.fileExists(atPath: target.path) { try? FileManager.default.copyItem(at: source, to: target) }
+            }
+            text = FCPXMLExporter.export(document, soundLength: { name in
+                (try? AVAudioFile(forReading: AppFolders.media.appendingPathComponent(name))).map { Double($0.length) / $0.fileFormat.sampleRate }
+            }) { URL(fileURLWithPath: "/Kadr/Media").appendingPathComponent($0) }
         }
         let url = AppFolders.exports.appendingPathComponent(AppFolders.fileName(document.name)).appendingPathExtension(fileExtension)
         do {
@@ -976,6 +1036,31 @@ final class AppState {
         open(saved)
     }
 
+    /// A second version to try something out; the recordings are shared.
+    func duplicateProject(_ id: UUID) {
+        if isBusy() { return }
+        save()
+        guard var copy = Self.loadProject(id) else { message = L.Project.cannotOpen; return }
+        copy.id = UUID()
+        copy.name = L.Project.copy(copy.name)
+        (copy.createdAt, copy.modifiedAt) = (Date(), Date())
+        open(copy)
+    }
+
+    /// Another file takes the place of a recording that is gone. Cuts and texts stay.
+    func relink(_ id: UUID, to url: URL) {
+        run(L.Jobs.importing, waits: true) { _ in
+            let new = try await MediaImporter.load(url)
+            self.edit { document in
+                guard var item = document.media[id] else { return }
+                (item.fileName, item.duration, item.width, item.height, item.hasAudio) = (new.fileName, new.duration, new.width, new.height, new.hasAudio)
+                (item.frameRate, item.colorFormat, item.isLog) = (new.frameRate, new.colorFormat, new.isLog)
+                document.media[id] = item
+            }
+            self.rebuildPreview()
+        }
+    }
+
     /// Saves the open film and shows a new one.
     func openNew(_ project: ProjectDocument) {
         save()
@@ -1003,6 +1088,7 @@ final class AppState {
         loadLUT()
         preview.seek(to: 0)
         rebuildPreview()
+        if let missing = project.missingMedia.first { message = KadrError.missingFile(missing.title).localizedDescription }
         save()
         reloadProjects()
     }

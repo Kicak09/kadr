@@ -43,15 +43,10 @@ struct CaptionsTabView: View {
                 @Bindable var state = state
                 ToggleRow(title: L.Bar.safeZones, isOn: $state.showsSafeZones)
             }
-            Text(L.Captions.sample)
-                .font(FontLibraryManager.shared.swiftUIFont(style, size: 28))
-                .foregroundStyle(Color(style.textColor))
-                .frame(maxWidth: .infinity, minHeight: 60)
-                .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
-            MenuRow(title: L.Captions.style, selection: bind(\.animation), options: CaptionAnimationStyle.allCases, label: L.Captions.styleName)
+            CaptionStylePicker(style: style, selection: bind(\.animation))
             .onChange(of: style.animation) { playSample() }
             if titleID == nil {
-                Text(L.Captions.emphasis).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+                Text(L.Captions.emphasis).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
                 Segments(selection: bind(\.emphasis), options: [.activeWord, .keywords]) { $0 == .activeWord ? L.Captions.activeWord : L.Captions.keywords }
             }
         }
@@ -74,7 +69,7 @@ struct CaptionsTabView: View {
             ParameterSlider(title: L.Captions.shadow, value: bind(\.shadowOpacity), range: 0...1, neutral: 0.35, format: ParameterSlider.percent)
             if titleID == nil {
                 Stepper(value: bind(\.maxWordsPerCue), in: 1...12) {
-                    Text("\(L.Captions.words): \(style.maxWordsPerCue)").font(.system(size: 12))
+                    Text("\(L.Captions.words): \(style.maxWordsPerCue)").font(StudioTheme.ui(12))
                 }
             }
             FilmSwatches(color: style.boxColor == nil ? bind(\.textColor) : Binding(get: { style.boxColor ?? .butter }, set: { color in bind(\.boxColor).wrappedValue = color; bind(\.textColor).wrappedValue = FilmPalette.ink(on: color) }))
@@ -106,9 +101,9 @@ private struct CaptionTextField: View {
     var body: some View {
         if let cue {
             VStack(alignment: .leading, spacing: 4) {
-                Text(L.Captions.fix).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+                Text(L.Captions.fix).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
                 TextField(L.Captions.fix, text: $text)
-                    .font(.system(size: 14)).autocorrectionDisabled()
+                    .font(StudioTheme.ui(14)).autocorrectionDisabled()
                     .padding(8).background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
                     .focused($isFocused)
                     .onSubmit { save(cue) }

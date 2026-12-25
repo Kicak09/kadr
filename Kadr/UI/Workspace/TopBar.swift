@@ -11,7 +11,7 @@ struct TopBar: View {
                     .buttonStyle(.tool)
                     .accessibilityLabel(L.Bar.settings)
                 TextField(L.Project.name, text: state.binding(\.name, key: "name"))
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(StudioTheme.ui(14, weight: .semibold))
                     .textFieldStyle(.plain)
                     .submitLabel(.done)
                     .frame(minWidth: 60, maxWidth: 170)
@@ -46,7 +46,7 @@ struct TopBar: View {
         let isActive = state.page == page
         return Button { state.page = page } label: {
             Text(L.Bar.page(page))
-                .font(.system(size: 14, weight: isActive ? .medium : .regular))
+                .font(StudioTheme.ui(14, weight: isActive ? .medium : .regular))
                 .foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
                 .fixedSize()
                 .padding(.horizontal, isWide ? 16 : 9)

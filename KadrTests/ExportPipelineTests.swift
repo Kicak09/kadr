@@ -121,14 +121,14 @@ final class ExportPipelineTests: XCTestCase {
 
     /// Paper white stays white and mid grey stays grey without a filter; the correction of one shot is visible.
     func testNeutralPictureStaysNeutral() async throws {
-        func render(_ value: CGFloat) async throws -> Float {
+        func render(_ value: CGFloat, isLog: Bool = false) async throws -> Float {
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1
             let picture = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64), format: format).image { context in
                 UIColor(red: value, green: value, blue: value, alpha: 1).setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
             }
-            let rendered = await LookThumbnailer.shared.render(Unchecked(try XCTUnwrap(picture.cgImage)), look: .neutral, width: 64, height: 64)
+            let rendered = await LookThumbnailer.shared.render(Unchecked(try XCTUnwrap(picture.cgImage)), look: .neutral, width: 64, height: 64, isLog: isLog)
             let pixels = AutoLookAnalyzer.linearPixels(of: try XCTUnwrap(rendered).value)
             let linear = pixels.map(\.y).reduce(0, +) / Float(max(pixels.count, 1))
             return (1.055 * pow(linear, 1 / 2.4) - 0.055) * 255
@@ -137,6 +137,9 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertGreaterThan(white, 248)
         let grey = try await render(0.5)
         XCTAssertEqual(grey, 127.5, accuracy: 2)
+        // Middle grey has the code value 0.488 in Apple Log and 18 % reflectance.
+        let log = try await render(0.488, isLog: true)
+        XCTAssertEqual(log, 117.6, accuracy: 4)
 
         var document = try await Self.sampleProject()
         document.captionsVisible = false
@@ -150,6 +153,42 @@ final class ExportPipelineTests: XCTestCase {
         try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .h264), to: url) { _ in }
         let after = try await Self.brightness(of: url, at: 0.8)
         XCTAssertLessThan(after, before * 0.9)
+    }
+
+    /// The master: ProRes with uncompressed sound and more than 8 bits, and the same picture as the film for the web.
+    func testMasterIsProRes() async throws {
+        var document = try await Self.sampleProject()
+        document.clips = [document.clips[0]]
+        let url = AppFolders.exports.appendingPathComponent("master.mov")
+        let loudness = try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .master), to: url) { _ in }
+        XCTAssertNotNil(loudness)
+        let asset = AVURLAsset(url: url)
+        let picture = try await asset.loadTracks(withMediaType: .video)
+        let formats = try await XCTUnwrap(picture.first).load(.formatDescriptions)
+        XCTAssertEqual(formats.first.map(CMFormatDescriptionGetMediaSubType), kCMVideoCodecType_AppleProRes422)
+        let sound = try await asset.loadTracks(withMediaType: .audio)
+        let kinds = try await XCTUnwrap(sound.first).load(.formatDescriptions)
+        XCTAssertEqual(kinds.first.map(CMFormatDescriptionGetMediaSubType), kAudioFormatLinearPCM)
+        let web = AppFolders.exports.appendingPathComponent("web.mp4")
+        try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .h264), to: web) { _ in }
+        let master = try await Self.brightness(of: url, at: 0.5)
+        let small = try await Self.brightness(of: web, at: 0.5)
+        XCTAssertEqual(master, small, accuracy: 0.03)
+    }
+
+    /// A deleted file leaves a black shot in the preview and an error with its name in the export.
+    func testMissingRecording() async throws {
+        var document = try await Self.sampleProject()
+        var gone = try XCTUnwrap(document.media[document.clips[0].mediaID])
+        (gone.id, gone.fileName, gone.title) = (UUID(), "nie-ma.mov", "Zgubiony")
+        document.media[gone.id] = gone
+        document.clips.insert(VideoClip(mediaID: gone.id, sourceStart: 0, sourceEnd: 1), at: 1)
+        let build = try await CompositionBuilder.build(document, requiresMastering: false)
+        XCTAssertEqual(build.segments.filter { $0.trackID == kCMPersistentTrackID_Invalid }.count, 1)
+        do {
+            try await VideoExporter.export(document, lut: nil, settings: ExportSettings(), to: AppFolders.exports.appendingPathComponent("gone.mp4")) { _ in }
+            XCTFail("exported with a hole")
+        } catch { XCTAssertEqual(error as? KadrError, .missingFile("Zgubiony")) }
     }
 
     /// Voice, music and boosts together must not clip.

@@ -7,6 +7,7 @@ struct ExportSheet: View {
     @State private var settings = ExportSettings.remembered
     @State private var note: String?
     @State private var chapterNote: String?
+    @State private var chosen: Set<UUID> = []
 
     var body: some View {
         NavigationStack {
@@ -23,6 +24,13 @@ struct ExportSheet: View {
                         Text(finished.lastPathComponent).font(.footnote)
                         ShareLink(item: finished) { Label(L.Common.share, systemImage: "square.and.arrow.up") }
                         Button { Task { note = await PhotoSaver.store(finished) } } label: { Label(L.Export.saveToPhotos, systemImage: "photo.badge.arrow.down") }
+                        if let loudness = state.finishedLoudness { Text(L.Export.loudness(loudness)).font(.footnote).foregroundStyle(StudioTheme.secondary) }
+                        if state.finishedExports.count > 1 {
+                            ShareLink(items: state.finishedExports) { Label(L.Common.share + " (\(state.finishedExports.count))", systemImage: "square.and.arrow.up.on.square") }
+                            Button(L.Export.saveAll(state.finishedExports.count)) {
+                                Task { for file in state.finishedExports { note = await PhotoSaver.store(file) } }
+                            }
+                        }
                         if let note { Text(note).font(.footnote).foregroundStyle(StudioTheme.secondary) }
                     }
                 }
@@ -30,6 +38,7 @@ struct ExportSheet: View {
                     Picker(L.Export.codec, selection: $settings.codec) {
                         Text(L.Export.hevc).tag(ExportSettings.Codec.hevc)
                         Text(L.Export.h264).tag(ExportSettings.Codec.h264)
+                        Text(L.Export.master).tag(ExportSettings.Codec.master)
                     }
                     Picker(L.Export.resolution, selection: $settings.is4K) {
                         Text("1080p").tag(false)
@@ -38,13 +47,35 @@ struct ExportSheet: View {
                     Picker(L.Export.frameRate, selection: state.binding(\.frameRate)) {
                         ForEach([24, 25, 30, 60], id: \.self) { Text("\($0)").tag($0) }
                     }
-                    ParameterSlider(title: L.Export.quality, value: $settings.quality, range: 6...40, neutral: 16) { String(format: "%.0f", $0) }
+                    if settings.codec != .master { ParameterSlider(title: L.Export.quality, value: $settings.quality, range: 6...40, neutral: 16) { String(format: "%.0f", $0) } }
+                    Text(L.Export.size(ByteCountFormatter.string(fromByteCount: settings.size(of: state.document), countStyle: .file))).font(.footnote).foregroundStyle(StudioTheme.secondary)
                     Button(L.Export.start) {
                         note = nil
                         ExportSettings.remembered = settings
                         state.exportVideo(settings) { _ in }
                     }
                     .disabled(state.job != nil)
+                }
+                if state.projectList.count > 1 {
+                    Section(L.Export.several) {
+                        ForEach(state.projectList.prefix(12)) { film in
+                            Button { if chosen.remove(film.id) == nil { chosen.insert(film.id) } } label: {
+                                HStack {
+                                    Image(systemName: chosen.contains(film.id) ? "checkmark.square.fill" : "square").foregroundStyle(StudioTheme.accent)
+                                    Text(film.name).foregroundStyle(StudioTheme.text)
+                                    Spacer()
+                                    Text(TimeFormat.ruler(film.duration)).font(StudioTheme.number(12)).foregroundStyle(StudioTheme.secondary)
+                                }
+                            }
+                            .accessibilityAddTraits(chosen.contains(film.id) ? .isSelected : [])
+                        }
+                        Button(L.Export.startSeveral(chosen.count)) {
+                            note = nil
+                            ExportSettings.remembered = settings
+                            state.exportProjects(state.projectList.map(\.id).filter(chosen.contains), settings)
+                        }
+                        .disabled(chosen.isEmpty || state.job != nil)
+                    }
                 }
                 Section(L.Export.files) {
                     textRow(L.Export.srt, "srt")
@@ -70,7 +101,7 @@ struct ExportSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L.Common.done) { dismiss() } } }
         }
-        .onAppear { state.message = nil }
+        .onAppear { state.message = nil; chosen = state.newReels }
         .onDisappear { state.message = nil }
     }
 

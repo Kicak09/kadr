@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// "Grafit": neutral greys without a tint, so the interface never colours the judgement of the picture.
 /// Colour only carries meaning. Only this file knows colour values.
@@ -24,7 +25,10 @@ enum StudioTheme {
     static let radius: CGFloat = 3
     static let spring = Animation.spring(response: 0.35, dampingFraction: 0.88)
 
-    static func number(_ size: CGFloat) -> Font { .system(size: size, weight: .medium, design: .monospaced) }
+    /// Sizes follow the text size chosen on the iPad, up to a third larger, so the panels still hold together.
+    static func scaled(_ size: CGFloat) -> CGFloat { min(max(UIFontMetrics.default.scaledValue(for: size), size), size * 1.35) }
+    static func ui(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font { .system(size: scaled(size), weight: weight, design: design) }
+    static func number(_ size: CGFloat) -> Font { .system(size: scaled(size), weight: .medium, design: .monospaced) }
 
     /// Bar and waveform of a track.
     static func track(_ lane: TimelineLane) -> (fill: Color, detail: Color) {
@@ -61,7 +65,7 @@ struct StudioButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(kind == .tool ? .system(size: 16) : .system(size: 13, weight: .medium))
+            .font(kind == .tool ? StudioTheme.ui(16) : StudioTheme.ui(13, weight: .medium))
             .lineLimit(1)
             .padding(.horizontal, kind == .tool ? 0 : 11)
             .frame(minWidth: kind == .tool ? 38 : 0, minHeight: kind == .tool ? 44 : 36)
@@ -94,7 +98,7 @@ struct PanelTabs<Value: Hashable>: View {
                 let isActive = value == selection
                 Button { selection = value } label: {
                     Text(label(value))
-                        .font(.system(size: 13, weight: isActive ? .semibold : .regular))
+                        .font(StudioTheme.ui(13, weight: isActive ? .semibold : .regular))
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -123,7 +127,7 @@ struct Segments<Value: Hashable>: View {
                 let isActive = value == selection
                 Button { selection = value } label: {
                     Text(label(value))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(StudioTheme.ui(12, weight: .medium))
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .padding(.horizontal, 6)
                         .frame(maxWidth: .infinity, minHeight: 32)
@@ -150,12 +154,12 @@ struct InspectorSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.system(size: 12, weight: .semibold)).foregroundStyle(StudioTheme.text).lineLimit(1)
+                .font(StudioTheme.ui(12, weight: .semibold)).foregroundStyle(StudioTheme.text).lineLimit(1)
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                 .background(StudioTheme.bar)
             VStack(alignment: .leading, spacing: 8) {
-                if let hint { Text(hint).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary) }
+                if let hint { Text(hint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
                 content
             }
             .padding(.horizontal, 12)
@@ -180,7 +184,7 @@ struct ParameterSlider: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+                .font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
                 .lineLimit(2).minimumScaleFactor(0.85)
                 .frame(width: 92, alignment: .leading)
             SliderTrack(position: position(value), origin: origin)
@@ -244,7 +248,7 @@ struct MenuRow<Value: Hashable, Options: RandomAccessCollection>: View where Opt
 
     var body: some View {
         HStack {
-            Text(title).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+            Text(title).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
             Spacer()
             MenuPicker(title: title, selection: $selection, options: options, label: label)
         }
@@ -277,8 +281,8 @@ struct MenuLabel: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Text(text).font(.system(size: 12)).lineLimit(1)
-            Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(StudioTheme.secondary)
+            Text(text).font(StudioTheme.ui(12)).lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down").font(StudioTheme.ui(9)).foregroundStyle(StudioTheme.secondary)
         }
         .foregroundStyle(StudioTheme.text)
         .frame(minHeight: 32)
@@ -293,10 +297,10 @@ struct ToggleRow: View {
     var body: some View {
         Button { isOn.toggle() } label: {
             HStack(spacing: 8) {
-                Text(title).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.leading)
+                Text(title).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 Image(systemName: "checkmark")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(StudioTheme.ui(11, weight: .bold))
                     .foregroundStyle(isOn ? StudioTheme.background : .clear)
                     .frame(width: 18, height: 18)
                     .background(isOn ? StudioTheme.accent : StudioTheme.well, in: RoundedRectangle(cornerRadius: 2))

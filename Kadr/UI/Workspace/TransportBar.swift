@@ -41,7 +41,7 @@ private struct Playback: View {
         let rate = state.document.frameRate
         HStack(spacing: 2) {
             step("backward.frame", L.Preview.previousFrame, -1)
-            Button { preview.togglePlayback() } label: { Image(systemName: preview.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 19)).frame(width: 46) }
+            Button { preview.togglePlayback() } label: { Image(systemName: preview.isPlaying ? "pause.fill" : "play.fill").font(StudioTheme.ui(19)).frame(width: 46) }
                 .buttonStyle(.tool).accessibilityLabel(L.Preview.play)
             step("forward.frame", L.Preview.nextFrame, 1)
             Text(TimeFormat.timecode(preview.currentTime, frameRate: rate)).font(StudioTheme.number(17)).foregroundStyle(StudioTheme.text).padding(.leading, 8)
@@ -65,8 +65,8 @@ private struct ToolIcon: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            Image(systemName: symbol).font(.system(size: 15)).frame(height: 18)
-            if isWide { Text(name).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.8) }
+            Image(systemName: symbol).font(StudioTheme.ui(15)).frame(height: 18)
+            if isWide { Text(name).font(StudioTheme.ui(11)).lineLimit(1).minimumScaleFactor(0.8) }
         }
         .frame(width: isWide ? 48 : 34)
     }

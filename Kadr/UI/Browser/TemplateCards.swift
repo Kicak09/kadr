@@ -47,11 +47,11 @@ struct TemplateCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(template.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(StudioTheme.text)
+                Text(template.name).font(StudioTheme.ui(13, weight: .semibold)).foregroundStyle(StudioTheme.text)
                 Spacer(minLength: 4)
-                Text(L.Templates.shots(template.scenes.count)).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary)
+                Text(L.Templates.shots(template.scenes.count)).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary)
             }
-            Text(template.about).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.leading)
+            Text(template.about).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.leading)
             HStack(alignment: .top, spacing: 2) {
                 ForEach(Array(template.scenes.enumerated()), id: \.offset) { index, scene in
                     VStack(alignment: .leading, spacing: 3) {
@@ -60,7 +60,7 @@ struct TemplateCard: View {
                                 if template.titles.contains(where: { $0.scene == index }) { Capsule().fill(StudioTheme.accent).frame(height: 3).padding(.horizontal, 5) }
                             }
                             .frame(height: 22)
-                        Text(scene.hint).font(.system(size: 10)).foregroundStyle(StudioTheme.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                        Text(scene.hint).font(StudioTheme.ui(10)).foregroundStyle(StudioTheme.secondary).lineLimit(2).multilineTextAlignment(.leading)
                     }
                     .frame(maxWidth: .infinity)
                 }

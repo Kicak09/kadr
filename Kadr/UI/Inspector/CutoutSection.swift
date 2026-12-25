@@ -33,7 +33,7 @@ struct CutoutSection: View {
                 case .picture:
                     let pictures = state.document.media.values.filter { $0.kind == .image }.sorted { $0.title < $1.title }
                     if pictures.isEmpty {
-                        Text(L.Cutout.needsPicture).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+                        Text(L.Cutout.needsPicture).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
                     } else {
                         MenuRow(title: L.Cutout.picture, selection: backdrop.pictureID, options: [nil] + pictures.map { Optional($0.id) }) { id in
                             pictures.first { $0.id == id }?.title ?? L.Motion.none
@@ -58,7 +58,7 @@ struct ColorRow: View {
             func unit(_ value: CGFloat) -> Double { Double(min(max(value, 0), 1)) }
             color = RGBAColor(red: unit(red), green: unit(green), blue: unit(blue), alpha: unit(alpha))
         }))
-        .font(.system(size: 12))
+        .font(StudioTheme.ui(12))
         .foregroundStyle(StudioTheme.secondary)
     }
 }

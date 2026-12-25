@@ -79,7 +79,7 @@ struct BrowserCard<Overlay: View>: View {
                 .clipped()
                 .overlay { Rectangle().strokeBorder(isActive ? StudioTheme.accent : StudioTheme.separator, lineWidth: isActive ? 2 : 1) }
             Text(title)
-                .font(.system(size: 12)).foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
+                .font(StudioTheme.ui(12)).foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
                 .lineLimit(1).minimumScaleFactor(0.8)
         }
         .contentShape(Rectangle())
@@ -142,7 +142,7 @@ private struct StyleBrowser: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(L.Presets.hint).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+                Text(L.Presets.hint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
                 CardGrid {
                     ForEach(EditingRecipePreset.builtIn) { card($0) }
                     ForEach(state.packs.flatMap(\.styles)) { card($0) }
@@ -195,6 +195,8 @@ private struct MediaBrowser: View {
     @Environment(AppState.self) private var state
     @State private var picked: [PhotosPickerItem] = []
     @State private var isPickingFiles = false
+    @State private var relinked: UUID?
+    @State private var isRelinking: UUID?
     private let cache = TimelineMediaCache.shared
 
     var body: some View {
@@ -207,7 +209,7 @@ private struct MediaBrowser: View {
             .buttonStyle(.studio)
             .padding(10)
             if items.isEmpty {
-                Text(L.Browser.noMedia).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.center)
+                Text(L.Browser.noMedia).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.center)
                     .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
@@ -217,21 +219,29 @@ private struct MediaBrowser: View {
         }
         .onChange(of: picked) { _, items in
             guard !items.isEmpty else { return }
-            state.importPhotos(items, to: .mainTrack)
+            state.importPhotos(items, to: .library)
             picked = []
         }
         .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: [.movie, .image], allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result { state.importFiles(urls, to: .mainTrack) }
+            if case .success(let urls) = result { state.importFiles(urls, to: .library) }
+        }
+        // Two pickers on one view hide each other, so the second one sits on the background.
+        .background {
+            Color.clear.fileImporter(isPresented: Binding(get: { relinked != nil }, set: { if !$0 { isRelinking = relinked; relinked = nil } }), allowedContentTypes: [.movie, .image]) { result in
+                if let id = relinked ?? isRelinking, case .success(let url) = result { state.relink(id, to: url) }
+            }
         }
     }
 
     private func card(_ item: MediaItem) -> some View {
-        Menu {
+        let isMissing = item.isMissing
+        return Menu {
+            if isMissing { Button(L.Browser.relink, systemImage: "questionmark.folder") { relinked = item.id } }
             if item.kind == .video { Button(L.Browser.toMain, systemImage: "film") { state.placeMedia(item.id, at: .mainTrack) } }
             Button(L.Browser.toOverlay, systemImage: "rectangle.on.rectangle") { state.placeMedia(item.id, at: .overlay) }.disabled(state.document.clips.isEmpty)
         } label: {
-            BrowserCard(image: cache.revision >= 0 ? cache.thumbnail(item, at: 0) : nil, title: item.title) {
-                if item.kind == .video {
+            BrowserCard(image: cache.revision >= 0 ? cache.thumbnail(item, at: 0) : nil, title: isMissing ? L.Browser.missing + ": " + item.title : item.title) {
+                if isMissing { Image(systemName: "exclamationmark.triangle").font(StudioTheme.ui(20)).foregroundStyle(StudioTheme.danger) } else if item.kind == .video {
                     Text(TimeFormat.ruler(item.duration))
                         .font(StudioTheme.number(10)).foregroundStyle(StudioTheme.text)
                         .padding(.horizontal, 4).padding(.vertical, 2)

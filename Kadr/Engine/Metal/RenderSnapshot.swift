@@ -14,6 +14,7 @@ struct RenderSnapshot: Sendable {
         var backdropURL: URL?
         var stabilizer: StabilizedPath?
         var color: ClipColor?
+        var isLog = false
 
         /// Canvas position to texture position: once for the visible area, and once with the steadied sampling.
         struct Placement {
@@ -44,6 +45,7 @@ struct RenderSnapshot: Sendable {
         var imageURL: URL?
         var geometry: SourceGeometry
         var appliesLook: Bool
+        var isLog = false
     }
 
     struct Text: Sendable {

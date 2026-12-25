@@ -18,6 +18,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var titles: [TitleClip] = []
     var audioClips: [AudioClip] = []
     var markers: [TimelineMarker] = []
+    /// Inserts and texts whose whole scene is cut out. They return together with it.
+    var parked: [ParkedElement]?
     var slots: [ReelSlot] = []
 
     var look: LookParameters
@@ -182,6 +184,14 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         }
     }
 
+    /// Photos and film inserts get the place and frame of one of them. Drawings and light effects keep their own.
+    mutating func useLayout(of id: UUID) {
+        guard let model = overlays.first(where: { $0.id == id }) else { return }
+        for index in overlays.indices where overlays[index].animation == nil && overlays[index].blend == nil {
+            (overlays[index].layout, overlays[index].frame) = (model.layout, model.frame)
+        }
+    }
+
     // MARK: Structural edits
 
     /// Runs an edit that changes the timeline and keeps overlays, titles, sounds and markers attached
@@ -192,6 +202,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         let after = edl
         guard before != after, before.duration > 0 else { return }
         func moved(_ time: Double) -> Double { before.remap(time, to: after) }
+        let back = returned(in: after)
+        park(from: before, to: after)
         for index in overlays.indices { overlays[index].start = moved(overlays[index].start) }
         for index in titles.indices { titles[index].start = moved(titles[index].start) }
         for index in markers.indices where markers[index].isBeat != true { markers[index].time = moved(markers[index].time) }
@@ -199,6 +211,45 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         for index in audioClips.indices where !audioClips[index].lane.isBed || audioClips[index].start > 0.05 {
             audioClips[index].start = moved(audioClips[index].start)
         }
+        overlays += back.compactMap(\.overlay)
+        titles += back.compactMap(\.title)
+    }
+
+    private mutating func park(from before: EditDecisionList, to after: EditDecisionList) {
+        // Where the element stood in the recording, if nothing of what it covered is left.
+        func place(_ start: Double, _ duration: Double) -> SourcePosition? {
+            guard start < before.duration else { return nil }
+            let end = min(start + duration, before.duration)
+            for step in 0...8 {
+                guard let position = before.source(at: start + (end - start) * (Double(step) + 0.5) / 9) else { return nil }
+                // Another recording in the same shot keeps its texts.
+                if let clip = clips.first(where: { $0.id == position.clipID }), clip.mediaID != position.mediaID { return nil }
+                if after.keptTime(of: position) != nil { return nil }
+            }
+            return before.source(at: (start + end) / 2)
+        }
+        var list = parked ?? []
+        for clip in overlays { if let at = place(clip.start, clip.duration) { list.append(ParkedElement(place: at, lead: clip.duration / 2, overlay: clip)) } }
+        for title in titles { if let at = place(title.start, title.duration) { list.append(ParkedElement(place: at, lead: title.duration / 2, title: title)) } }
+        let gone = Set(list.map(\.id))
+        overlays.removeAll { gone.contains($0.id) }
+        titles.removeAll { gone.contains($0.id) }
+        parked = list.isEmpty ? nil : list
+    }
+
+    /// Takes the elements whose scene is in the film again out of the waiting list.
+    private mutating func returned(in after: EditDecisionList) -> [ParkedElement] {
+        guard let list = parked else { return [] }
+        var back: [ParkedElement] = []
+        var waiting: [ParkedElement] = []
+        for var element in list {
+            guard let middle = after.keptTime(of: element.place) else { waiting.append(element); continue }
+            element.overlay?.start = max(0, middle - element.lead)
+            element.title?.start = max(0, middle - element.lead)
+            back.append(element)
+        }
+        parked = waiting.isEmpty ? nil : waiting
+        return back
     }
 
     /// Splits the clip under the playhead. Returns the new right-hand clip.
@@ -285,6 +336,17 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var usedFileNames: Set<String> {
         Set(media.values.map(\.fileName) + media.values.compactMap { $0.externalAudio?.fileName })
     }
+}
+
+/// An insert or a text that waits for its scene.
+struct ParkedElement: Codable, Sendable, Equatable, Identifiable {
+    /// Middle of the element in the recording
+    var place: SourcePosition
+    /// From the start of the element to this place
+    var lead: Double
+    var overlay: OverlayClip?
+    var title: TitleClip?
+    var id: UUID? { overlay?.id ?? title?.id }
 }
 
 extension AudioAssetRef: Identifiable {

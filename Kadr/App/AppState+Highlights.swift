@@ -22,6 +22,7 @@ extension AppState {
         guard let item = transcriptItem, !highlights.isEmpty else { return }
         let base = document
         run(L.Jobs.reels) { report in
+            self.newReels = []
             for (index, highlight) in highlights.sorted(by: { $0.span.start < $1.span.start }).enumerated() {
                 let share = Double(index) / Double(highlights.count)
                 report(share, highlight.title)
@@ -35,6 +36,7 @@ extension AppState {
                 }
                 reel.refreshAutoSFX(catalog: self.audioLibrary.catalog)
                 try Self.encoder.encode(reel).write(to: Self.projectURL(reel.id), options: .atomic)
+                self.newReels.insert(reel.id)
             }
             self.reloadProjects()
             Guide.mark([.reels])

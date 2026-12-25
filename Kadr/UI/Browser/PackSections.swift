@@ -14,7 +14,7 @@ struct PackBrowser: View {
                     ForEach(state.packs) { pack in
                         let isOpen = pack.id == state.openPack?.id
                         Button { state.openPackID = pack.id } label: {
-                            Text(pack.name).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(pack.name).font(StudioTheme.ui(12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
                                 .padding(.horizontal, 6)
                                 .frame(maxWidth: .infinity, minHeight: 34)
                                 .foregroundStyle(isOpen ? StudioTheme.text : StudioTheme.secondary)
@@ -34,7 +34,7 @@ struct PackBrowser: View {
                 if let file = state.ownPackFile {
                     ShareLink(item: file) { Label(L.Packs.share, systemImage: "square.and.arrow.up").frame(maxWidth: .infinity) }.buttonStyle(.studio)
                 }
-                Text(L.Packs.hint).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+                Text(L.Packs.hint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
             }
             .padding(10)
         }
@@ -49,7 +49,7 @@ struct PackSections: View {
     @State private var newName = ""
 
     var body: some View {
-        Text(pack.about).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+        Text(pack.about).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
             .alert(L.Packs.rename, isPresented: Binding(get: { renamed != nil }, set: { if !$0 { renamed = nil } })) {
                 TextField(L.Packs.name, text: $newName)
                 Button(L.Common.save) { if let renamed, !newName.isEmpty { state.changeOwn(renamed, name: newName) } }
@@ -108,7 +108,7 @@ struct PackSections: View {
     static func pictureID(_ look: AssetPack.Look, _ pack: AssetPack) -> String { "pack-\(pack.id)-\(look.id)" }
 
     private func header(_ title: String) -> some View {
-        Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(StudioTheme.text).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+        Text(title).font(StudioTheme.ui(13, weight: .semibold)).foregroundStyle(StudioTheme.text).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
     }
 }
 

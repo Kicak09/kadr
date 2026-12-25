@@ -5,6 +5,15 @@ struct MultiTrackTimelineView: View {
     private let cache = TimelineMediaCache.shared
     @State private var pinchStart = 60.0
     @State private var drag: DragState?
+    @State private var lift: Lifted?
+
+    /// A shot in the hand on its way to a new place. The whole film is in view meanwhile.
+    private struct Lifted {
+        var id: UUID
+        var from: Int
+        var to: Int
+        var point: CGPoint
+    }
 
     /// What the current pan does.
     private struct DragState {
@@ -23,8 +32,8 @@ struct MultiTrackTimelineView: View {
                 let edl = state.edl
                 let cues = state.captionCues
                 let bars = state.document.timelineBars(edl: edl, audioLength: audioLength)
-                let layout = TimelineLayout(size: proxy.size, headerWidth: 96, pointsPerSecond: pointsPerSecond,
-                                            currentTime: drag.flatMap { $0.isTrimming ? $0.startTime : nil } ?? state.preview.currentTime)
+                let layout = TimelineLayout(size: proxy.size, headerWidth: 96, pointsPerSecond: lift == nil ? pointsPerSecond : min(pointsPerSecond, Double(proxy.size.width - 156) / max(edl.duration, 0.1)),
+                                            currentTime: lift != nil ? edl.duration / 2 : drag.flatMap { $0.isTrimming ? $0.startTime : nil } ?? state.preview.currentTime)
                 ZStack(alignment: .topLeading) {
                     TimelineCanvas(document: state.document, edl: edl, bars: bars, cues: cues, layout: layout, selection: state.selection, cache: cache, revision: cache.revision)
                     TimelineGestureSurface(
@@ -33,7 +42,9 @@ struct MultiTrackTimelineView: View {
                         onPinch: { scale, isStart in
                             if isStart { pinchStart = pointsPerSecond }
                             state.setTimelineZoom(pinchStart * scale)
-                        })
+                        },
+                        onLift: { phase in lift(phase, layout, bars) })
+                    if let lift { liftedShot(lift, layout, bars) }
                     TimelineHeaders(layout: layout)
                 }
                 .clipped()
@@ -53,6 +64,46 @@ struct MultiTrackTimelineView: View {
     private func audioLength(_ clip: AudioClip) -> Double {
         let count = cache.waveform(AudioLibraryManager.url(for: clip.asset)).count
         return count == 0 ? 1 : max(0.1, Double(count) * 0.01 - clip.sourceStart)
+    }
+
+    // MARK: Moving a shot
+
+    private func lift(_ phase: TimelineGestureSurface.Lift, _ layout: TimelineLayout, _ bars: [TimelineBar]) {
+        switch phase {
+        case .began(let point):
+            guard point.x > layout.headerWidth, let bar = bars.first(where: { $0.lane == .video && layout.rect($0).contains(point) }),
+                  state.document.clips.count > 1, let index = state.document.clips.firstIndex(where: { $0.id == bar.id }) else { return }
+            state.preview.pause()
+            state.selection = bar.selection
+            lift = Lifted(id: bar.id, from: index, to: index, point: point)
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        case .moved(let point):
+            guard var current = lift else { return }
+            // Its place is behind every other shot whose middle lies to the left of the finger.
+            let others = bars.filter { $0.lane == .video && $0.id != current.id }
+            let place = others.filter { layout.x(($0.start + $0.end) / 2) < point.x }.count
+            if place != current.to { UISelectionFeedbackGenerator().selectionChanged() }
+            (current.to, current.point) = (place, point)
+            lift = current
+        case .ended:
+            if let lift, lift.to != lift.from { state.moveClip(lift.id, to: lift.to) }
+            lift = nil
+        case .cancelled: lift = nil
+        }
+    }
+
+    @ViewBuilder private func liftedShot(_ lift: Lifted, _ layout: TimelineLayout, _ bars: [TimelineBar]) -> some View {
+        let row = layout.row(.video)
+        let others = bars.filter { $0.lane == .video && $0.id != lift.id }.sorted { $0.start < $1.start }
+        let edge = lift.to == lift.from ? nil : lift.to < others.count ? others[lift.to].start : others.last?.end
+        if let edge {
+            StudioTheme.accent.frame(width: 4, height: row.height + 12).offset(x: layout.x(edge) - 2, y: row.y - 6).allowsHitTesting(false)
+        }
+        Text("\(lift.from + 1) → \(lift.to + 1)").font(StudioTheme.number(13)).foregroundStyle(StudioTheme.background)
+            .padding(.horizontal, 10).frame(height: 30)
+            .background(StudioTheme.accent, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+            .offset(x: min(lift.point.x - 30, layout.size.width - 80), y: max(0, row.y - 40))
+            .allowsHitTesting(false)
     }
 
     // MARK: Gestures
@@ -226,7 +277,7 @@ private struct TimelineHeaders: View {
                 HStack(spacing: 6) {
                     Text(lane.code).font(StudioTheme.number(11)).foregroundStyle(StudioTheme.text)
                     Spacer(minLength: 0)
-                    Text(lane.title).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(lane.title).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .padding(.horizontal, 8)
                 .frame(width: layout.headerWidth, height: row.height)
@@ -298,7 +349,7 @@ private struct TimelineCanvas: View {
         for row in layout.rows() {
             context.fill(Path(CGRect(x: layout.headerWidth, y: row.y, width: layout.size.width, height: row.height)), with: .color(Color(hex: 0x1A1A1A)))
             if row.lane == .overlays, document.overlays.isEmpty {
-                context.draw(Text(L.Timeline.overlaysLong + ". " + L.Timeline.overlaysHint).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary.opacity(0.7)),
+                context.draw(Text(L.Timeline.overlaysLong + ". " + L.Timeline.overlaysHint).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary.opacity(0.7)),
                              at: CGPoint(x: layout.headerWidth + 12, y: row.y + row.height / 2), anchor: .leading)
             }
         }
@@ -315,7 +366,7 @@ private struct TimelineCanvas: View {
             guard rect.width > 24 else { continue }
             var inner = context
             inner.clip(to: shape)
-            inner.draw(Text(cue.text).font(.system(size: 10.5)).foregroundStyle(StudioTheme.text), at: CGPoint(x: max(rect.minX, layout.headerWidth) + 5, y: rect.midY), anchor: .leading)
+            inner.draw(Text(cue.text).font(StudioTheme.ui(10.5)).foregroundStyle(StudioTheme.text), at: CGPoint(x: max(rect.minX, layout.headerWidth) + 5, y: rect.midY), anchor: .leading)
         }
     }
 
@@ -348,7 +399,7 @@ private struct TimelineCanvas: View {
         if isPicture { inner.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 14)), with: .color(.black.opacity(0.55))) }
         var label = inner
         if !isPicture { label.addFilter(.shadow(color: .black.opacity(0.8), radius: 2)) }
-        label.draw(Text(bar.title).font(.system(size: 10.5, weight: .medium)).foregroundStyle(StudioTheme.text),
+        label.draw(Text(bar.title).font(StudioTheme.ui(10.5, weight: .medium)).foregroundStyle(StudioTheme.text),
                    at: CGPoint(x: max(rect.minX, layout.headerWidth) + 5, y: isPicture ? rect.minY + 7 : rect.midY), anchor: .leading)
         if bar.selection == selection { context.stroke(shape, with: .color(StudioTheme.accent), lineWidth: 2) }
     }

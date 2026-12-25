@@ -70,9 +70,11 @@ final class RenderPipeline {
         freshMattes.removeAll()
         let width = CVPixelBufferGetWidth(output)
         let height = CVPixelBufferGetHeight(output)
+        // The master is written with more than 8 bits.
+        let isFine = CVPixelBufferGetPixelFormatType(output) == kCVPixelFormatType_64RGBAHalf
         guard let commands = context.queue.makeCommandBuffer(),
               let encoder = commands.makeComputeCommandEncoder(dispatchType: .serial),
-              let outputReference = context.texture(from: output, format: .bgra8Unorm),
+              let outputReference = context.texture(from: output, format: isFine ? .rgba16Float : .bgra8Unorm),
               let outputTexture = CVMetalTextureGetTexture(outputReference) else { throw RenderError.resource }
         var isEncoding = true
         defer { if isEncoding { encoder.endEncoding() } }
@@ -99,7 +101,7 @@ final class RenderPipeline {
             let place = segment.placement(at: time, aspect: aspect, region: split, motion: snapshot.motion, showsOriginal: snapshot.showsOriginal)
             let placement = place.frame
             let uv = place.texture
-            try decode(frame, uv: place.uv, steady: place.steady, limits: segment.geometry.textureLimits, mirror: !segment.fitsWholeFrame && !placement.movesPicture, opacity: placement.opacity, color: snapshot.showsOriginal ? nil : segment.color, into: target, encoder: encoder, retained: &retained)
+            try decode(frame, uv: place.uv, steady: place.steady, limits: segment.geometry.textureLimits, mirror: !segment.fitsWholeFrame && !placement.movesPicture, opacity: placement.opacity, color: snapshot.showsOriginal ? nil : segment.color, isLog: segment.isLog, into: target, encoder: encoder, retained: &retained)
             var layer = target
             if !snapshot.showsOriginal {
                 if segment.cutout.isActive {
@@ -155,6 +157,8 @@ final class RenderPipeline {
         // 5. Output
         var index = frameIndex
         encoder.setBytes(&index, length: MemoryLayout<UInt32>.stride, index: 0)
+        var codeValue: Float = isFine ? 1 / 1023 : 1 / 255
+        encoder.setBytes(&codeValue, length: MemoryLayout<Float>.stride, index: 1)
         dispatch(.encodeOutput, [image, outputTexture], size: outputTexture, encoder: encoder)
         encoder.endEncoding()
         isEncoding = false
@@ -209,9 +213,9 @@ final class RenderPipeline {
         dispatch(.decodeFrame, [placeholder, placeholder, target], size: target, encoder: encoder)
     }
 
-    private func decode(_ buffer: CVPixelBuffer, uv: Affine2D, steady: Affine2D = .identity, limits: (left: Double, top: Double, right: Double, bottom: Double) = (0, 0, 1, 1), mirror: Bool, opacity: Double = 1, color correction: ClipColor? = nil, into target: any MTLTexture,
+    private func decode(_ buffer: CVPixelBuffer, uv: Affine2D, steady: Affine2D = .identity, limits: (left: Double, top: Double, right: Double, bottom: Double) = (0, 0, 1, 1), mirror: Bool, opacity: Double = 1, color correction: ClipColor? = nil, isLog: Bool = false, into target: any MTLTexture,
                         encoder: any MTLComputeCommandEncoder, retained: inout [CVMetalTexture]) throws {
-        let color = FrameColor(buffer: buffer)
+        let color = FrameColor(buffer: buffer, isLog: isLog)
         let formats = color.planeFormats
         var planes: [any MTLTexture] = []
         for (plane, format) in formats.enumerated() {
@@ -648,7 +652,7 @@ struct FrameColor {
     static let rgb = FrameColor(layout: .rgb)
     private init(layout: Layout) { self.layout = layout }
 
-    init(buffer: CVPixelBuffer) {
+    init(buffer: CVPixelBuffer, isLog: Bool = false) {
         switch CVPixelBufferGetPixelFormatType(buffer) {
         case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange: layout = .video8
         case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange: layout = .full8
@@ -667,7 +671,9 @@ struct FrameColor {
         case String(kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ): transfer = 2
         default: break
         }
-        switch attachment(kCVImageBufferColorPrimariesKey) {
+        if isLog { transfer = 3 }
+        // Apple Log is always recorded in the colours of Rec.2020.
+        switch isLog ? String(kCVImageBufferColorPrimaries_ITU_R_2020) : attachment(kCVImageBufferColorPrimariesKey) {
         case String(kCVImageBufferColorPrimaries_ITU_R_2020):
             toRec709 = simd_float3x3(rows: [SIMD3(1.660491, -0.587641, -0.072850), SIMD3(-0.124550, 1.132900, -0.008349),
                                             SIMD3(-0.018151, -0.100579, 1.118730)])

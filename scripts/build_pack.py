@@ -34,6 +34,20 @@ WIDTH, HEIGHT = 960, 540  # light is soft; ffmpeg enlarges it to 1080p
 
 # MARK: Colour tables
 
+# Titles without a movement of their own get one that suits the kind of text.
+CALM = ("quote", "wish", "date", "source", "evening", "merry", "careful", "chapter", "wine")
+WRITTEN = ("note", "marker", "side", "command", "shortcut", "pencil")
+RISING = ("name", "role", "name_plate", "tag", "part", "term", "episode", "band", "song", "guide", "orange", "tape", "red_label", "green_label", "place", "diner", "postcard")
+LOOPS = {"comic": "wiggle", "free": "pulse", "tilt": "wiggle", "neon_sign": "blink", "neon": "pulse", "swing": "sway"}
+
+
+def moving(title) -> dict:
+    style = title[3]
+    if style.get("animation") != "fadeLift" or title[0] in CALM: return style
+    kind = "typewriterSoft" if title[0] in WRITTEN else "baselineReveal" if title[0] in RISING else "popWord"
+    return {**style, "animation": kind}
+
+
 def smooth(low: float, high: float, x: np.ndarray) -> np.ndarray:
     t = np.clip((x - low) / (high - low), 0, 1)
     return t * t * (3 - 2 * t)
@@ -458,7 +472,7 @@ def build(name: str, fonts: Path, known: dict) -> str:
         pack = {"id": name, "name": chosen["name"], "version": 1, "about": chosen["about"],
                 "looks": [{"id": n, "name": t, "look": {**v, "lutFileName": f"luts/{n}.cube", "lutMix": 1}} for n, t, _, v in chosen["looks"]],
                 "styles": chosen["styles"], "fonts": [{"file": f"fonts/{f}.ttf", "name": n, "category": c} for f, n, c in chosen["fonts"]],
-                "titles": [{"id": t[0], "name": t[1], "text": t[2], "style": t[3], **({"rotation": t[4]} if len(t) > 4 and t[4] else {}), **({"loop": t[5]} if len(t) > 5 and t[5] else {}), **({"countsUp": True} if len(t) > 6 else {})} for t in chosen["titles"]],
+                "titles": [{"id": t[0], "name": t[1], "text": t[2], "style": moving(t), **({"rotation": t[4]} if len(t) > 4 and t[4] else {}), **({"loop": t[5]} if len(t) > 5 and t[5] else {"loop": LOOPS[t[0]]} if t[0] in LOOPS else {}), **({"countsUp": True} if len(t) > 6 else {})} for t in chosen["titles"]],
                 "templates": chosen.get("templates", []),
                 "graphics": draw(graphics, folder / "graphics", fonts / "ArchivoBlack-Regular.ttf") if graphics else [],
                 "effects": [effect(item, folder / "effects") for item in chosen["effects"]], "sounds": [loop(row) for row in chosen["sounds"]]}

@@ -95,6 +95,7 @@ private struct SelectionInspector: View {
                 Button { state.moveClip(clip.id, by: 1) } label: { Label(L.Timeline.moveRight, systemImage: "arrow.right") }.disabled(index == state.document.clips.count - 1)
             }
             .buttonStyle(.studio)
+            if state.document.clips.count > 1 { Text(L.Timeline.dragHint).font(.caption).foregroundStyle(StudioTheme.secondary) }
             Button { state.beginCrop() } label: { Label(L.Crop.title, systemImage: "crop").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             ShotSource(clip: clip)
             if index > 0 {
@@ -116,6 +117,9 @@ private struct SelectionInspector: View {
         InspectorSection(title: state.document.media[overlay.mediaID]?.title ?? L.Timeline.overlays, hint: L.Timeline.overlaysHint) {
             Button { state.beginCrop() } label: { Label(L.Crop.title, systemImage: "crop").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             MenuRow(title: L.Timeline.layout, selection: bind(\.overlays, overlay, \.layout), options: OverlayLayout.allCases, label: L.Timeline.layoutName)
+            if state.document.overlays.filter({ $0.animation == nil && $0.blend == nil }).count > 1, overlay.animation == nil, overlay.blend == nil {
+                Button(L.Timeline.layoutForAll) { state.edit { $0.useLayout(of: overlay.id) } }.buttonStyle(.studio)
+            }
             if overlay.layout != .fullscreen, !overlay.layout.isSplit {
                 ParameterSlider(title: L.Timeline.size, value: bind(\.overlays, overlay, \.frame.scale), range: 0.05...1, neutral: 0.82, format: ParameterSlider.percent)
                 ParameterSlider(title: L.Timeline.corners, value: bind(\.overlays, overlay, \.frame.cornerRadius), range: 0...0.15, neutral: 0.05) { String(format: "%.0f", $0 * 100) }
@@ -136,7 +140,7 @@ private struct SelectionInspector: View {
     private func title(_ title: TitleClip) -> some View {
         InspectorSection(title: L.Timeline.addTitle) {
             TextField(L.Timeline.titleText, text: bind(\.titles, title, \.text), axis: .vertical)
-                .font(.system(size: 13)).padding(8).background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+                .font(StudioTheme.ui(13)).padding(8).background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
             ToggleRow(title: L.Timeline.titleBehind, isOn: Binding(
                 get: { title.style.animation == .behindSpeakerChapter },
                 set: { isBehind in state.edit { $0.titles.update(title.id) { $0.style.animation = isBehind ? .behindSpeakerChapter : .fadeLift } } }))

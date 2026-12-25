@@ -28,11 +28,11 @@ struct SpeedSection: View {
                 .buttonStyle(.studio)
             }
             if !clip.speed.isNormal {
-                Text(L.Speed.length(clip.sourceEnd - clip.sourceStart, map.duration)).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+                Text(L.Speed.length(clip.sourceEnd - clip.sourceStart, map.duration)).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
             }
             // Slow motion repeats frames when the recording has too few of them.
             if let item, item.frameRate * map.slowestRate < Double(state.document.frameRate) * 0.9, map.slowestRate < 0.95 {
-                Text(L.Speed.fewFrames(Int(item.frameRate.rounded()))).font(.system(size: 12)).foregroundStyle(StudioTheme.accent)
+                Text(L.Speed.fewFrames(Int(item.frameRate.rounded()))).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.accent)
             }
         }
     }

@@ -22,7 +22,7 @@ typedef struct {
     simd_float3x3 yuvToRGB;
     simd_float3 yuvOffset;
     simd_float3x3 toRec709;
-    KadrUInt transfer;          // 0 = sRGB / Rec.709, 1 = HLG, 2 = PQ
+    KadrUInt transfer;          // 0 = sRGB / Rec.709, 1 = HLG, 2 = PQ, 3 = Apple Log
     KadrUInt isRGB;             // 1 = first texture is premultiplied RGBA
     KadrUInt mirrorEdges;       // 0 = transparent outside the source
     float opacity;

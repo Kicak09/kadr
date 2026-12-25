@@ -108,7 +108,7 @@ enum BeatDetector {
         return beats.map(\.time)
     }
 
-    /// Shortens clips slightly, so that their cuts land on beats. Never adds material.
+    /// Moves the cuts to the nearest beat. A shot is only extended when the recording goes on and nobody speaks there.
     static func snap(clips: [VideoClip], media: [UUID: MediaItem], beats: [Double], maximumTrim: Double = 0.35) -> [VideoClip] {
         var result = clips
         for index in result.indices.dropLast() {
@@ -117,9 +117,21 @@ enum BeatDetector {
                   let last = edl.segments.last(where: { $0.clipID == result[index].id }) else { continue }
             // The visual cut sits in the middle of a transition.
             let cut = next.start + next.transition.duration / 2
-            guard let beat = beats.last(where: { $0 <= cut + 0.001 }), cut - beat <= maximumTrim,
-                  last.duration - (cut - beat) > 0.4 else { continue }
-            result[index].trim(end: last.map.source(at: last.duration - (cut - beat)))
+            let near = beats.filter { abs($0 - cut) <= maximumTrim }.sorted { abs($0 - cut) < abs($1 - cut) }
+            for beat in near where abs(beat - cut) > 0.001 || beat == near.first {
+                let change = beat - cut
+                if change <= 0.001 {
+                    guard last.duration + change > 0.4 else { continue }
+                    result[index].trim(end: last.map.source(at: last.duration + change))
+                } else {
+                    let clip = result[index]
+                    let end = clip.sourceEnd + change * last.map.tailRate
+                    guard let item = media[clip.mediaID], end <= item.duration, abs(last.sourceEnd - clip.sourceEnd) < 0.001, clip.speed.curve.isEmpty,
+                          !item.transcript.contains(where: { $0.end > clip.sourceEnd - 0.05 && $0.start < end + 0.05 }) else { continue }
+                    result[index].trim(end: end)
+                }
+                break
+            }
         }
         return result
     }

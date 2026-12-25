@@ -25,7 +25,7 @@ struct LibraryResults: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
                 if templates.isEmpty, titles.isEmpty, graphics.isEmpty, effects.isEmpty, looks.isEmpty, builtIn.isEmpty, styles.isEmpty, sounds.isEmpty {
-                    Text(L.Search.none).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary).padding(.vertical, 20)
+                    Text(L.Search.none).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).padding(.vertical, 20)
                 }
                 if !templates.isEmpty {
                     header(L.Templates.title)
@@ -73,7 +73,7 @@ struct LibraryResults: View {
     }
 
     private func header(_ title: String) -> some View {
-        Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(StudioTheme.text).padding(.top, 6)
+        Text(title).font(StudioTheme.ui(13, weight: .semibold)).foregroundStyle(StudioTheme.text).padding(.top, 6)
     }
 }
 
@@ -82,8 +82,8 @@ struct LibrarySearchField: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(StudioTheme.secondary)
-            TextField(L.Search.prompt, text: $query).textFieldStyle(.plain).font(.system(size: 13)).submitLabel(.done).autocorrectionDisabled()
+            Image(systemName: "magnifyingglass").font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
+            TextField(L.Search.prompt, text: $query).textFieldStyle(.plain).font(StudioTheme.ui(13)).submitLabel(.done).autocorrectionDisabled()
             if !query.isEmpty {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(StudioTheme.secondary).frame(width: 32, height: 32).contentShape(Rectangle()) }
                     .buttonStyle(.plain).accessibilityLabel(L.Common.delete)

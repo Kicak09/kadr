@@ -158,3 +158,38 @@ enum FillerDetector {
         return token.count >= 2 && token.allSatisfy { $0 == letter }
     }
 }
+
+/// Word times of the speech model are up to a tenth of a second off. A cut there clips a consonant.
+enum WordEdges {
+    /// Moves the borders between words to the quietest moment nearby.
+    static func refined(_ words: [TranscriptWord], envelope: EnergyEnvelope, offset: Double = 0, reach: Double = 0.07) -> [TranscriptWord] {
+        guard !envelope.rms.isEmpty else { return words }
+        func quietest(from: Double, to: Double, near: Double) -> Double {
+            let first = max(0, Int(((from + offset) / envelope.hop).rounded(.up)))
+            let last = min(envelope.rms.count - 1, Int((to + offset) / envelope.hop))
+            guard first <= last else { return near }
+            let lowest = envelope.rms[first...last].min() ?? 0
+            // Of equally quiet moments the one closest to the model's time.
+            let candidates = (first...last).filter { envelope.rms[$0] <= lowest * 1.15 + 1e-6 }.map { Double($0) * envelope.hop - offset }
+            return candidates.min { abs($0 - near) < abs($1 - near) } ?? near
+        }
+        var result = words
+        for index in result.indices {
+            let next = index + 1 < result.count ? result[index + 1].start : .infinity
+            let word = result[index]
+            if next - word.end < 0.06 {
+                // Spoken without a break: one common border.
+                let border = quietest(from: max(word.end - reach, word.start + 0.04), to: min(word.end + reach, result[index + 1].end - 0.04), near: word.end)
+                result[index].end = border
+                result[index + 1].start = border
+            } else {
+                result[index].end = quietest(from: max(word.end - reach / 2, word.start + 0.04), to: min(word.end + reach * 1.5, next), near: word.end)
+            }
+            let previous = index > 0 ? result[index - 1].end : 0
+            if word.start - previous >= 0.06 {
+                result[index].start = quietest(from: max(word.start - reach * 1.5, previous), to: min(word.start + reach / 2, result[index].end - 0.04), near: word.start)
+            }
+        }
+        return result
+    }
+}

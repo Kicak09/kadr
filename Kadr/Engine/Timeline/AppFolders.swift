@@ -49,3 +49,16 @@ enum AppFolders {
         return cleaned.isEmpty ? "Kadr" : String(cleaned.prefix(80))
     }
 }
+
+extension MediaItem {
+    /// The file is gone, for example deleted in the Files app.
+    var isMissing: Bool { !FileManager.default.fileExists(atPath: AppFolders.media.appendingPathComponent(fileName).path) }
+}
+
+extension ProjectDocument {
+    /// Recordings and pictures of the film whose files are gone
+    var missingMedia: [MediaItem] {
+        let used = Set(clips.map(\.mediaID) + overlays.map(\.mediaID))
+        return media.values.filter { used.contains($0.id) && $0.isMissing }.sorted { $0.title < $1.title }
+    }
+}

@@ -22,7 +22,7 @@ struct SoundBrowser: View {
                 Segments(selection: $lane, options: AudioLane.allCases, label: L.Audio.lane)
                 HStack(spacing: 4) {
                     TextField(L.Audio.search, text: $query)
-                        .textFieldStyle(.plain).font(.system(size: 13)).submitLabel(.done)
+                        .textFieldStyle(.plain).font(StudioTheme.ui(13)).submitLabel(.done)
                         .padding(.horizontal, 8).frame(height: 32)
                         .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
                     Button { onlyFavorites.toggle() } label: { Image(systemName: onlyFavorites ? "star.fill" : "star") }
@@ -34,14 +34,14 @@ struct SoundBrowser: View {
             }
             .padding(10)
             if sounds.isEmpty {
-                Text(all.isEmpty ? L.Audio.empty : L.Audio.noResults).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+                Text(all.isEmpty ? L.Audio.empty : L.Audio.noResults).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
                     .multilineTextAlignment(.center).padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(unique(sounds.map(section)), id: \.self) { name in
                             Text(name)
-                                .font(.system(size: 12, weight: .semibold)).padding(.horizontal, 10)
+                                .font(StudioTheme.ui(12, weight: .semibold)).padding(.horizontal, 10)
                                 .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading).background(StudioTheme.bar)
                             ForEach(sounds.filter { section($0) == name }) { SoundRow(sound: $0) }
                         }
@@ -77,10 +77,10 @@ struct SoundRow: View {
         return HStack(spacing: 0) {
             Button { library.togglePlayback(sound) } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: isPlaying ? "stop.fill" : "play.fill").font(.system(size: 11)).foregroundStyle(isPlaying ? StudioTheme.playhead : StudioTheme.secondary).frame(width: 18)
+                    Image(systemName: isPlaying ? "stop.fill" : "play.fill").font(StudioTheme.ui(11)).foregroundStyle(isPlaying ? StudioTheme.playhead : StudioTheme.secondary).frame(width: 18)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(sound.asset.title).font(.system(size: 13)).foregroundStyle(StudioTheme.text).lineLimit(1)
-                        if sound.mood != nil { Text(sound.category).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary).lineLimit(1) }
+                        Text(sound.asset.title).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.text).lineLimit(1)
+                        if sound.mood != nil { Text(sound.category).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(1) }
                     }
                     Spacer(minLength: 0)
                 }
@@ -89,9 +89,9 @@ struct SoundRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(L.Preview.play): \(sound.asset.title)")
-            Button { library.toggleFavorite(sound) } label: { Image(systemName: isFavorite ? "star.fill" : "star").font(.system(size: 13)).frame(width: 32) }
+            Button { library.toggleFavorite(sound) } label: { Image(systemName: isFavorite ? "star.fill" : "star").font(StudioTheme.ui(13)).frame(width: 32) }
                 .buttonStyle(.tool(active: isFavorite)).accessibilityLabel(L.Audio.favorites)
-            Button { state.addSound(sound) } label: { Image(systemName: "plus").font(.system(size: 14)).frame(width: 32) }
+            Button { state.addSound(sound) } label: { Image(systemName: "plus").font(StudioTheme.ui(14)).frame(width: 32) }
                 .buttonStyle(.tool).accessibilityLabel("\(L.Common.add): \(sound.asset.title)")
         }
         .padding(.leading, 8)

@@ -159,6 +159,42 @@ final class ElementTests: XCTestCase {
         XCTAssertEqual(film.markers.map(\.time), [16, 21])
     }
 
+    func testInsertsWaitForTheirScene() {
+        var film = ProjectDocument(name: "Test")
+        var item = MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: 20)
+        item.transcript = [TranscriptWord(text: "raz", start: 4, end: 8), TranscriptWord(text: "dwa", start: 8, end: 12)]
+        let other = MediaItem(kind: .video, fileName: "b.mov", title: "b", duration: 20)
+        let picture = MediaItem(kind: .image, fileName: "p.png", title: "p")
+        film.media = [item.id: item, other.id: other, picture.id: picture]
+        film.clips = [VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: 20)]
+        film.overlays = [OverlayClip(mediaID: picture.id, start: 5, duration: 2), OverlayClip(mediaID: picture.id, start: 7, duration: 3)]
+        film.titles = [TitleClip(text: "Tytuł", start: 14, style: CaptionStyle())]
+        let before = film
+        let word = Set([item.transcript[0].id])
+        film.setCut(true, words: word, in: item.id)
+        XCTAssertEqual(film.overlays.count, 1, "the first one stood on the removed sentence only")
+        XCTAssertEqual(film.parked?.count, 1)
+        XCTAssertEqual(film.titles[0].start, 10, accuracy: 0.01)
+        film.setCut(false, words: word, in: item.id)
+        XCTAssertNil(film.parked)
+        XCTAssertEqual(film.overlays.first { $0.id == before.overlays[0].id }?.start ?? 0, 5, accuracy: 0.01)
+        XCTAssertEqual(film.titles[0].start, 14, accuracy: 0.01)
+
+        // Another recording in the same shot keeps everything.
+        film.editTimeline { $0.clips[0].mediaID = other.id }
+        XCTAssertEqual(film.overlays.count, 2)
+        XCTAssertNil(film.parked)
+    }
+
+    func testOneLayoutForAllInserts() {
+        var film = ProjectDocument(name: "Test")
+        var arrow = OverlayClip(mediaID: UUID(), start: 0, duration: 1)
+        arrow.animation = ElementAnimation()
+        film.overlays = [OverlayClip(mediaID: UUID(), start: 0, duration: 1, layout: .fullscreen), OverlayClip(mediaID: UUID(), start: 2, duration: 1), arrow]
+        film.useLayout(of: film.overlays[0].id)
+        XCTAssertEqual(film.overlays.map(\.layout), [.fullscreen, .fullscreen, .framed])
+    }
+
     func testCutsSurviveANewTranscription() {
         let old = [TranscriptWord(text: "no", start: 0, end: 0.4, isCut: true), TranscriptWord(text: "yyy", start: 0.45, end: 1, isCut: true), TranscriptWord(text: "witaj", start: 1.2, end: 1.8)]
         let new = [TranscriptWord(text: "No,", start: 0.02, end: 0.42), TranscriptWord(text: "yyy", start: 0.44, end: 0.95), TranscriptWord(text: "witajcie", start: 1.15, end: 1.8)]

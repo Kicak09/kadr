@@ -88,12 +88,22 @@ enum CompositionBuilder {
 
         // Main track
         var segments: [RenderSnapshot.Segment] = []
+        var missing = 0
         for segment in edl.segments {
             try Task.checkCancellation()
             guard let item = document.media[segment.mediaID] else { continue }
+            let start = CMTime.timeline(segment.start)
+            if item.isMissing {
+                // Black instead of a film that does not open at all.
+                missing += 1
+                var snapped = segment
+                snapped.start = start.seconds
+                segments.append(RenderSnapshot.Segment(timeline: snapped, trackID: kCMPersistentTrackID_Invalid,
+                                                       geometry: SourceGeometry(naturalWidth: item.width, naturalHeight: item.height), fitsWholeFrame: false, reframePath: []))
+                continue
+            }
             let entry = try await cache.entry(for: AppFolders.media.appendingPathComponent(item.fileName))
             guard let source = entry.video else { throw KadrError.noVideoTrack }
-            let start = CMTime.timeline(segment.start)
             // The picture is often a few milliseconds shorter than the sound.
             guard let track = try video.insert(source, sourceEnd: entry.videoEnd, map: segment.map, at: segment.start) else { continue }
             var snapped = segment
@@ -101,20 +111,21 @@ enum CompositionBuilder {
             segments.append(RenderSnapshot.Segment(
                 timeline: snapped, trackID: track.trackID, geometry: entry.geometry,
                 fitsWholeFrame: document.clips.first { $0.id == segment.clipID }?.fitsWholeFrame ?? false,
-                reframePath: item.reframePath))
+                reframePath: item.reframePath, isLog: item.isLog == true))
         }
+        if missing > 0, missing == segments.count { throw KadrError.missingFile(document.missingMedia.first?.title ?? "") }
 
         // Voice
         let mixer = AudioMixerAndDucking(composition: composition)
         let voiceSpans = edl.voiceSpans()
         var activity: [UUID: [TimeSpan]] = [:]
-        for item in document.media.values where item.kind == .video && voiceSpans.contains(where: { $0.mediaID == item.id }) {
+        for item in document.media.values where item.kind == .video && !item.isMissing && voiceSpans.contains(where: { $0.mediaID == item.id }) {
             guard item.hasAudio || item.externalAudio != nil else { continue }
             activity[item.id] = await speech(of: item)
         }
         for span in voiceSpans where span.volume > 0 {
             try Task.checkCancellation()
-            guard let item = document.media[span.mediaID],
+            guard let item = document.media[span.mediaID], !item.isMissing,
                   let voice = try await voiceSource(for: item, span: span, document: document, requiresMastering: requiresMastering),
                   let track = voice.entry.audio else { continue }
             let gain = GainCurve.fades(start: span.start, end: span.end, fadeIn: span.fadeIn, fadeOut: span.fadeOut,
@@ -126,7 +137,7 @@ enum CompositionBuilder {
         // Inserts
         var overlays: [TimelineBuild.Overlay] = []
         for clip in document.overlays.sorted(by: { $0.start < $1.start }) where clip.start < edl.duration {
-            guard let item = document.media[clip.mediaID] else { continue }
+            guard let item = document.media[clip.mediaID], !item.isMissing else { continue }
             let url = AppFolders.media.appendingPathComponent(item.fileName)
             if item.kind == .image {
                 overlays.append(.init(clip: clip, trackID: nil, imageURL: url,
@@ -212,7 +223,7 @@ enum CompositionBuilder {
         guard document.voice.masteringEnabled else { return [] }
         let used = Set(document.clips.map(\.mediaID))
         let narration = document.audioClips.filter { $0.lane == .narration }.compactMap { AudioLibraryManager.url(for: $0.asset) }
-        return (document.media.values.filter { used.contains($0.id) }.flatMap { item -> [URL] in
+        return (document.media.values.filter { used.contains($0.id) && !$0.isMissing }.flatMap { item -> [URL] in
             var files: [String] = []
             if let link = item.externalAudio { files.append(link.fileName) } else if item.hasAudio { files.append(item.fileName) }
             return files.map { AppFolders.media.appendingPathComponent($0) }
@@ -256,7 +267,7 @@ enum CompositionBuilder {
                 geometry.isMirrored = live.isMirrored == true
             }
             return RenderSnapshot.Overlay(clip: clip, trackID: overlay.trackID, imageURL: overlay.imageURL, geometry: geometry,
-                                          appliesLook: overlay.trackID != nil && clip.frame.appliesLook)
+                                          appliesLook: overlay.trackID != nil && clip.frame.appliesLook, isLog: document.media[clip.mediaID]?.isLog == true)
         }
         snapshot.captions = document.captionsVisible ? document.captionCues(using: document.edl) : []
         snapshot.captionStyle = document.captionStyle
@@ -272,9 +283,9 @@ enum CompositionBuilder {
         return snapshot
     }
 
-    static func videoComposition(build: TimelineBuild, snapshot: RenderSnapshot, frameRate: Int, scale: Double) -> AVVideoComposition {
+    static func videoComposition(build: TimelineBuild, snapshot: RenderSnapshot, frameRate: Int, scale: Double, isMaster: Bool = false) -> AVVideoComposition {
         let composition = AVMutableVideoComposition()
-        composition.customVideoCompositorClass = FrameProcessor.self
+        composition.customVideoCompositorClass = isMaster ? MasterFrameProcessor.self : FrameProcessor.self
         composition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, frameRate)))
         composition.renderSize = CGSize(width: Double(snapshot.aspect.canvasWidth) * scale, height: Double(snapshot.aspect.canvasHeight) * scale)
         composition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
@@ -295,7 +306,7 @@ enum CompositionBuilder {
         let times = edges.filter { $0 >= 0 && $0 <= end.value }.sorted()
         composition.instructions = zip(times, times.dropFirst()).map { from, to in
             let middle = Double(from + to) / 2 / 90_000
-            var tracks = snapshot.activeSegments(at: middle).map(\.trackID)
+            var tracks = snapshot.activeSegments(at: middle).map(\.trackID).filter { $0 != kCMPersistentTrackID_Invalid }
             tracks += snapshot.overlays.filter { middle >= $0.clip.start && middle < $0.clip.end }.compactMap(\.trackID)
             let range = CMTimeRange(start: CMTime(value: from, timescale: 90_000), end: CMTime(value: to, timescale: 90_000))
             return KadrInstruction(timeRange: range, trackIDs: tracks, snapshot: snapshot)

@@ -48,4 +48,25 @@ final class FCPXMLExporterTests: XCTestCase {
         XCTAssertEqual(collector.elements.first { $0.name == "project" }?.attributes["name"], document.name)
         XCTAssertTrue(xml.contains("a%20b.mov"))
     }
+
+    func testSoundGoesAlong() throws {
+        var document = ProjectDocument(name: "Dźwięk")
+        var video = MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: 20, width: 3840, height: 2160, frameRate: 29.97, hasAudio: true)
+        video.externalAudio = ExternalAudioLink(fileName: "mikrofon.wav", offset: 1.5, confidence: 0.9)
+        document.media = [video.id: video]
+        document.clips = [VideoClip(mediaID: video.id, sourceStart: 2, sourceEnd: 12)]
+        document.audioClips = [AudioClip(lane: .music, asset: AudioAssetRef(origin: .user, path: "music/song.m4a", title: "Song"), volume: 0.5, loops: true)]
+        let xml = FCPXMLExporter.export(document, soundLength: { $0.contains("song") ? 6 : nil }) { URL(fileURLWithPath: "/Media/\($0)") }
+        let parser = XMLParser(data: Data(xml.utf8))
+        let collector = Collector()
+        parser.delegate = collector
+        XCTAssertTrue(parser.parse(), String(describing: parser.parserError))
+        let clips = collector.elements.filter { $0.name == "asset-clip" }
+        XCTAssertEqual(clips.first?.attributes["srcEnable"], "video")
+        let voice = try XCTUnwrap(clips.first { $0.attributes["lane"] == "-1" })
+        XCTAssertEqual(voice.attributes["start"], "105/30s", "2 s into the film file is 3.5 s into the recorder")
+        XCTAssertGreaterThan(clips.filter { $0.attributes["lane"] == "-3" }.count, 1, "the loop is written as passes")
+        XCTAssertTrue(collector.elements.contains { $0.name == "format" && $0.attributes["frameDuration"] == "1001/30000s" })
+        XCTAssertTrue(xml.contains("dzwiek-song.m4a"))
+    }
 }

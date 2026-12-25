@@ -12,7 +12,7 @@ struct StabilizationSection: View {
             if clip.stabilization.isActive {
                 ParameterSlider(title: L.Tracking.strength, value: $strength, range: 0...1, neutral: 0.5, format: ParameterSlider.percent)
                 if let path = StabilizerCache.shared.path(for: clip.stabilization) {
-                    Text(L.Tracking.crop(Int(((path.zoom - 1) * 100).rounded()))).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary)
+                    Text(L.Tracking.crop(Int(((path.zoom - 1) * 100).rounded()))).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary)
                 }
             }
         }
@@ -51,7 +51,7 @@ struct ObjectSelectionLayer: View {
                             .offset(x: box.minX, y: box.minY)
                     }
                     HStack {
-                        Text(L.Tracking.draw).font(.system(size: 13, weight: .medium))
+                        Text(L.Tracking.draw).font(StudioTheme.ui(13, weight: .medium))
                         Spacer()
                         Button(L.Common.cancel) { state.tracking = nil }.buttonStyle(.studio)
                     }

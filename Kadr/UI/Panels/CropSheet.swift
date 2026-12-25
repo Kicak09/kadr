@@ -36,7 +36,7 @@ struct CropSheet: View {
                     }
                     .padding(.horizontal, 20)
                 }
-                Text(L.Crop.hint).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.center).padding(.horizontal, 20).padding(.bottom, 14)
+                Text(L.Crop.hint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.center).padding(.horizontal, 20).padding(.bottom, 14)
             }
             .background(StudioTheme.panel)
             .navigationTitle(L.Crop.title)

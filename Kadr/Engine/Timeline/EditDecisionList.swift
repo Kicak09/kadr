@@ -34,7 +34,7 @@ struct VoiceSpan: Sendable, Equatable {
     var end: Double { start + duration }
 }
 
-struct SourcePosition: Sendable, Equatable {
+struct SourcePosition: Codable, Sendable, Equatable {
     var mediaID: UUID
     var clipID: UUID
     var time: Double
@@ -114,6 +114,12 @@ struct EditDecisionList: Sendable, Equatable {
             if position.time < segment.sourceEnd { return segment.start + segment.map.time(ofSource: position.time) }
         }
         return candidates.last?.end
+    }
+
+    /// Timeline time of a source moment, `nil` when it is cut out.
+    func keptTime(of position: SourcePosition) -> Double? {
+        let found = segments.filter { $0.mediaID == position.mediaID && position.time >= $0.sourceStart && position.time < $0.sourceEnd }
+        return (found.first { $0.clipID == position.clipID } ?? found.first).map { $0.start + $0.map.time(ofSource: position.time) }
     }
 
     /// Keeps an item attached to the picture it was placed on after the edit has changed.

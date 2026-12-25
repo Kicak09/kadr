@@ -45,7 +45,7 @@ private struct HighlightsView: View {
                 Segments(selection: $length, options: [.short, .medium, .long]) { L.Highlights.range(Int($0.range.lowerBound), Int($0.range.upperBound)) }.frame(width: 270)
                 Button { find() } label: { Text(L.Highlights.find) }.buttonStyle(.studio).disabled(!hasWords)
                 Spacer(minLength: 4)
-                Button { state.createReels(highlights.filter { selected.contains($0.id) }) { state.sheet = .settings } } label: { Text(L.Highlights.create(selected.count)) }
+                Button { state.createReels(highlights.filter { selected.contains($0.id) }) { state.sheet = .export } } label: { Text(L.Highlights.create(selected.count)) }
                     .buttonStyle(.studioPrimary).disabled(selected.isEmpty)
             }
             if !hasWords {
@@ -74,7 +74,7 @@ private struct HighlightsView: View {
 
     private func message(_ text: String, @ViewBuilder action: () -> some View) -> some View {
         VStack(spacing: 10) {
-            Text(text).font(.system(size: 13)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
+            Text(text).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
             action()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -88,8 +88,8 @@ private struct HighlightsView: View {
                 Spacer()
                 Text("\(TimeFormat.ruler(highlight.span.start)) · \(Int(highlight.duration.rounded())) s").font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary)
             }
-            Text(highlight.title).font(.system(size: 14, weight: .medium)).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
-            Text(highlight.reasons.map(L.Highlights.reason).joined(separator: ", ")).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary).lineLimit(2)
+            Text(highlight.title).font(StudioTheme.ui(14, weight: .medium)).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
+            Text(highlight.reasons.map(L.Highlights.reason).joined(separator: ", ")).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(2)
             Spacer(minLength: 0)
             HStack(spacing: 6) {
                 Button { if let item { state.seek(toSource: highlight.span.start, of: item.id); state.preview.play() } } label: { Image(systemName: "play.fill").frame(width: 20) }
@@ -121,7 +121,7 @@ struct TakesSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(groups.isEmpty ? L.Takes.none : L.Takes.hint).font(.system(size: 13)).foregroundStyle(StudioTheme.secondary)
+                    Text(groups.isEmpty ? L.Takes.none : L.Takes.hint).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                     ForEach(groups) { group($0) }
                 }
                 .padding(20)
@@ -154,7 +154,7 @@ struct TakesSheet: View {
                         .buttonStyle(.tool).accessibilityLabel(L.Preview.play)
                     Button { chosen[group.id] = index } label: {
                         HStack {
-                            Text(take.text).font(.system(size: 14)).strikethrough(!isKept && !isSkipped, color: StudioTheme.danger)
+                            Text(take.text).font(StudioTheme.ui(14)).strikethrough(!isKept && !isSkipped, color: StudioTheme.danger)
                                 .multilineTextAlignment(.leading)
                                 .foregroundStyle(isKept || isSkipped ? StudioTheme.text : StudioTheme.secondary)
                             Spacer(minLength: 8)

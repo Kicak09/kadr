@@ -18,13 +18,13 @@ struct FormatPicker: View {
             }
             if !isAutomatic, current.isPhoneScreen {
                 HStack(spacing: 6) {
-                    Text(L.Bar.safeZones).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary)
+                    Text(L.Bar.safeZones).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
                     ForEach(AspectPreset.phoneScreens) { screen in
                         Button { state.setFormat(screen) } label: { Text(L.Format.screen(screen)) }.buttonStyle(.studio(active: screen == current))
                     }
                 }
             }
-            if isAutomatic { Text(L.Format.automatic).font(.system(size: 12)).foregroundStyle(StudioTheme.secondary) }
+            if isAutomatic { Text(L.Format.automatic).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
         }
     }
 
@@ -35,8 +35,8 @@ struct FormatPicker: View {
         return VStack(spacing: 5) {
             RoundedRectangle(cornerRadius: 2).strokeBorder(isActive ? StudioTheme.accent : StudioTheme.secondary, lineWidth: 1.5)
                 .frame(width: width, height: height).frame(height: long)
-            Text(shape.ratioName).font(.system(size: 13, weight: .medium)).foregroundStyle(StudioTheme.text)
-            Text(L.Format.use(shape)).font(.system(size: 10)).foregroundStyle(StudioTheme.secondary).lineLimit(1)
+            Text(shape.ratioName).font(StudioTheme.ui(13, weight: .medium)).foregroundStyle(StudioTheme.text)
+            Text(L.Format.use(shape)).font(StudioTheme.ui(10)).foregroundStyle(StudioTheme.secondary).lineLimit(1)
         }
         .frame(width: 72, height: 78)
         .background(isActive ? StudioTheme.raised : StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))

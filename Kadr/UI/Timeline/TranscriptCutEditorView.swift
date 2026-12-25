@@ -65,7 +65,7 @@ struct TranscriptCutEditorView: View {
     private var searchRow: some View {
         HStack(spacing: 6) {
             TextField(L.Transcript.search, text: $query)
-                .textFieldStyle(.plain).font(.system(size: 13)).submitLabel(.search).autocorrectionDisabled()
+                .textFieldStyle(.plain).font(StudioTheme.ui(13)).submitLabel(.search).autocorrectionDisabled()
                 .padding(.horizontal, 8).frame(maxWidth: 260, minHeight: 34)
                 .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
                 .onChange(of: query) { match = 0 }
@@ -77,7 +77,7 @@ struct TranscriptCutEditorView: View {
                 Button { match = (match + 1) % max(count, 1) } label: { Image(systemName: "chevron.down") }.buttonStyle(.studio).disabled(count == 0)
             }
             Spacer(minLength: 0)
-            if tool == .range { Text(rangeStart == nil ? L.Transcript.rangeStart : L.Transcript.rangeEnd).font(.system(size: 12)).foregroundStyle(StudioTheme.accent) }
+            if tool == .range { Text(rangeStart == nil ? L.Transcript.rangeStart : L.Transcript.rangeEnd).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.accent) }
         }
         .padding(.horizontal, 10).padding(.bottom, 6)
     }
@@ -180,7 +180,7 @@ struct TranscriptCutEditorView: View {
         let isActive = activeTime.map { $0 >= word.start && $0 < word.end } ?? false
         return Button { tap(word, item) } label: {
             Text(word.text)
-                .font(.system(size: 18))
+                .font(StudioTheme.ui(18))
                 .strikethrough(word.isCut, color: StudioTheme.danger)
                 .foregroundStyle(word.isCut ? StudioTheme.danger.opacity(0.7) : word.isEmphasized ? StudioTheme.accent : StudioTheme.text)
                 .padding(.horizontal, 4).padding(.vertical, 4)
@@ -233,13 +233,13 @@ struct CaptionGenerator: View {
                 .buttonStyle(.studioPrimary)
                 .disabled(state.document.clips.isEmpty || state.job != nil)
             if let job = state.job {
-                Text(job.detail.isEmpty ? job.title : job.detail).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary)
+                Text(job.detail.isEmpty ? job.title : job.detail).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary)
             } else if let problem = state.transcriptProblem {
-                Label(problem, systemImage: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(StudioTheme.danger)
+                Label(problem, systemImage: "exclamationmark.triangle").font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.danger)
             } else if words > 0 {
-                Text(L.Transcript.again(words)).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary)
+                Text(L.Transcript.again(words)).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary)
             } else if WhisperKitService.downloadedFolder(state.whisperModel) == nil {
-                Text(L.Transcript.firstTime(state.whisperModel.megabytes)).font(.system(size: 11)).foregroundStyle(StudioTheme.secondary)
+                Text(L.Transcript.firstTime(state.whisperModel.megabytes)).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary)
             }
         }
         .fixedSize(horizontal: false, vertical: true)

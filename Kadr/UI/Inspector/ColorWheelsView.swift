@@ -58,7 +58,7 @@ private struct WheelControl: View {
                     }, onReset: { wheel.level = 0 })
                 }
                 .frame(height: 26)
-            Text(title).font(.system(size: 12)).foregroundStyle(wheel.isNeutral ? StudioTheme.secondary : StudioTheme.text)
+            Text(title).font(StudioTheme.ui(12)).foregroundStyle(wheel.isNeutral ? StudioTheme.secondary : StudioTheme.text)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
@@ -86,7 +86,11 @@ struct ScopeView: View {
                 .padding(.vertical, 4)
             }
             .frame(height: 78)
-            .accessibilityElement(children: .ignore)
+            .overlay(alignment: .topTrailing) {
+                Button { scope.isParade.toggle() } label: { Text("RGB").font(StudioTheme.number(11)).foregroundStyle(scope.isParade ? StudioTheme.accent : StudioTheme.secondary).padding(8).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel(L.Color.parade)
+            }
+            .accessibilityElement(children: .contain)
             .accessibilityLabel(L.Color.scope)
             .onAppear { scope.isVisible = true }
             .onDisappear { scope.isVisible = false }

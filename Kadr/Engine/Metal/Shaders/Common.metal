@@ -44,6 +44,8 @@ kernel void decodeFrame(texture2d<float, access::sample> plane0 [[texture(0)]],
         linear = max(u.toRec709 * linear, 0.0);
     } else if (u.transfer == 2) {
         linear = max(u.toRec709 * (pqToNits(rgb) / 203.0), 0.0);
+    } else if (u.transfer == 3) {
+        linear = max(u.toRec709 * appleLogToLinear(rgb), 0.0);
     } else {
         linear = max(u.toRec709 * srgbToLinear(rgb), 0.0);
     }
@@ -82,14 +84,15 @@ kernel void gaussianBlur(texture2d<float, access::sample> input [[texture(0)]],
 
 // MARK: Output
 
-/// Linear light -> 8-bit, with triangular dither of half a code value against banding.
+/// Linear light -> display values, with triangular dither of half a code value against banding.
 kernel void encodeOutput(texture2d<float, access::read> input [[texture(0)]],
                          texture2d<float, access::write> output [[texture(1)]],
                          constant uint &frameIndex [[buffer(0)]],
+                         constant float &codeValue [[buffer(1)]],
                          uint2 gid [[thread_position_in_grid]]) {
     float3 color = linearToSrgb(input.read(gid).rgb);
     float noise = 0.5 * (cellNoise(int2(gid), frameIndex, 2) + cellNoise(int2(gid), frameIndex, 3));
-    output.write(float4(saturate(color + noise * (0.5 / 255.0)), 1.0), gid);
+    output.write(float4(saturate(color + noise * 0.5 * codeValue), 1.0), gid);
 }
 
 // MARK: Preview

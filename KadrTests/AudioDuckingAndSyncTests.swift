@@ -96,6 +96,27 @@ final class AudioDuckingAndSyncTests: XCTestCase {
         let snapped = BeatDetector.snap(clips: clips, media: [item.id: item], beats: beats)
         XCTAssertEqual(snapped[0].sourceEnd, 3, accuracy: 0.03)
         XCTAssertEqual(snapped[1], clips[1])
+
+        // The beat after the cut: the shot gets longer, but never into the next word.
+        let short = [VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: 2.85), clips[1]]
+        XCTAssertEqual(BeatDetector.snap(clips: short, media: [item.id: item], beats: beats)[0].sourceEnd, 3, accuracy: 0.03)
+        var spoken = item
+        spoken.transcript = [TranscriptWord(text: "dalej", start: 2.9, end: 3.3)]
+        XCTAssertEqual(BeatDetector.snap(clips: short, media: [item.id: spoken], beats: beats)[0].sourceEnd, 2.85, accuracy: 0.36)
+        XCTAssertLessThanOrEqual(BeatDetector.snap(clips: short, media: [item.id: spoken], beats: beats)[0].sourceEnd, 2.851)
+    }
+
+    func testWordBordersMoveToSilence() {
+        // Two words with a short dip at 1.05 s; the model puts the border at 1.00 s.
+        var rms = [Float](repeating: 0.3, count: 220)
+        for i in 104...106 { rms[i] = 0.01 }
+        for i in 170..<220 { rms[i] = 0.002 }
+        let words = [TranscriptWord(text: "dobry", start: 0.5, end: 1), TranscriptWord(text: "kadr", start: 1, end: 1.65)]
+        let refined = WordEdges.refined(words, envelope: EnergyEnvelope(hop: 0.01, rms: rms))
+        XCTAssertEqual(refined[0].end, 1.05, accuracy: 0.015)
+        XCTAssertEqual(refined[1].start, refined[0].end)
+        XCTAssertGreaterThanOrEqual(refined[1].end, 1.69)
+        XCTAssertLessThan(refined[1].end, 1.76)
     }
 
     // MARK: Mastering
@@ -105,6 +126,12 @@ final class AudioDuckingAndSyncTests: XCTestCase {
         var meter = LoudnessMeter(rate: 48_000)
         for i in 0..<96_000 { meter.add(sin(2 * .pi * 997 * Double(i) / 48_000)) }
         XCTAssertEqual(try XCTUnwrap(meter.integrated), -3.01, accuracy: 0.05)
+    }
+
+    func testBothChannelsAddUp() throws {
+        var meter = LoudnessMeter(rate: 48_000)
+        for i in 0..<96_000 { meter.add(sin(2 * .pi * 997 * Double(i) / 48_000)) }
+        XCTAssertEqual(try XCTUnwrap(LoudnessMeter.integrated([meter, meter])), 0, accuracy: 0.05)
     }
 
     func testLimiterNeverExceedsCeiling() {
