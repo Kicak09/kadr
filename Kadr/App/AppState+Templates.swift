@@ -8,12 +8,24 @@ extension AppState {
         guard !items.isEmpty else { return }
         run(L.Jobs.importing) { report in
             var shots: [MediaItem] = []
+            var failed: [String] = []
+            var reason = ""
             for (index, item) in items.enumerated() {
                 report(Double(index) / Double(items.count), "")
-                let shot = try await MediaImporter.load(item)
-                if shot.kind == .video { shots.append(shot) }
+                do {
+                    let shot = try await MediaImporter.load(item)
+                    if shot.kind == .video { shots.append(shot) }
+                } catch is CancellationError { throw CancellationError() } catch {
+                    failed.append("\(index + 1).")
+                    if reason.isEmpty { reason = L.Jobs.reason(error) }
+                }
             }
-            guard let first = shots.first else { return }
+            guard let first = shots.first else { self.message = L.Jobs.notImported(failed.joined(separator: ", "), reason, all: true); return }
+            // A shot is never cut into somebody's first word.
+            var speech: [UUID: Double] = [:]
+            for shot in shots where shot.hasAudio {
+                if let begin = try? await AudioAnalyzer.shared.speech(in: AppFolders.media.appendingPathComponent(shot.fileName)).first?.start { speech[shot.id] = begin }
+            }
             let pictures = try await self.pictures(for: template, of: pack)
             var film = ProjectDocument.fresh(name: self.freeName(template.name))
             film.frameRate = [24, 25, 30, 60].min { abs(Double($0) - first.frameRate) < abs(Double($1) - first.frameRate) } ?? 30
@@ -21,12 +33,15 @@ extension AppState {
             film.aspectIsAutomatic = nil
             film.apply(self.recipe(of: template, pack) ?? .igMinimal, catalog: self.audioLibrary.catalog)
             for shot in shots { film.media[shot.id] = shot }
-            film.clips = template.clips(for: shots)
+            film.clips = template.clips(for: shots, speech: speech)
             template.decorate(&film, pack: pack, media: pictures) { AudioLibraryManager.url(for: $0).map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+            film.refreshAutoSFX(catalog: self.audioLibrary.catalog)
             self.openNew(film)
+            self.usedTemplate = template
             self.transcriptMediaID = first.id
             // All words in one place, so that nothing of the template stays in the film by accident.
-            if !film.titles.isEmpty { self.sheet = .templateTexts }
+            self.sheet = .templateTexts
+            if !failed.isEmpty { self.message = L.Jobs.notImported(failed.joined(separator: ", "), reason, all: false) }
         }
     }
 
@@ -41,7 +56,24 @@ extension AppState {
                 if let aspect = template.aspect { document.aspect = aspect }
                 template.decorate(&document, pack: pack, media: pictures) { AudioLibraryManager.url(for: $0).map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
             }
+            self.usedTemplate = nil
             if !template.titles.isEmpty { self.sheet = .templateTexts }
+        }
+    }
+
+    /// The whole recording in its place, or as long as the template wants it.
+    func setWhole(_ isWhole: Bool, _ id: UUID) {
+        guard let index = document.clips.firstIndex(where: { $0.id == id }), let item = document.media[document.clips[index].mediaID] else { return }
+        let count = document.clips.count
+        let made = usedTemplate.map { template in template.clips(for: Array(repeating: item, count: count))[index] }
+        edit { document in
+            document.editTimeline { document in
+                document.clips.update(id) { clip in
+                    let (start, end) = isWhole ? (0, item.duration) : (made?.sourceStart ?? clip.sourceStart, made?.sourceEnd ?? clip.sourceEnd)
+                    clip.transform.shiftKeys(by: start - clip.sourceStart)
+                    (clip.sourceStart, clip.sourceEnd) = (start, end)
+                }
+            }
         }
     }
 
@@ -67,6 +99,8 @@ extension AppState {
             }
             pack.templates.insert(FilmTemplate(from: document, name: name, about: L.Templates.own) { known[$0.mediaID] }, at: 0)
         }
+        let left = document.overlays.filter { document.media[$0.mediaID]?.kind == .video && $0.blend != .screen }.count
+        if left > 0 { message = L.Templates.leftOut(left) }
     }
 
     /// "Relacja", "Relacja 2" …

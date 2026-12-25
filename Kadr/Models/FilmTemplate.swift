@@ -65,11 +65,16 @@ extension FilmTemplate {
             return (scene, max(0, time - (starts.indices.contains(scene) ? starts[scene] : 0)))
         }
         let lengths = document.clips.map(\.map.duration)
+        /// Somebody speaks for most of the shot. Next week the sentence has another length.
+        func isSpoken(_ clip: VideoClip) -> Bool {
+            let words = (document.media[clip.mediaID]?.transcript ?? []).filter { !$0.isCut && $0.start >= clip.sourceStart && $0.end <= clip.sourceEnd }
+            return words.count >= 4 && words.reduce(0) { $0 + $1.end - $1.start } > (clip.sourceEnd - clip.sourceStart) * 0.4
+        }
         self.init(
             id: UUID().uuidString.lowercased(), name: name, about: about, aspect: document.aspect,
             scenes: document.clips.indices.map { index in
                 // The long main shot may have any length next time.
-                Scene(hint: "", duration: lengths[index] > 20 && lengths[index] == lengths.max() ? 0 : lengths[index],
+                Scene(hint: "", duration: isSpoken(document.clips[index]) || lengths[index] > 20 && lengths[index] == lengths.max() ? 0 : lengths[index],
                       transition: index == 0 ? nil : document.clips[index].transition, clip: Self.prototype(document.clips[index]))
             },
             titles: document.titles.map { title in
@@ -105,7 +110,8 @@ extension FilmTemplate {
     }
 
     /// Fills the shots in, in their order.
-    func clips(for items: [MediaItem]) -> [VideoClip] {
+    /// - Parameter speech: where somebody begins to speak, so that no first word is lost
+    func clips(for items: [MediaItem], speech: [UUID: Double] = [:]) -> [VideoClip] {
         items.enumerated().map { index, item in
             var clip = VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: item.duration)
             guard !scenes.isEmpty else { return clip }
@@ -115,11 +121,13 @@ extension FilmTemplate {
                 (clip.id, clip.mediaID, clip.sourceStart, clip.sourceEnd) = (UUID(), item.id, 0, item.duration)
             }
             if scene.duration > 0 {
-                let rate = scene.clip?.speed.rate ?? 1
-                clip.sourceEnd = min(item.duration, scene.duration * (scene.clip?.speed.curve.isEmpty == false ? 1 : rate))
+                // Seconds on the timeline that one second of the recording takes, with the whole speed curve.
+                let second = TimeSpan(start: 0, end: 1)
+                let stretch = (scene.clip?.speed ?? ClipSpeed()).map(second, in: second).duration
+                clip.sourceEnd = min(item.duration, scene.duration / max(stretch, 0.01))
                 // The first second of a recording is often the hand that has just pressed the button.
                 let spare = item.duration - clip.sourceEnd
-                let lead = min(spare / 2, 0.8)
+                let lead = min(spare / 2, 0.8, max(0, (speech[item.id] ?? .infinity) - 0.15))
                 if lead > 0.1 {
                     (clip.sourceStart, clip.sourceEnd) = (lead, clip.sourceEnd + lead)
                     clip.transform.shiftKeys(by: lead)

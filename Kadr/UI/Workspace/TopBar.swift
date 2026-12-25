@@ -7,7 +7,13 @@ struct TopBar: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 6) {
-                Button { state.sheet = .settings } label: { Image(systemName: "square.grid.2x2") }
+                Button { state.sheet = .settings } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.grid.2x2")
+                        if isWide { Text(L.Project.list).font(StudioTheme.ui(13)).fixedSize() }
+                    }
+                    .padding(.horizontal, 6)
+                }
                     .buttonStyle(.tool)
                     .accessibilityLabel(L.Bar.settings)
                 TextField(L.Project.name, text: state.binding(\.name, key: "name"))

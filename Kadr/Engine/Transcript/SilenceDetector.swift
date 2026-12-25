@@ -7,6 +7,21 @@ struct EnergyEnvelope: Codable, Sendable, Equatable {
 
     var duration: Double { Double(rms.count) * hop }
 
+    func window(_ start: Double, _ length: Double) -> EnergyEnvelope? {
+        let first = max(0, Int(start / hop))
+        let last = min(rms.count, Int((start + length) / hop))
+        return last - first > 20 ? EnergyEnvelope(hop: hop, rms: Array(rms[first..<last])) : nil
+    }
+
+    /// Level of the speech alone. In a day-long recording most of the time is silence.
+    func percentile(_ q: Double, in spans: [TimeSpan]) -> Double {
+        let part = spans.flatMap { span -> ArraySlice<Float> in
+            let first = min(rms.count, max(0, Int(span.start / hop)))
+            return rms[first..<max(first, min(rms.count, Int(span.end / hop)))]
+        }
+        return part.count > 50 ? EnergyEnvelope(hop: hop, rms: part).percentile(q) : percentile(q)
+    }
+
     init(hop: Double, rms: [Float]) {
         self.hop = hop
         self.rms = rms
@@ -128,7 +143,10 @@ enum SilenceDetector {
 
 /// Finds filler words and phrases.
 enum FillerDetector {
-    static let defaultPolishFillers = ["yyy", "eee", "mmm", "yhm", "ee", "yy", "no jakby", "jakby", "że tak powiem", "wiesz"]
+    /// Sounds without a meaning
+    static let defaultPolishFillers = ["yyy", "eee", "mmm", "yhm", "ee", "yy"]
+    /// Real words that some people repeat. Only cut when asked for: "Czy wiesz, że" needs its verb.
+    static let phrases = ["jakby", "no jakby", "że tak powiem", "wiesz", "tak naprawdę", "po prostu", "generalnie"]
 
     static func normalize(_ text: String) -> String {
         text.lowercased().trimmingCharacters(in: CharacterSet.alphanumerics.inverted)

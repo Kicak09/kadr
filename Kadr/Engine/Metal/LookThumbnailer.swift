@@ -67,6 +67,7 @@ final class LookGallery {
         var file: String
         var second: Int
         var isImage: Bool
+        var isLog = false
     }
 
     private(set) var pictures: [String: CGImage] = [:]
@@ -91,14 +92,17 @@ final class LookGallery {
 
     private nonisolated static func picture(_ frame: Frame) async -> Unchecked<CGImage>? {
         guard !frame.isImage else { return nil }
-        return try? await FrameGrabber.picture(at: AppFolders.media.appendingPathComponent(frame.file), isImage: false, time: Double(frame.second), maximumSize: 480)
+        let picture = try? await FrameGrabber.picture(at: AppFolders.media.appendingPathComponent(frame.file), isImage: false, time: Double(frame.second), maximumSize: 480)
+        return frame.isLog ? picture.flatMap { AppleLog.converted($0.value) }.map(Unchecked.init) ?? picture : picture
     }
 }
 
 /// One small upright picture of a video or photo.
 enum FrameGrabber {
     static func picture(of item: MediaItem, at time: Double, maximumSize: Int) async throws -> Unchecked<CGImage> {
-        try await picture(at: AppFolders.media.appendingPathComponent(item.fileName), isImage: item.kind == .image, time: time, maximumSize: maximumSize)
+        let picture = try await Self.picture(at: AppFolders.media.appendingPathComponent(item.fileName), isImage: item.kind == .image, time: time, maximumSize: maximumSize)
+        guard item.isLog == true, let converted = AppleLog.converted(picture.value) else { return picture }
+        return Unchecked(converted)
     }
 
     static func picture(at url: URL, isImage: Bool, time: Double, maximumSize: Int) async throws -> Unchecked<CGImage> {

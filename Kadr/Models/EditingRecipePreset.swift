@@ -196,7 +196,7 @@ extension EditingRecipePreset {
         id: "igMinimal", name: "IG Minimal (Gotowa Rolka)",
         summary: "Cztery sloty, strefy bezpieczne Reels i czytelne polskie napisy słowo po słowie.", isBuiltIn: true,
         look: LookPreset.warmMinimal.parameters,
-        captionStyle: CaptionStyle(fontID: "Inter", accentFontID: "Instrument Serif", weight: 650, animation: .activeWordGlow,
+        captionStyle: CaptionStyle(fontID: "Inter", accentFontID: "Instrument Serif", weight: 650, animation: .popWord,
                                    size: 0.060, verticalPosition: 0.66, accentColor: .sage, maxWordsPerCue: 5),
         titleStyle: CaptionStyle(fontID: "Inter", accentFontID: "Instrument Serif", weight: 700, animation: .fadeLift,
                                  size: 0.080, verticalPosition: 0.30),

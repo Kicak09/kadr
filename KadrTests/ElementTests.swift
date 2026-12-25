@@ -156,7 +156,7 @@ final class ElementTests: XCTestCase {
         film.markers = [TimelineMarker(time: 21, title: "a"), TimelineMarker(time: 21, title: "b", isBeat: true)]
         film.editTimeline { $0.clips[0].sourceEnd = 15 }
         XCTAssertEqual(film.audioClips.map(\.start), [0, 15, 17])
-        XCTAssertEqual(film.markers.map(\.time), [16, 21])
+        XCTAssertEqual(film.markers.map(\.time), [16, 16], "beats go with their music")
     }
 
     func testInsertsWaitForTheirScene() {
@@ -223,5 +223,81 @@ final class ElementTests: XCTestCase {
         film.apply(.igMinimal, catalog: [:])
         XCTAssertEqual(film.overlays[0].frame, arrow.frame)
         XCTAssertEqual(film.overlays[1].frame, EditingRecipePreset.igMinimal.overlayFrame)
+    }
+
+    private func filmWithSpeech() -> (ProjectDocument, MediaItem) {
+        var film = ProjectDocument(name: "Test")
+        var item = MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: 20)
+        item.transcript = (0..<10).map { TranscriptWord(text: "w\($0)", start: Double($0) * 2, end: Double($0) * 2 + 2) }
+        film.media = [item.id: item]
+        film.clips = [VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: 20)]
+        return (film, item)
+    }
+
+    func testAnInsertGivesBackTheTimeThatWasCutBelowIt() {
+        var (film, item) = filmWithSpeech()
+        let picture = MediaItem(kind: .image, fileName: "p.png", title: "p")
+        film.media[picture.id] = picture
+        film.overlays = [OverlayClip(mediaID: picture.id, start: 5, duration: 5)]
+        let word = Set([item.transcript[3].id])
+        film.setCut(true, words: word, in: item.id)
+        XCTAssertEqual(film.overlays[0].start, 5, accuracy: 0.05)
+        XCTAssertEqual(film.overlays[0].duration, 3, accuracy: 0.05)
+        film.setCut(false, words: word, in: item.id)
+        XCTAssertEqual(film.overlays[0].duration, 5, accuracy: 0.05)
+    }
+
+    func testCommentaryIsWrittenInPlaceOfTheSpeechBelow() {
+        var (film, _) = filmWithSpeech()
+        var comment = AudioClip(lane: .narration, asset: AudioAssetRef(origin: .user, path: "music/a.m4a", title: "a"), start: 6)
+        comment.transcript = [TranscriptWord(text: "komentarz", start: 0.5, end: 1.5)]
+        film.audioClips = [comment]
+        let words = film.spokenWords(using: film.edl)
+        XCTAssertFalse(words.contains { $0.text == "w3" })
+        XCTAssertTrue(words.contains { $0.text == "w5" })
+        XCTAssertEqual(words.first { $0.text == "komentarz" }?.start ?? 0, 6.5, accuracy: 0.001)
+    }
+
+    func testASpokenShotOfATemplateTakesTheWholeSentence() {
+        var (film, _) = filmWithSpeech()
+        let detail = MediaItem(kind: .video, fileName: "b.mov", title: "b", duration: 30)
+        film.media[detail.id] = detail
+        film.clips.append(VideoClip(mediaID: detail.id, sourceStart: 0, sourceEnd: 4))
+        film.clips[1].speed.rate = 2
+        let template = FilmTemplate(from: film, name: "B", about: "") { _ in nil }
+        XCTAssertEqual(template.scenes.map(\.duration), [0, 2])
+        let new = [12.0, 30].map { MediaItem(kind: .video, fileName: "n.mov", title: "n", duration: $0) }
+        let clips = template.clips(for: new, speech: [new[1].id: 0.2])
+        XCTAssertEqual(clips[0].map.duration, 12, accuracy: 0.01)
+        XCTAssertEqual(clips[1].map.duration, 2, accuracy: 0.01)
+        XCTAssertLessThanOrEqual(clips[1].sourceStart, 0.06, "the first word stays")
+    }
+
+    func testFilterWithoutStrengthLeavesTheColoursOfATable() {
+        var look = LookPreset.warmMinimal.parameters
+        look.lutFileName = "a.cube"
+        XCTAssertEqual(look.scaled(0).lutMix, 0)
+        XCTAssertEqual(look.scaled(1).lutMix, look.lutMix)
+    }
+
+    func testAppleLogGreyAndFrameRates() {
+        XCTAssertEqual(AppleLog.linear(0.488), 0.18, accuracy: 0.01)
+        XCTAssertEqual(FrameRate.of(average: 17.3, shortestFrame: 1.0 / 60), 60)
+        XCTAssertEqual(FrameRate.of(average: 11, shortestFrame: 1.0 / 30), 30)
+        XCTAssertEqual(FrameRate.of(average: 24, shortestFrame: 1.0 / 60), 24)
+    }
+
+    func testClocksOfRecorderAndCamera() {
+        let link = ExternalAudioLink(fileName: "a.wav", offset: 3, confidence: 1, drift: 0.0001)
+        XCTAssertEqual(link.offset(at: 3600), 3.36, accuracy: 0.0001)
+        XCTAssertEqual(link.cameraTime(of: 3600 + link.offset(at: 3600)), 3600, accuracy: 0.0001)
+    }
+
+    func testADividedLoopGoesOnWhereItWas() {
+        let whole = LoopPlanner.passes(start: 0, end: 40, sourceStart: 0, sourceDuration: 15, loops: true)
+        XCTAssertGreaterThan(whole.count, 2)
+        let second = LoopPlanner.passes(start: 20, end: 40, sourceStart: 6, sourceDuration: 15, loops: true, loopStart: 0)
+        XCTAssertEqual(second.first?.sourceStart ?? -1, 6, accuracy: 0.001)
+        XCTAssertGreaterThan(second.count, 1)
     }
 }

@@ -192,7 +192,7 @@ enum CompositionBuilder {
         // The replaced track is cleaner than the camera sound, so prefer it.
         if let link = item.externalAudio,
            let spans = try? await AudioAnalyzer.shared.speech(in: AppFolders.media.appendingPathComponent(link.fileName)) {
-            return spans.map { TimeSpan(start: $0.start - link.offset, end: $0.end - link.offset) }
+            return spans.map { TimeSpan(start: link.cameraTime(of: $0.start), end: link.cameraTime(of: $0.end)) }
         }
         if let spans = try? await AudioAnalyzer.shared.speech(in: AppFolders.media.appendingPathComponent(item.fileName)) { return spans }
         return SilenceDetector.speech(from: item.transcript)
@@ -212,7 +212,8 @@ enum CompositionBuilder {
         if let link = item.externalAudio {
             let entry = try await load(AppFolders.media.appendingPathComponent(link.fileName))
             // Outside of the external recording the camera sound takes over.
-            if span.sourceStart + link.offset >= 0, span.sourceEnd + link.offset <= entry.audioEnd + 0.05 { return (entry, link.offset) }
+            let offset = link.offset(at: (span.sourceStart + span.sourceEnd) / 2)
+            if span.sourceStart + offset >= 0, span.sourceEnd + offset <= entry.audioEnd + 0.05 { return (entry, offset) }
         }
         guard item.hasAudio else { return nil }
         return (try await load(AppFolders.media.appendingPathComponent(item.fileName)), 0)
@@ -263,6 +264,7 @@ enum CompositionBuilder {
                 clip.transform = live.transform
                 clip.cutout = live.cutout
                 clip.crop = live.crop
+                clip.color = live.color
                 geometry.crop = live.crop
                 geometry.isMirrored = live.isMirrored == true
             }

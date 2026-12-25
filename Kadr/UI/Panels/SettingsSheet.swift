@@ -7,12 +7,25 @@ struct SettingsSheet: View {
     @State private var projectToDelete: AppState.ProjectSummary?
     @State private var modelRevision = 0
     @State private var damaged = 0
-    @State private var unused = 0
+    /// `nil` = cannot be told now
+    @State private var unused: Int?
+    @State private var exported = 0
     @State private var asksAboutUnused = false
 
     private static func details(_ project: AppState.ProjectSummary) -> String {
         let date = project.modifiedAt.formatted(.dateTime.day().month().hour().minute())
-        return "\(TimeFormat.ruler(project.duration)) · \(date)"
+        return "\(TimeFormat.ruler(project.duration)) · \(date) · \(size(project.bytes))"
+    }
+
+    private static func size(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
+
+    /// Older days of a film, each one opened as a film of its own.
+    private func versions(_ project: AppState.ProjectSummary) -> some View {
+        let files = AppState.versions(of: project.id)
+        return Menu(L.Project.versions) {
+            ForEach(files, id: \.self) { file in Button(file.deletingPathExtension().lastPathComponent) { state.openVersion(file); dismiss() } }
+        }
+        .disabled(files.isEmpty)
     }
 
     var body: some View {
@@ -24,7 +37,7 @@ struct SettingsSheet: View {
                     ForEach(state.projectList) { project in
                         Button { state.openProject(project.id); dismiss() } label: {
                             HStack(spacing: 12) {
-                                ProjectPicture(item: project.picture)
+                                MediaPicture(item: project.picture, time: 0)
                                 VStack(alignment: .leading) {
                                     Text(project.name).foregroundStyle(StudioTheme.text)
                                     Text(Self.details(project)).font(.caption).foregroundStyle(StudioTheme.secondary)
@@ -36,15 +49,22 @@ struct SettingsSheet: View {
                         .swipeActions { Button(L.Common.delete) { projectToDelete = project }.tint(StudioTheme.danger) }
                         .contextMenu {
                             Button(L.Project.duplicate, systemImage: "plus.square.on.square") { state.duplicateProject(project.id); dismiss() }
+                            versions(project)
                             Button(L.Common.delete, systemImage: "trash", role: .destructive) { projectToDelete = project }
                         }
                     }
                 }
                 Section(L.Project.storage) {
                     if damaged > 0 { Text(L.Project.damaged(damaged)).font(.footnote).foregroundStyle(StudioTheme.danger) }
-                    if unused > 0 {
-                        Button(L.Project.unused(ByteCountFormatter.string(fromByteCount: Int64(unused), countStyle: .file)), role: .destructive) { asksAboutUnused = true }
-                    } else { Text(L.Project.allUsed).font(.footnote).foregroundStyle(StudioTheme.secondary) }
+                    if let unused, unused > 0 {
+                        Button(L.Project.unused(Self.size(unused)), role: .destructive) { asksAboutUnused = true }
+                    } else {
+                        Text(unused == 0 ? L.Project.allUsed : damaged > 0 ? L.Project.damagedStorage : L.Project.unknownStorage).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                    }
+                    if exported > 0 {
+                        Button(L.Project.exports(Self.size(exported)), role: .destructive) { state.deleteExports(); exported = AppState.size(of: AppState.exportedFiles()) }.disabled(state.job != nil)
+                        Text(L.Project.exportsHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                    }
                 }
                 PackSettings()
                 Section(L.Settings.transcription) {
@@ -81,13 +101,14 @@ struct SettingsSheet: View {
             state.save()
             state.reloadProjects()
             damaged = AppState.damagedProjects()
-            unused = state.unusedFiles().bytes
+            unused = state.unusedFiles()?.bytes
+            exported = AppState.size(of: AppState.exportedFiles())
             fillers = state.document.fillerWords.joined(separator: ", ")
         }
         .confirmationDialog(L.Project.unusedQuestion, isPresented: $asksAboutUnused, titleVisibility: .visible) {
             Button(L.Common.delete, role: .destructive) {
                 state.deleteUnusedFiles()
-                unused = state.unusedFiles().bytes
+                unused = state.unusedFiles()?.bytes
             }
         }
         .onChange(of: fillers) { _, text in
@@ -103,15 +124,17 @@ struct SettingsSheet: View {
     }
 }
 
-private struct ProjectPicture: View {
+/// Small picture of a recording
+struct MediaPicture: View {
     let item: MediaItem?
+    let time: Double
     private let cache = TimelineMediaCache.shared
 
     var body: some View {
         StudioTheme.well
             .overlay {
                 // Reading the revision redraws the row when the picture is ready.
-                if cache.revision >= 0, let item, let image = cache.thumbnail(item, at: 0) { Image(decorative: image, scale: 1).resizable().scaledToFill() }
+                if cache.revision >= 0, let item, let image = cache.thumbnail(item, at: time) { Image(decorative: image, scale: 1).resizable().scaledToFill() }
             }
             .frame(width: 72, height: 46)
             .clipShape(RoundedRectangle(cornerRadius: StudioTheme.radius))

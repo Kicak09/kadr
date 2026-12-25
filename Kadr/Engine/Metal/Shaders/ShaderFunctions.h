@@ -58,9 +58,11 @@ static inline float3 rollOffHighlights(float3 c) {
     return mix(scaled, float3(mapped), smoothstep(2.0, 6.0, peak) * 0.35);
 }
 
-/// Fits the light of HDR recordings (up to 1000 nits = 4.93) into 0...1 with one long shoulder.
-static inline float3 compressHDR(float3 c) {
-    const float knee = 0.7, room = 1.0 - knee, white = (1000.0 / 203.0 - knee) / room;
+/// Fits the light of HDR recordings into 0...1 with one long shoulder.
+/// `top` is the brightest value of the format: 4.93 for 1000 nits, 12 for Apple Log.
+static inline float3 compressHDR(float3 c, float top) {
+    const float knee = 0.7, room = 1.0 - knee;
+    float white = (top - knee) / room;
     float peak = max(c.r, max(c.g, c.b));
     if (peak <= knee) { return c; }
     float t = min((peak - knee) / room, white);

@@ -14,8 +14,11 @@ struct ShotSource: View {
         if whole - length > 0.1 {
             ParameterSlider(title: L.Timeline.slip, value: Binding(get: { state.document.clips.first { $0.id == clip.id }?.sourceStart ?? clip.sourceStart }, set: { state.slip(clip, to: $0) }),
                             range: 0...(whole - length)) { TimeFormat.short($0) }
+            FrameSteps(title: L.Timeline.slip) { frames in state.slip(clip, to: min(max(0, clip.sourceStart + Double(frames) / Double(max(1, state.document.frameRate))), whole - length)) }
             Text(L.Timeline.slipHint).font(.caption).foregroundStyle(StudioTheme.secondary)
         }
+        FrameSteps(title: L.Timeline.edgeStart) { state.stepEdge(of: clip.id, isStart: true, frames: $0) }
+        FrameSteps(title: L.Timeline.edgeEnd) { state.stepEdge(of: clip.id, isStart: false, frames: $0) }
         Menu {
             Button(L.Common.fromPhotos, systemImage: "photo.on.rectangle") { isPicking = true }
             ForEach(others) { item in Button(item.title, systemImage: "film") { state.replaceClip(clip.id, withMedia: item.id) } }
@@ -34,35 +37,101 @@ struct ShotSource: View {
     }
 }
 
+/// One frame back or forward, for an exact cut without a steady hand.
+struct FrameSteps: View {
+    let title: String
+    let step: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
+            Spacer(minLength: 4)
+            button(-10, "−10")
+            button(-1, "−1")
+            button(1, "+1")
+            button(10, "+10")
+        }
+    }
+
+    private func button(_ frames: Int, _ text: String) -> some View {
+        Button { step(frames) } label: { Text(text).font(StudioTheme.number(12)).frame(minWidth: 26) }
+            .buttonStyle(.studio).buttonRepeatBehavior(.enabled)
+            .accessibilityLabel("\(title), \(abs(frames)) \(frames < 0 ? L.Timeline.frameEarlier : L.Timeline.frameLater)")
+    }
+}
+
+/// Another picture in the place of an insert, and which part of its film is seen.
+struct InsertSource: View {
+    let clip: OverlayClip
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        ReplaceInsertButton(clip: clip)
+        if let item = state.document.media[clip.mediaID], item.kind == .video {
+            let spare = item.duration - clip.duration * clip.speed.rate
+            if spare > 0.1 {
+                ParameterSlider(title: L.Timeline.slip, value: Binding(get: { state.document.overlays.first { $0.id == clip.id }?.sourceStart ?? clip.sourceStart }, set: { state.slipInsert(clip.id, to: $0) }),
+                                range: 0...spare) { TimeFormat.short($0) }
+            }
+        }
+    }
+}
+
 /// Brings one shot in line with the others. The look of the film stays above it.
 struct ShotColorSection: View {
     let clip: VideoClip
     @Environment(AppState.self) private var state
 
     var body: some View {
-        InspectorSection(title: L.Timeline.shotColor) {
-            if state.document.clips.count > 1 {
-                Button { state.matchColor(of: clip.id) } label: { Label(L.Timeline.matchPrevious, systemImage: "eyedropper.halffull").frame(maxWidth: .infinity) }.buttonStyle(.studio)
+        ClipColorSection(id: clip.id, title: L.Timeline.shotColor, matchTitle: L.Timeline.matchPrevious,
+                         color: { $0.clips.first { $0.id == clip.id }?.color }, set: { document, color in document.clips.update(clip.id) { $0.color = color } },
+                         match: state.document.clips.count > 1 ? { state.matchColor(of: clip.id) } : nil)
+    }
+}
+
+/// The same for a picture or film above the shots.
+struct InsertColorSection: View {
+    let clip: OverlayClip
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        ClipColorSection(id: clip.id, title: L.Timeline.insertColor, matchTitle: L.Timeline.matchBelow,
+                         color: { $0.overlays.first { $0.id == clip.id }?.color }, set: { document, color in document.overlays.update(clip.id) { $0.color = color } },
+                         match: { state.matchColor(ofInsert: clip.id) })
+    }
+}
+
+private struct ClipColorSection: View {
+    let id: UUID
+    let title: String
+    let matchTitle: String
+    let color: (ProjectDocument) -> ClipColor?
+    let set: (inout ProjectDocument, ClipColor?) -> Void
+    var match: (() -> Void)?
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        InspectorSection(title: title) {
+            if let match {
+                Button { match() } label: { Label(matchTitle, systemImage: "eyedropper.halffull").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             }
             ParameterSlider(title: L.Color.exposure, value: bind(\.exposure), range: -2...2, neutral: 0) { String(format: "%+.2f", $0) }
             ParameterSlider(title: L.Color.temperature, value: bind(\.temperature), range: -1...1, neutral: 0) { String(format: "%+.0f", $0 * 100) }
             ParameterSlider(title: L.Color.tint, value: bind(\.tint), range: -1...1, neutral: 0) { String(format: "%+.0f", $0 * 100) }
             ParameterSlider(title: L.Color.contrast, value: bind(\.contrast), range: 0.6...1.6, neutral: 1, format: ParameterSlider.percent)
             ParameterSlider(title: L.Color.saturation, value: bind(\.saturation), range: 0...2, neutral: 1, format: ParameterSlider.percent)
-            if clip.color != nil {
-                Button { state.edit { $0.clips.update(clip.id) { $0.color = nil } } } label: { Text(L.Common.reset).frame(maxWidth: .infinity) }.buttonStyle(.studio)
+            if color(state.document) != nil {
+                Button { state.edit { set(&$0, nil) } } label: { Text(L.Common.reset).frame(maxWidth: .infinity) }.buttonStyle(.studio)
             }
         }
     }
 
     private func bind(_ path: WritableKeyPath<ClipColor, Double>) -> Binding<Double> {
-        Binding(get: { (state.document.clips.first { $0.id == clip.id }?.color ?? ClipColor())[keyPath: path] }, set: { value in
-            state.edit("shot-color-\(clip.id)-\(String(describing: path))") { document in
-                document.clips.update(clip.id) { clip in
-                    var color = clip.color ?? ClipColor()
-                    color[keyPath: path] = value
-                    clip.color = color == ClipColor() ? nil : color
-                }
+        Binding(get: { (color(state.document) ?? ClipColor())[keyPath: path] }, set: { value in
+            state.edit("shot-color-\(id)-\(String(describing: path))") { document in
+                var new = color(document) ?? ClipColor()
+                new[keyPath: path] = value
+                set(&document, new == ClipColor() ? nil : new)
             }
         })
     }

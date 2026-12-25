@@ -60,10 +60,14 @@ struct TemplateCard: View {
                                 if template.titles.contains(where: { $0.scene == index }) { Capsule().fill(StudioTheme.accent).frame(height: 3).padding(.horizontal, 5) }
                             }
                             .frame(height: 22)
-                        Text(scene.hint).font(StudioTheme.ui(10)).foregroundStyle(StudioTheme.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                        Text("\(index + 1)").font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary)
                     }
                     .frame(maxWidth: .infinity)
                 }
+            }
+            let hints = template.scenes.enumerated().filter { !$0.element.hint.isEmpty }.map { "\($0.offset + 1) \($0.element.hint)" }
+            if !hints.isEmpty {
+                Text(hints.joined(separator: "  ·  ")).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.leading)
             }
         }
         .padding(8)

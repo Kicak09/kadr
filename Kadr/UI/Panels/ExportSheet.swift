@@ -5,7 +5,6 @@ struct ExportSheet: View {
     @Environment(AppState.self) private var state
     @Environment(\.dismiss) private var dismiss
     @State private var settings = ExportSettings.remembered
-    @State private var note: String?
     @State private var chapterNote: String?
     @State private var chosen: Set<UUID> = []
 
@@ -19,19 +18,15 @@ struct ExportSheet: View {
                         Button(L.Common.cancel, role: .cancel) { state.cancelJob() }
                     }
                 }
-                if let finished = state.finishedExport {
+                if let message = state.message { Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(StudioTheme.danger) } }
+                if !state.finished.isEmpty {
                     Section(L.Export.ready) {
-                        Text(finished.lastPathComponent).font(.footnote)
-                        ShareLink(item: finished) { Label(L.Common.share, systemImage: "square.and.arrow.up") }
-                        Button { Task { note = await PhotoSaver.store(finished) } } label: { Label(L.Export.saveToPhotos, systemImage: "photo.badge.arrow.down") }
-                        if let loudness = state.finishedLoudness { Text(L.Export.loudness(loudness)).font(.footnote).foregroundStyle(StudioTheme.secondary) }
-                        if state.finishedExports.count > 1 {
-                            ShareLink(items: state.finishedExports) { Label(L.Common.share + " (\(state.finishedExports.count))", systemImage: "square.and.arrow.up.on.square") }
-                            Button(L.Export.saveAll(state.finishedExports.count)) {
-                                Task { for file in state.finishedExports { note = await PhotoSaver.store(file) } }
-                            }
+                        ForEach(state.finished) { FinishedFileRow(file: $0) }
+                        let waiting = state.finished.filter { $0.isFilm && !$0.isSaved }
+                        if waiting.count > 1 {
+                            Button(L.Export.saveAll(waiting.count)) { state.storeAllInPhotos() }
+                            ShareLink(items: waiting.map(\.url)) { Label(L.Common.share + " (\(waiting.count))", systemImage: "square.and.arrow.up.on.square") }
                         }
-                        if let note { Text(note).font(.footnote).foregroundStyle(StudioTheme.secondary) }
                     }
                 }
                 Section(L.Export.video) {
@@ -50,9 +45,8 @@ struct ExportSheet: View {
                     if settings.codec != .master { ParameterSlider(title: L.Export.quality, value: $settings.quality, range: 6...40, neutral: 16) { String(format: "%.0f", $0) } }
                     Text(L.Export.size(ByteCountFormatter.string(fromByteCount: settings.size(of: state.document), countStyle: .file))).font(.footnote).foregroundStyle(StudioTheme.secondary)
                     Button(L.Export.start) {
-                        note = nil
                         ExportSettings.remembered = settings
-                        state.exportVideo(settings) { _ in }
+                        state.exportVideo(settings)
                     }
                     .disabled(state.job != nil)
                 }
@@ -70,8 +64,7 @@ struct ExportSheet: View {
                             .accessibilityAddTraits(chosen.contains(film.id) ? .isSelected : [])
                         }
                         Button(L.Export.startSeveral(chosen.count)) {
-                            note = nil
-                            ExportSettings.remembered = settings
+                                ExportSettings.remembered = settings
                             state.exportProjects(state.projectList.map(\.id).filter(chosen.contains), settings)
                         }
                         .disabled(chosen.isEmpty || state.job != nil)
@@ -88,12 +81,10 @@ struct ExportSheet: View {
                 }
                 Section {
                     Button(L.Export.passthrough) {
-                        note = nil
-                        state.exportPassthrough { _ in }
+                        state.exportPassthrough()
                     }
                     .disabled(state.job != nil)
                 } footer: { Text(L.Export.passthroughHint) }
-                if let message = state.message { Section { Text(message).foregroundStyle(StudioTheme.danger) } }
             }
             .scrollContentBackground(.hidden)
             .background(StudioTheme.panel)
@@ -108,20 +99,48 @@ struct ExportSheet: View {
     /// The file is written when the button is pressed, then appears in the section above.
     private func textRow(_ title: String, _ type: String) -> some View {
         Button(title) {
-            note = nil
-            state.finishedExport = state.exportText(type)
+            state.exportText(type)
         }
         .disabled(type != "fcpxml" && !state.document.media.values.contains { !$0.transcript.isEmpty })
     }
 }
 
+/// One finished file: stays in the list until it is put away, and says whether it is in Photos.
+private struct FinishedFileRow: View {
+    let file: FinishedFile
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(file.url.lastPathComponent).font(StudioTheme.ui(14, weight: .medium)).lineLimit(1)
+                Spacer()
+                Button { state.finished.removeAll { $0.id == file.id } } label: { Image(systemName: "xmark").frame(width: 32, height: 32) }
+                    .foregroundStyle(StudioTheme.secondary).accessibilityLabel(L.Export.putAway(file.url.lastPathComponent))
+            }
+            HStack(spacing: 10) {
+                if file.isFilm {
+                    if file.isSaved { Label(L.Export.savedToPhotos, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(StudioTheme.secondary) } else {
+                        Button { Task { await state.storeInPhotos(file.id) } } label: { Label(L.Export.saveToPhotos, systemImage: "photo.badge.arrow.down") }.buttonStyle(.studioPrimary)
+                    }
+                }
+                ShareLink(item: file.url) { Label(L.Common.share, systemImage: "square.and.arrow.up") }.buttonStyle(.studio)
+            }
+            if let problem = file.problem { Text(problem).font(.footnote).foregroundStyle(StudioTheme.danger) }
+            if let loudness = file.loudness { Text(L.Export.loudness(loudness)).font(.footnote).foregroundStyle(StudioTheme.secondary) }
+        }
+        .buttonStyle(.borderless)
+        .padding(.vertical, 4)
+    }
+}
+
 enum PhotoSaver {
-    /// - Returns: what to tell the user
-    @MainActor static func store(_ url: URL) async -> String {
+    /// - Returns: what went wrong, `nil` when the film is in Photos
+    @MainActor static func store(_ url: URL) async -> String? {
         guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return L.Export.photosDenied }
         do {
             try await save(url)
-            return L.Export.savedToPhotos
+            return nil
         } catch { return error.localizedDescription }
     }
 

@@ -159,7 +159,7 @@ struct AutoLookAnalyzer: Sendable {
     static let frameCount = 6
     static let maximumEdge: CGFloat = 384
 
-    func analyze(url: URL, range: TimeSpan, colorFormat: SourceColorFormat, isCinematic: Bool) async throws -> AutoLookProposal {
+    func analyze(url: URL, range: TimeSpan, colorFormat: SourceColorFormat, isCinematic: Bool, isLog: Bool = false) async throws -> AutoLookProposal {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: Self.maximumEdge, height: Self.maximumEdge)
@@ -172,7 +172,7 @@ struct AutoLookAnalyzer: Sendable {
             try Task.checkCancellation()
             let position = range.start + range.duration * (Double(index) + 0.5) / Double(Self.frameCount)
             guard let frame = try? await generator.image(at: CMTime(seconds: position, preferredTimescale: 600)).image else { continue }
-            pixels += Self.linearPixels(of: frame)
+            pixels += Self.linearPixels(of: isLog ? AppleLog.converted(frame) ?? frame : frame)
         }
         guard let statistics = LookStatistics(linearPixels: pixels) else { throw KadrError.cannotReadFrames }
         return LookAdvisor.propose(statistics: statistics, colorFormat: colorFormat, isCinematic: isCinematic)

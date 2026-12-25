@@ -121,14 +121,16 @@ final class AppState {
         didSet { if let message { note(problem: message) } }
     }
 
-    /// The last finished film or text file, until it is dismissed
-    var finishedExport: URL?
+    /// Finished films and text files of this session. Each one stays until it is put away.
+    var finished: [FinishedFile] = []
+    /// `false` while the note about finished files is put away
+    var showsFinished = false
     /// Reels made a moment ago, already chosen in the export
     var newReels: Set<UUID> = []
-    /// All films of the last series
-    var finishedExports: [URL] = []
-    /// LUFS of the last film
-    var finishedLoudness: Double?
+    @ObservationIgnored private var hasWarnedAboutTwoShots = false
+    @ObservationIgnored private var hasWarnedAboutRates = false
+    /// The template the open film was just made from
+    var usedTemplate: FilmTemplate?
     /// Asks before a text that has already been worked on is made again.
     var asksForNewTranscript = false
     var recorder: NarrationRecorder?
@@ -150,6 +152,7 @@ final class AppState {
         var name: String
         var modifiedAt: Date
         var duration = 0.0
+        var bytes = 0
         var picture: MediaItem?
     }
 
@@ -233,9 +236,11 @@ final class AppState {
     }
 
     func zoomTimeline(_ factor: Double) { setTimelineZoom(pointsPerSecond * factor) }
-    func setTimelineZoom(_ value: Double) { pointsPerSecond = min(max(value, min(6, 700 / max(edl.duration, 1))), 400) }
+    /// Zoom at which the whole film fits, wherever the playhead stands: it stays in the middle.
+    private var fittingZoom: Double { 340 / max(preview.currentTime, edl.duration - preview.currentTime, 0.5) }
+    func setTimelineZoom(_ value: Double) { pointsPerSecond = min(max(value, min(6, fittingZoom)), 400) }
     /// The whole film at once
-    func showWholeTimeline() { setTimelineZoom(700 / max(edl.duration, 1)) }
+    func showWholeTimeline() { setTimelineZoom(fittingZoom) }
 
     // MARK: Editing and undo
 
@@ -373,12 +378,12 @@ final class AppState {
 
     /// Runs one long operation at a time with progress, cancellation and error reporting.
     /// - Parameter waits: starts later when something else is running; everything else says that it has to wait
-    func run(_ title: String, waits: Bool = false, _ operation: @escaping @MainActor (@escaping @Sendable (Double?, String) -> Void) async throws -> Void) {
+    func run(_ title: String, waits: Bool = false, isQuiet: Bool = false, _ operation: @escaping @MainActor (@escaping @Sendable (Double?, String) -> Void) async throws -> Void) {
         if let job {
             if waits {
                 let film = document.id
                 waitingJobs.append { [weak self] in if self?.document.id == film { self?.run(title, operation) } }
-                message = L.Jobs.queued(job.title)
+                if !isQuiet { message = L.Jobs.queued(job.title) }
             } else {
                 message = L.Jobs.busy(job.title)
             }
@@ -420,6 +425,8 @@ final class AppState {
 
     /// `true` while something runs that opening another film would destroy.
     private func isBusy() -> Bool {
+        // A commentary that is still being recorded belongs to the open film.
+        finishRecording()
         guard let job else { return false }
         message = L.Jobs.busy(job.title)
         return true
@@ -445,6 +452,7 @@ final class AppState {
         run(L.Jobs.importing, waits: true) { report in
             var time = self.preview.currentTime
             var failed: [String] = []
+            var reason = ""
             for (index, source) in sources.enumerated() {
                 let title = name(source)
                 report(Double(index) / Double(sources.count), title)
@@ -453,9 +461,10 @@ final class AppState {
                 } catch is CancellationError { throw CancellationError() } catch {
                     DiagnosticLog.shared.add("ERROR", "import: \((error as NSError).domain) \((error as NSError).code)")
                     failed.append(title.isEmpty ? "\(index + 1)." : title)
+                    if reason.isEmpty { reason = L.Jobs.reason(error) }
                 }
             }
-            if !failed.isEmpty { self.message = L.Jobs.notImported(failed.joined(separator: ", ")) }
+            if !failed.isEmpty { self.message = L.Jobs.notImported(failed.joined(separator: ", "), reason, all: failed.count == sources.count) }
         }
     }
 
@@ -500,7 +509,14 @@ final class AppState {
             }
         }
         if transcriptMediaID == nil, item.kind == .video { transcriptMediaID = item.id }
-        if item.isLog == true { message = L.Jobs.logFootage(item.title) }
+        if item.isLog == true { message = L.Jobs.logFootage(item.title) } else if item.kind == .video, !hasWarnedAboutRates {
+            let rate = Int(item.frameRate.rounded())
+            // 60 in a film with 30 loses every second frame evenly. 24 in one with 30 stutters.
+            if rate > 0, rate % document.frameRate != 0, document.frameRate % rate != 0 {
+                hasWarnedAboutRates = true
+                message = L.Timeline.rates(rate, document.frameRate)
+            }
+        }
         return next
     }
 
@@ -604,7 +620,10 @@ final class AppState {
         // Pauses are only part of the style while nothing has been cut or placed yet.
         let isUntouched = document.isUntouched
         edit { document in document.editTimeline { $0.apply(recipe, catalog: self.audioLibrary.catalog) } }
-        if isUntouched, job == nil { applyPauses() }
+        guard isUntouched, job == nil else { return }
+        // Both belong to choosing the style, so one step back undoes everything.
+        applyPauses(isPartOfStyle: true)
+        if recipe.syncsCutsToBeat, document.clips.count > 1 { detectBeats(snapCuts: true, isQuiet: true) }
     }
 
     func saveRecipe(named name: String) {
@@ -678,7 +697,7 @@ final class AppState {
     func analyzeLook() async throws -> AutoLookProposal {
         guard let item = currentVideo else { throw KadrError.emptyTimeline }
         return try await AutoLookAnalyzer().analyze(url: AppFolders.media.appendingPathComponent(item.fileName), range: TimeSpan(start: 0, end: item.duration),
-                                                    colorFormat: item.colorFormat, isCinematic: item.isCinematic)
+                                                    colorFormat: item.colorFormat, isCinematic: item.isCinematic, isLog: item.isLog == true)
     }
 
     // MARK: Transcript
@@ -702,13 +721,19 @@ final class AppState {
         return document.clips.compactMap { seen.insert($0.mediaID).inserted ? document.media[$0.mediaID] : nil }.filter { $0.hasAudio || $0.externalAudio != nil }
     }
 
-    /// Every recording without a text; when all of them have one, the chosen recording again.
-    func transcribe(again: Bool = false) {
+    /// Every recording and commentary without a text; when all of them have one, the chosen recording again.
+    func transcribe(again: Bool = false) { transcribe(again: again, only: nil) }
+    /// Listens to one commentary again.
+    func captionNarration(_ id: UUID) { transcribe(again: true, only: id) }
+
+    private func transcribe(again: Bool, only narration: UUID?) {
         guard !document.clips.isEmpty else { message = L.Errors.emptyTimeline; return }
-        let missing = speechSources.filter(\.transcript.isEmpty)
-        if missing.isEmpty, !again, !speechSources.isEmpty { asksForNewTranscript = true; return }
-        let items = missing.isEmpty ? [transcriptItem].compactMap { $0 }.filter { $0.hasAudio || $0.externalAudio != nil } : missing
-        guard !items.isEmpty else { message = KadrError.noAudioTrack.localizedDescription; return }
+        let missing = narration != nil ? [] : speechSources.filter { $0.transcript.isEmpty && $0.hasNoSpeech != true && !$0.isMissing }
+        let comments = document.audioClips.filter { narration == nil ? $0.lane == .narration && $0.transcript == nil : $0.id == narration }
+        if missing.isEmpty, comments.isEmpty, !again, !speechSources.isEmpty { asksForNewTranscript = true; return }
+        let isNew = !missing.isEmpty || !comments.isEmpty
+        let items = isNew ? missing : [transcriptItem].compactMap { $0 }.filter { ($0.hasAudio || $0.externalAudio != nil) && !$0.isMissing }
+        guard !items.isEmpty || !comments.isEmpty else { message = KadrError.noAudioTrack.localizedDescription; return }
         let model = whisperModel
         transcriptProblem = nil
         run(L.Jobs.transcribing) { report in
@@ -720,24 +745,39 @@ final class AppState {
                 } else {
                     report(nil, L.Jobs.preparingModel)
                 }
-                var found = 0
-                for (index, item) in items.enumerated() {
-                    let prefix = items.count > 1 ? "\(index + 1)/\(items.count) " : ""
+                // One recorder file can belong to many shots, but it is listened to once.
+                var heard: [URL: [TranscriptWord]] = [:]
+                let sounds = Set(items.map { TranscriptEngine.audioSource(of: $0).url } + comments.compactMap { AudioLibraryManager.url(for: $0.asset) }).count
+                func listen(_ url: URL) async throws -> [TranscriptWord] {
+                    if let known = heard[url] { return known }
+                    let prefix = sounds > 1 ? "\(heard.count + 1)/\(sounds) " : ""
                     do {
-                        let words = try await TranscriptEngine.transcribe(item, model: model) { report(nil, prefix + String($0.suffix(60))) }
-                        self.setTranscript(words, for: item.id)
-                        self.transcriptMediaID = item.id
-                        found += words.count
-                    } catch KadrError.noSpeech {
-                        // A recording without speech must not stop the others.
-                        continue
-                    }
+                        heard[url] = try await TranscriptEngine.listen(to: url, model: model) { report(nil, prefix + String($0.suffix(60))) }
+                    } catch KadrError.noSpeech { heard[url] = [] }
+                    return heard[url] ?? []
+                }
+                var found = 0
+                for item in items {
+                    // A recording without speech must not stop the others, and is not asked again.
+                    let words = TranscriptEngine.place(try await listen(TranscriptEngine.audioSource(of: item).url), in: item)
+                    guard !words.isEmpty else { self.edit("no-speech") { $0.media[item.id]?.hasNoSpeech = true }; continue }
+                    self.setTranscript(words, for: item.id)
+                    if found == 0 { self.transcriptMediaID = item.id }
+                    found += words.count
+                }
+                for clip in comments {
+                    guard let url = AudioLibraryManager.url(for: clip.asset) else { continue }
+                    let words = TranscriptEngine.markKeywords(try await listen(url))
+                    self.edit { $0.audioClips.update(clip.id) { $0.transcript = words } }
+                    found += words.count
                 }
                 guard found > 0 else { throw KadrError.noSpeech }
-                DiagnosticLog.shared.add("SPEECH", "words: \(found), recordings: \(items.count)")
+                DiagnosticLog.shared.add("SPEECH", "words: \(found), recordings: \(items.count), commentaries: \(comments.count)")
                 self.edit { $0.captionsVisible = true }
             } catch {
-                if !(error is CancellationError), !Task.isCancelled { self.transcriptProblem = error.localizedDescription }
+                if !(error is CancellationError), !Task.isCancelled {
+                    self.transcriptProblem = UIApplication.shared.applicationState == .active ? error.localizedDescription : KadrError.interrupted.localizedDescription
+                }
                 throw error
             }
         }
@@ -758,7 +798,17 @@ final class AppState {
         }
     }
 
-    func setWordsCut(_ isCut: Bool, _ ids: Set<UUID>, in mediaID: UUID) { edit { $0.setCut(isCut, words: ids, in: mediaID) } }
+    func setWordsCut(_ isCut: Bool, _ ids: Set<UUID>, in mediaID: UUID) {
+        edit { $0.setCut(isCut, words: ids, in: mediaID) }
+        // The text belongs to the recording, so a shot that is used twice changes twice.
+        let words = document.media[mediaID]?.transcript.filter { ids.contains($0.id) } ?? []
+        let shots = document.clips.filter { clip in clip.mediaID == mediaID && words.contains { $0.start < clip.sourceEnd && $0.end > clip.sourceStart } }
+        let isTwice = words.contains { word in shots.filter { word.start >= $0.sourceStart && word.end <= $0.sourceEnd }.count > 1 }
+        if isTwice, !hasWarnedAboutTwoShots {
+            hasWarnedAboutTwoShots = true
+            message = L.Transcript.usedTwice
+        }
+    }
 
     func cutFillers() {
         guard let item = transcriptItem else { return }
@@ -768,7 +818,7 @@ final class AppState {
     }
 
     /// Finds pauses in every clip on the main track and shortens those over the limit.
-    func applyPauses() {
+    func applyPauses(isPartOfStyle: Bool = false) {
         let used = Set(document.clips.map(\.mediaID))
         let items = document.media.values.filter { used.contains($0.id) && ($0.hasAudio || $0.externalAudio != nil) }
         guard !items.isEmpty else { return }
@@ -777,9 +827,10 @@ final class AppState {
             var cuts: [UUID: [TimeSpan]] = [:]
             for item in items {
                 let source = TranscriptEngine.audioSource(of: item)
-                let speech = try await AudioAnalyzer.shared.speech(in: source.url).map { TimeSpan(start: $0.start - source.offset, end: $0.end - source.offset) }
+                let speech = try await AudioAnalyzer.shared.speech(in: source.url).map { item.cameraSpan(of: $0) }
                 cuts[item.id] = SilenceDetector.pauseCuts(speech: speech, duration: item.duration, settings: settings)
             }
+            if isPartOfStyle { self.lastEdit = ("pauses", Date()) }
             self.edit("pauses") { document in
                 document.editTimeline { document in
                     for (id, spans) in cuts { document.media[id]?.pauseCuts = spans }
@@ -827,7 +878,8 @@ final class AppState {
                     let result = await Task.detached { AudioWaveformSync.align(camera: camera, external: external) }.value
                     // Shots that were not chosen by hand need a clearer match.
                     guard let result, result.confidence > (item.id == current.id ? 0.35 : 0.55) else { continue }
-                    links[item.id] = ExternalAudioLink(fileName: file.lastPathComponent, offset: result.offset, confidence: result.confidence)
+                    let clocks = await Task.detached { AudioWaveformSync.drift(camera: camera, external: external, offset: result.offset) }.value
+                    links[item.id] = ExternalAudioLink(fileName: file.lastPathComponent, offset: clocks?.offset ?? result.offset, confidence: result.confidence, drift: clocks?.drift)
                 }
                 if links.isEmpty { throw KadrError.syncFailed }
             } catch {
@@ -835,7 +887,10 @@ final class AppState {
                 throw error
             }
             self.edit { document in
-                for (id, link) in links { document.media[id]?.externalAudio = link }
+                for (id, link) in links {
+                    document.media[id]?.externalAudio = link
+                    document.media[id]?.hasNoSpeech = nil
+                }
                 document.voice.preset = .externalMic
                 document.voice.mastering = VoicePreset.externalMic.settings
             }
@@ -845,31 +900,36 @@ final class AppState {
         }
     }
 
-    func detectBeats(snapCuts: Bool) {
+    /// - Parameter isQuiet: part of a style, so nothing is reported
+    func detectBeats(snapCuts: Bool, isQuiet: Bool = false) {
         guard let clip = document.audioClips.first(where: { $0.lane == .music }), let url = AudioLibraryManager.url(for: clip.asset) else {
-            message = L.Audio.needsMusic
+            if !isQuiet { message = L.Audio.needsMusic }
             return
         }
-        run(L.Jobs.beats) { _ in
+        run(L.Jobs.beats, waits: isQuiet, isQuiet: isQuiet) { _ in
             let envelope = try await AudioAnalyzer.shared.envelope(of: url)
             let source = BeatDetector.beats(in: envelope).filter { $0 >= clip.sourceStart }
             let length = envelope.duration - clip.sourceStart
             // The same passes as in the mix, so beats stay right after the loop point.
             let passes = LoopPlanner.passes(start: clip.start, end: self.edl.duration, sourceStart: clip.sourceStart,
-                                            sourceDuration: envelope.duration, loops: clip.loops)
+                                            sourceDuration: envelope.duration, loops: clip.loops, loopStart: clip.loopStart)
             let beats = passes.flatMap { pass in source.filter { $0 - clip.sourceStart < min(pass.duration, length) }.map { pass.start + $0 - clip.sourceStart } }.sorted()
             var note = L.Audio.beatsFound(beats.count)
             self.edit { document in
                 if snapCuts {
                     let before = document.clips
+                    let markers = document.markers
                     document.editTimeline { $0.clips = BeatDetector.snap(clips: $0.clips, media: $0.media, beats: beats) }
+                    // The cuts come to the music, so the music and its beats stay.
+                    document.audioClips.update(clip.id) { ($0.start, $0.duration) = (clip.start, clip.duration) }
+                    document.markers = document.markers.map { marker in marker.isBeat == true ? markers.first { $0.id == marker.id } ?? marker : marker }
                     note = L.Audio.cutsMoved(zip(before, document.clips).filter { $0 != $1 }.count, max(before.count - 1, 0))
                 } else {
                     document.markers.removeAll { $0.title == L.Audio.beat }
                     document.markers += beats.map { TimelineMarker(time: $0, title: L.Audio.beat, isBeat: true) }
                 }
             }
-            self.message = note
+            if !isQuiet { self.message = note }
         }
     }
 
@@ -900,12 +960,11 @@ final class AppState {
 
     // MARK: Export
 
-    func exportVideo(_ settings: ExportSettings, completion: @escaping @MainActor (URL) -> Void) {
+    func exportVideo(_ settings: ExportSettings) {
+        finishRecording()
         preview.pause()
         let document = self.document
-        run(L.Jobs.exporting) { report in
-            completion(try await self.export(document, settings) { report($0, "") })
-        }
+        run(L.Jobs.exporting) { report in _ = try await self.export(document, settings) { report($0, "") } }
     }
 
     /// Several films one after another, for example all reels of one recording.
@@ -915,11 +974,9 @@ final class AppState {
         let films = ids.compactMap(Self.loadProject)
         guard !films.isEmpty else { return }
         run(L.Jobs.exporting) { report in
-            var done: [URL] = []
             for (index, film) in films.enumerated() {
                 let share = Double(index) / Double(films.count)
-                done.append(try await self.export(film, settings) { report(share + $0 / Double(films.count), "\(index + 1)/\(films.count) \(film.name)") })
-                self.finishedExports = done
+                _ = try await self.export(film, settings) { report(share + $0 / Double(films.count), "\(index + 1)/\(films.count) \(film.name)") }
             }
         }
     }
@@ -932,6 +989,7 @@ final class AppState {
         // An unfinished film never replaces a finished one.
         let partial = AppFolders.exports.appendingPathComponent(UUID().uuidString).appendingPathExtension(type)
         defer { try? FileManager.default.removeItem(at: partial) }
+        if let sound = document.missingSounds.first { throw KadrError.missingSound(sound) }
         let loudness: Double?
         do {
             loudness = try await VideoExporter.export(document, lut: lut, settings: settings, to: partial, progress: progress)
@@ -942,25 +1000,41 @@ final class AppState {
         let url = AppFolders.free(name, type, in: AppFolders.exports)
         try FileManager.default.moveItem(at: partial, to: url)
         Guide.mark([.export])
-        finishedExports = []
-        finishedExport = url
-        finishedLoudness = loudness
+        add(finished: url, loudness: loudness)
         return url
     }
 
-    func exportPassthrough(completion: @escaping @MainActor (URL) -> Void) {
+    private func add(finished url: URL, loudness: Double? = nil) {
+        finished.removeAll { $0.url == url }
+        finished.insert(FinishedFile(url: url, loudness: loudness), at: 0)
+        showsFinished = true
+    }
+
+    /// Copies a film to Photos and remembers that it is there.
+    func storeInPhotos(_ id: UUID) async {
+        guard let file = finished.first(where: { $0.id == id }) else { return }
+        let problem = await PhotoSaver.store(file.url)
+        guard let index = finished.firstIndex(where: { $0.id == id }) else { return }
+        (finished[index].isSaved, finished[index].problem) = (problem == nil, problem)
+    }
+
+    func storeAllInPhotos() {
+        let files = finished.filter { $0.isFilm && !$0.isSaved }.map(\.id)
+        Task { for id in files { await storeInPhotos(id) } }
+    }
+
+    func exportPassthrough() {
         guard let item = currentVideo else { message = L.Errors.emptyTimeline; return }
         let voice = document.voice
         let url = AppFolders.exports.appendingPathComponent(AppFolders.fileName(item.title) + "-audio").appendingPathExtension("mov")
         run(L.Jobs.exporting) { _ in
             try await PassthroughRemuxer.remux(item: item, voice: voice, to: url)
-            self.finishedExport = url
-            completion(url)
+            self.add(finished: url)
         }
     }
 
-    /// Writes .srt, .vtt or .fcpxml and returns the file for the share sheet.
-    func exportText(_ fileExtension: String) -> URL? {
+    /// Writes .srt, .vtt or .fcpxml next to the finished films.
+    func exportText(_ fileExtension: String) {
         let text: String
         switch fileExtension {
         case "srt": text = SubtitleExporter.export(document.captionCues(using: edl), format: .srt)
@@ -979,11 +1053,8 @@ final class AppState {
         let url = AppFolders.exports.appendingPathComponent(AppFolders.fileName(document.name)).appendingPathExtension(fileExtension)
         do {
             try Data(text.utf8).write(to: url)
-            return url
-        } catch {
-            message = error.localizedDescription
-            return nil
-        }
+            add(finished: url)
+        } catch { message = error.localizedDescription }
     }
 
     // MARK: Projects
@@ -1018,7 +1089,7 @@ final class AppState {
     func reloadProjects() {
         let files = (try? FileManager.default.contentsOfDirectory(at: AppFolders.projects, includingPropertiesForKeys: nil)) ?? []
         projectList = files.compactMap { try? JSONDecoder().decode(ProjectDocument.self, from: Data(contentsOf: $0)) }
-            .map { film in ProjectSummary(id: film.id, name: film.name, modifiedAt: film.modifiedAt, duration: film.edl.duration, picture: film.clips.first.flatMap { film.media[$0.mediaID] }) }.sorted { $0.modifiedAt > $1.modifiedAt }
+            .map { film in ProjectSummary(id: film.id, name: film.name, modifiedAt: film.modifiedAt, duration: film.edl.duration, bytes: Self.size(of: film.usedFileNames.map { AppFolders.media.appendingPathComponent($0) }), picture: film.clips.first.flatMap { film.media[$0.mediaID] }) }.sorted { $0.modifiedAt > $1.modifiedAt }
     }
 
     func newProject() {
@@ -1048,13 +1119,16 @@ final class AppState {
     }
 
     /// Another file takes the place of a recording that is gone. Cuts and texts stay.
-    func relink(_ id: UUID, to url: URL) {
+    func relink(_ id: UUID, to url: URL) { relink(id) { try await MediaImporter.load(url) } }
+    func relink(_ id: UUID, to photo: PhotosPickerItem) { relink(id) { try await MediaImporter.load(photo) } }
+
+    private func relink(_ id: UUID, load: @escaping @MainActor () async throws -> MediaItem) {
         run(L.Jobs.importing, waits: true) { _ in
-            let new = try await MediaImporter.load(url)
+            let new = try await load()
             self.edit { document in
                 guard var item = document.media[id] else { return }
                 (item.fileName, item.duration, item.width, item.height, item.hasAudio) = (new.fileName, new.duration, new.width, new.height, new.hasAudio)
-                (item.frameRate, item.colorFormat, item.isLog) = (new.frameRate, new.colorFormat, new.isLog)
+                (item.frameRate, item.colorFormat, item.isLog, item.hasNoSpeech) = (new.frameRate, new.colorFormat, new.isLog, nil)
                 document.media[id] = item
             }
             self.rebuildPreview()
@@ -1063,6 +1137,7 @@ final class AppState {
 
     /// Saves the open film and shows a new one.
     func openNew(_ project: ProjectDocument) {
+        finishRecording()
         save()
         // The running import made this film, so it must not be cancelled.
         jobTask = nil
@@ -1072,8 +1147,6 @@ final class AppState {
     private func open(_ project: ProjectDocument) {
         cancelJob()
         waitingJobs.removeAll()
-        if let recorder, let unfinished = recorder.stop() { try? FileManager.default.removeItem(at: unfinished) }
-        recorder = nil
         preview.player.isMuted = false
         preview.pause()
         undoStack.removeAll()
@@ -1081,6 +1154,7 @@ final class AppState {
         canUndo = false
         canRedo = false
         selection = nil
+        keepDailyCopy(of: project)
         transcriptMediaID = nil
         transcriptProblem = nil
         document = project
@@ -1098,6 +1172,7 @@ final class AppState {
         if id == document.id, isBusy() { return }
         let files = Self.loadProject(id)?.usedFileNames ?? []
         try? FileManager.default.removeItem(at: Self.projectURL(id))
+        try? FileManager.default.removeItem(at: Self.versionFolder(id))
         if id == document.id {
             var fresh = ProjectDocument.fresh(name: L.Project.untitled)
             fresh.apply(.igMinimal, catalog: audioLibrary.catalog)
@@ -1126,24 +1201,81 @@ final class AppState {
         for file in files where file.pathExtension == "json" {
             guard let project = try? JSONDecoder().decode(ProjectDocument.self, from: Data(contentsOf: file)) else { return nil }
             result.formUnion(project.usedFileNames)
+            for version in versions(of: project.id) { if let old = try? JSONDecoder().decode(ProjectDocument.self, from: Data(contentsOf: version)) { result.formUnion(old.usedFileNames) } }
         }
         return result
     }
 
-    /// Recordings that no film uses any more, for example after an undone import.
-    func unusedFiles() -> (files: [URL], bytes: Int) {
+    /// Recordings that no film uses any more, for example after an undone import. `nil` = nobody can tell now
+    func unusedFiles() -> (files: [URL], bytes: Int)? {
         save()
-        guard job == nil, var used = Self.filesInUse() else { return ([], 0) }
+        guard job == nil, var used = Self.filesInUse() else { return nil }
         for step in undoStack + redoStack { used.formUnion(step.usedFileNames) }
         let files = ((try? FileManager.default.contentsOfDirectory(at: AppFolders.media, includingPropertiesForKeys: [.fileSizeKey])) ?? []).filter { !used.contains($0.lastPathComponent) }
-        return (files, files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) })
+        return (files, Self.size(of: files))
     }
 
-    func deleteUnusedFiles() { for file in unusedFiles().files { try? FileManager.default.removeItem(at: file) } }
+    static func size(of files: [URL]) -> Int { files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) } }
+
+    static func exportedFiles() -> [URL] { (try? FileManager.default.contentsOfDirectory(at: AppFolders.exports, includingPropertiesForKeys: [.fileSizeKey])) ?? [] }
+
+    func deleteExports() {
+        guard job == nil else { return }
+        for file in Self.exportedFiles() { try? FileManager.default.removeItem(at: file) }
+        finished = []
+    }
+
+    func deleteUnusedFiles() { for file in unusedFiles()?.files ?? [] { try? FileManager.default.removeItem(at: file) } }
+
+    // MARK: Versions
+
+    static func versionFolder(_ id: UUID) -> URL { AppFolders.versions.appendingPathComponent(id.uuidString, isDirectory: true) }
+
+    /// Copies of the last days, the newest first.
+    static func versions(of id: UUID) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: versionFolder(id), includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+
+    /// The film as it was when it was opened for the first time that day. Seven of them are kept.
+    private func keepDailyCopy(of project: ProjectDocument) {
+        guard !project.clips.isEmpty else { return }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd"
+        let folder = Self.versionFolder(project.id)
+        let file = folder.appendingPathComponent(format.string(from: Date()) + ".json")
+        guard !FileManager.default.fileExists(atPath: file.path) else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? Self.encoder.encode(project).write(to: file, options: .atomic)
+        for old in Self.versions(of: project.id).dropFirst(7) { try? FileManager.default.removeItem(at: old) }
+    }
+
+    /// Opens an older version as a film of its own, so the current one stays.
+    func openVersion(_ file: URL) {
+        if isBusy() { return }
+        save()
+        guard var old = try? JSONDecoder().decode(ProjectDocument.self, from: Data(contentsOf: file)) else { message = L.Project.cannotOpen; return }
+        old.id = UUID()
+        old.name = "\(old.name) (\(file.deletingPathExtension().lastPathComponent))"
+        old.modifiedAt = Date()
+        open(old)
+    }
 
     /// Films whose file is damaged. They stay on the iPad, visible under Pliki → Kadr → Projects.
     static func damagedProjects() -> Int {
         let files = (try? FileManager.default.contentsOfDirectory(at: AppFolders.projects, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == "json" && (try? JSONDecoder().decode(ProjectDocument.self, from: Data(contentsOf: $0))) == nil }.count
     }
+}
+
+/// A film or a text file that has been written, until it is put away.
+struct FinishedFile: Identifiable, Equatable {
+    let id = UUID()
+    var url: URL
+    /// LUFS
+    var loudness: Double?
+    var isSaved = false
+    var problem: String?
+
+    var isFilm: Bool { ["mp4", "mov"].contains(url.pathExtension) }
 }

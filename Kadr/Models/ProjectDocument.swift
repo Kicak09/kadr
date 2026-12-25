@@ -20,6 +20,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var markers: [TimelineMarker] = []
     /// Inserts and texts whose whole scene is cut out. They return together with it.
     var parked: [ParkedElement]?
+    /// Inserts and texts that lost a part of their scene, with the place they had
+    var displaced: [DisplacedElement]?
     var slots: [ReelSlot] = []
 
     var look: LookParameters
@@ -65,31 +67,65 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var edl: EditDecisionList { EditDecisionList(clips: clips, media: media) }
 
     func captionCues(using edl: EditDecisionList) -> [CaptionCue] {
-        CaptionBuilder.cues(from: edl.captionWords(media: media), maxWords: captionStyle.maxWordsPerCue,
+        CaptionBuilder.cues(from: spokenWords(using: edl), maxWords: captionStyle.maxWordsPerCue,
                             maxCharacters: aspect.isVertical ? 38 : 64)
+    }
+
+    /// Words of the film and of the commentaries over it.
+    func spokenWords(using edl: EditDecisionList) -> [CaptionWord] {
+        let spoken = edl.captionWords(media: media)
+        let comments = audioClips.filter { $0.lane == .narration && $0.transcript?.isEmpty == false }
+        guard !comments.isEmpty else { return spoken }
+        let read = comments.flatMap { clip -> [CaptionWord] in
+            let end = clip.sourceStart + min(clip.duration ?? .infinity, edl.duration - clip.start)
+            return (clip.transcript ?? []).compactMap { word in
+                let middle = (word.start + word.end) / 2
+                guard !word.isCut, word.isHidden != true, middle >= clip.sourceStart, middle < end else { return nil }
+                let start = clip.start + max(0, word.start - clip.sourceStart)
+                return CaptionWord(id: word.id, text: word.text, start: start, end: max(clip.start + min(word.end, end) - clip.sourceStart, start + 0.04), isEmphasized: word.isEmphasized)
+            }
+        }
+        // Under a commentary only the commentary is written.
+        let covered = TimeSpan.union(read.map { TimeSpan(start: $0.start, end: $0.end) }, joiningGap: 0.8)
+        return (spoken.filter { word in !covered.contains { word.start < $0.end && word.end > $0.start } } + read).sorted { $0.start < $1.start }
     }
 
     /// New words for one caption. Only the text changes, never the film.
     mutating func rewrite(_ cue: CaptionCue, as text: String) {
         let ids = cue.words.map(\.id)
-        var words = text.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !words.isEmpty, let first = ids.first, let mediaID = media.first(where: { $0.value.transcript.contains { $0.id == first } })?.key else { return }
-        // More words than before share the time of the last one, fewer leave their time to it.
-        if words.count > ids.count { words = Array(words.prefix(ids.count - 1)) + [words.dropFirst(ids.count - 1).joined(separator: " ")] }
-        let removed = Set(ids.dropFirst(words.count))
-        let end = media[mediaID]?.transcript.first { $0.id == ids.last }?.end
-        media[mediaID]?.transcript.removeAll { removed.contains($0.id) }
-        for index in media[mediaID]?.transcript.indices ?? 0..<0 {
-            guard let place = ids.firstIndex(of: media[mediaID]?.transcript[index].id ?? UUID()) else { continue }
-            media[mediaID]?.transcript[index].text = words[place]
-            if place == words.count - 1, !removed.isEmpty, let end { media[mediaID]?.transcript[index].end = end }
+        guard let first = ids.first else { return }
+        func rewrite(_ list: [TranscriptWord]) -> [TranscriptWord]? {
+            guard let at = list.firstIndex(where: { $0.id == first }) else { return nil }
+            let ids = ids.filter { id in list.contains { $0.id == id } }
+            var words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+            guard !words.isEmpty else { return nil }
+            // More words than before share the time of the last one, fewer leave their time to it.
+            if words.count > ids.count { words = Array(words.prefix(ids.count - 1)) + [words.dropFirst(ids.count - 1).joined(separator: " ")] }
+            let removed = Set(ids.dropFirst(words.count))
+            let last = list.last { $0.id == ids.last }
+            // A word never reaches over a cut: its middle would be gone, and the caption with it.
+            let isWhole = !list[at...].prefix { $0.id != ids.last }.contains(where: \.isCut)
+            var result = list.filter { !removed.contains($0.id) }
+            for index in result.indices {
+                guard let place = ids.firstIndex(of: result[index].id) else { continue }
+                result[index].text = words[place]
+                if place == words.count - 1, !removed.isEmpty, isWhole, let last { result[index].end = last.end }
+            }
+            return result
         }
+        for key in Array(media.keys) { if let new = rewrite(media[key]?.transcript ?? []) { media[key]?.transcript = new; return } }
+        for index in audioClips.indices { if let new = rewrite(audioClips[index].transcript ?? []) { audioClips[index].transcript = new; return } }
     }
 
     mutating func hideWords(_ ids: Set<UUID>, _ isHidden: Bool) {
         for key in Array(media.keys) {
             for index in media[key]?.transcript.indices ?? 0..<0 where ids.contains(media[key]?.transcript[index].id ?? UUID()) {
                 media[key]?.transcript[index].isHidden = isHidden ? true : nil
+            }
+        }
+        for clip in audioClips.indices {
+            for index in audioClips[clip].transcript?.indices ?? 0..<0 where ids.contains(audioClips[clip].transcript?[index].id ?? UUID()) {
+                audioClips[clip].transcript?[index].isHidden = isHidden ? true : nil
             }
         }
     }
@@ -124,11 +160,13 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         for index in slots.indices where index < assigned.count { slots[index].mediaID = assigned[index] }
 
         audioClips.removeAll { $0.isAutomatic && $0.lane.isBed }
-        if let id = recipe.ambientSound, let asset = catalog[id] {
+        // Music and ambience chosen by hand are not covered with a second one.
+        let chosen = Set(audioClips.filter(\.lane.isBed).map(\.lane))
+        if !chosen.contains(.ambient), let id = recipe.ambientSound, let asset = catalog[id] {
             audioClips.append(AudioClip(lane: .ambient, asset: asset, volume: recipe.ambientVolume,
                                         fadeIn: 1.2, fadeOut: 2, loops: true, isAutomatic: true))
         }
-        if let id = recipe.musicSound, let asset = catalog[id] {
+        if !chosen.contains(.music), let id = recipe.musicSound, let asset = catalog[id] {
             audioClips.append(AudioClip(lane: .music, asset: asset, volume: recipe.musicVolume,
                                         fadeIn: 1.5, fadeOut: 2.5, loops: true, isAutomatic: true))
         }
@@ -158,8 +196,11 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
 
     /// Chapters for the description on YouTube, from the titles of the film.
     var chapters: String {
+        // Titles marked as chapters, or all of them while none is marked.
+        let chosen: [TitleClip] = titles.filter { $0.isChapter == true }
+        let marked: [TitleClip] = (chosen.isEmpty ? titles : chosen).sorted { $0.start < $1.start }
         var result: [(time: Double, name: String)] = []
-        for title in titles.sorted(by: { $0.start < $1.start }) where title.start - (result.last?.time ?? -10) >= 10 {
+        for title in marked where title.start - (result.last?.time ?? -10) >= 10 {
             result.append((title.start, title.text.replacingOccurrences(of: "\n", with: " ")))
         }
         // The list has to begin at zero.
@@ -194,6 +235,13 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
 
     // MARK: Structural edits
 
+    /// Another picture in shots of the same length: everything above stays where it is.
+    mutating func editPicture(_ change: (inout ProjectDocument) -> Void) {
+        var copy = self
+        change(&copy)
+        if abs(copy.edl.duration - edl.duration) < 0.001 { self = copy } else { editTimeline(change) }
+    }
+
     /// Runs an edit that changes the timeline and keeps overlays, titles, sounds and markers attached
     /// to the picture they were placed on.
     mutating func editTimeline(_ change: (inout ProjectDocument) -> Void) {
@@ -204,12 +252,43 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         func moved(_ time: Double) -> Double { before.remap(time, to: after) }
         let back = returned(in: after)
         park(from: before, to: after)
-        for index in overlays.indices { overlays[index].start = moved(overlays[index].start) }
-        for index in titles.indices { titles[index].start = moved(titles[index].start) }
-        for index in markers.indices where markers[index].isBeat != true { markers[index].time = moved(markers[index].time) }
+        var known = Dictionary((displaced ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        /// - Parameter shrinks: loses the time that is cut out below it
+        func place(_ id: UUID, _ start: Double, _ duration: Double, shrinks: Bool) -> (start: Double, duration: Double) {
+            // A place kept from an earlier cut counts as long as nobody has moved the element since.
+            let old = known[id].flatMap { abs($0.start - start) < 0.001 && abs($0.duration - duration) < 0.001 ? $0 : nil }
+            known[id] = nil
+            let length = old?.length ?? duration
+            guard let from = old?.from ?? before.source(at: start), start < before.duration else { return (moved(start), duration) }
+            let to = old?.to ?? (start + length < before.duration ? before.source(at: start + length) : nil)
+            let newStart = after.keptTime(of: from) ?? (old == nil ? moved(start) : after.timelineTime(of: from) ?? moved(start))
+            var newLength = length
+            if shrinks, let to, let end = after.timelineTime(of: to), end > newStart { newLength = min(length, max(end - newStart, min(length, 0.5))) }
+            if after.keptTime(of: from) == nil || newLength < length - 0.001 {
+                known[id] = DisplacedElement(id: id, from: from, to: to, length: length, start: newStart, duration: newLength)
+            }
+            return (newStart, newLength)
+        }
+        for index in overlays.indices {
+            let clip = overlays[index]
+            (overlays[index].start, overlays[index].duration) = place(clip.id, clip.start, clip.duration, shrinks: clip.blend == nil && clip.animation == nil)
+        }
+        for index in titles.indices { titles[index].start = place(titles[index].id, titles[index].start, titles[index].duration, shrinks: false).start }
+        displaced = known.isEmpty ? nil : known.values.sorted { $0.id.uuidString < $1.id.uuidString }
+
+        let songs = audioClips.filter { $0.lane == .music }
+        for index in markers.indices {
+            guard markers[index].isBeat == true else { markers[index].time = moved(markers[index].time); continue }
+            // A beat belongs to its music, wherever that goes.
+            guard let song = songs.last(where: { $0.start <= markers[index].time + 0.01 }), song.start > 0.05 else { continue }
+            markers[index].time += moved(song.start) - song.start
+        }
         // Music from the first frame on stays; what starts later belongs to its scene.
-        for index in audioClips.indices where !audioClips[index].lane.isBed || audioClips[index].start > 0.05 {
-            audioClips[index].start = moved(audioClips[index].start)
+        for index in audioClips.indices {
+            let clip = audioClips[index]
+            if !clip.lane.isBed || clip.start > 0.05 { audioClips[index].start = moved(clip.start) }
+            // The end of a bed belongs to a scene too. Otherwise two halves would play at once.
+            if clip.lane.isBed, let length = clip.duration { audioClips[index].duration = max(0.1, moved(clip.start + length) - audioClips[index].start) }
         }
         overlays += back.compactMap(\.overlay)
         titles += back.compactMap(\.title)
@@ -336,6 +415,17 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var usedFileNames: Set<String> {
         Set(media.values.map(\.fileName) + media.values.compactMap { $0.externalAudio?.fileName })
     }
+}
+
+/// Where an insert or a text stood before a part of its scene was cut.
+struct DisplacedElement: Codable, Sendable, Equatable, Identifiable {
+    var id: UUID
+    var from: SourcePosition
+    var to: SourcePosition?
+    var length: Double
+    /// What the cut made of it. Other values mean that it was moved by hand since.
+    var start: Double
+    var duration: Double
 }
 
 /// An insert or a text that waits for its scene.

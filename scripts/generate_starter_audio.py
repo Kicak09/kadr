@@ -302,6 +302,126 @@ def cup(rng):
     return mix(*parts)
 
 
+def sweep(seconds, low, high, q, rng, peak_at=0.6, power=1.6):
+    """Filtered noise whose pitch rises to a peak and falls again: the body of every whoosh."""
+    count = int(seconds * RATE)
+    x = noise(count, rng)
+    y1 = y2 = 0.0
+    out = []
+    for i in range(count):
+        t = i / count
+        shape = (t / peak_at) ** power if t < peak_at else ((1 - t) / (1 - peak_at)) ** power
+        f = 2 * math.sin(math.pi * min(low * (high / low) ** shape, RATE / 7) / RATE)
+        y1 += f * y2
+        y2 += f * (x[i] - y1 - q * y2)
+        out.append(y2 * shape)
+    return out
+
+
+def boom(seconds, hz, drop, tau):
+    """Falling sine: the weight below a hit."""
+    phase, out = 0.0, []
+    for i, e in enumerate(decay(seconds, tau, 0.003)):
+        phase += TAU * hz * (1 + drop * math.exp(-i / RATE / 0.045)) / RATE
+        out.append(math.tanh(1.6 * math.sin(phase)) * e)
+    return out
+
+
+def swipe(rng): return sweep(0.28, 500, 5200, 0.7, rng, 0.45)
+def fast_whoosh(rng): return sweep(0.42, 260, 4200, 0.6, rng, 0.6, 2.2)
+def deep_whoosh(rng): return mix((sweep(0.95, 90, 1100, 0.6, rng, 0.62, 1.8), 1.0), (sweep(0.95, 60, 260, 0.5, rng, 0.62, 1.4), 0.9))
+def whip(rng): return mix((sweep(0.24, 700, 7600, 0.5, rng, 0.75, 3.0), 1.0), (shaped(noise(int(0.24 * RATE), rng), [0.0] * int(0.17 * RATE) + decay(0.07, 0.012, 0.0004)), 0.35))
+def reverse_swell(rng): return [v * (i / (1.1 * RATE)) ** 2 for i, v in enumerate(sweep(1.1, 180, 5200, 0.8, rng, 0.98, 1.2))]
+
+
+def riser(rng):
+    count = int(2.0 * RATE)
+    phase, tones = 0.0, []
+    for i in range(count):
+        t = i / count
+        phase += TAU * 140 * 2 ** (2.2 * t) / RATE
+        tones.append((math.sin(phase) + 0.4 * math.sin(2.003 * phase)) * t ** 2.2)
+    return mix((sweep(2.0, 200, 6800, 0.6, rng, 0.985, 1.3), 1.0), (tones, 0.22))
+
+
+def soft_hit(rng): return mix((boom(0.7, 62, 1.6, 0.16), 1.0), (lowpass(shaped(noise(int(0.12 * RATE), rng), decay(0.12, 0.02, 0.001)), 1800), 0.5))
+def deep_hit(rng): return mix((boom(1.6, 42, 2.4, 0.42), 1.0), (lowpass(shaped(noise(int(0.5 * RATE), rng), decay(0.5, 0.09, 0.001)), 900), 0.7))
+def drum_hit(rng): return mix((boom(0.45, 88, 1.1, 0.10), 1.0), (bandpass(shaped(noise(int(0.2 * RATE), rng), decay(0.2, 0.035, 0.0005)), 1900, 0.8), 0.6))
+def sub_drop(rng): return [math.sin(TAU * (34 * i / RATE + 62 * 0.5 * (1 - math.exp(-i / RATE / 0.5)))) * e for i, e in enumerate(decay(1.8, 0.7, 0.02))]
+
+
+def bubble(hz, seconds, rise):
+    phase, out = 0.0, []
+    envelope = decay(seconds, seconds / 4, 0.002)
+    for i, e in enumerate(envelope):
+        phase += TAU * hz * (1 + rise * i / len(envelope)) / RATE
+        out.append(math.sin(phase) * e)
+    return out
+
+
+def bubble_pop(rng): return bubble(520, 0.13, 1.6)
+def low_pop(rng): return bubble(260, 0.16, 1.1)
+
+
+def double_pop(rng):
+    out = [0.0] * int(0.30 * RATE)
+    add_at(out, bubble(470, 0.12, 1.4), 0, 0.8)
+    add_at(out, bubble(640, 0.13, 1.5), int(0.11 * RATE))
+    return out
+
+
+def notes(steps, gap, ring):
+    out = [0.0] * int((gap * (len(steps) - 1) + ring * 3) * RATE)
+    for index, note in enumerate(steps):
+        hz = 440 * 2 ** ((note - 69) / 12)
+        add_at(out, mix((tone(hz, decay(ring * 3, ring, 0.004)), 1.0), (tone(hz * 2.76, decay(ring, ring / 4, 0.002)), 0.18)), int(index * gap * RATE))
+    return out
+
+
+def success(rng): return notes((76, 81, 85), 0.09, 0.28)
+def notify(rng): return notes((81, 76), 0.13, 0.22)
+def gentle_no(rng): return lowpass(notes((62, 57), 0.15, 0.16), 1800)
+def sparkle(rng): return notes([88 + rng.choice((0, 3, 5, 7, 10, 12, 15)) for _ in range(9)], 0.055, 0.16)
+
+
+def tick(rng): return mix((bandpass(shaped(noise(int(0.05 * RATE), rng), decay(0.05, 0.004, 0.0002)), 3400, 1.4), 1.0), (tone(1900, decay(0.05, 0.006, 0.0003)), 0.4))
+
+
+def clock(rng):
+    out = [0.0] * int(2.0 * RATE)
+    for index in range(4): add_at(out, bandpass(shaped(noise(int(0.06 * RATE), rng), decay(0.06, 0.006, 0.0002)), 2600 if index % 2 else 3300, 2.0), int(index * 0.5 * RATE))
+    return out
+
+
+def counter(rng):
+    """Fast ticks for a number that runs up; they slow down like the number does."""
+    out, time = [0.0] * int(1.6 * RATE), 0.0
+    for index in range(26):
+        add_at(out, tone(2100 + index * 14, decay(0.03, 0.005, 0.0003)), int(time * RATE), 0.9)
+        time = 1.45 * (1 - (1 - (index + 1) / 26) ** 0.45)
+    return out
+
+
+def glitch(rng):
+    out = [0.0] * int(0.42 * RATE)
+    for _ in range(9):
+        length = rng.uniform(0.012, 0.045)
+        hz = rng.choice((90, 180, 740, 1480, 2960))
+        piece = [math.copysign(0.6, math.sin(TAU * hz * i / RATE)) for i in range(int(length * RATE))] if rng.random() < 0.6 else noise(int(length * RATE), rng)
+        add_at(out, piece, int(rng.uniform(0, 0.36) * RATE), rng.uniform(0.3, 0.9))
+    return highpass(out, 120)
+
+
+def rewind(rng):
+    count = int(0.8 * RATE)
+    phase, out = 0.0, []
+    for i in range(count):
+        t = i / count
+        phase += TAU * (420 + 1500 * t + 260 * math.sin(TAU * 17 * t)) / RATE
+        out.append(math.sin(phase) * 0.5 * min(1, t * 20) * min(1, (1 - t) * 14))
+    return mix((out, 0.7), (bandpass(noise(count, rng), 2400, 0.7), 0.35))
+
+
 # --- Music ---------------------------------------------------------------------------------
 
 def soft_piano(rng):
@@ -342,6 +462,28 @@ CATALOG = [
     ("sfx", "Biurko (foley)", "cup", "Odstawiony kubek", 0.55, cup),
     ("sfx", "Kamera", "shutter", "Delikatna migawka", 0.55, shutter),
     ("sfx", "Przejścia", "soft_whoosh", "Cichy whoosh", 0.55, soft_whoosh),
+    ("sfx", "Przejścia", "swipe", "Przesunięcie", 0.55, swipe),
+    ("sfx", "Przejścia", "fast_whoosh", "Szybki whoosh", 0.60, fast_whoosh),
+    ("sfx", "Przejścia", "deep_whoosh", "Głęboki whoosh", 0.65, deep_whoosh),
+    ("sfx", "Przejścia", "whip", "Smagnięcie", 0.60, whip),
+    ("sfx", "Przejścia", "reverse_swell", "Narastanie od tyłu", 0.60, reverse_swell),
+    ("sfx", "Napięcie", "riser", "Narastanie 2 s", 0.60, riser),
+    ("sfx", "Napięcie", "sub_drop", "Opadający bas", 0.80, sub_drop),
+    ("sfx", "Uderzenia", "soft_hit", "Miękkie uderzenie", 0.75, soft_hit),
+    ("sfx", "Uderzenia", "deep_hit", "Głębokie uderzenie", 0.80, deep_hit),
+    ("sfx", "Uderzenia", "drum_hit", "Krótkie uderzenie", 0.75, drum_hit),
+    ("sfx", "Interfejs", "bubble_pop", "Bąbelek", 0.60, bubble_pop),
+    ("sfx", "Interfejs", "low_pop", "Niski pop", 0.65, low_pop),
+    ("sfx", "Interfejs", "double_pop", "Podwójny pop", 0.60, double_pop),
+    ("sfx", "Interfejs", "success", "Udało się", 0.50, success),
+    ("sfx", "Interfejs", "notify", "Powiadomienie", 0.50, notify),
+    ("sfx", "Interfejs", "gentle_no", "Błąd", 0.55, gentle_no),
+    ("sfx", "Interfejs", "sparkle", "Iskierki", 0.45, sparkle),
+    ("sfx", "Interfejs", "tick", "Tyknięcie", 0.60, tick),
+    ("sfx", "Interfejs", "counter", "Rosnąca liczba", 0.50, counter),
+    ("sfx", "Interfejs", "clock", "Zegar", 0.55, clock),
+    ("sfx", "Cyfrowe", "glitch", "Zakłócenie", 0.50, glitch),
+    ("sfx", "Cyfrowe", "rewind", "Przewijanie", 0.50, rewind),
     ("music", "Spokojne", "soft_piano", "Delikatne pianino", 0.60, soft_piano),
 ]
 FOLDERS = {"ambient": "Ambient", "sfx": "SFX", "music": "Music"}

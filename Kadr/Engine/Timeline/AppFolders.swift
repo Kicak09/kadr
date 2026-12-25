@@ -7,6 +7,7 @@ enum AppFolders {
     static let media = make(documents, "Media")
     static let userFonts = make(documents, "UserFonts")
     static let userAudio = make(documents, "UserAudio")
+    static let versions = make(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], "Versions")
     static let presets = make(documents, "Presets")
     static let luts = make(documents, "LUT")
     static let packs = make(documents, "Packs")
@@ -56,6 +57,11 @@ extension MediaItem {
 }
 
 extension ProjectDocument {
+    /// Titles of sounds whose files are gone
+    var missingSounds: [String] {
+        audioClips.filter { clip in AudioLibraryManager.url(for: clip.asset).map { !FileManager.default.fileExists(atPath: $0.path) } ?? true }.map(\.asset.title)
+    }
+
     /// Recordings and pictures of the film whose files are gone
     var missingMedia: [MediaItem] {
         let used = Set(clips.map(\.mediaID) + overlays.map(\.mediaID))

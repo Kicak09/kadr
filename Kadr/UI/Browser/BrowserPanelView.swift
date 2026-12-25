@@ -59,7 +59,7 @@ private struct GalleryUpdater: View {
         guard !state.preview.isPlaying else { return nil }
         let position = state.edl.source(at: state.preview.currentTime)
         guard let item = position.flatMap({ state.document.media[$0.mediaID] }) ?? state.currentVideo else { return nil }
-        return Request(frame: .init(file: item.fileName, second: Int(position?.time ?? 0), isImage: item.kind == .image), recipes: state.recipes.map(\.id), packs: (state.packs + (state.browserTab == .packs ? [state.openPack].compactMap(\.self) : [])).map { "\($0.id)-\($0.version)" })
+        return Request(frame: .init(file: item.fileName, second: Int(position?.time ?? 0), isImage: item.kind == .image, isLog: item.isLog == true), recipes: state.recipes.map(\.id), packs: (state.packs + (state.browserTab == .packs ? [state.openPack].compactMap(\.self) : [])).map { "\($0.id)-\($0.version)" })
     }
 }
 
@@ -197,6 +197,8 @@ private struct MediaBrowser: View {
     @State private var isPickingFiles = false
     @State private var relinked: UUID?
     @State private var isRelinking: UUID?
+    @State private var picksRelink = false
+    @State private var relinkPhoto: PhotosPickerItem?
     private let cache = TimelineMediaCache.shared
 
     var body: some View {
@@ -225,6 +227,11 @@ private struct MediaBrowser: View {
         .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: [.movie, .image], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { state.importFiles(urls, to: .library) }
         }
+        .photosPicker(isPresented: $picksRelink, selection: $relinkPhoto, matching: .any(of: [.videos, .images]), preferredItemEncoding: .current)
+        .onChange(of: relinkPhoto) { _, photo in
+            if let photo, let id = isRelinking { state.relink(id, to: photo) }
+            relinkPhoto = nil
+        }
         // Two pickers on one view hide each other, so the second one sits on the background.
         .background {
             Color.clear.fileImporter(isPresented: Binding(get: { relinked != nil }, set: { if !$0 { isRelinking = relinked; relinked = nil } }), allowedContentTypes: [.movie, .image]) { result in
@@ -236,7 +243,10 @@ private struct MediaBrowser: View {
     private func card(_ item: MediaItem) -> some View {
         let isMissing = item.isMissing
         return Menu {
-            if isMissing { Button(L.Browser.relink, systemImage: "questionmark.folder") { relinked = item.id } }
+            if isMissing {
+                Button(L.Browser.relink + ": " + L.Common.fromPhotos, systemImage: "photo.on.rectangle") { isRelinking = item.id; picksRelink = true }
+                Button(L.Browser.relink + ": " + L.Common.fromFiles, systemImage: "questionmark.folder") { relinked = item.id }
+            }
             if item.kind == .video { Button(L.Browser.toMain, systemImage: "film") { state.placeMedia(item.id, at: .mainTrack) } }
             Button(L.Browser.toOverlay, systemImage: "rectangle.on.rectangle") { state.placeMedia(item.id, at: .overlay) }.disabled(state.document.clips.isEmpty)
         } label: {

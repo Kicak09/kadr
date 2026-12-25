@@ -29,10 +29,10 @@ Na Macu: `brew install xcodegen && xcodegen generate && open Kadr.xcodeproj`.
 
 ## Pierwsza rolka
 
-1. **Rolka → Szablon rolki**: wybierz przepis, wrzuć ujęcia do slotów, naciśnij „Zbuduj podgląd”.
+1. **Rolka → Szablon rolki**: wybierz przepis, wrzuć ujęcia na miejsca, naciśnij „Zbuduj podgląd”.
 2. **Tekst**: „Generuj napisy” albo „Wgraj lub wklej”. Wybierz „Wytnij” i dotknij słowa albo „Zakres” i wskaż pierwsze i ostatnie słowo. Domyślnie dotknięcie poprawia słowo.
 3. **Kolor**: wybierz filtr albo „Dobierz filtr sam”. Ujęcie, które odstaje, zaznacz i naciśnij „Dopasuj do sąsiedniego ujęcia”.
-4. **Eksport**: HEVC lub H.264, 1080p lub 4K, napisy `.srt` / `.vtt`, lista cięć `.fcpxml`, rozdziały do opisu na YouTube.
+4. **Eksport**: HEVC, H.264 lub ProRes, 1080p lub 4K, kilka filmów naraz, napisy `.srt` / `.vtt`, lista cięć `.fcpxml`, rozdziały do opisu na YouTube.
 
 ## Co jeszcze potrafi
 
@@ -41,8 +41,14 @@ Na Macu: `brew install xcodegen && xcodegen generate && open Kadr.xcodeproj`.
 - **Ruch** (po zaznaczeniu klipu): tempo z krzywą, klatki kluczowe, stabilizacja, wycinanie osoby, zielony ekran, tło pod spodem.
 - **Przyklej do obiektu**: tytuł lub nakładka podąża za tym, co obrysujesz palcem w podglądzie.
 - **Dźwięk → Lektor**: nagrywa komentarz mikrofonem, gdy film gra bez dźwięku, albo dodaje gotowy plik.
-- **Zaznaczone ujęcie**: inny fragment tego samego nagrania, zamiana nagrania, osobna korekta koloru.
+- **Tekst → Nakładka**: wskaż pierwsze i ostatnie słowo, a wybrane zdjęcie lub film pokaże się dokładnie nad nimi.
+- **Zaznaczone ujęcie lub nakładka**: inny fragment tego samego nagrania, zamiana, krawędzie co do klatki, osobna korekta koloru.
+- **Pasek całego filmu** pod osią czasu: przeskakuje w dowolne miejsce długiego nagrania.
+- **Apple Log**: Kadr sam zamienia go na zwykłe kolory.
+- **Wersje z poprzednich dni**: przytrzymaj projekt na liście. Kadr trzyma siedem ostatnich dni pracy.
 - **Dźwięk → Izolacja głosu**: oddziela mowę od ulicy, wentylatora i pogłosu.
+
+W aplikacji jest 39 krótkich efektów dźwiękowych: przejścia, uderzenia, narastania i dźwięki interfejsu.
 
 Skróty: Spacja odtwarza, `S` dzieli, `X` lub Backspace usuwa, `M` stawia znacznik, `⌘Z` / `⇧⌘Z` cofa i ponawia.
 Na osi czasu palec przewija 1:1, a Apple Pencil cztery razy wolniej, klatka po klatce.

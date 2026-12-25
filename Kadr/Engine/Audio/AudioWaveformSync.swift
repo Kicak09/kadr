@@ -43,6 +43,26 @@ enum AudioWaveformSync {
         return SyncResult(offset: (Double(best.lag) + shift) * camera.hop, confidence: min(1, best.value))
     }
 
+    /// Two clocks never run equally fast. Over an hour that is a tenth of a second, seen on the lips.
+    /// - Returns: offset at the start of the camera file and the drift per second, `nil` when it cannot be told
+    static func drift(camera: EnergyEnvelope, external: EnergyEnvelope, offset: Double) -> (offset: Double, drift: Double)? {
+        guard camera.duration > 300 else { return nil }
+        let window = min(180, camera.duration / 3)
+        func measure(from start: Double) -> Double? {
+            let near = max(0, start + offset - 1)
+            guard let part = camera.window(start, window), let other = external.window(near, window + 2),
+                  let result = align(camera: part, external: other, minimumOverlap: window * 0.8), result.confidence > 0.5 else { return nil }
+            return result.offset + near - start
+        }
+        let last = min(camera.duration, external.duration - offset) - window
+        guard last > window, let first = measure(from: max(0, -offset)), let second = measure(from: last) else { return nil }
+        let start = max(0, -offset) + window / 2
+        let drift = (second - first) / (last + window / 2 - start)
+        // Quartz clocks differ by less than this; anything more is a wrong match.
+        guard abs(drift) < 3e-4 else { return nil }
+        return (first - drift * start, drift)
+    }
+
     /// Log energy: two microphones at different gains still look alike.
     private static func features(_ envelope: EnergyEnvelope) -> [Double] {
         let floor = pow(10, envelope.percentile(0.1) / 20)

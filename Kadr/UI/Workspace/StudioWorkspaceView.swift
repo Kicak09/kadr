@@ -161,23 +161,25 @@ private struct JobCapsule: View {
 /// Stays until the film has been saved or put away, so a finished export is never lost.
 private struct FinishedExportCapsule: View {
     @Environment(AppState.self) private var state
-    @State private var note: String?
 
     var body: some View {
-        if let file = state.finishedExport, state.sheet == nil {
+        if state.showsFinished, state.sheet == nil, let file = state.finished.first {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(L.Export.ready).font(.subheadline.weight(.medium))
-                    Text(note ?? file.lastPathComponent).font(.caption).foregroundStyle(StudioTheme.secondary).lineLimit(1)
+                    Text(note(file)).font(.caption).foregroundStyle(file.problem == nil ? StudioTheme.secondary : StudioTheme.danger).lineLimit(2)
                 }
-                if file.pathExtension == "mp4" || file.pathExtension == "mov" {
-                    Button(L.Export.saveToPhotos) { Task { note = await PhotoSaver.store(file) } }.buttonStyle(.studioPrimary)
-                }
-                ShareLink(item: file) { Text(L.Common.share) }.buttonStyle(.studio)
-                Button { (state.finishedExport, note) = (nil, nil) } label: { Image(systemName: "xmark") }.buttonStyle(.tool).accessibilityLabel(L.Export.dismiss)
+                if file.isFilm, !file.isSaved { Button(L.Export.saveToPhotos) { Task { await state.storeInPhotos(file.id) } }.buttonStyle(.studioPrimary) }
+                ShareLink(item: file.url) { Text(L.Common.share) }.buttonStyle(.studio)
+                Button { state.showsFinished = false } label: { Image(systemName: "xmark") }.buttonStyle(.tool).accessibilityLabel(L.Export.dismiss)
             }
             .capsulePanel()
         }
+    }
+
+    private func note(_ file: FinishedFile) -> String {
+        let name = file.problem ?? (file.isSaved ? L.Export.savedToPhotos : file.url.lastPathComponent)
+        return state.finished.count > 1 ? name + ", " + L.Export.more(state.finished.count - 1) : name
     }
 }
 

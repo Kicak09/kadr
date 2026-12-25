@@ -140,8 +140,24 @@ struct LoopPass: Sendable, Equatable {
 
 enum LoopPlanner {
     /// Overlapping passes with a soft crossfade. A sound that is not looped gives one pass.
+    /// - Parameter loopStart: where later passes begin. The second half of a divided loop starts in the middle of a pass.
     static func passes(start: Double, end: Double, sourceStart: Double, sourceDuration: Double,
-                       loops: Bool, crossfade: Double = 1.5) -> [LoopPass] {
+                       loops: Bool, loopStart: Double? = nil, crossfade: Double = 1.5) -> [LoopPass] {
+        if loops, let loopStart, sourceStart > loopStart {
+            let length = sourceDuration - loopStart
+            guard length > 0.02, end > start else { return [] }
+            let period = length - min(crossfade, length * 0.3)
+            let inside = (sourceStart - loopStart).truncatingRemainder(dividingBy: period)
+            let whole = passes(start: start - inside, end: end, sourceStart: loopStart, sourceDuration: sourceDuration, loops: true, crossfade: crossfade)
+            return whole.compactMap { pass in
+                let skipped = max(0, start - pass.start)
+                guard pass.duration - skipped > 0.01 else { return nil }
+                var pass = pass
+                if skipped > 0 { (pass.start, pass.sourceStart, pass.duration, pass.fadeIn) = (start, pass.sourceStart + skipped, pass.duration - skipped, 0) }
+                pass.fadeOut = min(pass.fadeOut, pass.duration)
+                return pass
+            }
+        }
         let usable = sourceDuration - sourceStart
         guard end > start, usable > 0.02 else { return [] }
         guard loops, usable < end - start else {

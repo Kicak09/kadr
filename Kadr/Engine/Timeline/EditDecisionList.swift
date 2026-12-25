@@ -44,6 +44,8 @@ struct SourcePosition: Codable, Sendable, Equatable {
 struct EditDecisionList: Sendable, Equatable {
     /// Leftovers shorter than this would only flicker.
     static let minimumSegment = 0.08
+    /// The rest of two shortened pauses with nothing said in it is a flash, not a shot.
+    static let minimumSilentPiece = 0.3
     /// Click-free fade at hard audio cuts.
     static let declick = 0.010
 
@@ -56,9 +58,12 @@ struct EditDecisionList: Sendable, Equatable {
         var result: [TimelineSegment] = []
         for clip in clips {
             guard let item = media[clip.mediaID] else { continue }
-            let kept = clip.sourceRange
-                .subtracting(item.effectiveCuts)
-                .filter { $0.duration >= Self.minimumSegment }
+            let pieces = clip.sourceRange.subtracting(item.effectiveCuts)
+            let kept = pieces.enumerated().filter { index, span in
+                guard span.duration >= Self.minimumSegment else { return false }
+                guard span.duration < Self.minimumSilentPiece, index > 0, index < pieces.count - 1, !item.transcript.isEmpty else { return true }
+                return item.transcript.contains { !$0.isCut && min($0.end, span.end) - max($0.start, span.start) > 0.03 }
+            }.map(\.element)
             for (offset, span) in kept.enumerated() {
                 var transition = ClipTransition(kind: .cut, duration: 0)
                 var start = result.last?.end ?? 0

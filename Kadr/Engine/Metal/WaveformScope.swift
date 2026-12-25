@@ -57,7 +57,8 @@ final class WaveformScope {
             for column in 0..<columns {
                 let index = y * rowBytes + column * width / columns * 4
                 let luma = channel.map { Int(bytes[index + $0]) } ?? (Int(bytes[index]) * 18 + Int(bytes[index + 1]) * 183 + Int(bytes[index + 2]) * 55) >> 8
-                counts[(levels - 1 - luma * (levels - 1) / 255) * columns + column] += 1
+                // White of a recording lands at 250, so everything from 248 on counts as blown out.
+                counts[(levels - 1 - min(luma, 248) * (levels - 1) / 248) * columns + column] += 1
             }
         }
         return counts

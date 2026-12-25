@@ -69,6 +69,7 @@ struct SoundBrowser: View {
 struct SoundRow: View {
     let sound: LibrarySound
     @Environment(AppState.self) private var state
+    @State private var asks = false
 
     var body: some View {
         let library = state.audioLibrary
@@ -98,7 +99,10 @@ struct SoundRow: View {
         .frame(height: 44)
         .overlay(alignment: .bottom) { StudioTheme.separator.frame(height: 1) }
         .contextMenu {
-            if sound.asset.origin == .user { Button(L.Common.delete, systemImage: "trash", role: .destructive) { library.delete(sound) } }
+            if sound.asset.origin == .user { Button(L.Common.delete, systemImage: "trash", role: .destructive) { asks = true } }
+        }
+        .confirmationDialog(L.Audio.deleteQuestion(sound.asset.title), isPresented: $asks, titleVisibility: .visible) {
+            Button(L.Common.delete, role: .destructive) { library.delete(sound) }
         }
     }
 }

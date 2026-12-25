@@ -47,7 +47,8 @@ enum MediaImporter {
 
         let entry = try await MediaAssetCache.shared.entry(for: url)
         guard let track = entry.video else { throw KadrError.noVideoTrack }
-        let (descriptions, rate) = try await track.load(.formatDescriptions, .nominalFrameRate)
+        let (descriptions, average, shortest) = try await track.load(.formatDescriptions, .nominalFrameRate, .minFrameDuration)
+        let rate = FrameRate.of(average: Double(average), shortestFrame: shortest.isValid ? shortest.seconds : 0)
         var format = SourceColorFormat.sdr
         var isLog = false
         if let description = descriptions.first {
@@ -60,7 +61,7 @@ enum MediaImporter {
         let auxiliary = try await entry.asset.loadTracks(withMediaType: AVMediaType(rawValue: "auxv"))
         let size = entry.geometry.displayedSize
         return MediaItem(kind: .video, fileName: url.lastPathComponent, title: title, duration: entry.duration,
-                         width: size.width, height: size.height, frameRate: Double(rate), colorFormat: format,
+                         width: size.width, height: size.height, frameRate: rate, colorFormat: format,
                          isCinematic: videoTracks.count > 1 || !auxiliary.isEmpty, isLog: isLog ? true : nil, hasAudio: entry.audio != nil)
     }
 }

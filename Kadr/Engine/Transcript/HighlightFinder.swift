@@ -139,7 +139,7 @@ enum HighlightFinder {
             if (4...14).contains(tokens.count) { hook += 0.1 }
             if envelope != nil, level - usual > 1.5 { hook += 0.1; reasons.insert(.lively) }
 
-            let fillers = tokens.filter { FillerDetector.defaultPolishFillers.contains($0) }.count.asDouble
+            let fillers = tokens.filter { (FillerDetector.defaultPolishFillers + FillerDetector.phrases).contains($0) }.count.asDouble
             let pace = tokens.count.asDouble / max(phrase.end - phrase.start, 0.3)
             let topics = Set(tokens.filter { $0.count >= 5 && !common.contains($0) }.map { String($0.prefix(5)) })
             var value = 0.35 + min(topics.count.asDouble / max(tokens.count.asDouble, 1), 0.5) * 0.7

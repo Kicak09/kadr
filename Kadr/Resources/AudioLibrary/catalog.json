@@ -1526,5 +1526,194 @@
     "category": "Przejścia",
     "license": "CC0-1.0",
     "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "swipe",
+    "file": "SFX/swipe.wav",
+    "title": "Przesunięcie",
+    "kind": "sfx",
+    "category": "Przejścia",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "fast_whoosh",
+    "file": "SFX/fast_whoosh.wav",
+    "title": "Szybki whoosh",
+    "kind": "sfx",
+    "category": "Przejścia",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "deep_whoosh",
+    "file": "SFX/deep_whoosh.wav",
+    "title": "Głęboki whoosh",
+    "kind": "sfx",
+    "category": "Przejścia",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "whip",
+    "file": "SFX/whip.wav",
+    "title": "Smagnięcie",
+    "kind": "sfx",
+    "category": "Przejścia",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "reverse_swell",
+    "file": "SFX/reverse_swell.wav",
+    "title": "Narastanie od tyłu",
+    "kind": "sfx",
+    "category": "Przejścia",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "riser",
+    "file": "SFX/riser.wav",
+    "title": "Narastanie 2 s",
+    "kind": "sfx",
+    "category": "Napięcie",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "sub_drop",
+    "file": "SFX/sub_drop.wav",
+    "title": "Opadający bas",
+    "kind": "sfx",
+    "category": "Napięcie",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "soft_hit",
+    "file": "SFX/soft_hit.wav",
+    "title": "Miękkie uderzenie",
+    "kind": "sfx",
+    "category": "Uderzenia",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "deep_hit",
+    "file": "SFX/deep_hit.wav",
+    "title": "Głębokie uderzenie",
+    "kind": "sfx",
+    "category": "Uderzenia",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "drum_hit",
+    "file": "SFX/drum_hit.wav",
+    "title": "Krótkie uderzenie",
+    "kind": "sfx",
+    "category": "Uderzenia",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "bubble_pop",
+    "file": "SFX/bubble_pop.wav",
+    "title": "Bąbelek",
+    "kind": "sfx",
+    "category": "Interfejs",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "low_pop",
+    "file": "SFX/low_pop.wav",
+    "title": "Niski pop",
+    "kind": "sfx",
+    "category": "Interfejs",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "double_pop",
+    "file": "SFX/double_pop.wav",
+    "title": "Podwójny pop",
+    "kind": "sfx",
+    "category": "Interfejs",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "success",
+    "file": "SFX/success.wav",
+    "title": "Udało się",
+    "kind": "sfx",
+    "category": "Interfejs",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "notify",
+    "file": "SFX/notify.wav",
+    "title": "Powiadomienie",
+    "kind": "sfx",
+    "category": "Interfejs",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "gentle_no",
+    "file": "SFX/gentle_no.wav",
+    "title": "Błąd",
+    "kind": "sfx",
+    "category": "Interfejs",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "sparkle",
+    "file": "SFX/sparkle.wav",
+    "title": "Iskierki",
+    "kind": "sfx",
+    "category": "Interfejs",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "tick",
+    "file": "SFX/tick.wav",
+    "title": "Tyknięcie",
+    "kind": "sfx",
+    "category": "Interfejs",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "counter",
+    "file": "SFX/counter.wav",
+    "title": "Rosnąca liczba",
+    "kind": "sfx",
+    "category": "Interfejs",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "glitch",
+    "file": "SFX/glitch.wav",
+    "title": "Zakłócenie",
+    "kind": "sfx",
+    "category": "Cyfrowe",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
+  },
+  {
+    "id": "rewind",
+    "file": "SFX/rewind.wav",
+    "title": "Przewijanie",
+    "kind": "sfx",
+    "category": "Cyfrowe",
+    "license": "CC0-1.0",
+    "source": "generate_starter_audio.py"
   }
 ]

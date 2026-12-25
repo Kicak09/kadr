@@ -16,6 +16,8 @@ enum FCPXMLExporter {
             return abs(rate - whole * 1000 / 1001) < 0.004 ? "1001/\(Int(whole) * 1000)s" : "1/\(Int(whole))s"
         }
 
+        func decibels(_ gain: Double) -> String { String(format: "%.1fdB", 20 * log10(max(gain, 0.001))) }
+
         let usedIDs = Set(edl.segments.map(\.mediaID)).union(document.overlays.map(\.mediaID))
         let media = document.media.values.filter { usedIDs.contains($0.id) }.sorted { $0.fileName < $1.fileName }
         var refs: [UUID: String] = [:]
@@ -73,6 +75,10 @@ enum FCPXMLExporter {
                 spine += "                    <transition name=\"Cross Dissolve\" offset=\"\(time(piece.start - half))\" duration=\"\(time(half * 2))\"/>\n"
             }
             var children = segment.map.isRealTime ? "" : timeMap(segment, from: Double(piece.start) / Double(rate), to: Double(piece.end) / Double(rate))
+            // The volume belongs behind the time map and in front of everything connected.
+            if let volume = document.clips.first(where: { $0.id == segment.clipID })?.volume, abs(volume - 1) > 0.01, item.hasAudio {
+                children += "                        <adjust-volume amount=\"\(decibels(volume))\"/>\n"
+            }
             let isLastPiece = index == pieces.count - 1
             for overlay in document.overlays {
                 let start = frames(overlay.start)
@@ -81,13 +87,16 @@ enum FCPXMLExporter {
                 // Offsets of connected clips are in the time of the parent's source.
                 let offset = piece.source + start - piece.start
                 let tag = overlayItem.kind == .image ? "video" : "asset-clip"
+                // Inserts are silent here, so they have to be silent there.
+                let sound = !overlayItem.hasAudio ? "/>" : overlay.volume <= 0 ? " srcEnable=\"video\"/>" : "><adjust-volume amount=\"\(decibels(overlay.volume))\"/></asset-clip>"
                 let sourceStart = overlayItem.kind == .image ? 0 : frames(overlay.sourceStart)
-                children += "                        <\(tag) ref=\"\(overlayRef)\" lane=\"1\" offset=\"\(time(offset))\" name=\"\(escape(overlayItem.title))\" start=\"\(time(sourceStart))\" duration=\"\(time(max(1, frames(overlay.duration))))\"/>\n"
+                children += "                        <\(tag) ref=\"\(overlayRef)\" lane=\"1\" offset=\"\(time(offset))\" name=\"\(escape(overlayItem.title))\" start=\"\(time(sourceStart))\" duration=\"\(time(max(1, frames(overlay.duration))))\"\(sound)\n"
             }
             // Voice from the separate recorder, in place of the camera sound
             let recorder = item.externalAudio.flatMap { link in soundRefs[link.fileName].map { (ref: $0, link: link) } }
             if let recorder, segment.map.isRealTime {
-                let from = segment.map.source(at: Double(piece.start) / Double(rate) - segment.start) + recorder.link.offset
+                let from = segment.map.source(at: Double(piece.start) / Double(rate) - segment.start)
+                    + recorder.link.offset(at: segment.map.source(at: Double(piece.start) / Double(rate) - segment.start))
                 if from >= 0 {
                     children += "                        <asset-clip ref=\"\(recorder.ref)\" lane=\"-1\" offset=\"\(time(piece.source))\" name=\"\(escape(recorder.link.fileName))\" start=\"\(time(frames(from)))\" duration=\"\(time(piece.end - piece.start))\" audioRole=\"dialogue\"/>\n"
                 }
@@ -96,13 +105,12 @@ enum FCPXMLExporter {
                 guard let sound = soundRefs[clip.asset.exportName] else { continue }
                 let end = min(clip.duration.map { clip.start + $0 } ?? edl.duration, edl.duration)
                 let (lane, role) = clip.lane.exportRole
-                let gain = String(format: "%.1f", 20 * log10(max(clip.volume, 0.001)))
                 // A loop is written out as its passes.
-                for pass in LoopPlanner.passes(start: clip.start, end: end, sourceStart: clip.sourceStart, sourceDuration: soundLength(clip.asset.exportName) ?? 86_400, loops: clip.loops) {
+                for pass in LoopPlanner.passes(start: clip.start, end: end, sourceStart: clip.sourceStart, sourceDuration: soundLength(clip.asset.exportName) ?? 86_400, loops: clip.loops, loopStart: clip.loopStart) {
                     let start = frames(pass.start)
                     guard start >= piece.start, start < piece.end else { continue }
                     children += "                        <asset-clip ref=\"\(sound)\" lane=\"\(lane)\" offset=\"\(time(piece.source + start - piece.start))\" name=\"\(escape(clip.asset.title))\" start=\"\(time(frames(pass.sourceStart)))\" duration=\"\(time(max(1, frames(pass.duration))))\" audioRole=\"\(role)\">\n"
-                        + "                            <adjust-volume amount=\"\(gain)dB\"/>\n                        </asset-clip>\n"
+                        + "                            <adjust-volume amount=\"\(decibels(clip.volume))\"/>\n                        </asset-clip>\n"
                 }
             }
             for marker in document.markers {

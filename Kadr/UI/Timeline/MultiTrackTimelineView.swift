@@ -6,6 +6,7 @@ struct MultiTrackTimelineView: View {
     @State private var pinchStart = 60.0
     @State private var drag: DragState?
     @State private var lift: Lifted?
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
 
     /// A shot in the hand on its way to a new place. The whole film is in view meanwhile.
     private struct Lifted {
@@ -46,15 +47,13 @@ struct MultiTrackTimelineView: View {
                         onLift: { phase in lift(phase, layout, bars) })
                     if let lift { liftedShot(lift, layout, bars) }
                     TimelineHeaders(layout: layout)
+                    if isVoiceOverOn { spokenBars(bars, layout) }
                 }
                 .clipped()
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(L.Bar.timeline)
-                .accessibilityValue(TimeFormat.short(state.preview.currentTime))
-                .accessibilityAdjustableAction { direction in
-                    state.preview.seek(to: state.preview.currentTime + (direction == .increment ? 1 : -1))
-                }
             }
+            TimelineOverview()
         }
     }
 
@@ -64,6 +63,38 @@ struct MultiTrackTimelineView: View {
     private func audioLength(_ clip: AudioClip) -> Double {
         let count = cache.waveform(AudioLibraryManager.url(for: clip.asset)).count
         return count == 0 ? 1 : max(0.1, Double(count) * 0.01 - clip.sourceStart)
+    }
+
+    // MARK: VoiceOver
+
+    /// The bars are drawn, so VoiceOver gets an element for each one, and the ruler moves the film.
+    private func spokenBars(_ bars: [TimelineBar], _ layout: TimelineLayout) -> some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear.frame(width: layout.size.width, height: TimelineLayout.rulerHeight)
+                .accessibilityElement()
+                .accessibilityLabel(L.Bar.timeline)
+                .accessibilityValue(TimeFormat.short(state.preview.currentTime))
+                .accessibilityAdjustableAction { state.preview.seek(to: state.preview.currentTime + ($0 == .increment ? 1 : -1)) }
+            ForEach(bars.filter { $0.end > layout.visible.start && $0.start < layout.visible.end }) { bar in
+                let rect = layout.rect(bar)
+                Color.clear.frame(width: max(30, rect.width), height: rect.height).offset(x: rect.minX, y: rect.minY)
+                    .accessibilityElement()
+                    .accessibilityLabel("\(bar.lane.title): \(bar.title)")
+                    .accessibilityValue(L.Timeline.position(TimeFormat.short(bar.start), TimeFormat.short(bar.end)))
+                    .accessibilityAddTraits(bar.selection == state.selection ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAction { state.selection = bar.selection; state.preview.seek(to: bar.start) }
+                    .accessibilityAction(named: L.Timeline.moveLeft) { nudge(bar, by: -1) }
+                    .accessibilityAction(named: L.Timeline.moveRight) { nudge(bar, by: 1) }
+                    .accessibilityAction(named: L.Common.delete) { state.selection = bar.selection; state.deleteSelection() }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// A shot changes places, everything else moves by half a second.
+    private func nudge(_ bar: TimelineBar, by step: Int) {
+        if case .clip(let id) = bar.selection { state.moveClip(id, by: step); return }
+        move(bar, by: Double(step) * 0.5, DragState(kind: .move(bar), startTime: state.preview.currentTime, base: state.document))
     }
 
     // MARK: Moving a shot
@@ -261,6 +292,44 @@ extension Array where Element: Identifiable {
     mutating func update(_ id: Element.ID, _ change: (inout Element) -> Void) {
         guard let index = firstIndex(where: { $0.id == id }) else { return }
         change(&self[index])
+    }
+}
+
+/// The whole film in one thin strip. A finger on it goes to any place at once, however long the film is.
+private struct TimelineOverview: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        let edl = state.edl
+        let length = max(edl.duration, 0.1)
+        let time = state.preview.currentTime
+        let inserts = state.document.overlays.map { TimeSpan(start: $0.start, end: $0.end) }
+        let window = 500 / state.pointsPerSecond
+        GeometryReader { proxy in
+            Canvas { context, size in
+                let scale = size.width / length
+                for (index, segment) in edl.segments.enumerated() {
+                    let rect = CGRect(x: segment.start * scale, y: 7, width: max(1, (segment.end - segment.start) * scale - 0.5), height: size.height - 10)
+                    context.fill(Path(rect), with: .color(index.isMultiple(of: 2) ? StudioTheme.raised : StudioTheme.secondary.opacity(0.35)))
+                }
+                for insert in inserts { context.fill(Path(CGRect(x: insert.start * scale, y: 3, width: max(2, insert.duration * scale), height: 3)), with: .color(StudioTheme.secondary)) }
+                let shown = CGRect(x: max(0, (time - window) * scale), y: 1, width: min(size.width, 2 * window * scale), height: size.height - 2)
+                context.stroke(Path(shown), with: .color(StudioTheme.text.opacity(0.35)), lineWidth: 1)
+                context.fill(Path(CGRect(x: min(time * scale, size.width - 2), y: 0, width: 2, height: size.height)), with: .color(StudioTheme.accent))
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                if state.preview.isPlaying { state.preview.pause() }
+                state.preview.seek(to: min(max(0, value.location.x / max(proxy.size.width, 1)), 1) * edl.duration)
+            })
+        }
+        .frame(height: 26)
+        .background(StudioTheme.bar)
+        .overlay(alignment: .top) { StudioTheme.separator.frame(height: 1) }
+        .accessibilityElement()
+        .accessibilityLabel(L.Timeline.overview)
+        .accessibilityValue(TimeFormat.short(time))
+        .accessibilityAdjustableAction { state.preview.seek(to: time + ($0 == .increment ? 10 : -10)) }
     }
 }
 

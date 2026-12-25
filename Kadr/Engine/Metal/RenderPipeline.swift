@@ -226,11 +226,7 @@ final class RenderPipeline {
         }
         var uniforms = color.uniforms(uv: uv, mirror: mirror)
         uniforms.opacity = Float(opacity)
-        if let correction, correction != ClipColor() {
-            uniforms.isCorrected = 1
-            uniforms.clipSaturation = Float(correction.saturation)
-            uniforms.correction = SIMD4(Float(correction.exposure), Float(correction.temperature), Float(correction.tint), Float(correction.contrast))
-        }
+        uniforms.correct(correction)
         uniforms.steadyMatrix = SIMD4(Float(steady.a), Float(steady.b), Float(steady.c), Float(steady.d))
         uniforms.steadyOffset = SIMD2(Float(steady.tx), Float(steady.ty))
         uniforms.limits = SIMD4(Float(limits.left), Float(limits.top), Float(limits.right), Float(limits.bottom))
@@ -434,7 +430,7 @@ final class RenderPipeline {
             // Behind a cut-out figure the room stays where it was; behind a small picture a copy fills the canvas.
             let isRoom = segment.cutout.isActive && !segment.fitsWholeFrame
             let fill = isRoom ? uv : segment.geometry.textureTransform(aspect: aspect, fits: false, zoom: 1.15)
-            try decode(frame, uv: fill, mirror: true, into: small, encoder: encoder, retained: &retained)
+            try decode(frame, uv: fill, mirror: true, color: segment.color, isLog: segment.isLog, into: small, encoder: encoder, retained: &retained)
             for pass in [0.6, 1.2, 2.0] { small = try gaussian(small, radius: Float(pass * (0.3 + backdrop.blur * 2)) * Float(small.width) / 135, encoder: encoder) }
             behind = small
             dim = isRoom ? 1 : 0.7
@@ -516,7 +512,7 @@ final class RenderPipeline {
         if let trackID = overlay.trackID {
             guard let frame = sourceFrame(trackID) ?? lastFrames[trackID] else { return image }
             lastFrames[trackID] = frame
-            try decode(frame, uv: uv, mirror: true, into: content, encoder: encoder, retained: &retained)
+            try decode(frame, uv: uv, mirror: true, color: clip.color, isLog: overlay.isLog, into: content, encoder: encoder, retained: &retained)
             if clip.cutout.mode == .person {
                 let person = try personMask(frame: frame, geometry: overlay.geometry, track: trackID, segment: clip.id.hashValue, time: time, isFinal: snapshot.isFinal, encoder: encoder, retained: &retained)
                 mask = person?.texture
@@ -524,6 +520,7 @@ final class RenderPipeline {
             }
         } else if let url = overlay.imageURL, let texture = imageTexture(url) {
             var uniforms = FrameColor.rgb.uniforms(uv: uv, mirror: true)
+            uniforms.correct(clip.color)
             encoder.setBytes(&uniforms, length: MemoryLayout<KadrDecodeUniforms>.stride, index: 0)
             dispatch(.decodeFrame, [texture, texture, content], size: content, encoder: encoder)
             if clip.cutout.mode == .person, let buffer = segmenter.mask(forPicture: url), let reference = context.texture(from: buffer, format: .r8Unorm) {
@@ -721,5 +718,14 @@ struct FrameColor {
         uniforms.mirrorEdges = mirror ? 1 : 0
         uniforms.opacity = 1
         return uniforms
+    }
+}
+
+extension KadrDecodeUniforms {
+    mutating func correct(_ color: ClipColor?) {
+        guard let color, color != ClipColor() else { return }
+        isCorrected = 1
+        clipSaturation = Float(color.saturation)
+        correction = SIMD4(Float(color.exposure), Float(color.temperature), Float(color.tint), Float(color.contrast))
     }
 }

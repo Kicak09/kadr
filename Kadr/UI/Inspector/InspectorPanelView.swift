@@ -59,6 +59,7 @@ private struct SelectionInspector: View {
         case .overlay(let id):
             if let overlay = state.document.overlays.first(where: { $0.id == id }) {
                 self.overlay(overlay)
+                if overlay.animation == nil, overlay.blend == nil { InsertColorSection(clip: overlay) }
                 CutoutSection(cutout: bind(\.overlays, overlay, \.cutout), mediaID: overlay.mediaID)
             }
         case .title(let id):
@@ -116,6 +117,7 @@ private struct SelectionInspector: View {
         if !overlay.layout.isSplit { ElementAnimationSection(clip: overlay) }
         InspectorSection(title: state.document.media[overlay.mediaID]?.title ?? L.Timeline.overlays, hint: L.Timeline.overlaysHint) {
             Button { state.beginCrop() } label: { Label(L.Crop.title, systemImage: "crop").frame(maxWidth: .infinity) }.buttonStyle(.studio)
+            if overlay.animation == nil, overlay.blend == nil { InsertSource(clip: overlay) }
             MenuRow(title: L.Timeline.layout, selection: bind(\.overlays, overlay, \.layout), options: OverlayLayout.allCases, label: L.Timeline.layoutName)
             if state.document.overlays.filter({ $0.animation == nil && $0.blend == nil }).count > 1, overlay.animation == nil, overlay.blend == nil {
                 Button(L.Timeline.layoutForAll) { state.edit { $0.useLayout(of: overlay.id) } }.buttonStyle(.studio)
@@ -149,6 +151,7 @@ private struct SelectionInspector: View {
             if title.text.contains(where: \.isNumber) {
                 ToggleRow(title: L.Animation.countsUp, isOn: Binding(get: { title.countsUp == true }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.countsUp = isOn ? true : nil } } }))
             }
+            ToggleRow(title: L.Timeline.isChapter, isOn: Binding(get: { title.isChapter == true }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.isChapter = isOn ? true : nil } } }))
             MatchFilmButton()
             SaveTemplateButton(suggestion: title.text) { state.saveTemplate(title, named: $0) }
             ParameterSlider(title: L.Timeline.duration, value: bind(\.titles, title, \.duration), range: 0.5...12, format: ParameterSlider.seconds)
@@ -160,6 +163,7 @@ private struct SelectionInspector: View {
             ParameterSlider(title: L.Common.volume, value: manual(audio, \.volume), range: 0...1.5, neutral: 0.5, format: ParameterSlider.percent)
             ParameterSlider(title: L.Timeline.fadeIn, value: manual(audio, \.fadeIn), range: 0...6, neutral: 0, format: ParameterSlider.seconds)
             ParameterSlider(title: L.Timeline.fadeOut, value: manual(audio, \.fadeOut), range: 0...6, neutral: 0, format: ParameterSlider.seconds)
+            if audio.lane == .narration { Button { state.captionNarration(audio.id) } label: { Label(L.Audio.captionNarration, systemImage: "captions.bubble").frame(maxWidth: .infinity) }.buttonStyle(.studio).disabled(state.job != nil) }
             if audio.lane.isBed { ToggleRow(title: L.Timeline.loop, isOn: manual(audio, \.loops)) }
         }
     }

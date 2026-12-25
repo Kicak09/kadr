@@ -56,7 +56,7 @@ kernel void decodeFrame(texture2d<float, access::sample> plane0 [[texture(0)]],
         linear = contrastAroundGrey(linear, u.correction.w);
         linear = max(mix(float3(luminance(linear)), linear, u.clipSaturation), 0.0);
     }
-    if (u.transfer != 0) { linear = compressHDR(linear); }
+    if (u.transfer != 0) { linear = compressHDR(linear, u.transfer == 3 ? 12.0 : 1000.0 / 203.0); }
     output.write(float4(linear * alpha, alpha) * coverage, gid);
 }
 

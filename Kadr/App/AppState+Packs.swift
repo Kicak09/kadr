@@ -11,6 +11,7 @@ extension AppState {
         run(L.Packs.importing, waits: true) { _ in
             var names: [String] = []
             var isComplete = true
+            var isFull = false
             for url in urls {
                 do {
                     let pack = try await Task.detached(priority: .userInitiated) { try PackLibrary.install(url) }.value
@@ -19,13 +20,14 @@ extension AppState {
                 } catch {
                     DiagnosticLog.shared.add("ERROR", "pack: \(error)")
                     isComplete = false
+                    if (error as NSError).code == NSFileWriteOutOfSpaceError || (error as NSError).code == 28 { isFull = true }
                 }
             }
             if !names.isEmpty {
                 self.reloadPacks()
                 self.browserTab = .packs
             }
-            self.message = isComplete ? L.Packs.installed(names.joined(separator: ", ")) : L.Packs.failed
+            self.message = isComplete ? L.Packs.installed(names.joined(separator: ", ")) : isFull ? L.Jobs.reason(NSError(domain: NSPOSIXErrorDomain, code: 28)) : L.Packs.failed
         }
     }
 

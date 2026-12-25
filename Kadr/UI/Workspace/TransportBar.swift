@@ -95,6 +95,7 @@ private struct EditTools: View {
                     Button(L.Common.fromPhotos, systemImage: "photo.on.rectangle") { target = .overlay; isPickingPhotos = true }
                     Button(L.Common.fromFiles, systemImage: "folder") { target = .overlay; isPickingFiles = true }
                 }
+                Button(L.Timeline.shapes, systemImage: "arrow.up.right") { state.showBrowser(.packs) }
             } label: { ToolIcon(symbol: "rectangle.on.rectangle", name: L.Tool.overlay, isWide: isWide) }
                 .disabled(isEmpty).accessibilityLabel(L.Timeline.addOverlay)
             Button { titleText = ""; isAddingTitle = true } label: { ToolIcon(symbol: "textformat", name: L.Tool.title, isWide: isWide) }.disabled(isEmpty).accessibilityLabel(L.Timeline.addTitle)

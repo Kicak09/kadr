@@ -92,7 +92,7 @@ final class AudioMixerAndDucking {
     func add(_ clip: AudioClip, source: AVAssetTrack, sourceDuration: Double, filmDuration: Double, ducking: GainCurve) throws {
         let end = min(clip.duration.map { clip.start + $0 } ?? (clip.lane.isBed ? filmDuration : clip.start + sourceDuration), filmDuration)
         let isLooped = clip.loops && clip.lane.isBed
-        let passes = LoopPlanner.passes(start: clip.start, end: end, sourceStart: clip.sourceStart, sourceDuration: sourceDuration, loops: isLooped)
+        let passes = LoopPlanner.passes(start: clip.start, end: end, sourceStart: clip.sourceStart, sourceDuration: sourceDuration, loops: isLooped, loopStart: clip.loopStart)
         guard let last = passes.last else { return }
         let envelope = GainCurve.fades(start: clip.start, end: last.start + last.duration, fadeIn: clip.fadeIn, fadeOut: clip.fadeOut, volume: clip.volume)
         for pass in passes {

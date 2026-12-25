@@ -143,6 +143,8 @@ struct TitleClip: Codable, Sendable, Equatable, Identifiable {
     var loop: ElementLoop?
     /// The number in the text runs up from zero.
     var countsUp: Bool?
+    /// Begins a chapter in the description on YouTube
+    var isChapter: Bool?
     /// Placed by a film template; the next one replaces it.
     var isFromTemplate: Bool?
 

@@ -9,7 +9,7 @@ extension AppState {
             let source = TranscriptEngine.audioSource(of: item)
             // Without usable sound the words alone decide.
             var envelope = item.hasAudio || item.externalAudio != nil ? try? await AudioAnalyzer.shared.envelope(of: source.url) : nil
-            if source.offset != 0 { envelope = nil }
+            if item.externalAudio != nil { envelope = nil }
             let loudness = envelope
             let found = await Task.detached { HighlightFinder.find(in: item.transcript, cuts: item.effectiveCuts, envelope: loudness, length: length) }.value
             completion(found)
@@ -90,9 +90,13 @@ extension ProjectDocument {
         reel.overlays = []
         reel.titles = []
         reel.markers = []
+        (reel.parked, reel.displaced) = (nil, nil)
         reel.captionsVisible = true
-        reel.audioClips.removeAll { $0.lane == .sfx }
+        // One music and one ambience go along. A commentary was spoken for another place.
+        let bed = [AudioLane.music, .ambient].compactMap { lane in reel.audioClips.first { $0.lane == lane } }
+        reel.audioClips = bed
         for index in reel.audioClips.indices {
+            reel.audioClips[index].sourceStart = reel.audioClips[index].loopStart ?? reel.audioClips[index].sourceStart
             reel.audioClips[index].start = 0
             reel.audioClips[index].duration = nil
         }

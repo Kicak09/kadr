@@ -9,16 +9,32 @@ enum TranscriptEngine {
     }
 
     static func transcribe(_ item: MediaItem, model: WhisperModel, onText: @escaping @Sendable (String) -> Void) async throws -> [TranscriptWord] {
-        let source = audioSource(of: item)
-        let words = try await WhisperKitService.shared.transcribe(source.url, model: model, onText: onText)
-        let refined = (try? await AudioAnalyzer.shared.envelope(of: source.url)).map { WordEdges.refined(words, envelope: $0) } ?? words
-        return shifted(refined, by: -source.offset, limit: item.duration)
+        let words = place(try await listen(to: audioSource(of: item).url, model: model, onText: onText), in: item)
+        guard !words.isEmpty else { throw KadrError.noSpeech }
+        return words
+    }
+
+    /// Words in the time of the sound file.
+    static func listen(to url: URL, model: WhisperModel, onText: @escaping @Sendable (String) -> Void) async throws -> [TranscriptWord] {
+        let words = try await WhisperKitService.shared.transcribe(url, model: model, onText: onText)
+        return (try? await AudioAnalyzer.shared.envelope(of: url)).map { WordEdges.refined(words, envelope: $0) } ?? words
+    }
+
+    /// Words of a sound file on the clock of the camera, with identifiers of their own.
+    static func place(_ words: [TranscriptWord], in item: MediaItem) -> [TranscriptWord] {
+        words.compactMap { word in
+            let span = item.cameraSpan(of: TimeSpan(start: word.start, end: word.end))
+            guard min(span.end, item.duration) - max(span.start, 0) > 0.02 else { return nil }
+            var word = word
+            (word.id, word.start, word.end) = (UUID(), max(0, span.start), min(span.end, item.duration))
+            return word
+        }
     }
 
     static func importFile(_ url: URL, limit: Double) throws -> [TranscriptWord] {
         let isScoped = url.startAccessingSecurityScopedResource()
         defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
-        return shifted(try SubtitleParser.parse(Data(contentsOf: url), fileExtension: url.pathExtension), by: 0, limit: limit)
+        return clamped(try SubtitleParser.parse(Data(contentsOf: url), fileExtension: url.pathExtension), limit: limit)
     }
 
     /// Spreads pasted text over the detected speech.
@@ -27,7 +43,7 @@ enum TranscriptEngine {
         let speech = try await AudioAnalyzer.shared.speech(in: source.url)
         let words = TranscriptAligner.align(text: text, speech: speech)
         guard !words.isEmpty else { throw KadrError.noSpeech }
-        return shifted(words, by: -source.offset, limit: item.duration)
+        return place(words, in: item)
     }
 
     /// "Doprecyzuj dopasowanie": the text of the user on the clock of Whisper.
@@ -36,11 +52,11 @@ enum TranscriptEngine {
         return TranscriptAligner.refine(text: text, anchors: anchors)
     }
 
-    private static func shifted(_ words: [TranscriptWord], by offset: Double, limit: Double) -> [TranscriptWord] {
+    private static func clamped(_ words: [TranscriptWord], limit: Double) -> [TranscriptWord] {
         words.compactMap { word in
             var word = word
-            word.start = max(0, word.start + offset)
-            word.end = min(limit, word.end + offset)
+            word.start = max(0, word.start)
+            word.end = min(limit, word.end)
             return word.end > word.start ? word : nil
         }
     }

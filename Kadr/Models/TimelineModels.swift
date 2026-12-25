@@ -60,6 +60,11 @@ struct ExternalAudioLink: Codable, Sendable, Equatable {
     /// external time = camera time + offset
     var offset: Double
     var confidence: Double
+    /// Seconds by which the clock of the recorder gains on the camera, per second
+    var drift: Double?
+
+    func offset(at cameraTime: Double) -> Double { offset + (drift ?? 0) * cameraTime }
+    func cameraTime(of time: Double) -> Double { (time - offset) / (1 + (drift ?? 0)) }
 }
 
 struct ReframeKey: Codable, Sendable, Equatable {
@@ -67,6 +72,17 @@ struct ReframeKey: Codable, Sendable, Equatable {
     /// Subject centre in the displayed frame, 0...1, y down.
     var x: Double
     var y: Double
+}
+
+enum FrameRate {
+    static let common = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60]
+
+    /// A screen recording leaves out frames in which nothing moves. Its average says nothing about its motion.
+    static func of(average: Double, shortestFrame: Double) -> Double {
+        if common.contains(where: { abs($0 - average) < 0.35 }) || average > 60.5 { return average }
+        guard shortestFrame > 0.001 else { return average }
+        return 1 / shortestFrame > 45 ? 60 : 30
+    }
 }
 
 struct MediaItem: Codable, Sendable, Equatable, Identifiable {
@@ -88,10 +104,18 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
     /// Apple Log, which Kadr shows without its conversion
     var isLog: Bool?
     var hasAudio = false
+    /// Listened to, and nobody speaks
+    var hasNoSpeech: Bool?
     var transcript: [TranscriptWord] = []
     var pauseCuts: [TimeSpan] = []
     var externalAudio: ExternalAudioLink?
     var reframePath: [ReframeKey] = []
+
+    /// A span of the sound that belongs to this recording, in the time of the picture.
+    func cameraSpan(of span: TimeSpan) -> TimeSpan {
+        guard let link = externalAudio else { return span }
+        return TimeSpan(start: link.cameraTime(of: span.start), end: link.cameraTime(of: span.end))
+    }
 
     /// Everything removed from this source: cut words and shortened pauses.
     var effectiveCuts: [TimeSpan] {
@@ -205,6 +229,8 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var tint: RGBAColor?
     /// Placed by a film template; the next one replaces it.
     var isFromTemplate: Bool?
+    /// Correction of this insert alone
+    var color: ClipColor?
     var speed = ClipSpeed()
     var transform = TransformTrack()
     var cutout = Cutout()

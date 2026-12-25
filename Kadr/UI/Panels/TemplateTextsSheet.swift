@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// Name of the film and all its texts in one place, right after a template was used.
@@ -11,27 +12,50 @@ struct TemplateTextsSheet: View {
         NavigationStack {
             Form {
                 Section(L.Project.name) { TextField(L.Project.name, text: state.binding(\.name, key: "name")) }
-                Section {
+                shots
+                if !photos.isEmpty {
+                    Section(L.Templates.photos) { ForEach(photos) { TemplatePhotoRow(clip: $0) } }
+                }
+                if !titles.isEmpty { Section {
                     ForEach(titles) { title in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Text(TimeFormat.short(title.start)).font(StudioTheme.number(12)).foregroundStyle(StudioTheme.secondary).frame(width: 48, alignment: .leading)
                             TextField(title.text, text: Binding(get: { texts[title.id] ?? title.text }, set: { texts[title.id] = $0 }), axis: .vertical)
                         }
                     }
-                } footer: { Text(L.Templates.textsHint) }
+                } header: { Text(L.Templates.texts) } footer: { Text(L.Templates.textsHint) } }
                 if state.speechSources.contains(where: \.transcript.isEmpty) {
                     Section { Toggle(L.Templates.captions, isOn: $wantsCaptions) }
                 }
             }
             .scrollContentBackground(.hidden)
             .background(StudioTheme.panel)
-            .navigationTitle(L.Templates.texts)
+            .navigationTitle(L.Project.new)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L.Common.cancel) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(L.Common.done) { apply() } }
             }
         }
+    }
+
+    /// Which recording went where, and what does not fit.
+    @ViewBuilder private var shots: some View {
+        if let template = state.usedTemplate {
+            let clips = state.document.clips
+            Section(L.Templates.shotsTitle) {
+                ForEach(Array(clips.enumerated()), id: \.element.id) { index, clip in
+                    let place = template.scene(ofClip: index, count: clips.count)
+                    let scene = template.scenes.indices.contains(place) ? template.scenes[place] : nil
+                    let isRepeated = index > 0 && template.scene(ofClip: index - 1, count: clips.count) == place
+                    TemplateShotRow(clip: clip, number: index + 1, hint: scene?.hint ?? "", wanted: scene?.duration ?? 0, isRepeated: isRepeated)
+                }
+            }
+        }
+    }
+
+    private var photos: [OverlayClip] {
+        state.document.overlays.filter { $0.isFromTemplate == true && $0.animation == nil && $0.blend == nil && state.document.media[$0.mediaID]?.kind == .image }.sorted { $0.start < $1.start }
     }
 
     private var titles: [TitleClip] { state.document.titles.filter { $0.isFromTemplate == true }.sorted { $0.start < $1.start } }
@@ -48,5 +72,69 @@ struct TemplateTextsSheet: View {
         }
         dismiss()
         if wantsCaptions { state.transcribe() }
+    }
+}
+
+private struct TemplateShotRow: View {
+    let clip: VideoClip
+    let number: Int
+    let hint: String
+    let wanted: Double
+    let isRepeated: Bool
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        let item = state.document.media[clip.mediaID]
+        let length = item?.duration ?? 0
+        let isWhole = clip.sourceEnd - clip.sourceStart >= length - 0.05
+        HStack(spacing: 12) {
+            MediaPicture(item: item, time: clip.sourceStart)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(number). " + (hint.isEmpty ? L.Templates.shot(number) : hint)).font(StudioTheme.ui(14))
+                Text(TimeFormat.short(clip.map.duration)).font(StudioTheme.number(12)).foregroundStyle(StudioTheme.secondary)
+                if isRepeated { Text(L.Templates.repeated).font(.caption).foregroundStyle(StudioTheme.secondary) }
+                if wanted > 0, clip.map.duration < wanted - 0.15 {
+                    Text(L.Templates.tooShort(Self.seconds(clip.map.duration), Self.seconds(wanted))).font(.caption).foregroundStyle(StudioTheme.accent)
+                }
+            }
+            Spacer(minLength: 4)
+            if wanted > 0, !isWhole || clip.map.duration > wanted + 0.05 {
+                Toggle(L.Templates.whole, isOn: Binding(get: { isWhole }, set: { state.setWhole($0, clip.id) })).fixedSize().font(StudioTheme.ui(12))
+            }
+        }
+    }
+
+    private static func seconds(_ value: Double) -> String { String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",") }
+}
+
+private struct TemplatePhotoRow: View {
+    let clip: OverlayClip
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        HStack(spacing: 12) {
+            MediaPicture(item: state.document.media[clip.mediaID], time: 0)
+            Text(TimeFormat.short(clip.start)).font(StudioTheme.number(12)).foregroundStyle(StudioTheme.secondary)
+            Spacer()
+            ReplaceInsertButton(clip: clip)
+        }
+    }
+}
+
+/// Another photo or film in the place of an insert.
+struct ReplaceInsertButton: View {
+    let clip: OverlayClip
+    @Environment(AppState.self) private var state
+    @State private var picked: PhotosPickerItem?
+
+    var body: some View {
+        PhotosPicker(selection: $picked, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current) {
+            Label(L.Timeline.replaceInsert, systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.studio)
+        .onChange(of: picked) { _, photo in
+            if let photo { state.replaceInsert(clip.id, with: photo) }
+            picked = nil
+        }
     }
 }

@@ -67,7 +67,10 @@ struct LookParameters: Codable, Sendable, Equatable {
 
     /// Interpolates every numeric parameter from neutral (0) to this look (1).
     func scaled(_ amount: Double) -> LookParameters {
-        LookParameters.neutral.mixed(with: self, amount: amount)
+        var result = LookParameters.neutral.mixed(with: self, amount: amount)
+        // The table fades from nothing, not from its own full strength.
+        if lutFileName != nil { result.lutMix = lutMix * min(max(amount, 0), 1) }
+        return result
     }
 
     func mixed(with other: LookParameters, amount: Double) -> LookParameters {

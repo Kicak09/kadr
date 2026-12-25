@@ -11,7 +11,7 @@ actor AudioMasteringEngine {
     static func targetURL(for source: URL, preset: VoicePreset, settings: MasteringSettings) -> URL {
         let parameters = [settings.highPassHz, settings.deEss, settings.compressorThresholdDB, settings.compressorRatio, settings.presenceDB,
                           settings.noiseReduction, settings.targetLUFS, settings.ceilingDB, settings.isolation.amount].map { String(format: "%.3f", $0) }.joined(separator: "_")
-        let key = AudioAnalyzer.cacheKey(source, "voice3|\(channels(for: preset))|\(parameters)")
+        let key = AudioAnalyzer.cacheKey(source, "voice4|\(channels(for: preset))|\(parameters)")
         return AppFolders.audioCache.appendingPathComponent(key + ".caf")
     }
 
@@ -32,8 +32,9 @@ actor AudioMasteringEngine {
             // Pass 1: the noise floor comes from the shared envelope.
             let envelope = try await AudioAnalyzer.shared.envelope(of: source)
             var noiseFloor = pow(10, envelope.percentile(0.1) / 20)
+            let speech = (try? await AudioAnalyzer.shared.speech(in: source)) ?? []
             // Speech arrives at one level first, because de-esser and compressor work with fixed thresholds.
-            let before = pow(10, min(max(-20 - envelope.percentile(0.8), -12), 24) / 20)
+            let before = pow(10, min(max(-20 - envelope.percentile(0.7, in: speech), -12), 24) / 20)
             var input = source
             // A voice with an instrument is music: isolation would remove the guitar.
             if settings.isolation.amount > 0, preset != .vocalGuitar {

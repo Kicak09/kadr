@@ -27,6 +27,8 @@ struct AudioClip: Codable, Sendable, Equatable, Identifiable {
     /// `nil` = until the end of the film (looped ambient and music).
     var duration: Double?
     var sourceStart: Double = 0
+    /// Start of the repeated part, when the sound itself begins inside of a repetition
+    var loopStart: Double?
     /// Linear gain.
     var volume: Double = 0.5
     var fadeIn: Double = 0
@@ -36,6 +38,8 @@ struct AudioClip: Codable, Sendable, Equatable, Identifiable {
     var isAutomatic = false
     /// Placed by a film template; the next one replaces it.
     var isFromTemplate: Bool?
+    /// Words of a commentary, in the time of its file
+    var transcript: [TranscriptWord]?
 }
 
 struct DuckingSettings: Codable, Sendable, Equatable {

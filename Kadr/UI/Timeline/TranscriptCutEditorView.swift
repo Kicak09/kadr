@@ -1,8 +1,9 @@
+import PhotosUI
 import SwiftUI
 
 /// Text-based editing: tap or drag across words to remove them from the film.
 struct TranscriptCutEditorView: View {
-    enum Tool: Hashable { case fix, cut, range, emphasize, seek }
+    enum Tool: Hashable { case fix, cut, range, cover, emphasize, seek }
 
     @Environment(AppState.self) private var state
     @State private var tool = Tool.fix
@@ -11,6 +12,10 @@ struct TranscriptCutEditorView: View {
     @State private var match = 0
     @State private var editedWord: TranscriptWord?
     @State private var editedText = ""
+    /// Words that wait for a picture over them
+    @State private var covered: [UUID] = []
+    @State private var picksCover = false
+    @State private var cover: PhotosPickerItem?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,21 +33,27 @@ struct TranscriptCutEditorView: View {
             Button(L.Common.save) { saveWord() }
             Button(L.Common.cancel, role: .cancel) {}
         }
+        .photosPicker(isPresented: $picksCover, selection: $cover, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
+        .onChange(of: cover) { _, photo in
+            if let photo, let item = state.transcriptItem { state.cover(covered, of: item.id, with: photo) }
+            cover = nil
+        }
     }
 
     private var toolbar: some View {
         @Bindable var state = state
         return HStack(spacing: 6) {
-            Segments(selection: $tool, options: [.fix, .cut, .range, .emphasize, .seek]) { tool in
+            Segments(selection: $tool, options: [.fix, .cut, .range, .cover, .emphasize, .seek]) { tool in
                 switch tool {
                 case .fix: L.Transcript.toolFix
                 case .range: L.Transcript.toolRange
                 case .cut: L.Transcript.toolCut
+                case .cover: L.Transcript.toolCover
                 case .emphasize: L.Transcript.toolEmphasize
                 case .seek: L.Transcript.toolSeek
                 }
             }
-            .frame(maxWidth: 400)
+            .frame(maxWidth: 470)
             .onChange(of: tool) { rangeStart = nil }
             let sources = mediaInOrder
             if sources.count > 1 {
@@ -51,7 +62,7 @@ struct TranscriptCutEditorView: View {
                 .frame(maxWidth: 160)
             }
             Spacer(minLength: 4)
-            Button(L.Transcript.fillers) { state.cutFillers() }.disabled(state.transcriptItem?.transcript.isEmpty ?? true)
+            FillerMenu()
             Button(L.Takes.title) { state.sheet = .takes }.disabled(state.transcriptItem?.transcript.isEmpty ?? true)
             Button { state.sheet = .transcriptImport } label: { Text(L.Transcript.importOrPaste) }
             Button { state.transcribe() } label: { Label(L.Transcript.transcribe, systemImage: "waveform.badge.mic") }
@@ -77,7 +88,7 @@ struct TranscriptCutEditorView: View {
                 Button { match = (match + 1) % max(count, 1) } label: { Image(systemName: "chevron.down") }.buttonStyle(.studio).disabled(count == 0)
             }
             Spacer(minLength: 0)
-            if tool == .range { Text(rangeStart == nil ? L.Transcript.rangeStart : L.Transcript.rangeEnd).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.accent) }
+            if tool == .range || tool == .cover { Text(rangeStart != nil ? L.Transcript.rangeEnd : tool == .cover ? L.Transcript.coverStart : L.Transcript.rangeStart).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.accent) }
         }
         .padding(.horizontal, 10).padding(.bottom, 6)
     }
@@ -136,6 +147,7 @@ struct TranscriptCutEditorView: View {
         let position = state.edl.source(at: state.preview.currentTime)
         let activeTime = position?.mediaID == item.id ? position?.time : nil
         let sentences = Self.sentences(item.transcript)
+        let shots = state.document.clips.filter { $0.mediaID == item.id }
         let found = matches
         let current = found.isEmpty ? nil : found[match % found.count].id
         let active = activeTime.flatMap { time in sentences.last { ($0.words.first?.start ?? .infinity) <= time }?.id }
@@ -146,7 +158,7 @@ struct TranscriptCutEditorView: View {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             sentenceMenu(sentence, item)
                             WordFlow(spacing: 2) {
-                                ForEach(sentence.words) { word in wordView(word, item, activeTime, isFound: word.id == current) }
+                                ForEach(sentence.words) { word in wordView(word, item, activeTime, isFound: word.id == current, isInFilm: shots.contains { word.start < $0.sourceEnd && word.end > $0.sourceStart }) }
                             }
                         }
                         .id(sentence.id)
@@ -169,6 +181,7 @@ struct TranscriptCutEditorView: View {
         return Menu {
             Button(L.Transcript.cutSentence, systemImage: "scissors") { state.setWordsCut(true, ids, in: item.id) }
             Button(L.Transcript.cutFromHere, systemImage: "scissors.badge.ellipsis") { state.setWordsCut(true, Set(item.transcript.prefix { $0.id != sentence.id }.map(\.id)), in: item.id) }
+            Button(L.Transcript.coverSentence, systemImage: "photo.on.rectangle") { covered = sentence.words.map(\.id); picksCover = true }
             Button(L.Transcript.restoreSentence, systemImage: "arrow.uturn.backward") { state.setWordsCut(false, ids, in: item.id) }
         } label: {
             Text(TimeFormat.short(sentence.words[0].start)).font(.caption2).monospacedDigit().foregroundStyle(StudioTheme.secondary)
@@ -176,15 +189,16 @@ struct TranscriptCutEditorView: View {
         }
     }
 
-    private func wordView(_ word: TranscriptWord, _ item: MediaItem, _ activeTime: Double?, isFound: Bool) -> some View {
+    private func wordView(_ word: TranscriptWord, _ item: MediaItem, _ activeTime: Double?, isFound: Bool, isInFilm: Bool) -> some View {
         let isActive = activeTime.map { $0 >= word.start && $0 < word.end } ?? false
         return Button { tap(word, item) } label: {
             Text(word.text)
                 .font(StudioTheme.ui(18))
                 .strikethrough(word.isCut, color: StudioTheme.danger)
-                .foregroundStyle(word.isCut ? StudioTheme.danger.opacity(0.7) : word.isEmphasized ? StudioTheme.accent : StudioTheme.text)
-                .padding(.horizontal, 4).padding(.vertical, 4)
+                .foregroundStyle(word.isCut ? StudioTheme.danger.opacity(0.7) : !isInFilm ? StudioTheme.secondary.opacity(0.6) : word.isEmphasized ? StudioTheme.accent : StudioTheme.text)
+                .padding(.horizontal, 5).frame(minWidth: 26, minHeight: 36)
                 .background(isFound || word.id == rangeStart ? StudioTheme.accent.opacity(0.35) : isActive ? StudioTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 2))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .hoverEffect()
@@ -200,9 +214,10 @@ struct TranscriptCutEditorView: View {
     private func tap(_ word: TranscriptWord, _ item: MediaItem) {
         switch tool {
         case .fix: editedText = word.text; editedWord = word
-        case .range:
+        case .range, .cover:
             guard let start = rangeStart, let from = item.transcript.firstIndex(where: { $0.id == start }), let to = item.transcript.firstIndex(where: { $0.id == word.id }) else { rangeStart = word.id; return }
-            state.setWordsCut(true, Set(item.transcript[min(from, to)...max(from, to)].map(\.id)), in: item.id)
+            let ids = item.transcript[min(from, to)...max(from, to)].map(\.id)
+            if tool == .cover { covered = ids; picksCover = true } else { state.setWordsCut(true, Set(ids), in: item.id) }
             rangeStart = nil
         case .cut: state.setWordsCut(!word.isCut, [word.id], in: item.id)
         case .emphasize: state.edit { $0.media[item.id]?.transcript.update(word.id) { $0.isEmphasized.toggle() } }
@@ -219,6 +234,32 @@ struct TranscriptCutEditorView: View {
         let text = editedText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let word = editedWord, let item = state.transcriptItem, !text.isEmpty else { return }
         state.edit { $0.media[item.id]?.transcript.update(word.id) { $0.text = text } }
+    }
+}
+
+/// Hesitations are always chosen. Whole words are only cut when somebody asks for them.
+private struct FillerMenu: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        let words = state.transcriptItem?.transcript ?? []
+        let chosen = state.document.fillerWords
+        let count = FillerDetector.matches(in: words, fillers: chosen).filter { id in words.contains { $0.id == id && !$0.isCut } }.count
+        Menu {
+            Button(L.Transcript.toolCount(count), systemImage: "scissors") { state.cutFillers() }.disabled(count == 0)
+            Section(L.Transcript.alsoCut) {
+                ForEach(FillerDetector.phrases, id: \.self) { phrase in
+                    Toggle(phrase, isOn: Binding(get: { chosen.contains(phrase) }, set: { isOn in
+                        state.edit { document in
+                            document.fillerWords.removeAll { $0 == phrase }
+                            if isOn { document.fillerWords.append(phrase) }
+                        }
+                    }))
+                }
+            }
+        } label: { Text(L.Transcript.fillers) }
+            .menuStyle(.button).menuActionDismissBehavior(.disabled)
+            .disabled(words.isEmpty)
     }
 }
 
