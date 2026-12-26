@@ -38,8 +38,20 @@ struct AudioClip: Codable, Sendable, Equatable, Identifiable {
     var isAutomatic = false
     /// Placed by a film template; the next one replaces it.
     var isFromTemplate: Bool?
+    var templatePlace: Int?
     /// Words of a commentary, in the time of its file
     var transcript: [TranscriptWord]?
+}
+
+extension AudioClip {
+    /// The front edge moves; a looped sound still repeats all of itself.
+    mutating func moveStart(by head: Double) {
+        if loops, head > 0 { loopStart = loopStart ?? sourceStart }
+        sourceStart += head
+        if let first = loopStart, sourceStart < first { loopStart = sourceStart }
+        start += head
+        duration = duration.map { $0 - head }
+    }
 }
 
 struct DuckingSettings: Codable, Sendable, Equatable {
@@ -48,6 +60,8 @@ struct DuckingSettings: Codable, Sendable, Equatable {
     var releaseMs: Double = 650
     var musicReductionDB: Double = -12
     var ambientReductionDB: Double = -8
+    /// How much a commentary lowers the people who speak in the picture; `nil` = as much as the music
+    var voiceReductionDB: Double?
     /// Speech threshold relative to the loudest voice level, in dB.
     var thresholdDB: Double = -32
 }
@@ -105,5 +119,19 @@ struct VoiceSettings: Codable, Sendable, Equatable {
         var settings = recorderMastering ?? chosen.settings
         if recorderMastering == nil { settings.isolation = mastering.isolation }
         return (chosen, settings)
+    }
+
+    mutating func choose(_ preset: VoicePreset, isRecorder: Bool) {
+        // Taking the room away is a choice of its own, no preset undoes it.
+        var settings = preset.settings
+        settings.isolation = treatment(isRecorder: isRecorder).settings.isolation
+        if isRecorder { (recorderPreset, recorderMastering) = (preset, settings) } else { (self.preset, mastering) = (preset, settings) }
+    }
+
+    mutating func set(_ path: WritableKeyPath<MasteringSettings, Double>, to value: Double, isRecorder: Bool) {
+        guard isRecorder else { mastering[keyPath: path] = value; return }
+        let now = treatment(isRecorder: true)
+        (recorderPreset, recorderMastering) = (now.preset, now.settings)
+        recorderMastering?[keyPath: path] = value
     }
 }

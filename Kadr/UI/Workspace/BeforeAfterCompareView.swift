@@ -4,17 +4,16 @@ import SwiftUI
 struct BeforeAfterCompareView: View {
     @Environment(AppState.self) private var state
     @State private var isHolding = false
+    var isNamed = true
 
     var body: some View {
         HStack(spacing: 0) {
-            Button { state.setCompareSplit(state.renderOptions.compareSplit == nil ? 0.5 : nil) } label: { Image(systemName: "square.split.2x1") }
+            Button { state.setCompareSplit(state.renderOptions.compareSplit == nil ? 0.5 : nil) } label: { ToolIcon(symbol: "square.split.2x1", name: L.Tool.compare, isWide: isNamed) }
                 .buttonStyle(.tool(active: state.renderOptions.compareSplit != nil))
                 .accessibilityLabel(L.Preview.compare)
-            Text(isHolding ? L.Preview.before : "\(L.Preview.before) / \(L.Preview.after)")
-                .font(StudioTheme.ui(12, weight: .medium)).lineLimit(1).fixedSize()
+            ToolIcon(symbol: isHolding ? "eye.fill" : "eye", name: L.Preview.before, isWide: isNamed)
                 .foregroundStyle(isHolding ? StudioTheme.accent : StudioTheme.text)
-                .padding(.horizontal, 6)
-                .frame(minHeight: 40)
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { _ in if !isHolding { isHolding = true; state.setShowsOriginal(true) } }
@@ -34,7 +33,7 @@ struct CompareSplitHandle: View {
         if let split = state.renderOptions.compareSplit {
             GeometryReader { proxy in
                 Image(systemName: "arrow.left.and.right")
-                    .font(.footnote.weight(.bold))
+                    .font(StudioTheme.ui(13, weight: .bold))
                     .foregroundStyle(StudioTheme.background)
                     .frame(width: 36, height: 36)
                     .background(StudioTheme.cream, in: Circle())

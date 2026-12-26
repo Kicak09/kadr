@@ -361,4 +361,81 @@ final class ElementTests: XCTestCase {
         XCTAssertEqual(second.first?.sourceStart ?? -1, 6, accuracy: 0.001)
         XCTAssertGreaterThan(second.count, 1)
     }
+
+    private func twoShotTemplate() -> (FilmTemplate, AssetPack, [MediaItem], ProjectDocument) {
+        var film = ProjectDocument(name: "A")
+        let shot = MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: 60)
+        film.media[shot.id] = shot
+        film.clips = [VideoClip(mediaID: shot.id, sourceStart: 10, sourceEnd: 14), VideoClip(mediaID: shot.id, sourceStart: 20, sourceEnd: 25)]
+        film.audioClips = [AudioClip(lane: .music, asset: AudioAssetRef(origin: .user, path: "music/a.m4a", title: "a")),
+                           AudioClip(lane: .sfx, asset: AudioAssetRef(origin: .bundled, path: "SFX/bell.wav", title: "b"), start: 5)]
+        let template = FilmTemplate(from: film, name: "B", about: "") { _ in nil }
+        let pack = AssetPack(id: "x", name: "x", version: 1, about: "", looks: [], styles: [], fonts: [], sounds: [], effects: [], titles: [], graphics: [], templates: [template])
+        let new = [20.0, 30].map { MediaItem(kind: .video, fileName: "b.mov", title: "b", duration: $0) }
+        var next = ProjectDocument(name: "C")
+        for item in new { next.media[item.id] = item }
+        next.clips = template.clips(for: new)
+        template.decorate(&next, pack: pack, media: [:])
+        return (template, pack, new, next)
+    }
+
+    func testShotsOfATemplateChangePlacesWithTheirCuts() {
+        var (template, _, media, film) = twoShotTemplate()
+        // A piece is taken out of the middle of the second recording.
+        var tail = film.clips[1]
+        tail.id = UUID()
+        tail.sourceStart = film.clips[1].sourceStart + 3
+        film.clips[1].sourceEnd = film.clips[1].sourceStart + 2
+        film.clips.append(tail)
+        XCTAssertEqual(template.shots(in: film.clips).map(\.pieces), [0..<1, 1..<3])
+        let cut = film.clips[1].sourceEnd
+        template.swapShots(0, 1, in: &film)
+        XCTAssertEqual(film.clips.map(\.mediaID), [media[1].id, media[1].id, media[0].id])
+        XCTAssertEqual(film.clips[0].sourceEnd, cut, accuracy: 0.001)
+        XCTAssertEqual(film.clips.map(\.templatePlace), [0, 0, 1])
+        // The recording nobody touched is as long as its new place wants it.
+        XCTAssertEqual(film.clips[2].sourceEnd - film.clips[2].sourceStart, 5, accuracy: 0.01)
+    }
+
+    func testAChangedSongAndADeletedBellStayThatWay() {
+        var (template, pack, _, film) = twoShotTemplate()
+        film.audioClips.removeAll { $0.lane == .sfx }
+        film.audioClips[0].asset = AudioAssetRef(origin: .user, path: "music/mine.m4a", title: "mine")
+        template.refill(&film, pack: pack, media: [:]) { template.swapShots(0, 1, in: &$0) }
+        XCTAssertEqual(film.audioClips.map(\.asset.path), ["music/mine.m4a"])
+    }
+
+    func testALoopCutAtItsStartStillRepeatsAsAWhole() {
+        var clip = AudioClip(lane: .ambient, asset: AudioAssetRef(origin: .bundled, path: "a.m4a", title: "a"), start: 0)
+        (clip.loops, clip.duration) = (true, 40)
+        clip.moveStart(by: 6)
+        XCTAssertEqual(clip.start, 6)
+        XCTAssertEqual(clip.sourceStart, 6)
+        XCTAssertEqual(clip.loopStart, 0)
+        XCTAssertEqual(clip.duration, 34)
+    }
+
+    func testAPhoneTemplateKeepsDrawingsOffTheButtons() {
+        let mark = MediaItem(kind: .image, fileName: "m.png", title: "m", duration: 0, width: 500, height: 500)
+        var clip = OverlayClip(mediaID: mark.id, start: 0, duration: 3, layout: .framed)
+        clip.frame.scale = 0.2
+        clip.transform.base.x = 0.36
+        clip.transform.base.y = -0.36
+        var wide = clip
+        wide.keepClear(of: .youtube, mark)
+        XCTAssertEqual(wide.transform.base.x, 0.36)
+        clip.keepClear(of: .reels, mark)
+        let insets = AspectPreset.reels.safeInsets
+        XCTAssertEqual(0.4 + clip.transform.base.x + 0.2, 1 - insets.trailing, accuracy: 0.001)
+        XCTAssertGreaterThanOrEqual(0.42 - 0.2 * AspectPreset.reels.ratio / 2 + clip.transform.base.y, insets.top - 0.001)
+    }
+
+    func testAMomentGrowsByASentence() {
+        let words = ["Pierwsze", "zdanie.", "Drugie", "zdanie.", "Trzecie", "zdanie."].enumerated().map { index, text in
+            TranscriptWord(text: text, start: Double(index) + Double(index / 2) * 2, end: Double(index) + Double(index / 2) * 2 + 0.8)
+        }
+        let middle = Highlight(span: TimeSpan(start: words[2].start, end: words[3].end), duration: 2, title: "a", score: 1, reasons: [])
+        XCTAssertEqual(HighlightFinder.moved(middle, atStart: true, by: -1, in: words)?.span.start ?? -1, words[0].start, accuracy: 0.3)
+        XCTAssertEqual(HighlightFinder.moved(middle, atStart: false, by: 1, in: words)?.span.end ?? -1, words[5].end, accuracy: 0.8)
+    }
 }

@@ -17,7 +17,7 @@ struct MotionTabView: View {
                 ParameterSlider(title: L.Motion.amount, value: state.binding(\.motion.zoomAmount), range: 1...1.25, neutral: 1.05, format: ParameterSlider.percent)
             }
             if motion.zoomMode == .punchIn {
-                Stepper(value: state.binding(\.motion.punchEvery), in: 1...6) { Text("\(L.Motion.every): \(motion.punchEvery)").font(.footnote) }
+                Stepper(value: state.binding(\.motion.punchEvery), in: 1...6) { Text("\(L.Motion.every): \(motion.punchEvery)").font(StudioTheme.ui(13)) }
             }
         }
         InspectorSection(title: L.Motion.spring, startsClosed: true) {

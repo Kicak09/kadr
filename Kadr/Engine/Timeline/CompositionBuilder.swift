@@ -145,7 +145,7 @@ enum CompositionBuilder {
         }
         let placeDucking = ducking(document.ducking.ambientReductionDB, below: speech)
         // Somebody who speaks in the picture makes room for the commentary too.
-        let voiceDucking = ducking(document.ducking.musicReductionDB, below: commentary)
+        let voiceDucking = ducking(document.ducking.voiceReductionDB ?? document.ducking.musicReductionDB, below: commentary)
         for span in voiceSpans where span.volume > 0 {
             try Task.checkCancellation()
             guard let item = document.media[span.mediaID], !item.isMissing else { continue }

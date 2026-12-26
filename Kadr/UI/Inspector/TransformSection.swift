@@ -15,7 +15,7 @@ struct TransformSection: View {
                         Button { state.editTransform { $0.toggleKey(at: time) } } label: {
                             Label(isOnKey ? L.Transform.removeKey : L.Transform.addKey, systemImage: isOnKey ? "diamond.fill" : "diamond").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.studio(active: isOnKey))
+                        .buttonStyle(.studio(on: isOnKey))
                         Button { state.seekToKey(forward: false) } label: { Image(systemName: "chevron.left") }.buttonStyle(.tool).accessibilityLabel(L.Transform.previousKey)
                         Button { state.seekToKey(forward: true) } label: { Image(systemName: "chevron.right") }.buttonStyle(.tool).accessibilityLabel(L.Transform.nextKey)
                     }

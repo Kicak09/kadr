@@ -111,28 +111,41 @@ private struct AppFunction {
     let open: (AppState) -> Void
 
     static var all: [AppFunction] {
-        /// Settings of the shot under the playhead
-        func shot(_ state: AppState) {
-            state.page = .edit
-            if let id = state.edl.source(at: state.preview.currentTime)?.clipID { state.selection = .clip(id) } else { state.message = L.Errors.emptyTimeline }
+        /// Settings of the shot under the playhead, opened at the ones that were asked for
+        func shot(_ section: String) -> (AppState) -> Void {
+            { state in
+                state.page = .edit
+                guard let id = state.edl.source(at: state.preview.currentTime)?.clipID else { state.message = L.Errors.emptyTimeline; return }
+                state.selection = .clip(id)
+                state.wantedSection = section
+            }
         }
-        func film(_ page: WorkspacePage, _ tab: InspectorTab) -> (AppState) -> Void { { state in state.page = page; state.selection = nil; state.inspectorTab = tab } }
+        func film(_ page: WorkspacePage, _ tab: InspectorTab, _ section: String? = nil) -> (AppState) -> Void {
+            { state in state.page = page; state.selection = nil; state.inspectorTab = tab; state.wantedSection = section }
+        }
         return [
-            AppFunction(name: L.Speed.title, words: L.Search.speedWords, symbol: "speedometer", open: shot),
-            AppFunction(name: L.Tracking.stabilization, words: L.Search.steadyWords, symbol: "gyroscope", open: shot),
-            AppFunction(name: L.Cutout.title, words: L.Search.cutoutWords, symbol: "person.crop.rectangle", open: shot),
-            AppFunction(name: L.Timeline.transition, words: L.Search.transitionWords, symbol: "arrow.right.arrow.left", open: film(.edit, .motion)),
+            AppFunction(name: L.Speed.title, words: L.Search.speedWords, symbol: "speedometer", open: shot(L.Speed.title)),
+            AppFunction(name: L.Tracking.stabilization, words: L.Search.steadyWords, symbol: "gyroscope", open: shot(L.Tracking.stabilization)),
+            AppFunction(name: L.Cutout.title, words: L.Search.cutoutWords, symbol: "person.crop.rectangle", open: shot(L.Cutout.title)),
+            AppFunction(name: L.Timeline.transition, words: L.Search.transitionWords, symbol: "arrow.right.arrow.left", open: film(.edit, .motion, L.Timeline.transition)),
             AppFunction(name: L.Crop.title, words: L.Search.cropWords, symbol: "crop") { $0.beginCrop() },
-            AppFunction(name: L.Captions.title, words: L.Search.captionWords, symbol: "captions.bubble", open: film(.text, .captions)),
-            AppFunction(name: L.Transcript.pauses, words: L.Search.pauseWords, symbol: "scissors", open: film(.text, .captions)),
-            AppFunction(name: L.Audio.ducking, words: L.Search.duckingWords, symbol: "speaker.wave.1", open: film(.sound, .audio)),
-            AppFunction(name: L.Audio.voice, words: L.Search.voiceWords, symbol: "waveform", open: film(.sound, .audio)),
-            AppFunction(name: L.Audio.narration, words: L.Search.narrationWords, symbol: "mic", open: film(.sound, .audio)),
-            AppFunction(name: L.Audio.external, words: L.Search.externalWords, symbol: "mic.badge.plus", open: film(.sound, .audio)),
-            AppFunction(name: L.Audio.beats, words: L.Search.beatWords, symbol: "metronome", open: film(.sound, .audio)),
-            AppFunction(name: L.Motion.reframe, words: L.Search.reframeWords, symbol: "person.fill.viewfinder", open: film(.edit, .motion)),
-            AppFunction(name: L.Color.basic, words: L.Search.colorWords, symbol: "slider.horizontal.3", open: film(.color, .color)),
+            AppFunction(name: L.Captions.title, words: L.Search.captionWords, symbol: "captions.bubble", open: film(.text, .captions, L.Captions.title)),
+            AppFunction(name: L.Transcript.pauses, words: L.Search.pauseWords, symbol: "scissors", open: film(.text, .captions, L.Transcript.pauses)),
+            AppFunction(name: L.Audio.ducking, words: L.Search.duckingWords, symbol: "speaker.wave.1", open: film(.sound, .audio, L.Audio.ducking)),
+            AppFunction(name: L.Audio.voice, words: L.Search.voiceWords, symbol: "waveform", open: film(.sound, .audio, L.Audio.voice)),
+            AppFunction(name: L.Audio.narration, words: L.Search.narrationWords, symbol: "mic", open: film(.sound, .audio, L.Audio.narration)),
+            AppFunction(name: L.Audio.external, words: L.Search.externalWords, symbol: "mic.badge.plus", open: film(.sound, .audio, L.Audio.external)),
+            AppFunction(name: L.Audio.beats, words: L.Search.beatWords, symbol: "metronome", open: film(.sound, .audio, L.Audio.beats)),
+            AppFunction(name: L.Motion.reframe, words: L.Search.reframeWords, symbol: "person.fill.viewfinder", open: film(.edit, .motion, L.Motion.reframe)),
+            AppFunction(name: L.Color.basic, words: L.Search.colorWords, symbol: "slider.horizontal.3", open: film(.color, .color, L.Color.basic)),
             AppFunction(name: L.Highlights.title, words: L.Search.reelWords, symbol: "rectangle.portrait", open: { $0.page = .reel }),
+            AppFunction(name: L.Timeline.music, words: L.Search.musicWords, symbol: "music.note", open: { $0.panels.soundLane = .music; $0.showBrowser(.sounds) }),
+            AppFunction(name: L.Audio.autoSFX, words: L.Search.effectWords, symbol: "bolt", open: film(.sound, .audio, L.Audio.autoSFX)),
+            AppFunction(name: L.Timeline.shapes, words: L.Search.shapeWords, symbol: "arrow.up.right", open: { $0.openGraphics() }),
+            AppFunction(name: L.Templates.title, words: L.Search.templateWords, symbol: "rectangle.stack", open: { $0.openTemplates() }),
+            AppFunction(name: L.Transform.title, words: L.Search.transformWords, symbol: "arrow.up.and.down.and.arrow.left.and.right", open: shot(L.Transform.title)),
+            AppFunction(name: L.Timeline.shotColor, words: L.Search.shotColorWords, symbol: "camera.filters", open: shot(L.Timeline.shotColor)),
+            AppFunction(name: L.Takes.title, words: L.Search.takeWords, symbol: "repeat", open: { $0.page = .text; $0.sheet = .takes }),
             AppFunction(name: L.Export.title, words: L.Search.exportWords, symbol: "square.and.arrow.up", open: { $0.sheet = .export })
         ]
     }

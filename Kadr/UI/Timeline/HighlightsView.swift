@@ -2,17 +2,18 @@ import SwiftUI
 
 /// "Rolka" page: fill a template, or let the app pick parts of a long recording.
 struct ReelPageView: View {
-    private enum Mode: Hashable { case highlights, template }
-    @State private var mode = Mode.highlights
+    enum Mode: Hashable { case highlights, template }
+    @Environment(AppState.self) private var state
 
     var body: some View {
+        @Bindable var state = state
         VStack(spacing: 0) {
             HStack {
-                Segments(selection: $mode, options: [.highlights, .template]) { $0 == .highlights ? L.Highlights.title : L.Reel.title }.frame(width: 330)
+                Segments(selection: $state.panels.reelMode, options: [Mode.highlights, .template]) { $0 == .highlights ? L.Highlights.title : L.Reel.title }.frame(width: 330)
                 Spacer()
             }
             .padding(.horizontal, 12).padding(.top, 8)
-            switch mode {
+            switch state.panels.reelMode {
             case .highlights: HighlightsView()
             case .template: ReelTemplateBuilderView()
             }
@@ -20,8 +21,8 @@ struct ReelPageView: View {
     }
 }
 
-private struct HighlightsView: View {
-    private enum Length: Hashable {
+struct HighlightsView: View {
+    enum Length: Hashable {
         case short, medium, long
         var range: ClosedRange<Double> {
             switch self {
@@ -33,7 +34,6 @@ private struct HighlightsView: View {
     }
 
     @Environment(AppState.self) private var state
-    @State private var length = Length.medium
     @State private var highlights: [Highlight] = []
     @State private var selected: Set<Double> = []
     @State private var withTitle = false
@@ -41,11 +41,12 @@ private struct HighlightsView: View {
     @State private var titles: [Double: String] = [:]
 
     var body: some View {
+        @Bindable var state = state
         let item = state.transcriptItem
         let hasWords = !(item?.transcript.isEmpty ?? true)
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                Segments(selection: $length, options: [.short, .medium, .long]) { L.Highlights.range(Int($0.range.lowerBound), Int($0.range.upperBound)) }.frame(width: 270)
+                Segments(selection: $state.panels.reelLength, options: [.short, .medium, .long]) { L.Highlights.range(Int($0.range.lowerBound), Int($0.range.upperBound)) }.frame(width: 270)
                 Button { find() } label: { Text(L.Highlights.find) }.buttonStyle(.studio).disabled(!hasWords)
                 Spacer(minLength: 4)
                 ToggleRow(title: L.Highlights.withTitle, isOn: $withTitle).fixedSize()
@@ -70,7 +71,7 @@ private struct HighlightsView: View {
         .onChange(of: titles) { keep(item) }
         .onChange(of: selected) { keep(item) }
         .onChange(of: withTitle) { keep(item) }
-        .onChange(of: length) { if !highlights.isEmpty { find() } }
+        .onChange(of: state.panels.reelLength) { if !highlights.isEmpty { find() } }
     }
 
     /// Another page and back: nothing that was written is lost.
@@ -84,7 +85,7 @@ private struct HighlightsView: View {
     }
 
     private func find() {
-        state.findHighlights(length: length.range) { found in
+        state.findHighlights(length: state.panels.reelLength.range) { found in
             highlights = found
             titles = [:]
             selected = Set(found.prefix(3).map(\.id))
@@ -99,6 +100,16 @@ private struct HighlightsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    @ViewBuilder private func edge(_ name: String, _ highlight: Highlight, _ item: MediaItem, atStart: Bool, by step: Int) -> some View {
+        let words = state.wordsInFilm(of: item)
+        if let moved = HighlightFinder.moved(highlight, atStart: atStart, by: step, in: words, cuts: item.effectiveCuts + state.document.unusedSpans(of: item.id)) {
+            Button("\(name) (\(Int(moved.duration.rounded())) s)") {
+                if let index = highlights.firstIndex(where: { $0.id == highlight.id }) { highlights[index] = moved }
+                keep(item)
+            }
+        }
+    }
+
     private func card(_ highlight: Highlight, _ item: MediaItem?) -> some View {
         let isSelected = selected.contains(highlight.id)
         return VStack(alignment: .leading, spacing: 6) {
@@ -109,10 +120,19 @@ private struct HighlightsView: View {
             }
             if withTitle, isSelected {
                 TextField(L.Highlights.opening, text: Binding(get: { titles[highlight.id] ?? highlight.title }, set: { titles[highlight.id] = $0 }), axis: .vertical)
-                    .font(StudioTheme.ui(14, weight: .medium)).lineLimit(1...3).padding(6)
+                    .font(StudioTheme.ui(14, weight: .medium)).lineLimit(1...3).padding(6).writesBelow()
                     .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: 2))
             } else {
                 Text(highlight.title).font(StudioTheme.ui(14, weight: .medium)).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if isSelected, let item {
+                Menu {
+                    edge(L.Highlights.startEarlier, highlight, item, atStart: true, by: -1)
+                    edge(L.Highlights.startLater, highlight, item, atStart: true, by: 1)
+                    edge(L.Highlights.endEarlier, highlight, item, atStart: false, by: -1)
+                    edge(L.Highlights.endLater, highlight, item, atStart: false, by: 1)
+                } label: { Label(L.Highlights.edges, systemImage: "arrow.left.and.right").frame(maxWidth: .infinity) }
+                .buttonStyle(.studio)
             }
             Text(highlight.reasons.map(L.Highlights.reason).joined(separator: ", ")).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(2)
             Spacer(minLength: 0)

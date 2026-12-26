@@ -34,7 +34,7 @@ extension AppState {
     func installStarterPack() {
         // A newer Kadr brings a newer pack; one that was deleted stays deleted.
         let isFirst = !UserDefaults.standard.bool(forKey: "starterPack") && packs.allSatisfy { $0.id == PackLibrary.ownID }
-        guard isFirst || packs.contains(where: { $0.id == "nauka" && $0.version < 3 }) else { return }
+        guard isFirst || packs.contains(where: { $0.id == "nauka" && $0.version < 4 }) else { return }
         guard let file = Bundle.main.url(forResource: "nauka", withExtension: AssetPack.fileExtension) else { return }
         Task {
             guard (try? await Task.detached(priority: .utility, operation: { try PackLibrary.install(file) }).value) != nil else { return }
@@ -75,6 +75,8 @@ extension AppState {
         var title = TitleClip(text: template.text, start: preview.currentTime, style: template.style)
         title.transform.base.rotation = template.rotation ?? 0
         (title.loop, title.countsUp, title.motionLength) = (template.loop, template.countsUp, template.motionLength)
+        // In a narrow film the line to the point would fall straight down.
+        if document.aspect.isVertical, let leader = title.style.leader, abs(leader.x - 0.36) < 0.01 { title.style.leader?.x = 0.2 }
         edit { $0.titles.append(title) }
         selection = .title(title.id)
         showElement(startingAt: title.start, duration: title.duration)
@@ -96,6 +98,7 @@ extension AppState {
             clip.start = start
             clip.fillsFilm = isWhole ? true : nil
             clip.duration = isWhole ? self.edl.duration : min(clip.duration, max(self.edl.duration - start, 1))
+            clip.keepClear(of: self.document.aspect, item)
             let added = clip
             self.edit { document in
                 document.media[item.id] = item

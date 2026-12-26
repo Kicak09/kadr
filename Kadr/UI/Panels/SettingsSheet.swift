@@ -61,7 +61,7 @@ struct SettingsSheet: View {
                                     MediaPicture(item: project.picture, time: 0)
                                     VStack(alignment: .leading) {
                                         Text(project.name).foregroundStyle(StudioTheme.text)
-                                        Text(Self.details(project)).font(.caption).foregroundStyle(StudioTheme.secondary)
+                                        Text(Self.details(project)).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
                                     }
                                     Spacer()
                                     if project.id == state.document.id { Image(systemName: "checkmark") }
@@ -77,14 +77,14 @@ struct SettingsSheet: View {
                 }
                 Section(L.Project.storage) {
                     if !damaged.isEmpty {
-                        Text(L.Project.damaged(damaged.count)).font(.footnote).foregroundStyle(StudioTheme.danger)
+                        Text(L.Project.damaged(damaged.count)).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.danger)
                         ForEach(damaged, id: \.self) { id in if !AppState.versions(of: id).isEmpty { versions(id, L.Project.olderOfDamaged) } }
                         Button(L.Project.deleteDamaged, role: .destructive) { asksAboutDamaged = true }.buttonStyle(.studio)
                     }
                     if let unused, unused > 0 {
                         Button(L.Project.unused(Self.size(unused)), role: .destructive) { asksAboutUnused = true }.buttonStyle(.studio)
                     } else {
-                        Text(unused == 0 ? L.Project.allUsed : !damaged.isEmpty ? L.Project.damagedStorage : L.Project.unknownStorage).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                        Text(unused == 0 ? L.Project.allUsed : !damaged.isEmpty ? L.Project.damagedStorage : L.Project.unknownStorage).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                     }
                     if ofUndo > 0 { Button(L.Project.undoSize(Self.size(ofUndo)), role: .destructive) { asksAboutUndo = true }.buttonStyle(.studio).disabled(state.isWorking) }
                     if exported > 0 {
@@ -94,34 +94,36 @@ struct SettingsSheet: View {
                                 Spacer()
                                 Button(L.Export.saveToPhotos) { Task { await state.storeInPhotos(file.id) } }.buttonStyle(.studio)
                             }
-                            if let problem = file.problem { Text(problem).font(.footnote).foregroundStyle(StudioTheme.danger); if problem == L.Export.photosDenied { OpenSettingsButton() } }
+                            if let problem = file.problem { Text(problem).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.danger); if problem == L.Export.photosDenied { OpenSettingsButton() } }
                         }
                         Button(L.Project.exports(Self.size(exported)), role: .destructive) { asksAboutExports = true }.buttonStyle(.studio).disabled(state.isWorking)
-                        Text(L.Project.exportsHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                        Text(L.Project.exportsHint).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                     }
                     if ofVersions > 0 { Button(L.Project.versionsSize(Self.size(ofVersions)), role: .destructive) { asksAboutVersions = true }.buttonStyle(.studio).disabled(state.isWorking) }
                 }
                 PackSettings()
                 Section(L.Settings.transcription) {
-                    Picker(L.Transcript.model, selection: $state.whisperModel) {
-                        Text(L.Transcript.modelAccurate).tag(WhisperModel.accurate)
-                        Text(L.Transcript.modelTurbo).tag(WhisperModel.turbo)
-                        Text(L.Transcript.modelQuick).tag(WhisperModel.quick)
+                    MenuRow(title: L.Transcript.model, selection: $state.whisperModel, options: [WhisperModel.accurate, .turbo, .quick]) { model in
+                        switch model {
+                        case .accurate: L.Transcript.modelAccurate
+                        case .turbo: L.Transcript.modelTurbo
+                        case .quick: L.Transcript.modelQuick
+                        }
                     }
                     // Reading the revision refreshes the row after deleting.
                     let isReady = modelRevision >= 0 && WhisperKitService.downloadedFolder(state.whisperModel) != nil
-                    Text(isReady ? L.Transcript.modelReady : L.Transcript.modelNotReady).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                    Text(isReady ? L.Transcript.modelReady : L.Transcript.modelNotReady).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                     if isReady {
                         Button(L.Transcript.modelDelete, role: .destructive) { asksAboutModel = true }.buttonStyle(.studio)
                     }
                     VStack(alignment: .leading) {
-                        Text(L.Transcript.fillerList).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                        Text(L.Transcript.fillerList).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                         TextField(L.Transcript.fillerList, text: $fillers, axis: .vertical).textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                 }
                 Section { Button { state.sheet = .scan } label: { Label(L.Scan.title, systemImage: "waveform.path.ecg") }.buttonStyle(.studio) }
-                Section(L.Settings.shortcuts) { Text(L.Settings.shortcutsList).font(.footnote) }
-                Section { Text(L.Settings.privacy).font(.footnote).foregroundStyle(StudioTheme.secondary) }
+                Section(L.Settings.shortcuts) { Text(L.Settings.shortcutsList).font(StudioTheme.ui(13)) }
+                Section { Text(L.Settings.privacy).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) }
             }
         }
         .onAppear {

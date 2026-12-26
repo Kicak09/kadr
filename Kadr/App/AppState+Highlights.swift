@@ -5,12 +5,8 @@ extension AppState {
     /// Looks for the best parts of the recording under the transcript.
     func findHighlights(length: ClosedRange<Double>, completion: @escaping @MainActor ([Highlight]) -> Void) {
         guard var item = transcriptItem else { message = L.Errors.emptyTimeline; return }
-        // What was deleted from the film is not offered again.
         let unused = document.unusedSpans(of: item.id)
-        for index in item.transcript.indices {
-            let middle = (item.transcript[index].start + item.transcript[index].end) / 2
-            if unused.contains(where: { $0.start <= middle && $0.end > middle }) { item.transcript[index].isCut = true }
-        }
+        item.transcript = wordsInFilm(of: item)
         let searched = item
         run(L.Jobs.highlights) { _ in
             let item = searched
@@ -22,6 +18,17 @@ extension AppState {
             let found = await Task.detached { HighlightFinder.find(in: item.transcript, cuts: item.effectiveCuts + unused, envelope: loudness, length: length) }.value
             completion(found)
             if found.isEmpty { self.message = L.Highlights.none }
+        }
+    }
+
+    /// What was deleted from the film is not offered again.
+    func wordsInFilm(of item: MediaItem) -> [TranscriptWord] {
+        let unused = document.unusedSpans(of: item.id)
+        return item.transcript.map { word in
+            var word = word
+            let middle = (word.start + word.end) / 2
+            if unused.contains(where: { $0.start <= middle && $0.end > middle }) { word.isCut = true }
+            return word
         }
     }
 

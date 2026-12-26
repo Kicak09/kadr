@@ -69,7 +69,17 @@ struct InsertSource: View {
         ReplaceInsertButton(clip: clip)
         FrameSteps(title: L.Timeline.edgeStart) { state.stepInsertEdge(of: clip.id, isStart: true, frames: $0) }
         FrameSteps(title: L.Timeline.edgeEnd) { state.stepInsertEdge(of: clip.id, isStart: false, frames: $0) }
-        if let item = state.document.media[clip.mediaID], item.kind == .video {
+        InsertSlip(clip: clip)
+    }
+}
+
+/// Which moment of a film over the shot is seen.
+struct InsertSlip: View {
+    let clip: OverlayClip
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        if clip.needsFilm != true, let item = state.document.media[clip.mediaID], item.kind == .video {
             let spare = item.duration - clip.duration * clip.speed.rate
             if spare > 0.1 {
                 ParameterSlider(title: L.Timeline.slip, value: Binding(get: { state.document.overlays.first { $0.id == clip.id }?.sourceStart ?? clip.sourceStart }, set: { state.slipInsert(clip.id, to: $0) }),
@@ -121,7 +131,7 @@ private struct ClipColorSection: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        InspectorSection(title: title) {
+        InspectorSection(title: title, startsClosed: state.page != .color) {
             if let match {
                 Button { match() } label: { Label(matchTitle, systemImage: "eyedropper.halffull").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             }

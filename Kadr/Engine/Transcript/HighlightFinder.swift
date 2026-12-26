@@ -45,7 +45,9 @@ struct Highlight: Sendable, Equatable, Identifiable {
     /// 0...100
     var score: Int
     var reasons: [Reason]
-    var id: Double { span.start }
+    /// Where it began when it was found; its edges may be moved.
+    var found: Double?
+    var id: Double { found ?? span.start }
 }
 
 /// Finds the best parts of a transcript. Everything is computed from the words and the loudness on the iPad.
@@ -121,6 +123,20 @@ enum HighlightFinder {
             if chosen.allSatisfy({ candidate.span.start >= $0.span.end || candidate.span.end <= $0.span.start }) { chosen.append(candidate) }
         }
         return chosen
+    }
+
+    /// One sentence more or less at the beginning or the end.
+    static func moved(_ highlight: Highlight, atStart: Bool, by step: Int, in words: [TranscriptWord], cuts: [TimeSpan] = []) -> Highlight? {
+        let phrases = SpokenPhrase.split(words)
+        guard let first = phrases.lastIndex(where: { $0.start <= highlight.span.start + 0.05 }), let last = phrases.firstIndex(where: { $0.end >= highlight.span.end - 0.05 }) else { return nil }
+        let (from, to) = atStart ? (first + step, last) : (first, last + step)
+        guard phrases.indices.contains(from), phrases.indices.contains(to), from <= to else { return nil }
+        var result = highlight
+        result.found = highlight.id
+        result.span = TimeSpan(start: phrases[from].start, end: phrases[to].end)
+        result.duration = result.span.subtracting(TimeSpan.union(cuts)).reduce(0) { $0 + $1.duration }
+        if atStart { result.title = title(of: phrases[from]) }
+        return result
     }
 
     private static func score(_ phrases: [SpokenPhrase], envelope: EnergyEnvelope?) -> [Scored] {

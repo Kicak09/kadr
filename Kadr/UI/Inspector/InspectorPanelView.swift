@@ -12,6 +12,7 @@ struct InspectorPanelView: View {
             } else {
                 PanelTabs(selection: $state.inspectorTab, options: InspectorTab.allCases, label: Self.title)
             }
+            ScrollViewReader { reader in
             ScrollView {
                 VStack(spacing: 0) {
                     if state.selectedElement != nil {
@@ -38,6 +39,13 @@ struct InspectorPanelView: View {
             // Another element starts at the top again.
             .id(state.selection)
             .scrollDismissesKeyboard(.interactively)
+            .task(id: state.wantedSection) {
+                guard let wanted = state.wantedSection else { return }
+                try? await Task.sleep(for: .milliseconds(200))
+                withAnimation(StudioTheme.spring) { reader.scrollTo("section." + wanted, anchor: .top) }
+                state.wantedSection = nil
+            }
+            }
         }
         .background(StudioTheme.panel)
     }
@@ -77,6 +85,8 @@ private struct SelectionHeader: View {
 
 /// Stop where it should begin or end and tap: no handles, no aiming.
 private struct TrimButtons: View {
+    /// Somebody has touched the timeline with it
+    @AppStorage("usesPencil") private var usesPencil = false
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -85,8 +95,10 @@ private struct TrimButtons: View {
                 Button { state.trimToPlayhead(isStart: false) } label: { Label(L.Timeline.trimAfter, systemImage: "arrow.left.to.line").frame(maxWidth: .infinity) }
             }
             .buttonStyle(.studio).padding(.horizontal, 12).padding(.top, 10)
-            Text(L.Timeline.pencilHint).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
+            if usesPencil {
+                Text(L.Timeline.pencilHint).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
+            } else { Color.clear.frame(height: 8) }
     }
 }
 
@@ -149,7 +161,7 @@ private struct SelectionInspector: View {
                 Button { state.moveClip(clip.id, by: 1) } label: { Label(L.Timeline.moveRight, systemImage: "arrow.right").frame(maxWidth: .infinity) }.disabled(index == state.document.clips.count - 1)
             }
             .buttonStyle(.studio)
-            if state.document.clips.count > 1 { Text(L.Timeline.dragHint).font(.caption).foregroundStyle(StudioTheme.secondary) }
+            if state.document.clips.count > 1 { Text(L.Timeline.dragHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
             Button { state.beginCrop() } label: { Label(L.Crop.title, systemImage: "crop").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             ShotSource(clip: clip)
             if index > 0 {
@@ -158,7 +170,7 @@ private struct SelectionInspector: View {
                     ParameterSlider(title: L.Timeline.transitionLength, value: timed(clip, \.transition.duration), range: 0.15...1.5, neutral: 0.5, format: ParameterSlider.seconds)
                 }
                 ParameterSlider(title: L.Timeline.audioOffset, value: bind(\.clips, clip, \.audioOffset), range: -1.5...1.5, neutral: 0) { String(format: "%+.2f s", $0) }
-                Text(L.Timeline.audioOffsetHint).font(.caption).foregroundStyle(StudioTheme.secondary)
+                Text(L.Timeline.audioOffsetHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
             }
             ParameterSlider(title: L.Common.volume, value: bind(\.clips, clip, \.volume), range: 0...2, neutral: 1, format: ParameterSlider.percent)
             SoundKindRow(mediaID: clip.mediaID)
@@ -261,7 +273,7 @@ private struct SoundKindRow: View {
         if let item = state.document.media[mediaID], item.hasAudio || item.externalAudio != nil {
             MenuRow(title: L.Timeline.soundKind, selection: Binding(get: { state.document.media[item.id]?.isVoice ?? true }, set: { isVoice in state.edit { $0.media[item.id]?.isAmbience = !isVoice } }),
                     options: [true, false]) { $0 ? L.Timeline.soundVoice : L.Timeline.soundPlace }
-            Text(L.Timeline.soundKindHint).font(.caption).foregroundStyle(StudioTheme.secondary)
+            Text(L.Timeline.soundKindHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
         }
     }
 }

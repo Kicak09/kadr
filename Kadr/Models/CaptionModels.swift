@@ -102,6 +102,10 @@ struct CaptionStyle: Codable, Sendable, Equatable {
     var boxColor: RGBAColor?
     /// Dark (or light, for dark letters) contour in em; `nil` = none
     var outline: Double?
+    /// Soft dark (or light) patch behind the letters. `nil` = the app decides, 0 = never
+    var backing: Double?
+    /// What the app chooses by itself
+    static let automaticBacking = 0.6
     var isUppercase: Bool?
     /// Edge at which the text stands; `nil` = in the middle
     var side: TextSide?

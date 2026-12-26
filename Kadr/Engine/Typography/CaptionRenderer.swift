@@ -152,7 +152,7 @@ final class CaptionRenderer {
 
     // MARK: Layout
 
-    private func makeLayout(cue: CaptionCue, style: CaptionStyle, fontSize: CGFloat, tracking: CGFloat, maximumWidth: CGFloat, widest limit: CGFloat) -> Layout {
+    private func makeLayout(cue: CaptionCue, style: CaptionStyle, fontSize: CGFloat, tracking: CGFloat, maximumWidth: CGFloat, widest limit: CGFloat, isFitted: Bool = false) -> Layout {
         let regular = library.font(style.fontID, weight: style.weight, italic: style.italic, size: fontSize)
         // Serif letters are smaller at the same size: a small optical correction.
         let accent = library.font(style.accentFontID, weight: min(style.weight, 500), italic: true, size: fontSize * 1.08)
@@ -176,7 +176,7 @@ final class CaptionRenderer {
         // A single word cannot be wrapped, so a too long one makes the text smaller.
         if let widest = words.map(\.width).max(), widest > maximumWidth * 1.001, maximumWidth > 0 {
             let factor = maximumWidth / widest * 0.995
-            return makeLayout(cue: cue, style: style, fontSize: fontSize * factor, tracking: tracking * factor, maximumWidth: maximumWidth, widest: limit)
+            return makeLayout(cue: cue, style: style, fontSize: fontSize * factor, tracking: tracking * factor, maximumWidth: maximumWidth, widest: limit, isFitted: isFitted)
         }
         let spaceWidth = measure(" ", regular, natural)
         let secondSpace = words.first(where: \.isSecond).map { measure(" ", $0.font, 0) } ?? spaceWidth
@@ -206,6 +206,14 @@ final class CaptionRenderer {
             lines += widths.map { own[$0.lowerBound].lowerBound..<own[$0.upperBound - 1].upperBound }
         }
 
+        // A long quote in a narrow film becomes a little smaller before it becomes a tower.
+        if !isFitted, lines.count > 4, style.animation != .behindSpeakerChapter {
+            for factor in [0.9, 0.8] as [CGFloat] {
+                let smaller = makeLayout(cue: cue, style: style, fontSize: fontSize * factor, tracking: tracking * factor, maximumWidth: maximumWidth, widest: limit, isFitted: true)
+                if smaller.lineCount < lines.count { return smaller }
+            }
+        }
+
         // The spread letters of an entrance stay in the picture.
         var extra = tracking - natural
         if extra > 0 {
@@ -229,6 +237,8 @@ final class CaptionRenderer {
                 var step = max(letters, metrics)
                 let isLabelled = (above.isSecond ? style.secondLine?.boxColor : style.boxColor) != nil && (below.isSecond ? style.secondLine?.boxColor : style.boxColor) != nil
                 if isLabelled { step = max(step, above.size * 0.27 + below.size * 0.91 + fontSize * 0.05) }
+                // The role below a name keeps clear of the tails of the name.
+                if below.isSecond, !above.isSecond, !isLabelled { step += fontSize * 0.22 }
                 // Points of a list stand apart, the lines of one point stay together.
                 if style.lineDelay != nil, above.line != below.line, !below.isSecond { step += fontSize * 0.34 }
                 depth += step
@@ -301,6 +311,7 @@ final class CaptionRenderer {
         let count = layout.words.count
         let characters = max(1, cue.words.reduce(0) { $0 + $1.text.count })
 
+        drawBacking(layout, style: style, fontSize: fontSize, in: context) { entrance(timing.local(line: $0, at: now)) * exit }
         drawBoxes(layout, style: style, fontSize: fontSize, in: context) { entrance(timing.local(line: $0, at: now)) * exit }
 
         // Marker strokes lie under all letters, including those of neighbouring words.
@@ -402,6 +413,29 @@ final class CaptionRenderer {
         }
     }
 
+    /// A soft patch below lines without a label: light letters stay readable on a bright place without a hard contour.
+    private func drawBacking(_ layout: Layout, style: CaptionStyle, fontSize: CGFloat, in context: CGContext, alpha: (Int) -> Double) {
+        guard let strength = style.backing, strength > 0.01 else { return }
+        context.saveGState()
+        defer { context.restoreGState() }
+        // Only the shadow of a shape far outside of the picture is seen: it has no edges.
+        let away: CGFloat = 20000
+        for (baseline, words) in Dictionary(grouping: layout.words, by: \.baseline).sorted(by: { $0.key > $1.key }) {
+            guard let first = words.first, (first.isSecond ? style.secondLine?.boxColor : style.boxColor) == nil else { continue }
+            let (size, shown) = (first.size, alpha(first.line) * min(strength, 1))
+            guard shown > 0.002 else { continue }
+            let ink = first.isSecond ? style.secondLine?.textColor ?? style.textColor : style.textColor
+            let isLight = ink.red * 0.3 + ink.green * 0.6 + ink.blue * 0.1 > 0.45
+            let left = words.map(\.x).min() ?? 0
+            let right = words.map { $0.x + $0.width }.max() ?? 0
+            let patch = CGRect(x: left - size * 0.12 - away, y: baseline - size * 0.24, width: right - left + size * 0.24, height: size * 1.02)
+            context.setShadow(offset: CGSize(width: away, height: 0), blur: size * 0.75, color: CGColor(gray: isLight ? 0.02 : 1, alpha: CGFloat(shown)))
+            context.setFillColor(CGColor(gray: 0, alpha: 1))
+            context.addPath(CGPath(roundedRect: patch, cornerWidth: size * 0.3, cornerHeight: size * 0.3, transform: nil))
+            context.fillPath()
+        }
+    }
+
     /// One label per line, like strips of tape.
     private func drawBoxes(_ layout: Layout, style: CaptionStyle, fontSize: CGFloat, in context: CGContext, alpha: (Int) -> Double) {
         context.saveGState()
@@ -435,7 +469,9 @@ final class CaptionRenderer {
         let second = CubicBezierCurve.cinematic.value(at: (local - 0.32) / 0.35)
         context.saveGState()
         defer { context.restoreGState() }
-        context.setShadow(offset: CGSize(width: 0, height: -fontSize * 0.02), blur: fontSize * 0.12, color: CGColor(gray: 0, alpha: 0.5))
+        // The thin line crosses bright and dark places, so it carries its own contrast.
+        let isLight = style.accentColor.red * 0.3 + style.accentColor.green * 0.6 + style.accentColor.blue * 0.1 > 0.45
+        context.setShadow(offset: .zero, blur: fontSize * 0.14, color: CGColor(gray: isLight ? 0 : 1, alpha: 0.85))
         context.setStrokeColor(ink)
         context.setFillColor(ink)
         context.setLineWidth(max(1.5, fontSize * 0.055))

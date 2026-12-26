@@ -11,38 +11,37 @@ struct ExportSheet: View {
     @State private var older: Set<UUID> = []
 
     var body: some View {
-        StudioSheet(title: L.Export.title, done: (L.Common.done, { dismiss() })) {
+        StudioSheet(title: L.Export.title, done: (L.Common.done, { dismiss() }), onlyCloses: true) {
             StudioForm {
                 if let job = state.job {
                     Section(job.title) {
                         if let progress = job.progress { ProgressView(value: progress) } else { ProgressView() }
-                        Text(job.title == L.Jobs.exporting ? L.Export.keepOpen : job.detail).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                        Text(job.title == L.Jobs.exporting ? L.Export.keepOpen : job.detail).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                         Button(L.Common.cancel, role: .cancel) { state.cancelJob() }.buttonStyle(.studio)
                     }
                 }
                 if let job = state.importJob {
                     Section(L.Jobs.importFirst) {
                         ProgressView(value: job.progress ?? 0)
-                        Text("\(job.title) \(job.detail)").font(.footnote).foregroundStyle(StudioTheme.secondary)
+                        Text("\(job.title) \(job.detail)").font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                     }
                 }
                 if let message = state.message { Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(StudioTheme.danger); if message == L.Export.photosDenied { OpenSettingsButton() } } }
                 files(state.finished.filter { !older.contains($0.id) }, L.Export.ready)
                 Section(L.Export.video) {
-                    Picker(L.Export.codec, selection: $settings.codec) {
-                        Text(L.Export.hevc).tag(ExportSettings.Codec.hevc)
-                        Text(L.Export.h264).tag(ExportSettings.Codec.h264)
-                        if VideoExporter.canWriteMaster || settings.codec == .master { Text(L.Export.master).tag(ExportSettings.Codec.master) }
+                    MenuRow(title: L.Export.codec, selection: $settings.codec, options: [ExportSettings.Codec.hevc, .h264] + (VideoExporter.canWriteMaster || settings.codec == .master ? [.master] : [])) { codec in
+                        switch codec {
+                        case .hevc: L.Export.hevc
+                        case .h264: L.Export.h264
+                        case .master: L.Export.master
+                        }
                     }
-                    Picker(L.Export.resolution, selection: $settings.is4K) {
-                        Text("1080p").tag(false)
-                        Text("4K").tag(true)
-                    }
-                    Picker(L.Export.frameRate, selection: state.binding(\.frameRate)) {
-                        ForEach([24, 25, 30, 60], id: \.self) { Text("\($0)").tag($0) }
-                    }
+                    MenuRow(title: L.Export.resolution, selection: $settings.is4K, options: [false, true]) { $0 ? "4K" : "1080p" }
+                    MenuRow(title: L.Export.frameRate, selection: state.binding(\.frameRate), options: [24, 25, 30, 60]) { "\($0)" }
                     if settings.codec != .master { ParameterSlider(title: L.Export.quality, value: $settings.quality, range: 6...40, neutral: 16) { String(format: "%.0f", $0) } }
-                    Text(L.Export.size(ByteCountFormatter.string(fromByteCount: settings.size(of: state.document), countStyle: .file))).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                    Text(L.Export.size(ByteCountFormatter.string(fromByteCount: settings.size(of: state.document), countStyle: .file))).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
+                    let waiting = state.document.overlays.filter { $0.needsFilm == true }.count
+                    if waiting > 0 { Label(L.Export.waiting(waiting), systemImage: "exclamationmark.triangle").font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.accent) }
                     Button {
                         ExportSettings.remembered = settings
                         state.exportVideo(settings)
@@ -67,11 +66,11 @@ struct ExportSheet: View {
                     textRow(L.Export.srt, "srt")
                     textRow(L.Export.vtt, "vtt")
                     textRow(L.Export.fcpxml, "fcpxml")
-                    Text(L.Export.fcpxmlHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                    Text(L.Export.fcpxmlHint).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                     if state.document.titles.count > 1 {
                         Button(L.Export.chapters) { UIPasteboard.general.string = state.document.chapters; chapterNote = state.document.chapterProblem ?? L.Export.chaptersCopied }.buttonStyle(.studio)
                         Text(state.document.chapters).font(.footnote.monospacedDigit()).foregroundStyle(StudioTheme.secondary).lineLimit(8)
-                        if let chapterNote { Text(chapterNote).font(.footnote).foregroundStyle(StudioTheme.secondary) }
+                        if let chapterNote { Text(chapterNote).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) }
                     }
                 }
                 Section {
@@ -131,14 +130,14 @@ private struct FinishedFileRow: View {
             }
             HStack(spacing: 10) {
                 if file.isFilm {
-                    if file.isSaved { Label(L.Export.savedToPhotos, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(StudioTheme.secondary) } else {
+                    if file.isSaved { Label(L.Export.savedToPhotos, systemImage: "checkmark.circle.fill").font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) } else {
                         Button { Task { await state.storeInPhotos(file.id) } } label: { Label(L.Export.saveToPhotos, systemImage: "photo.badge.arrow.down") }.buttonStyle(.studioPrimary)
                     }
                 }
                 ShareLink(item: file.url) { Label(L.Common.share, systemImage: "square.and.arrow.up") }.buttonStyle(.studio)
             }
-            if let problem = file.problem { Text(problem).font(.footnote).foregroundStyle(StudioTheme.danger); if problem == L.Export.photosDenied { OpenSettingsButton() } }
-            if let loudness = file.loudness { Text(L.Export.loudness(loudness)).font(.footnote).foregroundStyle(StudioTheme.secondary) }
+            if let problem = file.problem { Text(problem).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.danger); if problem == L.Export.photosDenied { OpenSettingsButton() } }
+            if let loudness = file.loudness { Text(L.Export.loudness(loudness)).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) }
         }
         .buttonStyle(.borderless)
         .padding(.vertical, 4)

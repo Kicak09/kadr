@@ -40,10 +40,7 @@ extension ProjectDocument {
             let head = time - audioClips[index].start
             var right = audioClips[index]
             right.id = UUID()
-            right.start = time
-            right.duration = right.duration.map { $0 - head }
-            if right.lane.isBed, right.loops { right.loopStart = right.loopStart ?? right.sourceStart }
-            right.sourceStart += head
+            right.moveStart(by: head)
             (right.fadeIn, right.isAutomatic) = (0, false)
             audioClips[index].duration = head
             (audioClips[index].fadeOut, audioClips[index].isAutomatic) = (0, false)
@@ -234,10 +231,7 @@ extension AppState {
             edit { document in
                 document.audioClips.update(id) { new in
                     if isStart {
-                        // A looped bed goes on from the same place of the song only while it has not come round yet.
-                        new.sourceStart = clip.sourceStart + time - clip.start
-                        new.start = time
-                        new.duration = clip.duration.map { $0 - (time - clip.start) }
+                        new.moveStart(by: time - clip.start)
                     } else { new.duration = time - clip.start }
                     new.isAutomatic = false
                 }
@@ -290,13 +284,20 @@ extension AppState {
     }
 
     func replaceInsert(_ id: UUID, with item: MediaItem) {
+        var wanted = 0.0
         edit { document in
             document.media[item.id] = item
+            wanted = document.overlays.first { $0.id == id }?.duration ?? 0
             document.overlays.update(id) { clip in
                 (clip.mediaID, clip.sourceStart, clip.crop, clip.color, clip.needsFilm) = (item.id, 0, nil, nil, nil)
-                if item.kind == .video { clip.duration = min(clip.duration, item.duration / max(clip.speed.rate, 0.1)) }
+                guard item.kind == .video else { return }
+                let rate = max(clip.speed.rate, 0.1)
+                clip.duration = min(clip.duration, item.duration / rate)
+                // The first second is often the hand that has just pressed the button.
+                clip.sourceStart = max(0, min((item.duration - clip.duration * rate) / 2, 0.8))
             }
         }
+        if let clip = document.overlays.first(where: { $0.id == id }), clip.duration < wanted - 0.15 { message = L.Templates.tooShort(TimeFormat.decimal(clip.duration), TimeFormat.decimal(wanted)) }
     }
 
     func slipInsert(_ id: UUID, to start: Double) { edit("slip-\(id)") { $0.overlays.update(id) { $0.sourceStart = max(0, start) } } }
@@ -310,9 +311,10 @@ extension AppState {
         let wanted = Set(words)
         // A sentence that is also in the opening of the film stands there twice: the shot under the playhead wins.
         let spoken = (document.media[mediaID]?.transcript ?? []).filter { wanted.contains($0.id) && !$0.isCut }
+        // Otherwise it belongs to the place where the sentence is told, not to the hook.
         let shots = document.clips.filter { clip in clip.mediaID == mediaID && spoken.contains { $0.start < clip.sourceEnd && $0.end > clip.sourceStart } }
         let current = edl.source(at: preview.currentTime)?.clipID
-        let shot = shots.first { $0.id == current } ?? shots.first
+        let shot = shots.first { $0.id == current && preview.currentTime > 0.05 } ?? shots.max { $0.sourceEnd - $0.sourceStart < $1.sourceEnd - $1.sourceStart }
         guard let shot, let place = document.clips.firstIndex(where: { $0.id == shot.id }) else { message = L.Transcript.nothingToCover; return }
         // A shot that was split for a step closer is still one sentence.
         var (left, right) = (place, place)

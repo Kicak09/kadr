@@ -32,7 +32,7 @@ struct ColorFilmTabView: View {
         InspectorSection(title: L.Color.lut) {
             if let name = state.document.look.lutFileName {
                 HStack {
-                    Text(name).font(.footnote).lineLimit(1)
+                    Text(name).font(StudioTheme.ui(13)).lineLimit(1)
                     Spacer()
                     Button(L.Common.delete) { state.edit { $0.look.lutFileName = nil } }.buttonStyle(.studio)
                 }

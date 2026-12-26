@@ -233,6 +233,11 @@ enum L {
         static var title: String { tr("highlights.title", "Z długiego nagrania") }
         static var find: String { tr("highlights.find", "Znajdź najlepsze fragmenty") }
         static var select: String { tr("highlights.select", "Wybierz") }
+        static var edges: String { tr("highlights.edges", "Początek i koniec") }
+        static var startEarlier: String { tr("highlights.startEarlier", "Zacznij zdanie wcześniej") }
+        static var startLater: String { tr("highlights.startLater", "Zacznij zdanie później") }
+        static var endEarlier: String { tr("highlights.endEarlier", "Skończ zdanie wcześniej") }
+        static var endLater: String { tr("highlights.endLater", "Skończ zdanie później") }
         static var none: String { tr("highlights.none", "Nie ma tu fragmentu o tej długości. Wybierz krótszy przedział.") }
         static var needsText: String { tr("highlights.needsText", "Fragmenty wybieram po tym, co mówisz. Najpierw zamień mowę na tekst, wszystko dzieje się na iPadzie.") }
         static var hint: String { tr("highlights.hint", "Wskażę fragmenty z mocnym początkiem, jednym tematem i domkniętą myślą. Z każdego powstanie osobna pionowa rolka w Twoim stylu, a ten projekt zostanie bez zmian.") }
@@ -329,10 +334,12 @@ enum L {
         static var split: String { tr("tool.split", "Podziel") }
         static var delete: String { tr("tool.delete", "Usuń") }
         static var marker: String { tr("tool.marker", "Znacznik") }
+        static var compare: String { tr("tool.compare", "Porównaj") }
     }
 
     enum Transform {
         static var byFinger: String { tr("transform.byFinger", "Przesuwaj palcem w podglądzie") }
+        static var fingerHint: String { tr("transform.fingerHint", "Ujęcie nie przesuwa się przypadkiem. Żeby zmienić kadr, użyj „Kadruj” albo włącz „Przesuwaj palcem w podglądzie” w ustawieniach ujęcia.") }
         static var turn: String { tr("transform.turn", "Obróć o 90°") }
         static var mirror: String { tr("transform.mirror", "Odbij") }
         static var duplicate: String { tr("transform.duplicate", "Duplikuj") }
@@ -450,7 +457,14 @@ enum L {
         static var colorWords: String { tr("search.colorWords", "jasność kontrast nasycenie ekspozycja balans bieli") }
         static var reelWords: String { tr("search.reelWords", "rolka shorts krótki film najlepsze momenty") }
         static var exportWords: String { tr("search.exportWords", "zapisz wyślij gotowy film 4k") }
-        static var prompt: String { tr("search.prompt", "Szukaj: funkcje, dźwięki, paczki") }
+        static var musicWords: String { tr("search.musicWords", "piosenka podkład utwór melodia") }
+        static var effectWords: String { tr("search.effectWords", "whoosh klik dźwięk wejścia efekty") }
+        static var shapeWords: String { tr("search.shapeWords", "strzałka ramka podkreślenie kółko naklejka") }
+        static var templateWords: String { tr("search.templateWords", "szablon gotowy układ seria odcinek") }
+        static var transformWords: String { tr("search.transformWords", "powiększ przesuń obróć klatki kluczowe zoom animacja") }
+        static var shotColorWords: String { tr("search.shotColorWords", "dopasuj kolor ujęcia rozjaśnij jasność") }
+        static var takeWords: String { tr("search.takeWords", "dubel powtórzone zdania najlepsze ujęcie") }
+        static var prompt: String { tr("search.prompt", "Szukaj w Kadrze") }
         static var none: String { tr("search.none", "Nic nie pasuje. Spróbuj krótszego słowa, na przykład „strzałka” albo „spokój”.") }
         static var sounds: String { tr("search.sounds", "Dźwięki") }
     }
@@ -593,6 +607,7 @@ enum L {
     }
 
     enum Transcript {
+        static var edgesHint: String { tr("transcript.edgesHint", "Początek i koniec słowa przesuniesz po dłuższym przytrzymaniu.") }
         static var againNarration: String { tr("transcript.againNarration", "Lektor ma już napisy. Utworzyć je od nowa? Poprawki w słowach przepadną.") }
         static var sentenceActions: String { tr("transcript.sentenceActions", "Zdanie: wytnij, przykryj, przenieś") }
         static var chapterHere: String { tr("transcript.chapterHere", "Rozdział od tego zdania") }
@@ -668,7 +683,7 @@ enum L {
 
     enum Reel {
         static var needsVideo: String { tr("reel.needsVideo", "Dodaj film w miejscu z mówioną częścią (01, 02 lub 04).") }
-        static var title: String { tr("reel.title", "Rolka z miejscami na nagrania") }
+        static var title: String { tr("reel.title", "Rolka krok po kroku") }
         static var build: String { tr("reel.build", "Zbuduj podgląd") }
         static var toTimeline: String { tr("reel.toTimeline", "Na oś czasu") }
         static var add: String { tr("reel.add", "Dodaj") }
@@ -770,6 +785,7 @@ enum L {
         static var box: String { tr("captions.box", "Etykieta pod tekstem") }
         static var boxColor: String { tr("captions.boxColor", "Kolor etykiety") }
         static var outline: String { tr("captions.outline", "Obrys liter") }
+        static var backing: String { tr("captions.backing", "Cień pod tekstem") }
         static var uppercase: String { tr("captions.uppercase", "WIELKIE LITERY") }
         static var fix: String { tr("captions.fix", "Popraw ten napis") }
         static var accentFont: String { tr("captions.accentFont", "Czcionka akcentu") }
@@ -851,6 +867,9 @@ enum L {
     }
 
     enum Audio {
+        static var camera: String { tr("audio.camera", "Kamera") }
+        static var recorder: String { tr("audio.recorder", "Rejestrator") }
+        static var voiceReduction: String { tr("audio.voiceReduction", "Rozmówca pod lektorem") }
         static var recorderPreset: String { tr("audio.recorderPreset", "Dźwięk z rejestratora") }
         static var recorderNoise: String { tr("audio.recorderNoise", "Szum rejestratora") }
         static var nobodySpeaks: String { tr("audio.nobodySpeaks", "W tych nagraniach nikt nie mówi, więc nie ma pauz do skrócenia. Jeśli to pomyłka, ustaw przy ujęciu „Dźwięk nagrania: Mowa”.") }
@@ -936,6 +955,7 @@ enum L {
     }
 
     enum Export {
+        static func waiting(_ count: Int) -> String { tr("export.waiting", "Miejsca bez filmu: %ld. W gotowym filmie ich nie będzie.", count) }
         static var earlier: String { tr("export.earlier", "Wcześniejsze pliki") }
         static var fcpxmlHint: String { tr("export.fcpxmlHint", "Plik przenosi cięcia, nakładki i głośność. Ściszanie muzyki pod głosem, wygaszenia i przesunięty dźwięk trzeba tam ustawić jeszcze raz.") }
         static func fewChapters(_ count: Int) -> String { tr("export.fewChapters", "Skopiowane, ale YouTube potrzebuje co najmniej trzech rozdziałów, a jest: %ld. Rozdział robi się z tytułu.", count) }

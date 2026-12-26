@@ -8,6 +8,7 @@ struct PackBrowser: View {
 
     var body: some View {
         @Bindable var state = state
+        ScrollViewReader { reader in
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 if !state.document.clips.isEmpty {
@@ -42,6 +43,14 @@ struct PackBrowser: View {
                 Text(L.Packs.hint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
             }
             .padding(10)
+        }
+        .task(id: state.wantsGraphics) {
+            guard state.wantsGraphics else { return }
+            // The pack that was just opened has to be laid out first.
+            try? await Task.sleep(for: .milliseconds(150))
+            withAnimation(StudioTheme.spring) { reader.scrollTo("packGraphics", anchor: .top) }
+            state.wantsGraphics = false
+        }
         }
     }
 }
@@ -78,7 +87,7 @@ struct PackSections: View {
             }
         }
         if !pack.visibleGraphics.isEmpty {
-            header(L.Packs.graphics)
+            header(L.Packs.graphics).id("packGraphics")
             CardGrid {
                 ForEach(pack.visibleGraphics) { graphic in
                     GraphicCard(graphic: graphic, pack: pack).ownActions(pack.id == PackLibrary.ownID) { ownMenu(.graphic(graphic.id), graphic.name) }
@@ -217,15 +226,15 @@ struct PackSettings: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(pack.name).foregroundStyle(StudioTheme.text)
                     Text(L.Packs.contents(looks: pack.looks.count, styles: pack.styles.count, titles: pack.titles.count, graphics: pack.visibleGraphics.count, fonts: pack.fonts.count, effects: pack.effects.count, sounds: pack.sounds.count))
-                        .font(.caption).foregroundStyle(StudioTheme.secondary)
+                        .font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
                 }
                 .swipeActions { Button(L.Common.delete) { packToDelete = pack }.tint(StudioTheme.danger) }
             }
             PackImportButton()
-            if let job = state.job { HStack(spacing: 10) { ProgressView(); Text(job.title).font(.footnote) } }
-            if let message = state.message { Text(message).font(.footnote).foregroundStyle(StudioTheme.text) }
+            if let job = state.job { HStack(spacing: 10) { ProgressView(); Text(job.title).font(StudioTheme.ui(13)) } }
+            if let message = state.message { Text(message).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.text) }
             PackListLink()
-            Text(L.Packs.settingsHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
+            Text(L.Packs.settingsHint).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
         }
         .confirmationDialog(packToDelete.map { $0.id == PackLibrary.ownID ? L.Packs.deleteOwn : L.Packs.deleteQuestion($0.name) } ?? "",
                             isPresented: Binding(get: { packToDelete != nil }, set: { if !$0 { packToDelete = nil } }), titleVisibility: .visible) {

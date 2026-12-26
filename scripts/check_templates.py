@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the scenes of the templates and reports drawings that cover a title.
+"""Draws the scenes of the templates and reports drawings that cover a title or the captions, or lie under the buttons of a phone app.
 
     python3 scripts/check_templates.py <folder for pictures> [theme …]
 """
@@ -13,6 +13,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 SHAPES = {"wide": (960, 540, 0.05, 0.05), "tall": (540, 960, 0.06, 0.12)}
+# What the buttons of the phone apps cover: top, bottom, left, right
+SAFE = {"wide": (0, 1, 0, 1), "tall": (0.14, 0.80, 0.0, 0.88)}
 
 
 def font(archive, pack, style, size):
@@ -61,6 +63,10 @@ def scene(archive, pack, template, graphic, size):
         wide = min(width * scale, height * min(scale, 0.62) * aspect)
         high = wide / aspect
         left, top = (width - wide) / 2 + x * width, max(height * 0.42 - high / 2, height * 0.06) + y * height
+        if height > width and graphic["graphicID"] != "garland" and scale < 0.9:
+            # OverlayClip.keepClear(of:_:) does the same in the app.
+            left += max(min(0, 0.88 * width - wide - left), 0.02 * width - left)
+            top += max(min(0, 0.80 * height - high - top), 0.14 * height - top)
         box = (left, top, left + wide, top + high)
     fitted = drawing.resize((max(1, int(box[2] - box[0])), max(1, int(box[3] - box[1]))))
     layer = Image.new("RGBA", picture.size)
@@ -90,8 +96,23 @@ def scene(archive, pack, template, graphic, size):
             color = tuple(int(style["textColor"][key] * 255) for key in ("red", "green", "blue"))
             if style.get("boxColor"): draw.rectangle(place, fill=tuple(int(style["boxColor"][key] * 255) for key in ("red", "green", "blue")))
             draw.text((left, top), row, font=face, fill=color)
+    # The captions of the style belong to every scene.
+    recipe = next((style for style in pack["styles"] if style["id"] == template.get("styleID")), None)
+    under = 0
+    if recipe and not item.get("isFullscreen"):
+        style = recipe["captionStyle"]
+        points = style["size"] * min(width, height)
+        wide = width * (1 - 2 * max(leading, trailing)) * style.get("wrapWidth", 0.92)
+        middle = style.get("verticalPosition", 0.7) * height
+        place = ((width - wide) / 2, middle - points * 1.25, (width + wide) / 2, middle + points * 1.25)
+        part = ink.crop(tuple(int(v) for v in place))
+        under = sum(part.histogram()[200:]) / max(1, part.width * part.height)
+        draw.rectangle(place, outline=(240, 200, 60))
     outside = not item.get("isFullscreen") and graphic["graphicID"] != "garland" and (box[0] < 0 or box[1] < 0 or box[2] > width or box[3] > height)
-    return picture, covered, outside
+    safe = SAFE["tall" if height > width else "wide"]
+    seen = ink.getbbox() or (0, 0, 0, 0)
+    is_hidden = not item.get("isFullscreen") and graphic["graphicID"] != "garland" and (seen[1] < safe[0] * height - 2 or seen[3] > safe[1] * height + 2 or seen[2] > safe[3] * width + 2)
+    return picture, covered, outside, under, is_hidden
 
 
 def main() -> int:
@@ -105,10 +126,10 @@ def main() -> int:
             for graphic in template["graphics"]:
                 if graphic["graphicID"] == "progress": continue
                 for shape in (["tall"] if template.get("aspect") == "reels" else ["wide", "tall"]):
-                    picture, covered, outside = scene(archive, pack, template, graphic, SHAPES[shape])
-                    if covered > 0.02 or outside:
+                    picture, covered, outside, under, is_hidden = scene(archive, pack, template, graphic, SHAPES[shape])
+                    if covered > 0.02 or outside or under > 0.002 or is_hidden:
                         problems += 1
-                        print(f"{name} {template['id']} {graphic['graphicID']} {shape}: {covered:.0%} of the words covered{', outside of the picture' if outside else ''}")
+                        print(f"{name} {template['id']} {graphic['graphicID']} {shape}: {covered:.0%} of the words covered{', outside of the picture' if outside else ''}{f', {under:.0%} of the captions' if under > 0.002 else ''}{', under the buttons of the phone' if is_hidden else ''}")
                     cells.append(picture.resize((picture.width // 3, picture.height // 3)))
         if cells:
             sheet = Image.new("RGB", (4 * 328, -(-len(cells) // 4) * 328), "black")

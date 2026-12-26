@@ -121,7 +121,7 @@ private struct PreviewArea: View {
                     ObjectSelectionLayer()
                     if state.preview.isBuilding { ProgressView().controlSize(.large) }
                     if let error = state.preview.errorMessage {
-                        Text(error).font(.callout).padding(16).background(StudioTheme.panel, in: RoundedRectangle(cornerRadius: StudioTheme.radius)).padding()
+                        Text(error).font(StudioTheme.ui(14)).padding(16).background(StudioTheme.panel, in: RoundedRectangle(cornerRadius: StudioTheme.radius)).padding()
                     }
                 }
                 .coordinateSpace(.named("canvas"))
@@ -193,9 +193,9 @@ private struct JobCapsule: View {
         HStack(spacing: 12) {
             if let progress = job.progress { ProgressView(value: progress).frame(width: 130) } else { ProgressView() }
             VStack(alignment: .leading, spacing: 1) {
-                Text(job.title).font(.subheadline.weight(.medium))
-                if job.title == L.Jobs.exporting { Text(L.Export.keepOpen).font(.caption).foregroundStyle(StudioTheme.secondary) }
-                if !job.detail.isEmpty { Text(job.detail).font(.caption).foregroundStyle(StudioTheme.secondary).lineLimit(1).frame(maxWidth: 320, alignment: .leading) }
+                Text(job.title).font(StudioTheme.ui(14, weight: .medium))
+                if job.title == L.Jobs.exporting { Text(L.Export.keepOpen).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
+                if !job.detail.isEmpty { Text(job.detail).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).lineLimit(1).frame(maxWidth: 320, alignment: .leading) }
             }
             Button(action: cancel) { Image(systemName: "xmark").frame(width: 44, height: 44) }
                 .foregroundStyle(StudioTheme.secondary)
@@ -213,8 +213,8 @@ private struct FinishedExportCapsule: View {
         if state.showsFinished, state.sheet == nil, let file = state.finished.first {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(L.Export.ready).font(.subheadline.weight(.medium))
-                    Text(note(file)).font(.caption).foregroundStyle(file.problem == nil ? StudioTheme.secondary : StudioTheme.danger).lineLimit(2)
+                    Text(L.Export.ready).font(StudioTheme.ui(14, weight: .medium))
+                    Text(note(file)).font(StudioTheme.ui(12)).foregroundStyle(file.problem == nil ? StudioTheme.secondary : StudioTheme.danger).lineLimit(2)
                 }
                 if file.isFilm, !file.isSaved { Button(L.Export.saveToPhotos) { Task { await state.storeInPhotos(file.id) } }.buttonStyle(.studioPrimary) }
                 ShareLink(item: file.url) { Text(L.Common.share) }.buttonStyle(.studio)
@@ -293,10 +293,20 @@ private struct KeyboardReader: ViewModifier {
     func body(content: Content) -> some View {
         content.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            // A dialog with a text field makes its own room; the studio behind it stays as it is.
+            let isDialog = Self.front is UIAlertController
             // A floating keyboard covers nothing on purpose.
             let screen = UIScreen.main.bounds
-            let covered = frame.width >= screen.width - 1 ? max(0, screen.height - frame.minY) : 0
+            let covered = !isDialog && frame.width >= screen.width - 1 ? max(0, screen.height - frame.minY) : 0
             withAnimation(StudioTheme.spring) { height = covered }
         }
+    }
+
+    /// What lies on top of the studio
+    private static var front: UIViewController? {
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        var top = window?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        return top
     }
 }

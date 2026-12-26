@@ -73,6 +73,8 @@ struct StudioButtonStyle: ButtonStyle {
             .frame(minWidth: kind == .tool ? 38 : 0, minHeight: kind == .tool ? 44 : 36)
             .foregroundStyle(configuration.role == .destructive ? StudioTheme.danger : foreground)
             .background(fill, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+            // A choice that stands has an edge; a button that does something has none.
+            .overlay { if kind == .choice, isActive { RoundedRectangle(cornerRadius: StudioTheme.radius).strokeBorder(StudioTheme.text.opacity(0.7)) } }
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : kind == .primary ? 0.8 : 0.35)
             // Reaches a little beyond what is drawn: 44 points for a finger.
             .contentShape(Rectangle().inset(by: kind == .tool ? 0 : -4))
@@ -103,6 +105,8 @@ extension ButtonStyle where Self == StudioButtonStyle {
     static var studioPrimary: StudioButtonStyle { StudioButtonStyle(kind: .primary) }
     static var tool: StudioButtonStyle { StudioButtonStyle(kind: .tool) }
     static func studio(active: Bool) -> StudioButtonStyle { StudioButtonStyle(kind: .choice, isActive: active) }
+    /// Does something, and is lit while that is on.
+    static func studio(on: Bool) -> StudioButtonStyle { StudioButtonStyle(kind: .quiet, isActive: on) }
     static func tool(active: Bool) -> StudioButtonStyle { StudioButtonStyle(kind: .tool, isActive: active) }
 }
 
@@ -175,6 +179,7 @@ struct InspectorSection<Content: View>: View {
     let content: Content
     /// Closed or open, remembered under its name
     @AppStorage private var isClosed: Bool
+    @Environment(AppState.self) private var state: AppState?
 
     /// - Parameter startsClosed: for what is needed rarely
     init(title: String, hint: String? = nil, startsClosed: Bool = false, @ViewBuilder content: () -> Content) {
@@ -207,6 +212,9 @@ struct InspectorSection<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, isClosed ? 2 : 14)
+        .id("section." + title)
+        // Somebody searched for exactly this.
+        .onChange(of: state?.wantedSection, initial: true) { _, wanted in if wanted == title { isClosed = false } }
     }
 }
 
@@ -282,12 +290,21 @@ struct SliderTrack: View {
     }
 }
 
+/// Picture and words of a button next to each other, without the wide column of a system list
+struct CompactLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View { HStack(spacing: 7) { configuration.icon; configuration.title } }
+}
+
+extension LabelStyle where Self == CompactLabelStyle { static var compact: CompactLabelStyle { CompactLabelStyle() } }
+
 /// Head of every sheet: the same buttons and corners as in the studio.
 struct StudioSheet<Content: View>: View {
     let title: String
     var cancel: (name: String, action: () -> Void)?
     var done: (name: String, action: () -> Void)?
     var isReady = true
+    /// The button only puts the sheet away; the work of the sheet has a button of its own.
+    var onlyCloses = false
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -298,7 +315,7 @@ struct StudioSheet<Content: View>: View {
                 HStack {
                     if let cancel { Button(cancel.name, action: cancel.action).buttonStyle(.studio).keyboardShortcut(.cancelAction) }
                     Spacer()
-                    if let done { Button(done.name, action: done.action).buttonStyle(.studioPrimary).disabled(!isReady) }
+                    if let done { Button(done.name, action: done.action).buttonStyle(onlyCloses ? .studio : .studioPrimary).disabled(!isReady) }
                 }
             }
             .padding(.horizontal, 14).frame(height: 56)
@@ -308,6 +325,7 @@ struct StudioSheet<Content: View>: View {
         }
         .background(StudioTheme.panel)
         .foregroundStyle(StudioTheme.text)
+        .presentationCornerRadius(12)
     }
 }
 
@@ -320,7 +338,8 @@ struct StudioForm<Content: View>: View {
             .listStyle(.grouped)
             .scrollContentBackground(.hidden)
             .background(StudioTheme.panel)
-            .font(StudioTheme.ui(14))
+            .font(StudioTheme.ui(13))
+            .labelStyle(.compact)
             .tint(StudioTheme.text)
     }
 }
@@ -401,6 +420,9 @@ struct ToggleRow: View {
 }
 
 enum TimeFormat {
+    /// 2,5
+    static func decimal(_ seconds: Double) -> String { String(format: "%.1f", seconds).replacingOccurrences(of: ".", with: ",") }
+
     /// 1:05.3
     static func short(_ seconds: Double) -> String {
         let tenths = Int((max(0, seconds) * 10).rounded(.down))

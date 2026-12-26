@@ -13,7 +13,7 @@ struct ScanView: View {
 
     var body: some View {
         StudioForm {
-            Section { Text(L.Scan.intro).font(.footnote).foregroundStyle(StudioTheme.secondary) }
+            Section { Text(L.Scan.intro).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) }
             Section(L.Scan.steps(finished.count, GuideStep.allCases.count)) {
                 ForEach(GuideStep.allCases) { step in
                     let isDone = finished.contains(step)
@@ -26,7 +26,7 @@ struct ScanView: View {
             Section(L.Scan.scan) {
                 Button { start() } label: { Label(task == nil ? L.Scan.start : L.Check.running, systemImage: "waveform.path.ecg") }.buttonStyle(.studio).disabled(task != nil || state.job != nil)
                 Button { file = state.writeScan(results) } label: { Label(L.Scan.journalOnly, systemImage: "doc.text") }.buttonStyle(.studio).disabled(task != nil)
-                Text(L.Check.hint).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                Text(L.Check.hint).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
             }
             if task == nil, let file {
                 Section(L.Scan.ready) {
@@ -35,7 +35,7 @@ struct ScanView: View {
                         UIPasteboard.general.string = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
                         isCopied = true
                     } label: { Label(isCopied ? L.Scan.copied : L.Scan.copy, systemImage: "doc.on.doc") }.buttonStyle(.studio)
-                    Text(L.Scan.sendHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                    Text(L.Scan.sendHint).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                 }
             }
             if !results.isEmpty {
@@ -57,7 +57,7 @@ struct ScanView: View {
             Image(systemName: symbol).foregroundStyle(color)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                Text(detail).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                Text(detail).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
             }
         }
     }

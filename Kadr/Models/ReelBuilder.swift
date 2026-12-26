@@ -39,6 +39,14 @@ extension ProjectDocument {
             reel.media[insert.mediaID] = media[insert.mediaID]
             return copy
         }
+        // A progress bar or the own sign over the whole film belongs to the short as well.
+        reel.overlays += overlays.filter { $0.fillsFilm == true && $0.needsFilm != true && media[$0.mediaID] != nil }.map { graphic in
+            var copy = graphic
+            (copy.id, copy.start, copy.duration, copy.isFromTemplate, copy.templatePlace) = (UUID(), 0, new.duration, nil, nil)
+            reel.media[graphic.mediaID] = media[graphic.mediaID]
+            return copy
+        }
+        for index in reel.clips.indices { reel.clips[index].templatePlace = nil }
         reel.templateID = nil
         reel.textsChecked = nil
         reel.titles = []

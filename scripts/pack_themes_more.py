@@ -309,7 +309,7 @@ MORE = {
         "effects": ["vhs", "smoke", "soft_light"],
         "templates": [
             {"id": "music_clip", "name": "Występ muzyczny", "about": "Plansza, wejście, utwór, podziękowanie.", "styleID": "jazz_club", "scenes": [("Miejsce", 5), ("Muzycy z bliska", 5), ("Utwór", 0), ("Ukłon", 6)],
-             "titles": [("cinema", "Kadr przedstawia", 0, 0.5, 4), ("band", "Nazwa zespołu", 1, 0.5, 4), ("song", "Tytuł utworu", 2, 1, 6), ("diner", "Dziękujemy", 3, 0.6, 5)], "graphics": [("vinyl", 0, 0.5, 4.5, 0, 0.24, 0.3)]},
+             "titles": [("cinema", "Kadr przedstawia", 0, 0.5, 4), ("band", "Nazwa zespołu", 1, 0.5, 4), ("song", "Tytuł utworu", 2, 1, 6), ("diner", "Dziękujemy", 3, 0.6, 5)], "graphics": [("vinyl", 0, 0.5, 4.5, 0, 0.18, 0.18)]},
             {"id": "memory", "name": "Wspomnienie", "about": "Stare zdjęcia i filmy, rok na wielkiej planszy.", "styleID": "poster", "scenes": [("Miejsce dziś", 5), ("Stare ujęcie 1", 5), ("Stare ujęcie 2", 5), ("Stare ujęcie 3", 5), ("Zakończenie", 7)],
              "titles": [("poster", "Jak to było", 0, 0.4, 4), ("year", "1977", 1, 0.2, 4), ("diner", "Do zobaczenia", 4, 1, 5)], "graphics": [("film", 1, 0, 14)]}],
     },
@@ -369,7 +369,7 @@ MORE = {
         "effects": ["rain", "god_rays", "snow_soft"],
         "templates": [
             {"id": "one_day", "name": "Jeden dzień w drodze", "about": "Poranek, trasa, trzy miejsca i wieczór.", "styleID": "trip", "scenes": [("Poranek", 5), ("Droga", 7), ("Miejsce 1", 6), ("Miejsce 2", 6), ("Miejsce 3", 6), ("Wieczór", 7)],
-             "titles": [("day", "Dzień 1", 0, 0.4, 4), ("distance", "24 km", 1, 1, 4), ("tag", "Miejsce 1", 2, 0.4, 4), ("tag", "Miejsce 2", 3, 0.4, 4), ("tag", "Miejsce 3", 4, 0.4, 4), ("postcard", "Do jutra", 5, 1, 5)], "graphics": [("route", 1, 0.5, 6, 0, 0.27, 0.6)]},
+             "titles": [("day", "Dzień 1", 0, 0.4, 4), ("distance", "24 km", 1, 1, 4), ("tag", "Miejsce 1", 2, 0.4, 4), ("tag", "Miejsce 2", 3, 0.4, 4), ("tag", "Miejsce 3", 4, 0.4, 4), ("postcard", "Do jutra", 5, 1, 5)], "graphics": [("route", 1, 0.5, 6, 0, -0.2, 0.42)]},
             {"id": "summit", "name": "Droga na szczyt", "about": "Zapowiedź, podejście, trudne miejsce, szczyt.", "styleID": "expedition", "scenes": [("Szczyt w oddali", 5), ("Podejście", 8), ("Trudne miejsce", 0), ("Szczyt", 9)],
              "titles": [("place", "Droga na szczyt", 0, 0.5, 4), ("careful", "„Tylko ostrożnie.”", 2, 1, 4), ("height", "1894 m n.p.m.", 3, 0.8, 5)], "graphics": [("compass", 0, 0.5, 4), ("stamp_done", 3, 4, 4)]}],
     },
@@ -381,7 +381,7 @@ FIRST_TEMPLATES = {
               {"id": "myth", "name": "Mit i prawda", "about": "Pionowy film: co się mówi, a jak jest.", "aspect": "reels", "styleID": "label", "scenes": [("Mit", 7), ("Dlaczego nie", 0), ("Prawda", 8)],
                "titles": [("headline", "Mit", 0, 0.2, 5), ("lime", "Prawda", 2, 0.2, 6)], "graphics": [("cross", 0, 1, 4), ("check", 2, 1, 4)]}],
     "warsztat": [{"id": "build", "name": "Budowa krok po kroku", "about": "Gotowy projekt, części, etapy pracy, próba.", "styleID": "build", "scenes": [("Gotowy projekt", 5), ("Części na stole", 8), ("Etap 1", 0), ("Etap 2", 0), ("Etap 3", 0), ("Próba", 12)],
-                  "titles": [("stencil", "Projekt", 0, 0.3, 4), ("part", "Części", 1, 0.5, 5), *[("part", f"Etap {i}", i + 1, 0.3, 3) for i in (1, 2, 3)], ("tilt", "Zrobione ręcznie", 5, 1, 5)], "graphics": [("gear", 0, 0.3, 4), ("number_1", 2, 0.2, 3, -0.13, 0.22, 0.1), ("number_2", 3, 0.2, 3, -0.13, 0.22, 0.1), ("number_3", 4, 0.2, 3, -0.13, 0.22, 0.1), ("stamp", 5, 5, 4)]},
+                  "titles": [("stencil", "Projekt", 0, 0.3, 4), ("part", "Części", 1, 0.5, 5), *[("part", f"Etap {i}", i + 1, 0.3, 3) for i in (1, 2, 3)], ("tilt", "Zrobione ręcznie", 5, 1, 5)], "graphics": [("gear", 0, 0.3, 4), ("number_1", 2, 0.2, 3, -0.13, 0.19, 0.1), ("number_2", 3, 0.2, 3, -0.13, 0.19, 0.1), ("number_3", 4, 0.2, 3, -0.13, 0.19, 0.1), ("stamp", 5, 5, 4)]},
                  {"id": "gear_test", "name": "Test sprzętu", "about": "Pierwsze wrażenie, wymiary, próba, ocena.", "styleID": "service", "scenes": [("Sprzęt z bliska", 6), ("Wymiary i szczegóły", 10), ("Próba w terenie", 0), ("Ocena", 12)],
                   "titles": [("ops", "Test sprzętu", 0, 0.3, 5), ("measure", "120 mm", 1, 1, 4), ("pointer", "Nazwa części", 1, 5.2, 4.5), ("orange", "Ocena", 3, 0.4, 6)], "graphics": [("ruler", 1, 1, 4), ("hazard", 2, 0, 3)]}],
     "swiatlo": [{"id": "reading", "name": "Czytanie z komentarzem", "about": "Tytuł, tekst, komentarz i zdanie na koniec.", "styleID": "reading", "scenes": [("Spokojne ujęcie", 7), ("Czytanie", 0), ("Komentarz", 0), ("Zakończenie", 9)],
@@ -427,7 +427,7 @@ def details(name: str) -> dict:
     if base in ("spotlight", "film", "frame", "split"): result.update(animation=move("fade"), scale=1)
     if base in ("spotlight", "film", "frame", "split"): result["isFullscreen"] = True
     # Small drawings stand beside the speaker, not on the face.
-    beside = {"number": (0.15, -0.36, -0.30), "check": (0.22, 0.32, -0.18), "cross": (0.22, 0.32, -0.18), "gear": (0.22, 0.35, 0.18), "star": (0.18, 0.36, -0.30), "snowflake": (0.18, 0.36, -0.30),
+    beside = {"number": (0.15, -0.36, -0.30), "check": (0.22, 0.32, -0.18), "cross": (0.22, 0.32, -0.18), "gear": (0.20, 0.35, 0.06), "star": (0.18, 0.36, -0.30), "snowflake": (0.18, 0.36, -0.30),
               "compass": (0.20, 0.36, -0.26), "candle": (0.13, -0.38, 0.05), "stamp": (0.28, 0.30, 0.10), "bauble": (0.14, 0.38, -0.28), "gift": (0.20, 0.35, 0.10), "sticky": (0.24, 0.33, -0.15)}
     if base in beside: result.update(zip(("scale", "x", "y"), beside[base]))
     if base == "cursor": result["animation"] = move("slideRight", "none", length=0.8)

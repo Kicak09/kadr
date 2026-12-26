@@ -2,6 +2,22 @@
 
 // MARK: Decoding
 
+/// One bilinear sample covers two texels. A large picture shown small needs more of them, or fine lines flicker.
+static inline float4 sampleArea(texture2d<float, access::sample> input, float2 uv, float2 across, float2 down) {
+    float2 size = float2(input.get_width(), input.get_height());
+    float reach = max(length(across * size), length(down * size));
+    if (reach <= 2.0) { return input.sample(linearSampler, uv); }
+    int count = clamp(int(ceil(reach * 0.5)), 2, 5);
+    float4 sum = float4(0);
+    for (int y = 0; y < count; y++) {
+        for (int x = 0; x < count; x++) {
+            float2 place = (float2(x, y) + 0.5) / float(count) - 0.5;
+            sum += input.sample(linearSampler, uv + across * place.x + down * place.y);
+        }
+    }
+    return sum / float(count * count);
+}
+
 /// Any source frame (8/10-bit YCbCr or RGB, SDR or HDR) -> linear Rec.709, premultiplied alpha.
 kernel void decodeFrame(texture2d<float, access::sample> plane0 [[texture(0)]],
                         texture2d<float, access::sample> plane1 [[texture(1)]],
@@ -23,15 +39,18 @@ kernel void decodeFrame(texture2d<float, access::sample> plane0 [[texture(0)]],
         }
     }
     uv = mirrorToEdge(applyAffine(u.steadyMatrix, u.steadyOffset, uv));
+    // What one output pixel covers in the source
+    float2 across = u.uvMatrix.xy / output.get_width();
+    float2 down = u.uvMatrix.zw / output.get_height();
 
     float3 rgb;
     float alpha = 1.0;
     if (u.isRGB != 0) {
-        float4 texel = plane0.sample(linearSampler, uv);
+        float4 texel = sampleArea(plane0, uv, across, down);
         alpha = texel.a;
         rgb = alpha > 0.0 ? texel.rgb / alpha : float3(0);
     } else {
-        float3 yuv = float3(plane0.sample(linearSampler, uv).r, plane1.sample(linearSampler, uv).rg);
+        float3 yuv = float3(sampleArea(plane0, uv, across, down).r, sampleArea(plane1, uv, across, down).rg);
         rgb = u.yuvToRGB * (yuv - u.yuvOffset);
     }
 

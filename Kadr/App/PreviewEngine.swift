@@ -144,6 +144,9 @@ final class PreviewEngine {
 
     // MARK: Content
 
+    /// Changed while tracks were being built
+    private var newest: (ProjectDocument, CubeLUT?, RenderOptions)?
+
     /// New tracks. Short edits in a row are merged into one rebuild.
     func rebuild(_ document: ProjectDocument, lut: CubeLUT?, options: @escaping @MainActor () -> RenderOptions) {
         buildTask?.cancel()
@@ -160,6 +163,7 @@ final class PreviewEngine {
             return
         }
         isBuilding = true
+        newest = nil
         buildTask = Task { [weak self] in
             do {
                 try await Task.sleep(for: .milliseconds(120))
@@ -180,6 +184,8 @@ final class PreviewEngine {
     }
 
     private func install(_ build: TimelineBuild, document: ProjectDocument, lut: CubeLUT?, options: RenderOptions) {
+        let (document, lut, options) = newest ?? (document, lut, options)
+        newest = nil
         self.build = build
         duration = build.duration
         currentTime = min(timeAfterBuild ?? currentTime, duration)
@@ -203,7 +209,9 @@ final class PreviewEngine {
 
     /// Colours, captions, motion or layout changed: the tracks stay, only the description is replaced.
     func refresh(_ document: ProjectDocument, lut: CubeLUT?, options: RenderOptions) {
-        guard let build, !isBuilding else { return }
+        // Tracks are just being made: they get this look as soon as they are ready.
+        guard !isBuilding else { newest = (document, lut, options); return }
+        guard let build else { return }
         refreshTask?.cancel()
         refreshTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(25))

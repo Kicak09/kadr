@@ -170,7 +170,7 @@ extension FilmTemplate {
     private static func prototype(_ clip: VideoClip) -> VideoClip {
         var result = clip
         result.transform.shiftKeys(by: -clip.sourceStart)
-        (result.sourceStart, result.sourceEnd, result.stabilization, result.color, result.backdrop.pictureID) = (0, clip.sourceEnd - clip.sourceStart, Stabilization(), nil, nil)
+        (result.sourceStart, result.sourceEnd, result.stabilization, result.color, result.backdrop.pictureID, result.templatePlace) = (0, clip.sourceEnd - clip.sourceStart, Stabilization(), nil, nil, nil)
         return result
     }
 
@@ -185,9 +185,15 @@ extension FilmTemplate {
     /// - Parameter speech: where somebody begins to speak, so that no first word is lost
     func clips(for items: [MediaItem], speech: [UUID: Double] = [:]) -> [VideoClip] {
         items.enumerated().map { index, item in
+            clip(for: item, in: scene(ofClip: index, count: items.count), isFirst: index == 0, speech: speech[item.id])
+        }
+    }
+
+    /// One recording in one place.
+    func clip(for item: MediaItem, in place: Int, isFirst: Bool = false, speech: Double? = nil) -> VideoClip {
             var clip = VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: item.duration)
-            guard !scenes.isEmpty else { return clip }
-            let scene = scenes[scene(ofClip: index, count: items.count)]
+            guard scenes.indices.contains(place) else { return clip }
+            let scene = scenes[place]
             if let made = scene.clip {
                 clip = made
                 (clip.id, clip.mediaID, clip.sourceStart, clip.sourceEnd) = (UUID(), item.id, 0, item.duration)
@@ -201,15 +207,56 @@ extension FilmTemplate {
                 clip.sourceEnd = min(item.duration, scene.duration / max(stretch, 0.01))
                 // The first second of a recording is often the hand that has just pressed the button.
                 let spare = item.duration - clip.sourceEnd
-                let lead = min(spare / 2, 0.8, max(0, (speech[item.id] ?? .infinity) - 0.15))
+                let lead = min(spare / 2, 0.8, max(0, (speech ?? .infinity) - 0.15))
                 if lead > 0.1 {
                     (clip.sourceStart, clip.sourceEnd) = (lead, clip.sourceEnd + lead)
                     clip.transform.shiftKeys(by: lead)
                 }
             }
-            if index == 0 { clip.transition = ClipTransition() } else if let transition = scene.transition { clip.transition = transition }
+            if isFirst { clip.transition = ClipTransition() } else if let transition = scene.transition { clip.transition = transition }
+            clip.templatePlace = place
             return clip
+    }
+
+    /// One recording in the film, in one piece or cut into several.
+    struct Shot: Equatable {
+        var pieces: Range<Int>
+        /// `nil` = added by hand
+        var place: Int?
+    }
+
+    func shots(in clips: [VideoClip]) -> [Shot] {
+        // Films from before the places were written down count them.
+        let isCounted = clips.allSatisfy { $0.templatePlace == nil }
+        var result: [Shot] = []
+        for (index, clip) in clips.enumerated() {
+            let place = isCounted ? scene(ofClip: index, count: clips.count) : clip.templatePlace
+            if !isCounted, let last = result.last, place != nil, last.place == place, clips[index - 1].mediaID == clip.mediaID, clip.sourceStart >= clips[index - 1].sourceEnd - 0.05 {
+                result[result.count - 1].pieces = last.pieces.lowerBound..<(index + 1)
+            } else { result.append(Shot(pieces: index..<(index + 1), place: place)) }
         }
+        return result
+    }
+
+    /// Two neighbouring recordings change places. What was cut, moved or corrected in them by hand goes along;
+    /// a shot nobody touched is taken again as its new place wants it.
+    func swapShots(_ first: Int, _ second: Int, in document: inout ProjectDocument, speech: [UUID: Double] = [:]) {
+        let shots = shots(in: document.clips)
+        guard first + 1 == second, shots.indices.contains(first), shots.indices.contains(second), let place = shots[first].place, let next = shots[second].place else { return }
+        func moved(_ shot: Shot, to place: Int) -> [VideoClip] {
+            var pieces = Array(document.clips[shot.pieces])
+            guard let old = shot.place, let item = document.media[pieces[0].mediaID] else { return pieces }
+            var made = clip(for: item, in: old, speech: speech[item.id])
+            (made.id, made.transition, made.templatePlace) = (pieces[0].id, pieces[0].transition, pieces[0].templatePlace)
+            if pieces == [made] { pieces = [clip(for: item, in: place, speech: speech[item.id])] }
+            for index in pieces.indices { pieces[index].templatePlace = place }
+            return pieces
+        }
+        var (left, right) = (moved(shots[second], to: place), moved(shots[first], to: next))
+        // Transitions belong to the cuts of the film, not to the recordings.
+        left[0].transition = document.clips[shots[first].pieces.lowerBound].transition
+        right[0].transition = document.clips[shots[second].pieces.lowerBound].transition
+        document.clips.replaceSubrange(shots[first].pieces.lowerBound..<shots[second].pieces.upperBound, with: left + right)
     }
 
     /// Lays texts, graphics and sounds over the shots that are in the document. What an earlier template placed goes away.
@@ -224,9 +271,10 @@ extension FilmTemplate {
         guard edl.duration > 0 else { return }
         // The first shot of every place; surplus shots get no texts of their own.
         var spans: [Int: TimeSpan] = [:]
-        for (index, clip) in document.clips.enumerated() {
-            let pieces = edl.segments.filter { $0.clipID == clip.id }
-            let scene = scene(ofClip: index, count: document.clips.count)
+        for shot in shots(in: document.clips) {
+            guard let scene = shot.place else { continue }
+            let ids = Set(document.clips[shot.pieces].map(\.id))
+            let pieces = edl.segments.filter { ids.contains($0.clipID) }
             if let first = pieces.first, let last = pieces.last, spans[scene] == nil { spans[scene] = TimeSpan(start: first.start, end: last.end) }
         }
         // Fewer shots than places: the closing texts still belong to the end of the film.
@@ -279,19 +327,20 @@ extension FilmTemplate {
             if let scale = place.scale { clip.frame.scale = scale }
             (clip.id, clip.mediaID, clip.isFromTemplate, clip.templatePlace) = (UUID(), item.id, true, number)
             (clip.start, clip.duration) = (time.start, item.kind == .video ? min(time.duration, item.duration) : time.duration)
+            clip.keepClear(of: document.aspect, item)
             document.media[item.id] = item
             document.overlays.append(clip)
         }
         if let captionTransform { document.captionTransform = captionTransform }
         guard let sounds else { return }
         document.audioClips.removeAll { $0.isAutomatic && $0.lane.isBed }
-        for place in sounds where hasSound(place.clip.asset) {
+        for (number, place) in sounds.enumerated() where hasSound(place.clip.asset) {
             guard let span = spans[place.scene] else { continue }
             let partner = place.clip.lane == .sfx ? moved.filter { $0.scene == place.scene && abs($0.offset - place.offset) < 0.6 }.min { abs($0.offset - place.offset) < abs($1.offset - place.offset) } : nil
             let start = max(0, partner.map { $0.start + place.offset - $0.offset } ?? time(place.scene, place.offset, place.clip.lane == .sfx ? 0.5 : 0)?.start ?? span.start + place.offset)
             guard start < edl.duration else { continue }
             var clip = place.clip
-            (clip.id, clip.start, clip.isAutomatic, clip.isFromTemplate) = (UUID(), start, false, true)
+            (clip.id, clip.start, clip.isAutomatic, clip.isFromTemplate, clip.templatePlace) = (UUID(), start, false, true, number)
             document.audioClips.append(clip)
         }
     }
@@ -309,41 +358,72 @@ extension FilmTemplate {
     /// Fills the places again after the shots changed. What was typed, exchanged or deleted by hand stays as it is.
     /// - Parameter fill: puts the new shots and the elements of the template into the film
     func refill(_ document: inout ProjectDocument, pack: AssetPack, media: [String: MediaItem], hasSound: (AudioAssetRef) -> Bool = { _ in true }, fill: (inout ProjectDocument) -> Void) {
-        // What the template would have made of the old shots shows what was deleted since.
+        // What the template would have made of the old shots shows what was deleted or moved since.
+        let old = document
         var plain = document
         decorate(&plain, pack: pack, media: media, hasSound: hasSound)
-        let titles = Dictionary(document.titles.compactMap { title in title.templatePlace.map { ($0, title) } }, uniquingKeysWith: { first, _ in first })
-        let pictures = Dictionary(document.overlays.compactMap { clip in clip.templatePlace.map { ($0, clip) } }, uniquingKeysWith: { first, _ in first })
-        let goneTitles = Set(plain.titles.compactMap(\.templatePlace)).subtracting(titles.keys)
-        let gonePictures = Set(plain.overlays.compactMap(\.templatePlace)).subtracting(pictures.keys)
         fill(&document)
-        document.titles.removeAll { $0.templatePlace.map(goneTitles.contains) ?? false }
-        document.overlays.removeAll { $0.templatePlace.map(gonePictures.contains) ?? false }
-        for index in document.titles.indices {
-            guard var own = document.titles[index].templatePlace.flatMap({ titles[$0] }) else { continue }
-            (own.start, own.duration) = (document.titles[index].start, document.titles[index].duration)
-            document.titles[index] = own
+        document.titles = Self.kept(old.titles, plain.titles, document.titles, place: \.templatePlace, start: \.start) { own, was, new in
+            own.duration = abs(own.duration - was.duration) > 0.05 ? own.duration : new.duration
         }
-        for index in document.overlays.indices {
-            guard var own = document.overlays[index].templatePlace.flatMap({ pictures[$0] }) else { continue }
+        document.overlays = Self.kept(old.overlays, plain.overlays, document.overlays, place: \.templatePlace, start: \.start) { own, was, new in
             let item = document.media[own.mediaID]
-            own.start = document.overlays[index].start
-            own.duration = min(document.overlays[index].duration, item?.kind == .video ? (item?.duration ?? .infinity) - own.sourceStart : .infinity)
-            document.overlays[index] = own
+            own.duration = min(abs(own.duration - was.duration) > 0.05 && own.fillsFilm != true ? own.duration : new.duration, item?.kind == .video ? (item?.duration ?? .infinity) - own.sourceStart : .infinity)
+        }
+        // Another song in the place of the one from the template, a changed volume, a deleted sound
+        if !old.audioClips.contains(where: { $0.isFromTemplate == true && $0.templatePlace == nil }) {
+            document.audioClips = Self.kept(old.audioClips, plain.audioClips, document.audioClips, place: \.templatePlace, start: \.start) { _, _, _ in }
         }
     }
 
+    /// Elements of the template as somebody left them, at their new times.
+    private static func kept<Element: Identifiable>(_ old: [Element], _ plain: [Element], _ new: [Element], place: KeyPath<Element, Int?>, start: WritableKeyPath<Element, Double>, fit: (inout Element, Element, Element) -> Void) -> [Element] {
+        func byPlace(_ list: [Element]) -> [Int: Element] { Dictionary(list.compactMap { element in element[keyPath: place].map { ($0, element) } }, uniquingKeysWith: { first, _ in first }) }
+        let (own, was) = (byPlace(old), byPlace(plain))
+        var result: [Element] = []
+        for element in new {
+            guard let number = element[keyPath: place] else { result.append(element); continue }
+            guard var mine = own[number] else {
+                // Deleted by hand, or not possible until now
+                if was[number] == nil { result.append(element) }
+                continue
+            }
+            let before = was[number] ?? element
+            mine[keyPath: start] = max(0, element[keyPath: start] + mine[keyPath: start] - before[keyPath: start])
+            fit(&mine, before, element)
+            result.append(mine)
+        }
+        // Nothing disappears only because its shot is gone.
+        let made = Set(new.compactMap { $0[keyPath: place] })
+        return result + own.filter { !made.contains($0.key) }.sorted { $0.key < $1.key }.map(\.value)
+    }
+
     /// Part of a recording for its place: all of it, or as long as the template wants it.
-    func range(of item: MediaItem, at index: Int, count: Int, isWhole: Bool, speech: Double?) -> TimeSpan {
-        guard !isWhole, !scenes.isEmpty else { return TimeSpan(start: 0, end: item.duration) }
-        let place = scenes[scene(ofClip: index, count: count)]
+    func range(of item: MediaItem, in number: Int, isWhole: Bool, speech: Double?) -> TimeSpan {
+        guard !isWhole, scenes.indices.contains(number) else { return TimeSpan(start: 0, end: item.duration) }
+        let place = scenes[number]
         // A place for a whole statement: as long as last time, when somebody asks for it.
         if place.duration == 0, let length = place.length {
             let from = max(0, min((speech ?? 0) - 0.15, item.duration - length))
             return TimeSpan(start: from, end: min(item.duration, from + length))
         }
-        let made = clips(for: Array(repeating: item, count: count), speech: speech.map { [item.id: $0] } ?? [:])[index]
+        let made = clip(for: item, in: number, speech: speech)
         return TimeSpan(start: made.sourceStart, end: made.sourceEnd)
+    }
+}
+
+extension OverlayClip {
+    /// A small drawing does not stand below the buttons and the name that a phone app shows over the film.
+    mutating func keepClear(of aspect: AspectPreset, _ item: MediaItem) {
+        guard aspect.isPhoneScreen, layout == .framed, fillsFilm != true, frame.scale < 0.9, item.width > 0, item.height > 0 else { return }
+        // The same place as the picture draws it, in parts of the frame
+        let shape = item.width / item.height / aspect.ratio
+        let width = min(frame.scale, min(frame.scale, 0.62) * shape)
+        let height = width / shape
+        let (left, top) = ((1 - width) / 2 + transform.base.x, max(0.42 - height / 2, 0.06) + transform.base.y)
+        let insets = aspect.safeInsets
+        transform.base.x += max(min(0, 1 - insets.trailing - width - left), 0.02 - left)
+        transform.base.y += max(min(0, 1 - insets.bottom - height - top), insets.top - top)
     }
 }
 

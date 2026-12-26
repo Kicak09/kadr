@@ -41,6 +41,7 @@ extension AppState {
             self.fill(&film, with: shots, template, pack, pictures, speech)
             self.openNew(film)
             self.usedTemplate = template
+            self.isTemplateFresh = true
             self.templateSource = (pack, pictures)
             self.templateSpeech = speech
             self.transcriptMediaID = first.id
@@ -54,8 +55,7 @@ extension AppState {
         film.clips = template.clips(for: shots, speech: speech.compactMapValues { $0.first?.start })
         // The pack only writes down special transitions. Everywhere else the style decides.
         for index in film.clips.indices.dropFirst() {
-            let place = template.scene(ofClip: index, count: film.clips.count)
-            if template.scenes.indices.contains(place), template.scenes[place].transition == nil, template.scenes[place].clip == nil { film.clips[index].transition = film.motion.defaultTransition }
+            if let place = film.clips[index].templatePlace, template.scenes.indices.contains(place), template.scenes[place].transition == nil, template.scenes[place].clip == nil { film.clips[index].transition = film.motion.defaultTransition }
         }
         template.decorate(&film, pack: pack, media: pictures) { Self.hasSound($0) }
         film.refreshAutoSFX(catalog: audioLibrary.catalog)
@@ -63,31 +63,21 @@ extension AppState {
 
     /// The recordings were chosen in the wrong order: they change places, the texts stay with the places.
     func moveTemplateShot(_ index: Int, by offset: Int) {
-        guard let template = usedTemplate, let source = templateSource, document.clips.indices.contains(index), document.clips.indices.contains(index + offset) else { return }
-        var shots = document.clips.compactMap { document.media[$0.mediaID] }
-        guard shots.count == document.clips.count else { return }
-        shots.swapAt(index, index + offset)
-        let speech = templateSpeech
-        let count = shots.count
-        func start(_ item: MediaItem) -> Double? { speech[item.id]?.first?.start }
-        // Whole or shortened: a choice made by hand goes along with its recording.
-        var choices = document.clips.enumerated().map { index, clip -> Bool? in
-            guard let item = document.media[clip.mediaID] else { return nil }
-            let isWhole = clip.sourceEnd - clip.sourceStart >= item.duration - 0.05
-            let made = template.clips(for: Array(repeating: item, count: count), speech: speech.compactMapValues { $0.first?.start })[index]
-            return isWhole == (made.sourceEnd - made.sourceStart >= item.duration - 0.05) ? nil : isWhole
-        }
-        choices.swapAt(index, index + offset)
-        let kept = choices
+        guard let template = usedTemplate, let source = templateSource else { return }
+        let speech = templateSpeech.compactMapValues { $0.first?.start }
         edit { document in
-            template.refill(&document, pack: source.pack, media: source.pictures, hasSound: Self.hasSound) { fill(&$0, with: shots, template, source.pack, source.pictures, speech) }
-            document.editTimeline { document in
-                for index in document.clips.indices {
-                    guard kept.indices.contains(index), let isWhole = kept[index], let item = document.media[document.clips[index].mediaID] else { continue }
-                    document.clips[index].show(template.range(of: item, at: index, count: count, isWhole: isWhole, speech: start(item)))
-                }
+            template.refill(&document, pack: source.pack, media: source.pictures, hasSound: Self.hasSound) { document in
+                Self.removeTemplateElements(from: &document)
+                document.editTimeline { template.swapShots(min(index, index + offset), max(index, index + offset), in: &$0, speech: speech) }
+                template.decorate(&document, pack: source.pack, media: source.pictures, hasSound: Self.hasSound)
             }
         }
+    }
+
+    private static func removeTemplateElements(from document: inout ProjectDocument) {
+        document.titles.removeAll { $0.isFromTemplate == true }
+        document.overlays.removeAll { $0.isFromTemplate == true }
+        document.audioClips.removeAll { $0.isFromTemplate == true }
     }
 
     private static func hasSound(_ asset: AudioAssetRef) -> Bool { AudioLibraryManager.url(for: asset).map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
@@ -101,6 +91,7 @@ extension AppState {
             self.edit { document in
                 if let recipe { document.editTimeline { $0.apply(recipe, catalog: self.audioLibrary.catalog) } }
                 if let aspect = template.aspect { document.aspect = aspect }
+                for index in document.clips.indices { document.clips[index].templatePlace = nil }
                 template.decorate(&document, pack: pack, media: pictures) { Self.hasSound($0) }
             }
             self.usedTemplate = nil
@@ -117,19 +108,18 @@ extension AppState {
         }
         usedTemplate = template
         templateSource = (pack, pictures)
+        isTemplateFresh = false
     }
 
     /// The whole recording in its place, or as long as the template wants it.
     func setWhole(_ isWhole: Bool, _ id: UUID) {
-        guard let index = document.clips.firstIndex(where: { $0.id == id }), let item = document.media[document.clips[index].mediaID], let template = usedTemplate else { return }
-        let span = template.range(of: item, at: index, count: document.clips.count, isWhole: isWhole, speech: templateSpeech[item.id]?.first?.start)
+        guard let index = document.clips.firstIndex(where: { $0.id == id }), let item = document.media[document.clips[index].mediaID], let template = usedTemplate, let place = template.shots(in: document.clips).first(where: { $0.pieces.contains(index) })?.place else { return }
+        let span = template.range(of: item, in: place, isWhole: isWhole, speech: templateSpeech[item.id]?.first?.start)
         guard let source = templateSource else { edit { $0.editTimeline { $0.clips.update(id) { $0.show(span) } } }; return }
         // The texts of the template find their places again; those of the user move with the film.
         edit { document in
             template.refill(&document, pack: source.pack, media: source.pictures, hasSound: Self.hasSound) { document in
-                document.titles.removeAll { $0.isFromTemplate == true }
-                document.overlays.removeAll { $0.isFromTemplate == true }
-                document.audioClips.removeAll { $0.isFromTemplate == true }
+                Self.removeTemplateElements(from: &document)
                 document.editTimeline { $0.clips.update(id) { $0.show(span) } }
                 template.decorate(&document, pack: source.pack, media: source.pictures, hasSound: Self.hasSound)
             }

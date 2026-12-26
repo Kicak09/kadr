@@ -81,6 +81,7 @@ struct CaptionsTabView: View {
                 colorPicker(L.Captions.boxColor, Binding(get: { style.boxColor ?? .butter }, set: { bind(\.boxColor).wrappedValue = $0 }))
             }
             ParameterSlider(title: L.Captions.outline, value: Binding(get: { style.outline ?? 0 }, set: { bind(\.outline).wrappedValue = $0 > 0.001 ? $0 : nil }), range: 0...0.12, neutral: 0) { String(format: "%.0f", $0 * 100) }
+            ParameterSlider(title: L.Captions.backing, value: Binding(get: { style.backing ?? 0 }, set: { bind(\.backing).wrappedValue = $0 > 0.01 ? $0 : 0 }), range: 0...1, neutral: 0, format: ParameterSlider.percent)
             ToggleRow(title: L.Captions.uppercase, isOn: Binding(get: { style.isUppercase == true }, set: { bind(\.isUppercase).wrappedValue = $0 ? true : nil }))
         }
     }

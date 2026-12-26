@@ -4,6 +4,7 @@ struct MultiTrackTimelineView: View {
     @Environment(AppState.self) private var state
     private let cache = TimelineMediaCache.shared
     @State private var pinchStart = 60.0
+    @AppStorage("usesPencil") private var usesPencil = false
     @State private var drag: DragState?
     @State private var lift: Lifted?
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
@@ -183,6 +184,7 @@ struct MultiTrackTimelineView: View {
         switch phase {
         case .began(let point):
             state.preview.pause()
+            if isPencil, !usesPencil { usesPencil = true }
             drag = DragState(kind: dragKind(at: point, layout, bars), startTime: state.preview.currentTime, base: state.document)
         case .moved(let x):
             guard var drag else { return }
@@ -290,8 +292,8 @@ struct MultiTrackTimelineView: View {
                 guard let original = drag.base.audioClips.first(where: { $0.id == id }) else { return }
                 document.audioClips.update(id) { clip in
                     let head = max(shift, -original.sourceStart)
-                    clip.sourceStart = original.sourceStart + head
-                    clip.start = original.start + head
+                    (clip.sourceStart, clip.start, clip.loopStart) = (original.sourceStart, original.start, original.loopStart)
+                    clip.moveStart(by: head)
                     clip.duration = end - clip.start
                     clip.isAutomatic = false
                 }
@@ -556,7 +558,16 @@ private struct TimelineCanvas: View {
             guard x > layout.headerWidth, x < layout.size.width else { continue }
             if segment.transition.kind != .cut {
                 let width = CGFloat(segment.transition.duration * layout.pointsPerSecond)
-                context.fill(Path(CGRect(x: x, y: row.y, width: width, height: row.height)), with: .color(StudioTheme.cream.opacity(0.35)))
+                let box = CGRect(x: x, y: row.y, width: width, height: row.height)
+                context.fill(Path(box), with: .color(StudioTheme.background.opacity(0.35)))
+                // Two triangles that meet: one picture goes, the other one comes.
+                var tie = Path()
+                tie.addLines([CGPoint(x: box.minX, y: box.minY), CGPoint(x: box.midX, y: box.midY), CGPoint(x: box.minX, y: box.maxY)])
+                tie.closeSubpath()
+                tie.addLines([CGPoint(x: box.maxX, y: box.minY), CGPoint(x: box.midX, y: box.midY), CGPoint(x: box.maxX, y: box.maxY)])
+                tie.closeSubpath()
+                context.fill(tie, with: .color(StudioTheme.cream.opacity(0.3)))
+                context.stroke(tie, with: .color(StudioTheme.cream.opacity(0.8)), lineWidth: 1)
             } else {
                 context.fill(Path(CGRect(x: x - 0.5, y: row.y, width: segment.isClipStart ? 3 : 1, height: row.height)),
                              with: .color(segment.isClipStart ? StudioTheme.separator : StudioTheme.danger.opacity(0.8)))

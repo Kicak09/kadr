@@ -49,7 +49,7 @@ private struct ViewTools: View {
     var body: some View {
         Button { state.isPreviewLarge.toggle() } label: { ToolIcon(symbol: state.isPreviewLarge ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", name: L.Tool.large, isWide: isNamed) }
             .buttonStyle(.tool(active: state.isPreviewLarge)).accessibilityLabel(L.Preview.large).help(L.Preview.large)
-        BeforeAfterCompareView()
+        BeforeAfterCompareView(isNamed: isNamed)
         Button { state.showsSafeZones.toggle() } label: { ToolIcon(symbol: "rectangle.dashed", name: L.Tool.zones, isWide: isNamed) }
             .buttonStyle(.tool(active: state.showsSafeZones)).accessibilityLabel(L.Bar.safeZones)
     }
@@ -95,7 +95,7 @@ private struct Playback: View {
 }
 
 /// Icon with its name below, so nothing has to be guessed.
-private struct ToolIcon: View {
+struct ToolIcon: View {
     let symbol: String
     let name: String
     let isWide: Bool
@@ -132,7 +132,7 @@ private struct EditTools: View {
                     Button(L.Common.fromPhotos, systemImage: "photo.on.rectangle") { target = .overlay; isPickingPhotos = true }
                     Button(L.Common.fromFiles, systemImage: "folder") { target = .overlay; isPickingFiles = true }
                 }
-                Button(L.Timeline.shapes, systemImage: "arrow.up.right") { state.showBrowser(.packs) }
+                Button(L.Timeline.shapes, systemImage: "arrow.up.right") { state.openGraphics() }
             } label: { ToolIcon(symbol: "rectangle.on.rectangle", name: L.Tool.overlay, isWide: isWide) }
                 .disabled(isEmpty).accessibilityLabel(L.Timeline.addOverlay)
             Button { titleText = ""; isAddingTitle = true } label: { ToolIcon(symbol: "textformat", name: L.Tool.title, isWide: isWide) }.disabled(isEmpty).accessibilityLabel(L.Timeline.addTitle)

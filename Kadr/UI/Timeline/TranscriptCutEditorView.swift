@@ -44,7 +44,7 @@ struct TranscriptCutEditorView: View {
             Button(L.Common.save) { saveWord() }
             if let word = editedWord, let count = state.occurrences(of: word.text), count > 1 { Button(L.Transcript.everywhere(count)) { state.replaceEverywhere(word.text, with: editedText) } }
             Button(L.Common.cancel, role: .cancel) {}
-        }
+        } message: { Text(L.Transcript.edgesHint) }
         .photosPicker(isPresented: $picksCover, selection: $cover, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
         .sheet(isPresented: $asksForCover) {
             if let item = state.transcriptItem {
@@ -132,8 +132,8 @@ struct TranscriptCutEditorView: View {
 
     private var empty: some View {
         VStack(spacing: 6) {
-            Text(L.Transcript.empty).font(.headline)
-            Text(L.Transcript.emptyHint).font(.footnote).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.center)
+            Text(L.Transcript.empty).font(StudioTheme.ui(15))
+            Text(L.Transcript.emptyHint).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.center)
             CaptionGenerator().frame(maxWidth: 420).padding(.top, 6)
         }
         .padding()
@@ -219,7 +219,7 @@ struct TranscriptCutEditorView: View {
             Text(word.text)
                 .font(StudioTheme.ui(18))
                 .strikethrough(word.isCut, color: StudioTheme.danger)
-                .foregroundStyle(word.isCut ? StudioTheme.danger.opacity(0.7) : !isInFilm ? StudioTheme.secondary.opacity(0.6) : word.isEmphasized ? StudioTheme.accent : StudioTheme.text)
+                .foregroundStyle(word.isCut ? StudioTheme.danger : !isInFilm ? StudioTheme.secondary : word.isEmphasized ? StudioTheme.accent : StudioTheme.text)
                 .padding(.horizontal, 5).frame(minWidth: 26, minHeight: 42)
                 .background(isFound || word.id == rangeStart ? StudioTheme.accent.opacity(0.35) : isActive ? StudioTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 2))
                 .contentShape(Rectangle())
@@ -245,7 +245,7 @@ struct TranscriptCutEditorView: View {
             guard let start = rangeStart, let from = item.transcript.firstIndex(where: { $0.id == start }), let to = item.transcript.firstIndex(where: { $0.id == word.id }) else { rangeStart = word.id; return }
             let ids = item.transcript[min(from, to)...max(from, to)].map(\.id)
             // From one cut word to another: the range comes back.
-            let isCut = item.transcript[from].isCut && item.transcript[to].isCut
+            let isCut = item.transcript[min(from, to)...max(from, to)].allSatisfy(\.isCut)
             if tool == .cover { chooseCover(for: ids, item) } else { state.setWordsCut(!isCut, Set(ids), in: item.id) }
             rangeStart = nil
         case .cut: state.setWordsCut(!word.isCut, [word.id], in: item.id)
@@ -423,10 +423,8 @@ private struct PauseBar: View {
         .overlay(alignment: .top) { StudioTheme.separator.frame(height: 1) }
     }
 
-    private func select(_ settings: PauseSettings) {
-        state.edit { $0.pauses = settings }
-        state.applyPauses()
-    }
+    /// Only the limit; the white button cuts.
+    private func select(_ settings: PauseSettings) { state.edit { $0.pauses = settings } }
 }
 
 /// Words flowing like text.

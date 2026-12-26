@@ -57,6 +57,8 @@ struct PanelState {
     var soundLane = AudioLane.ambient
     var soundMood: String?
     var onlyFavorites = false
+    var reelMode = ReelPageView.Mode.highlights
+    var reelLength = HighlightsView.Length.medium
 }
 
 @MainActor @Observable
@@ -97,6 +99,10 @@ final class AppState {
     var browserTab = BrowserTab.looks
     /// The pack that the panel "Paczki" shows; the first one when `nil`.
     var openPackID: String?
+    /// The list of the pack should show its graphics
+    var wantsGraphics = false
+    /// Name of the settings somebody searched for
+    var wantedSection: String?
     /// Colours found in the film, the strongest first
     var filmColors: [RGBAColor] = []
     @ObservationIgnored var loadedColorsKey = ""
@@ -143,13 +149,14 @@ final class AppState {
     @ObservationIgnored private var pausesWait = false
     /// Texts whose contrast was already looked at, and those that got their contour once
     @ObservationIgnored var checkedTexts: [TimelineSelection: Int] = [:]
-    @ObservationIgnored var protectedTexts: Set<TimelineSelection> = []
     @ObservationIgnored var textCheck: Task<Void, Never>?
     @ObservationIgnored private var lastCopy: (id: UUID, day: Date)?
     /// Where somebody speaks in the shots of the template
     var templateSpeech: [UUID: [TimeSpan]] = [:]
     /// The template the open film was just made from
     var usedTemplate: FilmTemplate?
+    /// Its finishing steps, like shorter pauses, have not been done yet.
+    var isTemplateFresh = false
     /// Film whose captions are made when the last recording has arrived
     var captionsWaitFor: UUID?
     var narrationTextID: UUID?
@@ -199,6 +206,8 @@ final class AppState {
         reloadProjects()
         if let last = UserDefaults.standard.string(forKey: "project.last").flatMap(UUID.init), let saved = Self.loadProject(last) {
             document = saved
+            undoStack = Self.savedUndo(saved)
+            canUndo = !undoStack.isEmpty
             keepDailyCopy(of: saved)
         } else {
             if let last = UserDefaults.standard.string(forKey: "project.last"), Self.damagedProjects().contains(where: { $0.uuidString == last }) { message = L.Project.lastDamaged }
@@ -265,6 +274,7 @@ final class AppState {
         switch (page, selection) {
         case (.text, .clip), (.text, .overlay), (.text, .audio), (.sound, .clip), (.sound, .overlay), (.sound, .title), (.sound, .captions): selection = nil
         case (.reel, _): selection = nil
+        case (.color, .title), (.color, .overlay), (.color, .audio), (.color, .captions): selection = nil
         default: break
         }
         switch page {
@@ -283,6 +293,13 @@ final class AppState {
     }
 
     /// Film templates, whichever pack is open
+    /// Arrows and frames: a pack that has some, opened at them
+    func openGraphics() {
+        if openPack?.visibleGraphics.isEmpty != false, let pack = packs.first(where: { !$0.visibleGraphics.isEmpty }) { openPackID = pack.id }
+        showBrowser(.packs)
+        wantsGraphics = true
+    }
+
     func openTemplates() {
         if openPack?.templates.isEmpty != false, let pack = packs.first(where: { !$0.templates.isEmpty }) { openPackID = pack.id }
         showBrowser(.packs)
@@ -768,6 +785,7 @@ final class AppState {
             let others = document.audioClips.filter { $0.lane == sound.lane }
             if let old = others.first(where: { $0.duration == nil }) ?? others.first(where: { preview.currentTime >= $0.start && preview.currentTime < $0.start + ($0.duration ?? 0) }) {
                 (clip.start, clip.duration, clip.volume, clip.fadeIn, clip.fadeOut) = (old.start, old.duration, old.volume, old.fadeIn, old.fadeOut)
+                (clip.isFromTemplate, clip.templatePlace) = (old.isFromTemplate, old.templatePlace)
                 replaced = old.id
             } else if let end = others.map({ $0.start + ($0.duration ?? 0) }).max(), end < edl.duration - 1 { clip.start = end }
         }
@@ -885,7 +903,7 @@ final class AppState {
         let shots = document.clips.filter { $0.mediaID == media && word.start >= $0.sourceStart - 0.01 && word.start < $0.sourceEnd }
         let current = edl.source(at: preview.currentTime)?.clipID
         let other = prefersLongest ? shots.max { $0.sourceEnd - $0.sourceStart < $1.sourceEnd - $1.sourceStart } : shots.first
-        return (shots.first { $0.id == current } ?? other)?.id
+        return prefersLongest ? other?.id : (shots.first { $0.id == current } ?? other)?.id
     }
 
     /// To the joint before or after the playhead
@@ -1086,15 +1104,23 @@ final class AppState {
     // MARK: Motion and sound analysis
 
     func autoReframe() {
-        guard let item = currentVideo else { message = L.Errors.emptyTimeline; return }
+        guard let current = currentVideo else { message = L.Errors.emptyTimeline; return }
+        // The other recordings that are too wide for this film as well
+        var seen: Set<UUID> = [current.id]
+        let others = document.clips.compactMap { seen.insert($0.mediaID).inserted ? document.media[$0.mediaID] : nil }
+            .filter { $0.kind == .video && !$0.isMissing && $0.reframePath.isEmpty && $0.width / max($0.height, 1) > self.document.aspect.ratio * 1.2 }
+        let items = [current] + others
         run(L.Jobs.reframing) { report in
-            let keys = try await AutoReframer().analyze(url: AppFolders.media.appendingPathComponent(item.fileName), duration: item.duration) { report($0, "") }
-            self.edit { document in
-                document.media[item.id]?.reframePath = keys
-                guard !keys.isEmpty else { return }
-                for index in document.clips.indices where document.clips[index].mediaID == item.id { document.clips[index].crop = nil }
+            var paths: [UUID: [ReframeKey]] = [:]
+            for (index, item) in items.enumerated() {
+                paths[item.id] = try await AutoReframer().analyze(url: AppFolders.media.appendingPathComponent(item.fileName), duration: item.duration) { report((Double(index) + $0) / Double(items.count), item.title) }
             }
-            self.message = keys.isEmpty ? L.Motion.noSubject : L.Motion.reframed
+            let found = paths.filter { !$0.value.isEmpty }
+            self.edit { document in
+                for (id, keys) in found { document.media[id]?.reframePath = keys }
+                for index in document.clips.indices where found[document.clips[index].mediaID] != nil { document.clips[index].crop = nil }
+            }
+            self.message = found.isEmpty ? L.Motion.noSubject : L.Motion.reframed
         }
     }
 

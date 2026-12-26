@@ -3,6 +3,8 @@ import SwiftUI
 /// Direct work in the picture: tap to pick, drag to move, pinch or pull the handle to resize and turn.
 struct CanvasLayer: View {
     @Environment(AppState.self) private var state
+    /// Said once on this iPad
+    @AppStorage("hint.dragsShots") private var hasHinted = false
     @State private var start: FrameTransform?
     @State private var key = ""
     @State private var isCenteredX = false
@@ -108,7 +110,10 @@ struct CanvasLayer: View {
         }
         guard let element = state.canvasElements.first(where: { $0.selection == state.selection }) else { return }
         // One finger does not reframe the film by accident; two fingers and the settings always do.
-        guard !element.isFilm || state.dragsShots else { return }
+        guard !element.isFilm || state.dragsShots else {
+            if !hasHinted { (hasHinted, state.message) = (true, L.Transform.fingerHint) }
+            return
+        }
         // Where the middle lies without any shift.
         let rest = CGPoint(x: element.center.x - element.transform.x, y: element.center.y - element.transform.y)
         change { value, start in

@@ -419,7 +419,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
                     return (0...8).contains { after.keptTime(of: SourcePosition(mediaID: clip.mediaID, clipID: clip.id, time: start + (end - start) * (Double($0) + 0.5) / 9), before: before) != nil }
                 }
             } ?? false
-            guard first != nil || middle != nil || hasPart else { waiting.append(element); continue }
+            // The same test as for hiding: a sliver at its very beginning does not bring it back as a flash.
+            guard middle != nil || hasPart || first != nil && element.original?.to == nil else { waiting.append(element); continue }
             let start = max(0, first ?? element.original.flatMap { later($0.from) } ?? (middle ?? 0) - element.lead)
             element.overlay?.start = start
             element.title?.start = start

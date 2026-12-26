@@ -46,9 +46,9 @@ private struct ReelSlotCard: View {
         let item = slot.mediaID.flatMap { state.document.media[$0] }
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(slot.title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(slot.title).font(StudioTheme.ui(14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 2)
-                Text(L.Reel.length(Int(slot.suggestedDuration))).font(.caption2).foregroundStyle(StudioTheme.secondary)
+                Text(L.Reel.length(Int(slot.suggestedDuration))).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary)
             }
             if let item {
                 Color.clear
@@ -61,8 +61,8 @@ private struct ReelSlotCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: 2))
                     .accessibilityLabel(item.title)
             } else {
-                Text(slot.hint).font(.footnote).foregroundStyle(StudioTheme.text.opacity(0.85))
-                Text("\(L.Reel.automatic): \(slot.automation)").font(.caption).foregroundStyle(StudioTheme.secondary)
+                Text(slot.hint).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.text.opacity(0.85))
+                Text("\(L.Reel.automatic): \(slot.automation)").font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
                 Spacer(minLength: 0)
             }
             HStack(spacing: 6) {
