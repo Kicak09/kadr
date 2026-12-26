@@ -112,6 +112,12 @@ jobs:
             "${CHOSEN[@]}" -derivedDataPath build/DerivedData -skipMacroValidation -skipPackagePluginValidation \
             -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee "$RUNNER_TEMP/test.log" | grep --line-buffered -E "error:|warning: .*Kadr/|Test Case.*(started|passed|failed|skipped)|^CHECK|Executed|\*\* " || {
+              echo "::group::What the failed tests said"
+              grep -E "ExportPipelineTests\.swift|KadrTests/|Restarting|unexpected|Error Domain|STALL|EXPORT" "$RUNNER_TEMP/test.log" | grep -vE "swiftc|SwiftCompile|SwiftDriver|builtin" | cut -c1-600 | tail -60
+              for name in $(sed -n '/^Failing tests/,/^\*\*/p' "$RUNNER_TEMP/test.log" | grep -oE "test[A-Za-z0-9]+" | sort -u); do
+                echo "== $name"; sed -n "/ $name\]' started/,/Test Case.*started/p" "$RUNNER_TEMP/test.log" | cut -c1-600 | tail -40
+              done
+              echo "::endgroup::"
               echo "::group::End of the log"; tail -80 "$RUNNER_TEMP/test.log"; echo "::endgroup::"; exit 1; }
 
       - name: Speech
