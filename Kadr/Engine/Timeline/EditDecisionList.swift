@@ -180,6 +180,14 @@ struct EditDecisionList: Sendable, Equatable {
         return (found.first { $0.clipID == position.clipID } ?? found.first).map { $0.start + $0.map.time(ofSource: position.time) }
     }
 
+    /// Where the film goes on after a cut: in the same shot, or in the next one that is left. `nil` when the shot was gone before.
+    func place(after position: SourcePosition, in before: EditDecisionList) -> Double? {
+        if segments.contains(where: { $0.clipID == position.clipID }) { return timelineTime(of: position) }
+        guard let gone = before.segments.last(where: { $0.clipID == position.clipID }) else { return nil }
+        let next = before.segments.first { segment in segment.start > gone.start && segments.contains { $0.clipID == segment.clipID } }
+        return next.flatMap { next in segments.first { $0.clipID == next.clipID }?.start } ?? duration
+    }
+
     /// Keeps an item attached to the picture it was placed on after the edit has changed.
     func remap(_ time: Double, to other: EditDecisionList) -> Double {
         guard let position = source(at: time) else {
@@ -187,10 +195,7 @@ struct EditDecisionList: Sendable, Equatable {
             return max(0, time - duration + other.duration)
         }
         if let kept = other.keptTime(of: position, before: self) { return kept }
-        if other.segments.contains(where: { $0.clipID == position.clipID }) { return other.timelineTime(of: position) ?? min(time, other.duration) }
-        // The whole shot is gone: the next one that is left takes its place.
-        let next = segments.first { segment in segment.start > time && other.segments.contains { $0.clipID == segment.clipID } }
-        return next.flatMap { next in other.segments.first { $0.clipID == next.clipID }?.start } ?? other.duration
+        return other.place(after: position, in: self) ?? min(time, other.duration)
     }
 
     // MARK: Voice
@@ -198,28 +203,34 @@ struct EditDecisionList: Sendable, Equatable {
     func voiceSpans() -> [VoiceSpan] {
         var spans: [VoiceSpan] = []
         let clipsByID = Dictionary(clips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        /// The sea goes over into the street for as long as the picture does. Voices follow each other instead.
-        func crosses(_ index: Int) -> Bool {
+        /// The sound of a place goes on under the whole transition. A voice ends where its shot was cut.
+        func goesOn(_ side: Int, into index: Int) -> Bool {
             guard segments.indices.contains(index), index > 0, segments[index].transition.kind != .cut, (clipsByID[segments[index].clipID]?.audioOffset ?? 0) == 0 else { return false }
-            return places.contains(segments[index].mediaID) && places.contains(segments[index - 1].mediaID)
+            return places.contains(segments[side].mediaID)
         }
         for (index, segment) in segments.enumerated() {
             let clip = clipsByID[segment.clipID]
             // Only the picture uses what was trimmed away.
-            let head = crosses(index) ? 0 : segment.head
-            let tail = crosses(index + 1) ? 0 : segment.tail
+            let head = goesOn(index, into: index) ? 0 : segment.head
+            let tail = goesOn(index, into: index + 1) ? 0 : segment.tail
             var span = VoiceSpan(clipID: segment.clipID, mediaID: segment.mediaID,
                                  map: head > 0 || tail > 0 ? segment.map.window(head, segment.duration - tail) : segment.map,
                                  start: segment.start + head, fadeIn: Self.declick, fadeOut: Self.declick,
                                  volume: clip?.volume ?? 1)
             if let last = spans.indices.last {
-                var fade = segment.transition.kind == .cut ? Self.declick : max(Self.declick * 3, spans[last].end - span.start)
+                var (fadeOut, fadeIn) = (Self.declick, Self.declick)
+                if segment.transition.kind != .cut {
+                    let before = segments[index - 1]
+                    // Each side fades over what the other one shows without its handle.
+                    fadeOut = max(Self.declick * 3, spans[last].end - segment.start - (goesOn(index - 1, into: index) ? 0 : segment.head))
+                    fadeIn = max(Self.declick * 3, before.end - (goesOn(index, into: index) ? 0 : before.tail) - span.start)
+                }
                 let continues = spans[last].mediaID == span.mediaID && abs(spans[last].sourceEnd - span.sourceStart) < 0.0005 && abs(spans[last].end - span.start) < 0.0005
                     && abs(spans[last].map.tailRate - span.map.headRate) < 0.001 && spans[last].volume == span.volume && (clip?.audioOffset ?? 0) == 0
                 // A split shot is still one recording: no dip in the middle of a word.
-                if continues { fade = 0 }
-                span.fadeIn = fade
-                spans[last].fadeOut = fade
+                if continues { (fadeOut, fadeIn) = (0, 0) }
+                span.fadeIn = fadeIn
+                spans[last].fadeOut = fadeOut
                 if segment.isClipStart, let offset = clip?.audioOffset, offset != 0 {
                     let shift = clampedOffset(offset, previous: spans[last], next: span)
                     spans[last].map = spans[last].map.window(0, spans[last].duration + shift)

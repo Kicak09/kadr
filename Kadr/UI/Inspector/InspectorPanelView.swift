@@ -108,11 +108,7 @@ private struct SelectionInspector: View {
                 Text(L.Timeline.audioOffsetHint).font(.caption).foregroundStyle(StudioTheme.secondary)
             }
             ParameterSlider(title: L.Common.volume, value: bind(\.clips, clip, \.volume), range: 0...2, neutral: 1, format: ParameterSlider.percent)
-            if let item = state.document.media[clip.mediaID], item.hasAudio || item.externalAudio != nil {
-                MenuRow(title: L.Timeline.soundKind, selection: Binding(get: { state.document.media[item.id]?.isVoice ?? true }, set: { isVoice in state.edit { $0.media[item.id]?.isAmbience = !isVoice } }),
-                        options: [true, false]) { $0 ? L.Timeline.soundVoice : L.Timeline.soundPlace }
-                Text(L.Timeline.soundKindHint).font(.caption).foregroundStyle(StudioTheme.secondary)
-            }
+            SoundKindRow(mediaID: clip.mediaID)
             ToggleRow(title: L.Timeline.fit, isOn: bind(\.clips, clip, \.fitsWholeFrame))
         }
     }
@@ -140,6 +136,7 @@ private struct SelectionInspector: View {
             }
             if state.document.media[overlay.mediaID]?.hasAudio == true {
                 ParameterSlider(title: L.Common.volume, value: bind(\.overlays, overlay, \.volume), range: 0...1, neutral: 0, format: ParameterSlider.percent)
+                if overlay.volume > 0 { SoundKindRow(mediaID: overlay.mediaID) }
             }
         }
     }
@@ -179,5 +176,19 @@ private struct SelectionInspector: View {
         return Binding(get: { direct.wrappedValue }, set: { value in
             state.edit("\(audio.id)-\(String(describing: path))") { $0.audioClips.update(audio.id) { $0[keyPath: path] = value; $0.isAutomatic = false } }
         })
+    }
+}
+
+/// Whether somebody speaks in a recording. Kadr listens for itself; this corrects it.
+private struct SoundKindRow: View {
+    let mediaID: UUID
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        if let item = state.document.media[mediaID], item.hasAudio || item.externalAudio != nil {
+            MenuRow(title: L.Timeline.soundKind, selection: Binding(get: { state.document.media[item.id]?.isVoice ?? true }, set: { isVoice in state.edit { $0.media[item.id]?.isAmbience = !isVoice } }),
+                    options: [true, false]) { $0 ? L.Timeline.soundVoice : L.Timeline.soundPlace }
+            Text(L.Timeline.soundKindHint).font(.caption).foregroundStyle(StudioTheme.secondary)
+        }
     }
 }

@@ -124,14 +124,19 @@ struct TransformTrack: Codable, Sendable, Equatable {
     mutating func fitKeys(from old: Double, to new: Double) {
         guard old > 0, new > 0, !keys.isEmpty else { return }
         let factor = new / old
-        // Between two equal keys the picture stands still: there one move ends and the next begins.
         var moves: [Range<Int>] = []
         var first = 0
-        for index in keys.indices.dropFirst() where keys[index].value == keys[index - 1].value {
-            moves.append(first..<index)
-            first = index
+        while first < keys.count {
+            var end = first + 1
+            if end < keys.count, keys[end].value != keys[first].value {
+                // A step closer and back again is one gesture, with the time between.
+                let back = keys.indices.first { $0 > end && keys[$0].value == keys[first].value && keys[$0].time - keys[first].time <= old * 0.5 }
+                // Otherwise a move ends where the picture stands still.
+                if let back { end = back + 1 } else { while end < keys.count, keys[end].value != keys[end - 1].value { end += 1 } }
+            }
+            moves.append(first..<end)
+            first = end
         }
-        moves.append(first..<keys.count)
         let edge = min(4, old * 0.3)
         var times = keys.map(\.time)
         for move in moves {

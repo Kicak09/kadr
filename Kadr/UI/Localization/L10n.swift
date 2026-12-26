@@ -97,6 +97,8 @@ enum L {
     }
 
     enum Jobs {
+        static var importFirst: String { tr("jobs.importFirst", "Nagrania jeszcze się dodają. Eksport ruszy dopiero z całym filmem.") }
+        static var captionsWait: String { tr("jobs.captionsWait", "Napisy powstaną, gdy dodadzą się wszystkie nagrania.") }
         static func oneOf(_ index: Int, _ count: Int) -> String { tr("jobs.oneOf", "%ld z %ld", index, count) }
         static func photo(_ number: Int) -> String { tr("jobs.photo", "Zdjęcie %ld", number) }
         static func file(_ number: Int) -> String { tr("jobs.file", "plik %ld", number) }
@@ -279,7 +281,7 @@ enum L {
         static func notSaved(_ reason: String) -> String { tr("packs.notSaved", "Nie udało się zapisać w paczce „Moje”: %@", reason) }
         static func deleteQuestion(_ name: String) -> String { tr("packs.deleteQuestion", "Usunąć paczkę „%@”? Dźwięki, efekty i grafiki użyte w filmach mogą z nich zniknąć.", name) }
         static func deleteItem(_ name: String) -> String { tr("packs.deleteItem", "Usunąć „%@”? Tego nie można cofnąć.", name) }
-        static var deleteOwn: String { tr("packs.deleteOwn", "Usunąć paczkę „Moje” ze wszystkimi Twoimi szablonami, napisami i filtrami? Tego nie można cofnąć.") }
+        static var deleteOwn: String { tr("packs.deleteOwn", "Usunąć paczkę „Moje” ze wszystkimi Twoimi szablonami, tytułami i filtrami? Tego nie można cofnąć.") }
         static var list: String { tr("packs.list", "Zobacz listę paczek do pobrania") }
         static var settingsHint: String { tr("packs.settingsHint", "Aby usunąć paczkę, przesuń ją w lewo.") }
         static var title: String { tr("packs.title", "Paczki") }
@@ -289,12 +291,12 @@ enum L {
         static var looks: String { tr("packs.looks", "Filtry") }
         static var styles: String { tr("packs.styles", "Style") }
         static var own: String { tr("packs.own", "Moje") }
-        static var ownAbout: String { tr("packs.ownAbout", "Zapisane przez Ciebie szablony, napisy, kształty i filtry. Zapis pod tą samą nazwą zastępuje poprzedni.") }
+        static var ownAbout: String { tr("packs.ownAbout", "Zapisane przez Ciebie szablony, tytuły, kształty i filtry. Zapis pod tą samą nazwą zastępuje poprzedni.") }
         static var saveTemplate: String { tr("packs.saveTemplate", "Zapisz do paczki „Moje”") }
         static var templateSaved: String { tr("packs.templateSaved", "Zapisane w zakładce Paczki → Moje.") }
         static var share: String { tr("packs.share", "Wyślij jako paczkę") }
         static var prepare: String { tr("packs.prepare", "Przygotuj paczkę z moich elementów") }
-        static var nothingToShare: String { tr("packs.nothingToShare", "Nie ma jeszcze nic do wysłania. Zapisz najpierw napis, kształt, filtr albo styl.") }
+        static var nothingToShare: String { tr("packs.nothingToShare", "Nie ma jeszcze nic do wysłania. Zapisz najpierw tytuł, kształt, filtr albo styl.") }
         static var rename: String { tr("packs.rename", "Zmień nazwę") }
         static var name: String { tr("packs.name", "Nazwa") }
         static var more: String { tr("packs.more", "Filtry z paczek") }
@@ -392,6 +394,8 @@ enum L {
     enum Templates {
         static var beat: String { tr("templates.beat", "Dopasuj cięcia do rytmu muzyki") }
         static var later: String { tr("templates.later", "Później") }
+        static var earlier: String { tr("templates.earlier", "Przesuń ujęcie o jedno miejsce wcześniej") }
+        static var oneLater: String { tr("templates.nextPlace", "Przesuń ujęcie o jedno miejsce dalej") }
         static var pauses: String { tr("templates.pauses", "Skróć pauzy w mówieniu") }
         static var speechCut: String { tr("templates.speechCut", "Mowa trwa dłużej niż to miejsce. Włącz „Całe ujęcie”, żeby jej nie uciąć.") }
         static var shotsTitle: String { tr("templates.shotsTitle", "Ujęcia") }
@@ -545,6 +549,7 @@ enum L {
     }
 
     enum Transcript {
+        static func modelQuestion(_ megabytes: Int) -> String { tr("transcript.modelQuestion", "Usunąć model mowy? Nowe napisy będą wymagały internetu i ponownego pobrania %ld MB.", megabytes) }
         static var putFirst: String { tr("transcript.putFirst", "Daj też na początek filmu") }
         static var isFirst: String { tr("transcript.isFirst", "To zdanie otwiera teraz film. W środku też zostało.") }
         static var coverWith: String { tr("transcript.coverWith", "Czym przykryć to miejsce?") }
@@ -784,6 +789,7 @@ enum L {
 
     enum Audio {
         static var nobodySpeaks: String { tr("audio.nobodySpeaks", "W tych nagraniach nikt nie mówi, więc nie ma pauz do skrócenia. Jeśli to pomyłka, ustaw przy ujęciu „Dźwięk nagrania: Mowa”.") }
+        static var microphoneBusy: String { tr("audio.microphoneBusy", "Mikrofon jest teraz zajęty. Zakończ rozmowę albo zamknij inną aplikację, która nagrywa, i spróbuj ponownie.") }
         static var recordingInterrupted: String { tr("audio.recordingInterrupted", "Nagrywanie zostało przerwane przez połączenie albo inną aplikację. To, co już powiedziano, jest w filmie.") }
         static var whatIsIt: String { tr("audio.whatIsIt", "Co jest w tych plikach?") }
         static var measure: String { tr("audio.measure", "Zmierz głośność całego filmu") }
@@ -956,7 +962,7 @@ enum L {
         static var send: String { tr("scan.send", "Udostępnij plik") }
         static var copy: String { tr("scan.copy", "Skopiuj treść") }
         static var copied: String { tr("scan.copied", "Skopiowano") }
-        static var sendHint: String { tr("scan.sendHint", "Wybierz „Zachowaj w Plikach” i dołącz plik do rozmowy z Claude. W pliku nie ma nagrań ani transkrypcji, a nazwy projektów i plików są usunięte. Są w nim Twoje uwagi.") }
+        static var sendHint: String { tr("scan.sendHint", "Wybierz „Zachowaj w Plikach” i wyślij plik osobie, która pomaga Ci z aplikacją. W pliku nie ma nagrań ani transkrypcji, a nazwy projektów i plików są usunięte. Są w nim Twoje uwagi.") }
         static var results: String { tr("scan.results", "Wyniki sprawdzenia") }
 
         static func step(_ step: GuideStep) -> String {

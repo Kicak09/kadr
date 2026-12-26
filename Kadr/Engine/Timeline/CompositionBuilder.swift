@@ -176,7 +176,7 @@ enum CompositionBuilder {
             let span = VoiceSpan(clipID: clip.id, mediaID: clip.mediaID, map: clip.map, start: clip.start, fadeIn: 0.2, fadeOut: 0.25, volume: clip.volume)
             for sound in try await voiceSources(for: item, span: span, document: document, requiresMastering: requiresMastering) {
                 guard let track = sound.entry.audio else { continue }
-                let gain = GainCurve.fades(start: sound.span.start, end: sound.span.end, fadeIn: sound.span.fadeIn, fadeOut: sound.span.fadeOut, volume: sound.span.volume)
+                let gain = GainCurve.fades(start: sound.span.start, end: sound.span.end, fadeIn: sound.span.fadeIn, fadeOut: sound.span.fadeOut, volume: sound.span.volume * (item.isVoice ? document.voice.volume : 1))
                 try mixer.add(track, sourceEnd: sound.entry.audioEnd, map: sound.span.map.shifted(bySource: sound.offset), start: sound.span.start,
                               gain: item.isVoice ? gain : gain.multiplied(by: placeDucking, from: sound.span.start, to: sound.span.end))
             }

@@ -225,7 +225,13 @@ struct MultiTrackTimelineView: View {
 
     private func trim(_ bar: TimelineBar, isStart: Bool, by seconds: Double, _ drag: DragState) {
         let origin = isStart ? bar.start : bar.end
-        let edge = snapped(origin + seconds, drag, except: origin)
+        // Beside a transition the bar reaches further than the shot; what snaps is the shot itself.
+        var handle = 0.0
+        if case .clip(let id) = bar.selection {
+            let pieces = drag.base.edl.segments.filter { $0.clipID == id }
+            handle = isStart ? pieces.first?.head ?? 0 : -(pieces.last?.tail ?? 0)
+        }
+        let edge = snapped(origin + handle + seconds, drag, except: origin + handle) - handle
         let start = isStart ? min(max(0, edge), bar.end - 0.15) : bar.start
         let end = isStart ? bar.end : max(edge, bar.start + 0.15)
         let shift = start - bar.start
@@ -291,7 +297,7 @@ private struct TimelineOverview: View {
         let time = state.preview.currentTime
         let inserts = state.document.overlays.map { TimeSpan(start: $0.start, end: $0.end) }
         let window = 500 / state.pointsPerSecond
-        let markers = state.document.markers.filter { $0.isBeat != true }.map(\.time)
+        let markers = state.document.markers.filter { $0.isBeat != true }.map(\.time) + state.document.titles.filter { $0.isChapter == true }.map(\.start)
         GeometryReader { proxy in
             Canvas { context, size in
                 let scale = size.width / length

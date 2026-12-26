@@ -7,7 +7,7 @@ struct CaptionStylePicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            CaptionSample(style: style, width: 300, height: 84)
+            CaptionSample(style: style, width: 250, height: 84)
                 .frame(maxWidth: .infinity)
                 .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
             Text(L.Captions.style).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)

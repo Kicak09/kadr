@@ -18,6 +18,12 @@ struct ExportSheet: View {
                         Button(L.Common.cancel, role: .cancel) { state.cancelJob() }
                     }
                 }
+                if let job = state.importJob {
+                    Section(L.Jobs.importFirst) {
+                        ProgressView(value: job.progress ?? 0)
+                        Text("\(job.title) \(job.detail)").font(.footnote).foregroundStyle(StudioTheme.secondary)
+                    }
+                }
                 if let message = state.message { Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(StudioTheme.danger); if message == L.Export.photosDenied { OpenSettingsButton() } } }
                 if !state.finished.isEmpty {
                     Section(L.Export.ready) {
@@ -33,7 +39,7 @@ struct ExportSheet: View {
                     Picker(L.Export.codec, selection: $settings.codec) {
                         Text(L.Export.hevc).tag(ExportSettings.Codec.hevc)
                         Text(L.Export.h264).tag(ExportSettings.Codec.h264)
-                        Text(L.Export.master).tag(ExportSettings.Codec.master)
+                        if VideoExporter.canWriteMaster || settings.codec == .master { Text(L.Export.master).tag(ExportSettings.Codec.master) }
                     }
                     Picker(L.Export.resolution, selection: $settings.is4K) {
                         Text("1080p").tag(false)
@@ -48,7 +54,7 @@ struct ExportSheet: View {
                         ExportSettings.remembered = settings
                         state.exportVideo(settings)
                     }
-                    .disabled(state.job != nil)
+                    .disabled(state.isWorking)
                 }
                 if state.projectList.count > 1 {
                     Section(L.Export.several) {
@@ -67,7 +73,7 @@ struct ExportSheet: View {
                                 ExportSettings.remembered = settings
                             state.exportProjects(state.projectList.map(\.id).filter(chosen.contains), settings)
                         }
-                        .disabled(chosen.isEmpty || state.job != nil)
+                        .disabled(chosen.isEmpty || state.isWorking)
                     }
                 }
                 Section(L.Export.files) {
@@ -85,7 +91,7 @@ struct ExportSheet: View {
                     Button(L.Export.passthrough) {
                         state.exportPassthrough()
                     }
-                    .disabled(state.job != nil)
+                    .disabled(state.isWorking)
                 } footer: { Text(L.Export.passthroughHint) }
             }
             .scrollContentBackground(.hidden)
@@ -94,7 +100,11 @@ struct ExportSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L.Common.done) { dismiss() } } }
         }
-        .onAppear { state.message = nil; chosen = state.newReels }
+        .onAppear {
+            (state.message, chosen) = (nil, state.newReels)
+            // The first export keeps the size of the footage.
+            if !ExportSettings.hasRemembered, let main = state.document.clips.first.flatMap({ state.document.media[$0.mediaID] }), max(main.width, main.height) >= 3000 { settings.is4K = true }
+        }
         .onDisappear { state.message = nil }
     }
 
@@ -158,6 +168,7 @@ enum PhotoSaver {
 
 extension ExportSettings {
     /// The last choice, so a series always comes out the same.
+    static var hasRemembered: Bool { UserDefaults.standard.data(forKey: "export.settings") != nil }
     static var remembered: ExportSettings {
         get { UserDefaults.standard.data(forKey: "export.settings").flatMap { try? JSONDecoder().decode(ExportSettings.self, from: $0) } ?? ExportSettings() }
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "export.settings") }

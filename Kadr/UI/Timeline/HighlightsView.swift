@@ -65,8 +65,21 @@ private struct HighlightsView: View {
             }
         }
         .padding(12)
-        .onChange(of: item?.id) { (highlights, selected) = ([], []) }
+        .onAppear { load(item) }
+        .onChange(of: item?.id) { load(item) }
+        .onChange(of: titles) { keep(item) }
+        .onChange(of: selected) { keep(item) }
         .onChange(of: length) { if !highlights.isEmpty { find() } }
+    }
+
+    /// Another page and back: nothing that was written is lost.
+    private func load(_ item: MediaItem?) {
+        let known = item.flatMap { state.foundReels[$0.id] }
+        (highlights, selected, titles) = (known?.list ?? [], known?.chosen ?? [], known?.titles ?? [:])
+    }
+
+    private func keep(_ item: MediaItem?) {
+        if let item, !highlights.isEmpty { state.foundReels[item.id] = (highlights, selected, titles) }
     }
 
     private func find() {

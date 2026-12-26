@@ -269,7 +269,9 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         let after = edl
         guard before != after, before.duration > 0 else { return }
         func moved(_ time: Double) -> Double { before.remap(time, to: after) }
-        let back = returned(in: after, from: before)
+        /// Where the film goes on when a moment is gone together with its shot. A hook taken from the same recording is not that place.
+        func later(_ position: SourcePosition) -> Double? { after.keptTime(of: position, before: before) ?? after.place(after: position, in: before) }
+        let (back, short) = returned(in: after, from: before, later: later)
         park(from: before, to: after)
         var known = Dictionary((displaced ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         /// - Parameter shrinks: loses the time that is cut out below it
@@ -280,9 +282,12 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             let length = old?.length ?? duration
             guard let from = old?.from ?? before.source(at: start), start < before.duration else { return (moved(start), duration) }
             let to = old?.to ?? (start + length < before.duration ? before.source(at: start + length) : nil)
-            let newStart = after.keptTime(of: from, before: before) ?? (old == nil ? moved(start) : after.timelineTime(of: from) ?? moved(start))
+            let newStart = after.keptTime(of: from, before: before) ?? (old == nil ? moved(start) : later(from) ?? moved(start))
             var newLength = length
-            if shrinks, let to, let end = after.timelineTime(of: to), end > newStart { newLength = min(length, max(end - newStart, min(length, 0.5))) }
+            if shrinks, let to {
+                // Without a place for its end it stays as long as it was seen.
+                if let end = later(to) { if end > newStart { newLength = min(length, max(end - newStart, min(length, 0.5))) } } else { newLength = min(length, duration) }
+            }
             if after.keptTime(of: from, before: before) == nil || newLength < length - 0.001 {
                 known[id] = DisplacedElement(id: id, from: from, to: to, length: length, start: newStart, duration: newLength)
             }
@@ -323,6 +328,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
                 known[clip.id] = DisplacedElement(id: clip.id, from: from, to: last, length: length, start: start, duration: audioClips[index].duration ?? length)
             }
         }
+        for element in short { known[element.id] = element }
         displaced = known.isEmpty ? nil : known.values.sorted { $0.id.uuidString < $1.id.uuidString }
         audioClips += back.compactMap(\.audio)
         overlays += back.compactMap(\.overlay)
@@ -342,11 +348,15 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             }
             return before.source(at: (start + end) / 2)
         }
+        /// An earlier cut may have moved and shortened it already. Its own place and length come back, not what was left of them.
+        func original(_ id: UUID, _ start: Double, _ duration: Double) -> DisplacedElement? {
+            displaced?.first { $0.id == id && abs($0.start - start) < 0.001 && abs($0.duration - duration) < 0.001 }
+        }
         var list = parked ?? []
-        for clip in overlays { if let at = place(clip.start, clip.duration) { list.append(ParkedElement(place: at, lead: clip.duration / 2, overlay: clip)) } }
-        for title in titles { if let at = place(title.start, title.duration) { list.append(ParkedElement(place: at, lead: title.duration / 2, title: title)) } }
+        for clip in overlays { if let at = place(clip.start, clip.duration) { list.append(ParkedElement(place: at, lead: clip.duration / 2, overlay: clip, original: original(clip.id, clip.start, clip.duration))) } }
+        for title in titles { if let at = place(title.start, title.duration) { list.append(ParkedElement(place: at, lead: title.duration / 2, title: title, original: original(title.id, title.start, title.duration))) } }
         for clip in audioClips where clip.lane == .sfx && !clip.isAutomatic {
-            if let at = place(clip.start, clip.duration ?? 0.5) { list.append(ParkedElement(place: at, lead: (clip.duration ?? 0.5) / 2, audio: clip)) }
+            if let at = place(clip.start, clip.duration ?? 0.5) { list.append(ParkedElement(place: at, lead: (clip.duration ?? 0.5) / 2, audio: clip, original: original(clip.id, clip.start, clip.duration ?? 1))) }
         }
         let gone = Set(list.map(\.id))
         audioClips.removeAll { gone.contains($0.id) }
@@ -356,19 +366,37 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     }
 
     /// Takes the elements whose scene is in the film again out of the waiting list.
-    private mutating func returned(in after: EditDecisionList, from before: EditDecisionList) -> [ParkedElement] {
-        guard let list = parked else { return [] }
+    /// - Returns: `short` = those of which only a part is back
+    private mutating func returned(in after: EditDecisionList, from before: EditDecisionList, later: (SourcePosition) -> Double?) -> (back: [ParkedElement], short: [DisplacedElement]) {
+        guard let list = parked else { return ([], []) }
         var back: [ParkedElement] = []
+        var short: [DisplacedElement] = []
         var waiting: [ParkedElement] = []
         for var element in list {
-            guard let middle = after.keptTime(of: element.place, before: before) else { waiting.append(element); continue }
-            element.overlay?.start = max(0, middle - element.lead)
-            element.title?.start = max(0, middle - element.lead)
-            element.audio?.start = max(0, middle - element.lead)
+            let first = element.original.flatMap { after.keptTime(of: $0.from, before: before) }
+            let middle = after.keptTime(of: element.place, before: before)
+            guard first != nil || middle != nil else { waiting.append(element); continue }
+            let start = max(0, first ?? (middle ?? 0) - element.lead)
+            element.overlay?.start = start
+            element.title?.start = start
+            element.audio?.start = start
+            if var old = element.original {
+                var length = element.overlay?.duration ?? old.length
+                if first != nil {
+                    length = old.length
+                    if element.overlay?.isInsert == true, let to = old.to, let end = later(to), end > start { length = min(length, max(end - start, min(length, 0.5))) }
+                    element.overlay?.duration = length
+                }
+                if first == nil || length < old.length - 0.001 {
+                    (old.start, old.duration) = (start, length)
+                    short.append(old)
+                }
+            }
+            element.original = nil
             back.append(element)
         }
         parked = waiting.isEmpty ? nil : waiting
-        return back
+        return (back, short)
     }
 
     /// Splits the clip under the playhead. Returns the new right-hand clip.
@@ -394,7 +422,13 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             displaced = list
         }
         if var list = parked {
-            for place in list.indices { list[place].place = moved(list[place].place) }
+            for place in list.indices {
+                list[place].place = moved(list[place].place)
+                if var old = list[place].original {
+                    (old.from, old.to) = (moved(old.from), old.to.map(moved))
+                    list[place].original = old
+                }
+            }
             parked = list
         }
         return right.id
@@ -452,14 +486,32 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     /// The spoken words once more in front of everything else.
     @discardableResult
     mutating func putFirst(words ids: Set<UUID>, of mediaID: UUID) -> UUID? {
-        guard let words = media[mediaID]?.transcript.filter({ ids.contains($0.id) && !$0.isCut }), let first = words.first, let last = words.last,
-              var clip = clips.first(where: { $0.mediaID == mediaID && first.start >= $0.sourceStart - 0.01 && first.start < $0.sourceEnd }) else { return nil }
-        (clip.id, clip.transition, clip.audioOffset) = (UUID(), ClipTransition(), 0)
-        clip.trim(start: max(clip.sourceStart, first.start - 0.1))
-        clip.trim(end: min(clip.sourceEnd, last.end + 0.15))
-        let new = clip
-        editTimeline { $0.clips.insert(new, at: 0) }
-        return new.id
+        guard let words = media[mediaID]?.transcript.filter({ ids.contains($0.id) && !$0.isCut }), let first = words.first, let last = words.last else { return nil }
+        // A sentence may be split into several shots, for a step closer. The run of shots that shows most of it counts.
+        func isShown(_ word: TranscriptWord, _ clip: VideoClip) -> Bool { word.start < clip.sourceEnd - 0.01 && word.end > clip.sourceStart + 0.01 }
+        var best: (shots: [VideoClip], count: Int) = ([], 0)
+        for index in clips.indices where clips[index].mediaID == mediaID && words.contains(where: { isShown($0, clips[index]) }) {
+            var run = [clips[index]]
+            for next in clips[(index + 1)...] {
+                guard next.mediaID == mediaID, next.sourceStart >= run[run.count - 1].sourceEnd - 0.05, words.contains(where: { isShown($0, next) }) else { break }
+                run.append(next)
+            }
+            let count = words.filter { word in run.contains { isShown(word, $0) } }.count
+            if count > best.count { best = (run, count) }
+        }
+        guard !best.shots.isEmpty else { return nil }
+        let new = best.shots.enumerated().map { index, shot -> VideoClip in
+            var clip = shot
+            clip.id = UUID()
+            if index == 0 {
+                (clip.transition, clip.audioOffset) = (ClipTransition(), 0)
+                clip.trim(start: max(clip.sourceStart, first.start - 0.1))
+            }
+            if index == best.shots.count - 1 { clip.trim(end: min(clip.sourceEnd, last.end + 0.15)) }
+            return clip
+        }
+        editTimeline { $0.clips.insert(contentsOf: new, at: 0) }
+        return new[0].id
     }
 
     /// Recomputes the sounds that accompany inserts, titles, emphasised words and transitions.
@@ -541,6 +593,8 @@ struct ParkedElement: Codable, Sendable, Equatable, Identifiable {
     var overlay: OverlayClip?
     var title: TitleClip?
     var audio: AudioClip?
+    /// Its place and length from before earlier cuts
+    var original: DisplacedElement?
     var id: UUID? { overlay?.id ?? title?.id ?? audio?.id }
 }
 

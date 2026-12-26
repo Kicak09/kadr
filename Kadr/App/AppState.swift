@@ -134,6 +134,9 @@ final class AppState {
     var templateSpeech: [UUID: [TimeSpan]] = [:]
     /// The template the open film was just made from
     var usedTemplate: FilmTemplate?
+    @ObservationIgnored var templateSource: (pack: AssetPack, pictures: [String: MediaItem])?
+    /// Proposed reels of every recording, with the opening texts written for them
+    var foundReels: [UUID: (list: [Highlight], chosen: Set<Double>, titles: [Double: String])] = [:]
     /// Asks before a text that has already been worked on is made again.
     var asksForNewTranscript = false
     var recorder: NarrationRecorder?
@@ -257,13 +260,17 @@ final class AppState {
 
     /// Every change goes through here.
     /// - Parameter key: edits with the same key in quick succession (a slider) form one undo step
+    private static let importKey = "import-"
+
     func edit(_ key: String? = nil, _ change: (inout ProjectDocument) -> Void) {
         let before = document
         var after = document
         change(&after)
         syncAutoSFX(&after)
         guard after != before else { return }
-        let isContinuation = key != nil && lastEdit?.key == key && Date().timeIntervalSince(lastEdit?.time ?? .distantPast) < 0.9
+        // All files of one import are one step back.
+        let isImport = key?.hasPrefix(Self.importKey) == true
+        let isContinuation = key != nil && lastEdit?.key == key && (isImport || Date().timeIntervalSince(lastEdit?.time ?? .distantPast) < 0.9)
         if !isContinuation {
             undoStack.append(before)
             if undoStack.count > 80 { undoStack.removeFirst() }
@@ -408,7 +415,7 @@ final class AppState {
     private func listen(for items: [MediaItem]) async -> Bool {
         var hasPlace = false
         for item in items {
-            guard let isSpoken = await SpeechPresence.shared.isSpoken(AppFolders.media.appendingPathComponent(item.fileName)) else { continue }
+            guard let isSpoken = await SpeechPresence.shared.isSpoken(AppFolders.media.appendingPathComponent(item.fileName), duration: item.duration) else { continue }
             // Another film may be open by now, or another file in this place.
             guard document.media[item.id]?.fileName == item.fileName else { continue }
             document.media[item.id]?.soundsLikePlace = !isSpoken
@@ -440,7 +447,7 @@ final class AppState {
         jobTask = Task { [weak self] in
             // A locked iPad stops downloads and exports.
             UIApplication.shared.isIdleTimerDisabled = true
-            defer { UIApplication.shared.isIdleTimerDisabled = false }
+            defer { if self?.importJob == nil { UIApplication.shared.isIdleTimerDisabled = false } }
             // A short look at another app does not stop the work yet.
             let background = BackgroundTime()
             defer { background.end() }
@@ -474,9 +481,11 @@ final class AppState {
         importsLeft += 1
         if importJob == nil { importJob = RunningJob(title: L.Jobs.importing) }
         importTask = Task { [weak self] in
-            await earlier?.value
+            await withTaskCancellationHandler { await earlier?.value } onCancel: { earlier?.cancel() }
+            // A locked iPad stops the copying.
+            UIApplication.shared.isIdleTimerDisabled = true
             let background = BackgroundTime()
-            defer { background.end() }
+            defer { background.end(); if self?.job == nil { UIApplication.shared.isIdleTimerDisabled = false } }
             if !Task.isCancelled, self?.document.id == film {
                 do { try await operation { progress, detail in 
                     self?.importJob?.progress = progress
@@ -496,7 +505,7 @@ final class AppState {
     var isWorking: Bool { job != nil || importJob != nil }
 
     /// `true` while something runs that opening another film would destroy.
-    private func isBusy() -> Bool {
+    func isBusy() -> Bool {
         // A commentary that is still being recorded belongs to the open film.
         finishRecording()
         guard let job = job ?? importJob else { return false }
@@ -524,6 +533,7 @@ final class AppState {
         // The place that was on screen when the files were chosen
         let chosen = preview.currentTime
         let film = document.id
+        let step = Self.importKey + UUID().uuidString
         importBeside { report in
             var time = chosen
             var failed: [String] = []
@@ -536,7 +546,7 @@ final class AppState {
                     let item = try await load(source)
                     guard self.document.id == film else { throw CancellationError() }
                     try Task.checkCancellation()
-                    time = self.place(item, at: target, time: time)
+                    time = self.place(item, at: target, time: time, step: step)
                 } catch is CancellationError { throw CancellationError() } catch {
                     DiagnosticLog.shared.add("ERROR", "import: \((error as NSError).domain) \((error as NSError).code)")
                     failed.append(title.isEmpty ? L.Jobs.file(index + 1) : title)
@@ -554,17 +564,15 @@ final class AppState {
 
     /// - Returns: where the next insert can start
     @discardableResult
-    private func place(_ new: MediaItem, at target: ImportTarget, time: Double) -> Double {
+    private func place(_ new: MediaItem, at target: ImportTarget, time: Double, step: String? = nil) -> Double {
         var next = time
         var item = new
         // A photo from the library has no name anybody could recognise.
         if item.title.hasPrefix(MediaImporter.photoPrefix) { item.title = L.Jobs.photo(document.media.values.filter { $0.kind == .image }.count + 1) }
-        edit { document in
+        edit(step) { document in
             if document.clips.isEmpty, item.kind == .video, !document.media.values.contains(where: { $0.kind == .video }) {
                 // Frames of the footage are shown as they are, none twice.
-                // 48 and 50 are halved, so every frame stays equally long.
-                let rate = item.frameRate > 45 && item.frameRate < 55 ? item.frameRate / 2 : item.frameRate
-                document.frameRate = [24, 25, 30, 60].min { abs(Double($0) - rate) < abs(Double($1) - rate) } ?? 30
+                document.frameRate = item.filmRate
             }
             // "Nowy film" ten times over says nothing in the list of projects.
             if document.clips.isEmpty, document.name == L.Project.untitled { document.name = L.Project.dated(Date()) }
@@ -814,7 +822,6 @@ final class AppState {
                 document.media[id]?.closeJoints()
             }
         }
-        bottomMode = .transcript
     }
 
     /// Recordings on the main track that can be listened to, in the order of the film.
@@ -829,6 +836,16 @@ final class AppState {
     func captionNarration(_ id: UUID) { transcribe(again: true, all: false, waits: false, only: id) }
 
     private func transcribe(again: Bool, all: Bool, waits: Bool, only narration: UUID?) {
+        if let importTask, narration == nil {
+            // Otherwise only the first recordings would get captions.
+            let film = document.id
+            message = L.Jobs.captionsWait
+            Task {
+                await importTask.value
+                if document.id == film, !document.clips.isEmpty { transcribe(again: again, all: all, waits: true, only: nil) }
+            }
+            return
+        }
         guard !document.clips.isEmpty else { message = L.Errors.emptyTimeline; return }
         let missing = narration != nil ? [] : speechSources.filter { all || $0.transcript.isEmpty && $0.hasNoSpeech != true }.filter { !$0.isMissing }
         let comments = document.audioClips.filter { narration == nil ? $0.lane == .narration && (all || $0.transcript == nil) : $0.id == narration }
@@ -838,6 +855,8 @@ final class AppState {
         guard !items.isEmpty || !comments.isEmpty else { message = KadrError.noAudioTrack.localizedDescription; return }
         let model = whisperModel
         transcriptProblem = nil
+        // Once at the beginning, not after every recording.
+        if job == nil { bottomMode = .transcript }
         run(L.Jobs.transcribing, waits: waits, isQuiet: waits) { report in
             do {
                 if WhisperKitService.downloadedFolder(model) == nil {
@@ -1022,7 +1041,8 @@ final class AppState {
     }
 
     /// - Parameter isQuiet: part of a style, so nothing is reported
-    func detectBeats(snapCuts: Bool, isQuiet: Bool = false) {
+    ///   - reports: says how many cuts were moved, although it waited its turn
+    func detectBeats(snapCuts: Bool, isQuiet: Bool = false, reports: Bool = false) {
         func currentSongs() -> [AudioClip] { document.audioClips.filter { $0.lane == .music && AudioLibraryManager.url(for: $0.asset) != nil }.sorted { $0.start < $1.start } }
         guard !currentSongs().isEmpty else {
             if !isQuiet { message = L.Audio.needsMusic }
@@ -1071,7 +1091,7 @@ final class AppState {
                     document.markers += found.map { TimelineMarker(time: $0, title: L.Audio.beat, isBeat: true) }
                 }
             }
-            if !isQuiet { self.message = note }
+            if !isQuiet || reports { self.message = note }
         }
     }
 
@@ -1103,6 +1123,7 @@ final class AppState {
     // MARK: Export
 
     func exportVideo(_ settings: ExportSettings) {
+        guard importJob == nil else { message = L.Jobs.importFirst; return }
         finishRecording()
         preview.pause()
         let document = self.document
@@ -1111,6 +1132,7 @@ final class AppState {
 
     /// Several films one after another, for example all reels of one recording.
     func exportProjects(_ ids: [UUID], _ settings: ExportSettings) {
+        guard importJob == nil else { message = L.Jobs.importFirst; return }
         preview.pause()
         save()
         let films = ids.compactMap(Self.loadProject)

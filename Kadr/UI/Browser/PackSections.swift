@@ -217,6 +217,8 @@ struct PackSettings: View {
                 .swipeActions { Button(L.Common.delete) { packToDelete = pack }.tint(StudioTheme.danger) }
             }
             PackImportButton()
+            if let job = state.job { HStack(spacing: 10) { ProgressView(); Text(job.title).font(.footnote) } }
+            if let message = state.message { Text(message).font(.footnote).foregroundStyle(StudioTheme.text) }
             PackListLink()
             Text(L.Packs.settingsHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
         }

@@ -132,6 +132,12 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
         return TimeSpan(start: link.cameraTime(of: span.start), end: link.cameraTime(of: span.end))
     }
 
+    /// The rate for a film that begins with this recording. 48 and 50 are halved, so every frame stays equally long.
+    var filmRate: Int {
+        let rate = frameRate > 45 && frameRate < 55 ? frameRate / 2 : frameRate
+        return [24, 25, 30, 60].min { abs(Double($0) - rate) < abs(Double($1) - rate) } ?? 30
+    }
+
     /// A silence longer than this is work in front of the camera, not a breath.
     static let longSilence = 2.0
 

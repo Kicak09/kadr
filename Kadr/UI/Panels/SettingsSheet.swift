@@ -14,6 +14,7 @@ struct SettingsSheet: View {
     @State private var ofUndo = 0
     @State private var asksAboutDamaged = false
     @State private var asksAboutUndo = false
+    @State private var asksAboutModel = false
     @State private var asksAboutExports = false
     @State private var asksAboutVersions = false
     @State private var asksAboutUnused = false
@@ -110,10 +111,7 @@ struct SettingsSheet: View {
                     let isReady = modelRevision >= 0 && WhisperKitService.downloadedFolder(state.whisperModel) != nil
                     Text(isReady ? L.Transcript.modelReady : L.Transcript.modelNotReady).font(.footnote).foregroundStyle(StudioTheme.secondary)
                     if isReady {
-                        Button(L.Transcript.modelDelete, role: .destructive) {
-                            WhisperKitService.delete(state.whisperModel)
-                            modelRevision += 1
-                        }
+                        Button(L.Transcript.modelDelete, role: .destructive) { asksAboutModel = true }
                     }
                     VStack(alignment: .leading) {
                         Text(L.Transcript.fillerList).font(.footnote).foregroundStyle(StudioTheme.secondary)
@@ -150,6 +148,12 @@ struct SettingsSheet: View {
             Button(L.Common.delete, role: .destructive) {
                 state.deleteExports()
                 exported = AppState.size(of: AppState.exportedFiles())
+            }
+        }
+        .confirmationDialog(L.Transcript.modelQuestion(state.whisperModel.megabytes), isPresented: $asksAboutModel, titleVisibility: .visible) {
+            Button(L.Common.delete, role: .destructive) {
+                WhisperKitService.delete(state.whisperModel)
+                modelRevision += 1
             }
         }
         .confirmationDialog(L.Project.undoQuestion, isPresented: $asksAboutUndo, titleVisibility: .visible) {

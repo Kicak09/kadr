@@ -157,6 +157,9 @@ final class ExportPipelineTests: XCTestCase {
 
     /// The master: ProRes with uncompressed sound and more than 8 bits, and the same picture as the film for the web.
     func testMasterIsProRes() async throws {
+        print("CHECK ProRes encoder: \(VideoExporter.canWriteMaster)")
+        // The simulator of an Intel Mac has none; the export screen hides the choice then.
+        guard VideoExporter.canWriteMaster else { throw XCTSkip("No ProRes encoder here") }
         var document = try await Self.sampleProject()
         document.clips = [document.clips[0]]
         let url = AppFolders.exports.appendingPathComponent("master.mov")
@@ -386,7 +389,7 @@ final class ExportPipelineTests: XCTestCase {
         state.edit { $0 = document }
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
+        window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent).statusBarHidden())
         // The simulator stands upright and cannot be turned from here, so the whole landscape window is turned in it.
         if scene.screen.bounds.height > scene.screen.bounds.width {
             window.bounds = CGRect(x: 0, y: 0, width: scene.screen.bounds.height, height: scene.screen.bounds.width)

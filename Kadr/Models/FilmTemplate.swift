@@ -63,32 +63,59 @@ struct FilmTemplate: Codable, Sendable, Equatable, Identifiable {
 
 extension FilmTemplate {
     /// - Parameter graphicID: name under which the picture of an overlay is kept; `nil` leaves the overlay out
-    init(from document: ProjectDocument, name: String, about: String, graphicID: (OverlayClip) -> String?) {
+    ///   - speech: where somebody speaks in recordings without a text, in the time of the recording
+    init(from document: ProjectDocument, name: String, about: String, speech: [UUID: [TimeSpan]] = [:], graphicID: (OverlayClip) -> String?) {
         let edl = document.edl
-        let starts = document.clips.compactMap { clip in edl.segments.first { $0.clipID == clip.id }?.start }
+        /// Somebody speaks for most of the shot. Next week the sentence has another length.
+        func isSpoken(_ clips: ArraySlice<VideoClip>) -> Bool {
+            guard let first = clips.first, let item = document.media[first.mediaID] else { return false }
+            let ranges = clips.map(\.sourceRange)
+            let length = ranges.reduce(0) { $0 + $1.duration }
+            func shared(_ span: TimeSpan) -> Double { ranges.reduce(0) { $0 + max(0, min($1.end, span.end) - max($1.start, span.start)) } }
+            if item.transcript.isEmpty {
+                // A voice somewhere behind a detail of two seconds is not a statement.
+                guard item.isVoice, first.volume > 0, length >= 4 else { return false }
+                return TimeSpan.union(speech[item.id] ?? []).reduce(0) { $0 + shared($1) } > length * 0.4
+            }
+            let words = item.transcript.filter { word in !word.isCut && ranges.contains { word.start >= $0.start - 0.05 && word.end <= $0.end + 0.05 } }
+            return words.count >= 4 && words.reduce(0) { $0 + $1.end - $1.start } > length * 0.4
+        }
+        // A statement that was split, for a cut or a step closer, is one recording again next week.
+        var groups: [Range<Int>] = []
+        for index in document.clips.indices {
+            if let last = groups.last, document.clips[index].transition.kind == .cut, document.clips[index].mediaID == document.clips[index - 1].mediaID,
+               document.clips[index].sourceStart >= document.clips[index - 1].sourceEnd - 0.05, isSpoken(document.clips[last.lowerBound...index]) {
+                groups[groups.count - 1] = last.lowerBound..<(index + 1)
+            } else { groups.append(index..<(index + 1)) }
+        }
+        // A sentence repeated as the opening comes from a later shot; it is not a recording of its own.
+        if groups.count > 1, let opening = groups.first.map({ document.clips[$0] }), let start = opening.first, let end = opening.last,
+           groups.dropFirst().contains(where: { group in
+               let shots = document.clips[group]
+               return shots.first?.mediaID == start.mediaID && (shots.first?.sourceStart ?? .infinity) <= start.sourceStart + 0.05 && (shots.last?.sourceEnd ?? 0) >= end.sourceEnd - 0.05
+           }) { groups.removeFirst() }
+        let shots = groups.map { group -> VideoClip in
+            var clip = document.clips[group.lowerBound]
+            clip.sourceEnd = document.clips[group.upperBound - 1].sourceEnd
+            return clip
+        }
+        let starts = groups.map { group in edl.segments.first { segment in document.clips[group].contains { $0.id == segment.clipID } }?.start ?? 0 }
         func place(_ time: Double) -> (scene: Int, offset: Double) {
             let scene = starts.lastIndex { $0 <= time + 0.05 } ?? 0
             return (scene, max(0, time - (starts.indices.contains(scene) ? starts[scene] : 0)))
         }
         // As long as it is seen: shortened pauses and cut words do not count.
-        let lengths = document.clips.map { clip -> Double in
-            let pieces = edl.segments.filter { $0.clipID == clip.id }
-            guard let first = pieces.first, let last = pieces.last else { return clip.map.duration }
+        let lengths = groups.map { group -> Double in
+            let pieces = edl.segments.filter { segment in document.clips[group].contains { $0.id == segment.clipID } }
+            guard let first = pieces.first, let last = pieces.last else { return document.clips[group.lowerBound].map.duration }
             return last.end - first.start
-        }
-        /// Somebody speaks for most of the shot. Next week the sentence has another length.
-        func isSpoken(_ clip: VideoClip) -> Bool {
-            // Without a text the sound decides.
-            if let item = document.media[clip.mediaID], item.transcript.isEmpty { return item.isAmbience == false || item.isAmbience == nil && item.soundsLikePlace == false && clip.volume > 0 }
-            let words = (document.media[clip.mediaID]?.transcript ?? []).filter { !$0.isCut && $0.start >= clip.sourceStart && $0.end <= clip.sourceEnd }
-            return words.count >= 4 && words.reduce(0) { $0 + $1.end - $1.start } > (clip.sourceEnd - clip.sourceStart) * 0.4
         }
         self.init(
             id: UUID().uuidString.lowercased(), name: name, about: about, aspect: document.aspect,
-            scenes: document.clips.indices.map { index in
+            scenes: groups.indices.map { index in
                 // The long main shot may have any length next time.
-                Scene(hint: "", duration: isSpoken(document.clips[index]) || lengths[index] > 20 && lengths[index] == lengths.max() ? 0 : lengths[index], length: lengths[index],
-                      transition: index == 0 ? nil : document.clips[index].transition, clip: Self.prototype(document.clips[index]))
+                Scene(hint: "", duration: isSpoken(document.clips[groups[index]]) || lengths[index] > 20 && lengths[index] == lengths.max() ? 0 : lengths[index], length: lengths[index],
+                      transition: index == 0 ? nil : shots[index].transition, clip: Self.prototype(shots[index]))
             },
             titles: document.titles.map { title in
                 let at = place(title.start)

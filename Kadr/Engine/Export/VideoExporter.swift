@@ -1,4 +1,7 @@
 import AVFoundation
+#if canImport(VideoToolbox)
+import VideoToolbox
+#endif
 
 struct ExportSettings: Codable, Sendable, Equatable {
     enum Codec: String, Codable, CaseIterable, Sendable, Identifiable {
@@ -32,6 +35,19 @@ struct ExportSettings: Codable, Sendable, Equatable {
 /// Streaming export: one frame is decoded, rendered and encoded at a time, so memory use does not
 /// depend on the length of the film.
 enum VideoExporter {
+    /// Not every device has an encoder for ProRes.
+    static let canWriteMaster: Bool = {
+        #if canImport(VideoToolbox)
+        var session: VTCompressionSession?
+        let status = VTCompressionSessionCreate(allocator: nil, width: 1920, height: 1080, codecType: kCMVideoCodecType_AppleProRes422, encoderSpecification: nil,
+                                                imageBufferAttributes: nil, compressedDataAllocator: nil, outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+        if let session { VTCompressionSessionInvalidate(session) }
+        return status == noErr
+        #else
+        return true
+        #endif
+    }()
+
     /// - Returns: loudness of the whole film in LUFS, `nil` without sound
     @discardableResult
     static func export(_ document: ProjectDocument, lut: CubeLUT?, settings: ExportSettings, to url: URL,

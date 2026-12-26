@@ -73,7 +73,8 @@ struct StudioButtonStyle: ButtonStyle {
             .background(kind == .primary ? StudioTheme.primary : kind == .tool ? .clear : StudioTheme.raised,
                         in: RoundedRectangle(cornerRadius: StudioTheme.radius))
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
-            .contentShape(Rectangle())
+            // Reaches a little beyond what is drawn: 44 points for a finger.
+            .contentShape(Rectangle().inset(by: kind == .tool ? 0 : -4))
             .hoverEffect(.highlight)
     }
 }
@@ -98,8 +99,8 @@ struct PanelTabs<Value: Hashable>: View {
                 let isActive = value == selection
                 Button { selection = value } label: {
                     Text(label(value))
-                        .font(StudioTheme.ui(13, weight: isActive ? .semibold : .regular))
-                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .font(StudioTheme.ui(options.count > 4 ? 12 : 13, weight: isActive ? .semibold : .regular))
+                        .lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, 2)
                         .foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentShape(Rectangle())

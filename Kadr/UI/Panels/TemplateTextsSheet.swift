@@ -41,6 +41,7 @@ struct TemplateTextsSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button(L.Common.done) { apply() } }
             }
         }
+        .onDisappear { saveTexts() }
         .onAppear {
             // Next week's film gets the same treatment as this one.
             guard let template = state.usedTemplate else { return }
@@ -60,7 +61,10 @@ struct TemplateTextsSheet: View {
                     let place = template.scene(ofClip: index, count: clips.count)
                     let scene = template.scenes.indices.contains(place) ? template.scenes[place] : nil
                     let isRepeated = index > 0 && template.scene(ofClip: index - 1, count: clips.count) == place
-                    TemplateShotRow(clip: clip, number: index + 1, hint: scene?.hint ?? "", wanted: scene?.duration ?? 0, isRepeated: isRepeated)
+                    TemplateShotRow(clip: clip, number: index + 1, count: clips.count, hint: scene?.hint ?? "", wanted: scene?.duration ?? 0, usual: scene?.length ?? 0, isRepeated: isRepeated) { offset in
+                        saveTexts()
+                        state.moveTemplateShot(index, by: offset)
+                    }
                 }
             }
         }
@@ -72,7 +76,8 @@ struct TemplateTextsSheet: View {
 
     private var titles: [TitleClip] { state.document.titles.filter { $0.isFromTemplate == true }.sorted { $0.start < $1.start } }
 
-    private func apply() {
+    /// Whatever way the sheet is left, what was typed is in the film.
+    private func saveTexts() {
         let changed = texts
         if !changed.isEmpty {
             state.edit { document in
@@ -82,9 +87,14 @@ struct TemplateTextsSheet: View {
                 }
             }
         }
+        texts = [:]
+    }
+
+    private func apply() {
+        saveTexts()
         dismiss()
         if wantsShortPauses { state.applyPauses() }
-        if wantsBeat { state.detectBeats(snapCuts: true, isQuiet: true) }
+        if wantsBeat { state.detectBeats(snapCuts: true, isQuiet: true, reports: true) }
         if wantsCaptions { state.transcribe(waits: wantsShortPauses || wantsBeat) }
     }
 }
@@ -92,16 +102,20 @@ struct TemplateTextsSheet: View {
 private struct TemplateShotRow: View {
     let clip: VideoClip
     let number: Int
+    let count: Int
     let hint: String
     let wanted: Double
+    /// How long a whole statement was last time
+    let usual: Double
     let isRepeated: Bool
+    let move: (Int) -> Void
     @Environment(AppState.self) private var state
 
     var body: some View {
         let item = state.document.media[clip.mediaID]
         let length = item?.duration ?? 0
         let isWhole = clip.sourceEnd - clip.sourceStart >= length - 0.05
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             MediaPicture(item: item, time: clip.sourceStart)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(number). " + (hint.isEmpty ? L.Templates.shot(number) : hint)).font(StudioTheme.ui(14))
@@ -116,10 +130,15 @@ private struct TemplateShotRow: View {
             }
             // Somebody is still talking where the shot ends.
             Spacer(minLength: 4)
-            if wanted > 0, !isWhole || clip.map.duration > wanted + 0.05 {
+            if wanted > 0 ? !isWhole || clip.map.duration > wanted + 0.05 : usual > 0 && length > usual + 0.5 {
                 Toggle(L.Templates.whole, isOn: Binding(get: { isWhole }, set: { state.setWhole($0, clip.id) })).fixedSize().font(StudioTheme.ui(12))
             }
+            if count > 1 {
+                Button { move(-1) } label: { Image(systemName: "arrow.up") }.disabled(number == 1).accessibilityLabel(L.Templates.earlier)
+                Button { move(1) } label: { Image(systemName: "arrow.down") }.disabled(number == count).accessibilityLabel(L.Templates.oneLater)
+            }
         }
+        .buttonStyle(.tool)
     }
 
     private static func seconds(_ value: Double) -> String { String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",") }

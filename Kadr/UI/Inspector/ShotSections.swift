@@ -44,7 +44,7 @@ struct FrameSteps: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(title).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
+            Text(title).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).lineLimit(1).minimumScaleFactor(0.75)
             Spacer(minLength: 4)
             button(-10, "−10")
             button(-1, "−1")

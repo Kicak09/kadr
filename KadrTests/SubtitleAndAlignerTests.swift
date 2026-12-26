@@ -370,6 +370,81 @@ final class SubtitleAndAlignerTests: XCTestCase {
         XCTAssertEqual(track.keys.map(\.time), [0, 40])
     }
 
+    func testASceneCutInStepsGivesItsInsertBackWhole() {
+        for steps in [[[2], [3], [4], [5], [6]], [[2, 3], [4, 5, 6]], [[6], [5], [4], [3], [2]], [[4], [2], [6], [3], [5]]] {
+            var (document, mediaID) = makeProject()
+            let words = document.media[mediaID]!.transcript
+            document.overlays = [OverlayClip(mediaID: UUID(), start: words[2].start, duration: 4.5)]
+            for step in steps { document.setCut(true, words: Set(step.map { words[$0].id }), in: mediaID) }
+            document.setCut(false, words: Set(words[2...6].map(\.id)), in: mediaID)
+            XCTAssertEqual(document.overlays.count, 1, "\(steps)")
+            XCTAssertEqual(document.overlays[0].start, words[2].start, accuracy: 0.001, "\(steps)")
+            XCTAssertEqual(document.overlays[0].duration, 4.5, accuracy: 0.001, "\(steps)")
+            // Restored one by one it is whole again as well.
+            for step in steps { document.setCut(true, words: Set(step.map { words[$0].id }), in: mediaID) }
+            for step in steps { document.setCut(false, words: Set(step.map { words[$0].id }), in: mediaID) }
+            XCTAssertEqual(document.overlays[0].start, words[2].start, accuracy: 0.001, "one by one \(steps)")
+            XCTAssertEqual(document.overlays[0].duration, 4.5, accuracy: 0.001, "one by one \(steps)")
+        }
+    }
+
+    func testADeletedShotDoesNotSendItsInsertToTheHook() {
+        var (document, mediaID) = makeProject()
+        document.clips = [VideoClip(mediaID: mediaID, sourceStart: 8, sourceEnd: 10), VideoClip(mediaID: mediaID, sourceStart: 0, sourceEnd: 4), VideoClip(mediaID: mediaID, sourceStart: 4, sourceEnd: 7), VideoClip(mediaID: mediaID, sourceStart: 7, sourceEnd: 8)]
+        let words = document.media[mediaID]!.transcript
+        document.overlays = [OverlayClip(mediaID: UUID(), start: 5.1, duration: 2.5)]
+        document.setCut(true, words: [words[3].id], in: mediaID)
+        var first = document
+        first.editTimeline { $0.clips.remove(at: 1) }
+        XCTAssertEqual(first.overlays[0].start, 2, accuracy: 0.05)
+        document.setCut(false, words: [words[3].id], in: mediaID)
+        document.editTimeline { $0.clips.remove(at: 2) }
+        XCTAssertEqual(document.overlays[0].start, 5.1, accuracy: 0.01)
+        XCTAssertEqual(document.overlays[0].duration, 0.9, accuracy: 0.05)
+    }
+
+    func testASplitSentenceOpensTheFilmWhole() {
+        var (document, mediaID) = makeProject()
+        document.editTimeline { _ = $0.split(at: 5) }
+        let words = document.media[mediaID]!.transcript
+        document.putFirst(words: Set(words[4...5].map(\.id)), of: mediaID)
+        XCTAssertEqual(document.clips.count, 4)
+        XCTAssertEqual(document.clips[1].sourceEnd, words[5].end + 0.1, accuracy: 0.06)
+    }
+
+    func testAPlaceFadesUnderAVoice() {
+        var (document, mediaID) = makeProject()
+        var sea = MediaItem(kind: .video, fileName: "b.mov", title: "B", duration: 20)
+        sea.soundsLikePlace = true
+        document.media[sea.id] = sea
+        document.clips = [VideoClip(mediaID: sea.id, sourceStart: 2, sourceEnd: 6), VideoClip(mediaID: mediaID, sourceStart: 3, sourceEnd: 8, transition: ClipTransition(kind: .filmDissolve, duration: 1))]
+        let spans = document.edl.voiceSpans()
+        XCTAssertEqual(spans[0].end - spans[1].start, 0.5, accuracy: 0.001)
+        XCTAssertEqual(spans[0].fadeOut, 1, accuracy: 0.001)
+        XCTAssertLessThan(spans[1].fadeIn, 0.05)
+    }
+
+    func testASplitStatementIsOnePlaceInATemplate() {
+        var (document, mediaID) = makeProject()
+        let detail = MediaItem(kind: .video, fileName: "b.mov", title: "B", duration: 30)
+        document.media[detail.id] = detail
+        document.clips.append(VideoClip(mediaID: detail.id, sourceStart: 1, sourceEnd: 3))
+        document.editTimeline { _ = $0.split(at: 5) }
+        document.putFirst(words: [document.media[mediaID]!.transcript[7].id], of: mediaID)
+        XCTAssertEqual(document.clips.count, 4)
+        let template = FilmTemplate(from: document, name: "A", about: "") { _ in nil }
+        XCTAssertEqual(template.scenes.map(\.duration), [0, 2])
+        XCTAssertEqual(template.scenes[0].length ?? 0, 10, accuracy: 0.01)
+    }
+
+    func testAHeldCloseUpKeepsItsLength() {
+        func value(_ scale: Double) -> FrameTransform { var value = FrameTransform.identity; value.scale = scale; return value }
+        var track = TransformTrack()
+        for (time, scale) in [(3, 1), (3.2, 1.3), (8, 1.3), (8.2, 1)] { track.setKey(value(scale), at: time) }
+        track.fitKeys(from: 20, to: 40)
+        XCTAssertEqual(track.keys.map(\.time), [3, 3.2, 8, 8.2])
+    }
+
     func testChaptersThatYouTubeAccepts() {
         var document = ProjectDocument(name: "Test")
         document.titles = [TitleClip(text: "A", start: 0, style: document.titleStyle), TitleClip(text: "B", start: 20, style: document.titleStyle)]

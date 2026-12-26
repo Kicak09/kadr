@@ -307,18 +307,19 @@ extension AppState {
     /// A call, an alarm or another app. What was said so far is kept.
     func interruptRecording() {
         guard recorder != nil else { return }
-        finishRecording()
-        message = L.Audio.recordingInterrupted
+        if toggleRecording() { message = L.Audio.recordingInterrupted }
     }
 
-    func toggleRecording() {
+    /// - Returns: `false` when a finished recording could not be kept
+    @discardableResult
+    func toggleRecording() -> Bool {
         if let recorder {
             self.recorder = nil
             preview.pause()
             preview.player.isMuted = false
-            guard let url = recorder.stop() else { return }
+            guard let url = recorder.stop() else { return false }
             do {
-                guard let sound = try audioLibrary.importSounds([url], lane: .narration).first else { return }
+                guard let sound = try audioLibrary.importSounds([url], lane: .narration).first else { return false }
                 try? FileManager.default.removeItem(at: url)
                 var clip = AudioClip(lane: .narration, asset: sound.asset, start: recorder.start)
                 clip.volume = 1
@@ -326,10 +327,11 @@ extension AppState {
                 edit { $0.audioClips.append(added) }
                 selection = .audio(added.id)
                 preview.seek(to: added.start)
+                return true
             } catch { message = error.localizedDescription }
-            return
+            return false
         }
-        guard !document.clips.isEmpty else { message = L.Errors.emptyTimeline; return }
+        guard !document.clips.isEmpty else { message = L.Errors.emptyTimeline; return false }
         Task {
             guard await NarrationRecorder.isAllowed() else { message = L.Audio.noMicrophone; return }
             do {
@@ -342,9 +344,11 @@ extension AppState {
             } catch {
                 preview.pause()
                 preview.player.isMuted = false
-                message = error.localizedDescription
+                DiagnosticLog.shared.add("ERROR", "recording: \((error as NSError).code)")
+                message = L.Audio.microphoneBusy
             }
         }
+        return true
     }
 
     func importNarration(_ url: URL) {

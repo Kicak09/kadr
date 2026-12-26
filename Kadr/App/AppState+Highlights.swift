@@ -78,12 +78,13 @@ extension AppState {
     /// Keeps the chosen take of every group and cuts the others.
     func keepTakes(_ groups: [TakeGroup], chosen: [UUID: Int]) {
         edit { document in
+            // All of a recording at once: the silence between two rejected takes goes as well.
+            var rejected: [UUID: Set<UUID>] = [:]
             for group in groups {
                 let kept = chosen[group.id] ?? group.best
-                for (index, take) in group.takes.enumerated() where index != kept {
-                    document.setCut(true, words: Set(take.words.map(\.id)), in: take.mediaID)
-                }
+                for (index, take) in group.takes.enumerated() where index != kept { rejected[take.mediaID, default: []].formUnion(take.words.map(\.id)) }
             }
+            for (media, words) in rejected { document.setCut(true, words: words, in: media) }
         }
         message = L.Takes.done(groups.reduce(0) { $0 + $1.takes.count - 1 })
     }
