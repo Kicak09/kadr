@@ -16,6 +16,7 @@ final class PackTests: XCTestCase {
         XCTAssertEqual(pack.id, "analog")
         XCTAssertEqual(pack.looks.count, 12)
         XCTAssertEqual(pack.styles.count, 3)
+        try checkGraphics(of: pack, in: archive)
         let fonts = Set(pack.fonts.map(\.name))
         for style in pack.styles { XCTAssertTrue(fonts.contains(style.captionStyle.fontID) && fonts.contains(style.titleStyle.fontID), style.id) }
         for file in pack.fonts.map(\.file) + pack.sounds.map(\.file) + pack.effects.flatMap({ [$0.file, $0.picture] }) {
@@ -38,6 +39,19 @@ final class PackTests: XCTestCase {
         XCTAssertFalse(pack("zima").isWanted(installed: installed, offered: ["zima"]), "deleted by hand")
     }
 
+    private func checkGraphics(of pack: AssetPack, in archive: ZipArchive) throws {
+        XCTAssertGreaterThanOrEqual(pack.graphics.count, 55, pack.id)
+        XCTAssertEqual(Set(pack.graphics.map(\.id)).count, pack.graphics.count, pack.id)
+        XCTAssertGreaterThanOrEqual(pack.graphics.filter { $0.object != nil }.count, 28, pack.id)
+        for graphic in pack.graphics {
+            XCTAssertNotNil(graphic.category.flatMap(GraphicCategory.init), "\(pack.id) \(graphic.id)")
+            let picture = MovingPicture(try XCTUnwrap(archive.contents(of: graphic.file), graphic.file))
+            XCTAssertEqual(picture?.parts.count, graphic.object?.count, "\(pack.id) \(graphic.id)")
+            // Something really moves.
+            if let picture { XCTAssertGreaterThan(Set(picture.parts.map(\.data)).count, 4, "\(pack.id) \(graphic.id)") }
+        }
+    }
+
     func testThemedPacksAreComplete() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Packs")
         let folder = FileManager.default.fileExists(atPath: root.path) ? root : URL(fileURLWithPath: "/home/user/kadr/Packs")
@@ -47,7 +61,7 @@ final class PackTests: XCTestCase {
             let pack = try AssetPack.decode(XCTUnwrap(archive.contents(of: "pack.json")))
             XCTAssertEqual(pack.id, id)
             XCTAssertGreaterThanOrEqual(pack.titles.count, 11)
-            XCTAssertGreaterThanOrEqual(pack.graphics.count, 23)
+            try checkGraphics(of: pack, in: archive)
             let fonts = builtIn.union(pack.fonts.map(\.name))
             for style in pack.titles.map(\.style) + pack.styles.flatMap({ [$0.captionStyle, $0.titleStyle] }) {
                 XCTAssertTrue(fonts.contains(style.fontID) && fonts.contains(style.accentFontID), "\(id): \(style.fontID)")
@@ -121,5 +135,55 @@ final class PackTests: XCTestCase {
         XCTAssertTrue(LibrarySearch("lewo strzałka").matches(["Strzałka w lewo"]))
         XCTAssertFalse(LibrarySearch("strzałka prosta").matches(["Strzałka w lewo"]))
         XCTAssertTrue(LibrarySearch("Łuk").matches(["łuk biały"]))
+    }
+}
+
+final class ObjectMotionTests: XCTestCase {
+    func testPicturesFollowTheWayOfPlaying() {
+        var motion = ObjectMotion(count: 10, rate: 10)
+        func pictures(_ times: [Double], duration: Double = 4, delay: Double = 0) -> [Int?] { times.map { motion.picture(local: $0, duration: duration, delay: delay) } }
+        XCTAssertEqual(pictures([0, 0.55, 0.95, 3]), [0, 5, 9, 9])
+        XCTAssertEqual(pictures([0, 0.3, 0.85], delay: 0.3), [0, 0, 5], "waits for the entrance")
+        motion.isReversed = true
+        XCTAssertEqual(pictures([0, 3]), [9, 0], "charging is running down backwards")
+        motion.isReversed = false
+        motion.play = .loop
+        XCTAssertEqual(pictures([0.05, 1.05, 2.55]), [0, 0, 5])
+        motion.play = .backForth
+        XCTAssertEqual(pictures([0.05, 0.95, 1.05, 1.85]), [0, 9, 8, 0])
+        motion.play = .whole
+        XCTAssertEqual(pictures([0, 2, 4]), [0, 5, 9])
+        motion.isOn = false
+        XCTAssertEqual(pictures([1]), [nil])
+        motion.held = 0.3
+        XCTAssertEqual(pictures([0, 3]), [3, 3], "stands where it was put")
+    }
+
+    func testAFileWithPicturesIsReadAndAPlainOneIsNot() {
+        func chunk(_ name: String, _ body: [UInt8]) -> Data {
+            let length = withUnsafeBytes(of: UInt32(body.count).bigEndian) { Array($0) }
+            return Data(length + Array(name.utf8) + body + [0, 0, 0, 0])
+        }
+        let start = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + chunk("IHDR", [1, 2, 3])
+        XCTAssertNil(MovingPicture(start + chunk("IEND", [])))
+        let moving = MovingPicture(start + chunk("kaDf", [0, 5, 1, 0, 42]) + chunk("kaDf", [0, 0, 0, 0]) + chunk("IEND", []))
+        XCTAssertEqual(moving?.parts, [.init(x: 5, y: 256, data: Data([42])), .init(x: 0, y: 0, data: Data())])
+        XCTAssertNil(MovingPicture(Data([1, 2, 3])))
+    }
+}
+
+final class GraphicListTests: XCTestCase {
+    func testAllPacksAreOneListWithoutRepeats() {
+        func pack(_ id: String, _ graphics: [AssetPack.Graphic]) -> AssetPack { AssetPack(id: id, name: id, version: 7, about: "", looks: [], styles: [], fonts: [], sounds: [], effects: [], titles: [], graphics: graphics) }
+        var battery = AssetPack.Graphic(id: "battery", name: "Bateria", file: "a.png")
+        (battery.category, battery.object) = ("screens", ObjectMotion(count: 36, rate: 12, play: .whole))
+        var arrow = AssetPack.Graphic(id: "arrow", name: "Strzałka", file: "b.png")
+        arrow.category = "arrows"
+        let own = AssetPack.Graphic(id: "x", name: "Strzałka", file: "c.png")
+        let packs = [pack("a", [battery, arrow]), pack("b", [arrow]), pack("own", [own])]
+        XCTAssertEqual(GraphicItem.all(in: packs).map(\.id), ["a/battery", "a/arrow", "own/x"], "a drawing of the user is never hidden")
+        XCTAssertEqual(GraphicItem.all(in: packs, pack: "b").map(\.id), ["b/arrow"])
+        XCTAssertEqual(GraphicItem.all(in: packs, movingOnly: true).map(\.id), ["a/battery"])
+        XCTAssertEqual(GraphicItem.all(in: packs).map(\.category), [.screens, .arrows, .other])
     }
 }

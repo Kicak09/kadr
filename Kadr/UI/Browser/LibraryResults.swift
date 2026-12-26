@@ -15,7 +15,9 @@ struct LibraryResults: View {
     var body: some View {
         let search = LibrarySearch(query)
         let titles = found(search, \.titles, L.Packs.titles) { ($0.id, [$0.name, $0.text] + ($0.tags ?? [])) }
-        let graphics = found(search, \.visibleGraphics, L.Packs.graphics) { ($0.id, [$0.name] + ($0.tags ?? [])) }
+        let graphics = GraphicItem.all(in: state.packs).filter { item in
+            search.matches([item.graphic.name, item.pack.name, L.Packs.graphics, L.Graphics.category(item.category)] + (item.graphic.tags ?? []) + (item.motion?.ways ?? []))
+        }
         let effects = found(search, \.effects, L.Packs.effects) { ($0.id, [$0.name]) }
         let looks = found(search, \.looks, L.Packs.looks) { ($0.id, [$0.name]) }
         let builtIn = LookPreset.allCases.filter { search.matches([L.Color.lookName($0), L.Packs.looks]) }
@@ -28,6 +30,7 @@ struct LibraryResults: View {
                 if functions.isEmpty, templates.isEmpty, titles.isEmpty, graphics.isEmpty, effects.isEmpty, looks.isEmpty, builtIn.isEmpty, styles.isEmpty, sounds.isEmpty {
                     Text(L.Search.none).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).padding(.vertical, 20)
                 }
+                if state.browserTab == .graphics { drawings(graphics) }
                 if !functions.isEmpty {
                     header(L.Search.functions)
                     ForEach(functions, id: \.name) { function in
@@ -39,7 +42,7 @@ struct LibraryResults: View {
                     ForEach(templates, id: \.pack.id) { TemplateList(pack: $0.pack, templates: $0.found) }
                 }
                 section(L.Packs.titles, titles.isEmpty) { ForEach(titles) { TitleCard(title: $0.value) } }
-                section(L.Packs.graphics, graphics.isEmpty) { ForEach(graphics) { GraphicCard(graphic: $0.value, pack: $0.pack) } }
+                if state.browserTab != .graphics { drawings(graphics) }
                 section(L.Packs.looks, looks.isEmpty && builtIn.isEmpty) {
                     ForEach(builtIn) { look in card(L.Color.lookName(look), gallery.pictures[look.rawValue]) { state.choose(look: look.parameters) } }
                     ForEach(looks) { item in
@@ -65,6 +68,13 @@ struct LibraryResults: View {
                 let (id, fields) = describe(value)
                 return search.matches(fields + [pack.name, kind]) ? Found(id: "\(pack.id)-\(id)", value: value, pack: pack) : nil
             }
+        }
+    }
+
+    @ViewBuilder private func drawings(_ items: [GraphicItem]) -> some View {
+        if !items.isEmpty {
+            header("\(L.Packs.graphics) (\(items.count))")
+            GraphicGrid(items: items)
         }
     }
 

@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import math
 import random
+from math import cos, pi, sin
+
+from graphics.kit import back, clip, drawn, group, inout, lerp, mix, moving, seg, wave
 
 WHITE, BLACK, YELLOW, GREEN = "#F7F7F5", "#111111", "#FFD400", "#C6F135"
 ORANGE, STEEL, BLUEPRINT = "#FF6B1A", "#2A3138", "#8FC7FF"
@@ -25,6 +28,7 @@ def text(font, size, color=WHITE, y=0.5, animation="fadeLift", weight=400, accen
 
 
 # MARK: Drawings (SVG). A stroke drawn by hand: a smooth line with a slightly uneven width.
+# Those under @moving have a movement of their own; t is the moment of it, and its default the drawing at rest.
 
 def svg(width, height, body) -> str:
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">{body}</svg>'
@@ -103,8 +107,21 @@ def sheet(kind, paper, ink) -> str:
     return svg(800, 700, f'{shadow}<g filter="url(#s)"><path d="M50 50H750V650H50Z" fill="{paper}"/></g>{lines}{fold}')
 
 
-def bubble(fill, ink) -> str:
-    dots = "".join(f'<circle cx="{270 + i * 130}" cy="220" r="34" fill="{ink}"/>' for i in range(3))
+@moving("once")
+def sticky(paper, t=1.0) -> str:
+    """An empty note is pressed on at its upper edge; the free corner curls and settles."""
+    if t >= .9: return sheet("plain", paper, BLACK)
+    fall, curl = lerp(.3, 1, inout(seg(t, .06, .5))), 190 * (1 - inout(seg(t, .3, .86)))
+    low = 50 + 600 * fall
+    flat = f"M50 50H750V{low - curl * fall:.1f}L{750 - curl:.1f} {low:.1f}H50Z"
+    flap = f"M750 {low - curl * fall:.1f}Q{750 - curl * .62:.1f} {low - curl * fall * .95:.1f} {750 - curl * .92:.1f} {low - curl * fall * .86:.1f}Q{750 - curl * .86:.1f} {low - curl * fall * .4:.1f} {750 - curl:.1f} {low:.1f}Z" if curl > 2 else ""
+    return svg(800, 700, f'<defs><filter id="s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="14" stdDeviation="16" flood-opacity=".45"/></filter></defs><g filter="url(#s)" opacity="{seg(t, 0, .1):.3f}"><path d="{flat}" fill="{paper}"/><path d="{flap}" fill="{mix(paper, "#000000", .16)}"/></g>')
+
+
+@moving("loop")
+def bubble(fill, ink, t=0.0) -> str:
+    """The three dots hop one after another."""
+    dots = "".join(f'<circle cx="{270 + i * 130}" cy="{220 - 62 * sin(pi * seg(t, .06 + i * .16, .42 + i * .16)):.1f}" r="34" fill="{ink}"/>' for i in range(3))
     return svg(800, 540, f'<path d="M110 40H690Q760 40 760 110V330Q760 400 690 400H330L190 510 210 400H110Q40 400 40 330V110Q40 40 110 40Z" fill="{fill}"/>{dots}')
 
 
@@ -112,31 +129,57 @@ def corners(color) -> str:
     return svg(800, 500, f'<g fill="none" stroke="{color}" stroke-width="16" stroke-linecap="square"><path d="M30 140V30H140M660 30H770V140M770 360V470H660M140 470H30V360"/></g>')
 
 
-def hazard() -> str:
-    bars = "".join(f'<path d="M{i * 90} 150L{i * 90 + 75} 0H{i * 90 + 120}L{i * 90 + 45} 150Z" fill="{BLACK}"/>' for i in range(-1, 14))
+@moving("loop")
+def hazard(t=0.0) -> str:
+    """The stripes run on by one."""
+    bars = "".join(f'<path d="M{i * 90 + 90 * t:.2f} 150l75 -150h45l-75 150Z" fill="{BLACK}"/>' for i in range(-2, 14))
     return svg(1200, 150, f'<rect width="1200" height="150" fill="#FFC20E"/>{bars}')
 
 
-def gear(color) -> str:
-    teeth = "".join(f'<rect x="222" y="20" width="56" height="100" rx="10" transform="rotate({i * 36} 250 250)"/>' for i in range(10))
+@moving("loop")
+def gear(color, t=0.0) -> str:
+    """Turns by one tooth."""
+    teeth = "".join(f'<rect x="222" y="20" width="56" height="100" rx="10" transform="rotate({(i + t) * 36:.2f} 250 250)"/>' for i in range(10))
     return svg(500, 500, f'<defs><mask id="m"><rect width="500" height="500" fill="#fff"/><circle cx="250" cy="250" r="78" fill="#000"/></mask></defs><g fill="{color}" mask="url(#m)">{teeth}<circle cx="250" cy="250" r="172"/></g>')
 
 
-def ruler(color) -> str:
-    ticks = "".join(f'<path d="M{40 + i * 36} 40V{110 if i % 5 == 0 else 80}" stroke="{color}" stroke-width="6"/>' for i in range(21))
-    return svg(800, 160, f'<path d="M40 40H760M40 14V66M760 14V66" stroke="{color}" stroke-width="8"/>{ticks}')
+@moving("once", ways=("Mierzy", "Chowa się"))
+def ruler(color, t=1.0) -> str:
+    """The line runs out, ticks spring up behind it, the end locks."""
+    reach = 40 + 720 * inout(seg(t, .08, .66))
+    ticks = "".join(f'<path d="M{40 + i * 36} 40V{40 + (70 if i % 5 == 0 else 40) * back(seg(t, begin, begin + .14), 1.7):.1f}" stroke="{color}" stroke-width="6"/>'
+                    for i in range(21) for begin in [.1 + .5 * i / 20 + .06] if t > begin)
+    far = 26 * back(seg(t, .62, .8), 1.4)
+    end = f'<path d="M760 {40 - far:.1f}V{40 + far:.1f}" stroke="{color}" stroke-width="8"/>' if far > 0 else ""
+    return svg(800, 160, f'<path d="M40 40H{reach:.1f}M40 14V66" stroke="{color}" stroke-width="8"/>{end}{ticks}')
 
 
 def callout(color) -> str:
     return svg(800, 400, f'<g stroke="{color}" fill="none" stroke-width="8"><circle cx="110" cy="290" r="62"/><path d="M110 200V250M110 330V380M20 290H70M150 290H200M155 246L330 90H770"/></g><circle cx="110" cy="290" r="12" fill="{color}"/>')
 
 
-def warning(fill, ink) -> str:
-    return svg(500, 450, f'<path d="M250 40L460 410H40Z" fill="{fill}" stroke="{fill}" stroke-width="50" stroke-linejoin="round"/><path d="M250 150V290" stroke="{ink}" stroke-width="44" stroke-linecap="round"/><circle cx="250" cy="362" r="27" fill="{ink}"/>')
+@moving("loop")
+def warning(fill, ink, t=0.0) -> str:
+    """The exclamation mark blinks twice, the triangle stands."""
+    on = .62 + .38 * max(-1, min(1, 1.6 * cos(4 * pi * t)))
+    return svg(500, 450, f'<path d="M250 40L460 410H40Z" fill="{fill}" stroke="{fill}" stroke-width="50" stroke-linejoin="round"/><g opacity="{on:.3f}"><path d="M250 150V290" stroke="{ink}" stroke-width="44" stroke-linecap="round"/><circle cx="250" cy="362" r="27" fill="{ink}"/></g>')
 
 
-def stamp_ring(color) -> str:
-    return svg(500, 500, f'<g fill="none" stroke="{color}"><circle cx="250" cy="250" r="225" stroke-width="16"/><circle cx="250" cy="250" r="190" stroke-width="6"/></g>' + brush([(140, 260), (225, 345), (370, 165)], 46, color, 4))
+def pressed(t, print_, block, centre) -> str:
+    """A stamp seen from above comes down, leaves its ink and is lifted away."""
+    if t >= .82: return print_
+    height = 1 - inout(seg(t, .02, .34)) if t < .42 else inout(seg(t, .48, .8))
+    size = lerp(.98, 1.12, height) - .03 * sin(pi * seg(t, .32, .46))
+    there = min(seg(t, 0, .1), 1 - seg(t, .56, .8))
+    return (print_ if t > .4 else "") + (group(block, *centre, scale=size, opacity=there) if there > 0 else "")
+
+
+@moving("once", length=1.4)
+def stamp_ring(color, t=1.0) -> str:
+    print_ = f'<g fill="none" stroke="{color}"><circle cx="250" cy="250" r="225" stroke-width="16"/><circle cx="250" cy="250" r="190" stroke-width="6"/></g>' + brush([(140, 260), (225, 345), (370, 165)], 46, color, 4)
+    block = ('<circle r="218" fill="#8A5A34"/><path d="M0 218A218 218 0 0 0 154 -154L86 -86A122 122 0 0 1 0 122Z" fill="#000" opacity=".16"/><circle r="194" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="10"/>'
+             '<circle cx="8" cy="14" r="104" fill="#000" opacity=".25"/><circle r="100" fill="#C98B55"/><circle r="70" fill="#D9A06B"/><ellipse cx="-26" cy="-30" rx="24" ry="15" fill="#fff" opacity=".4" transform="rotate(-42 -26 -30)"/>')
+    return svg(500, 500, pressed(t, print_, block, (250, 250)))
 
 
 def divider(color) -> str:
@@ -144,8 +187,15 @@ def divider(color) -> str:
     return svg(800, 120, f'<g fill="none" stroke="{color}">{side}<g transform="translate(800 0) scale(-1 1)">{side}</g></g><path d="M400 26L434 60 400 94 366 60Z" fill="{color}"/>')
 
 
-def quote(color) -> str:
-    return svg(500, 400, f'<g fill="{color}"><path d="M60 350V210Q60 70 210 50V110Q140 130 138 200H210V350Z"/><path d="M280 350V210Q280 70 430 50V110Q360 130 358 200H430V350Z"/></g>')
+@moving("once")
+def quote(color, t=1.0) -> str:
+    """The marks are drawn from the tail to the foot, the second a little later."""
+    body = ""
+    for i, shape in enumerate(("M60 350V210Q60 70 210 50V110Q140 130 138 200H210V350Z", "M280 350V210Q280 70 430 50V110Q360 130 358 200H430V350Z")):
+        p, x = inout(seg(t, .04 + i * .22, .6 + i * .22)), i * 220
+        if p >= 1: body += f'<path d="{shape}"/>'
+        elif p > 0: body += f'<mask id="q{i}{t * 1000:.0f}" maskUnits="userSpaceOnUse" x="0" y="0" width="500" height="400">{drawn(f"M{x + 226} 78Q{x + 110} 100 {x + 116} 226V380", p, "#fff", 190, stroke_linecap="butt")}</mask><path d="{shape}" mask="url(#q{i}{t * 1000:.0f})"/>'
+    return svg(500, 400, f'<g fill="{color}">{body}</g>')
 
 
 def rays(color, count=24, inner=110) -> str:
@@ -162,40 +212,80 @@ def branch(color) -> str:
     return svg(800, 400, f'<g fill="{color}">{leaves}</g><path d="M60 268Q380 160 730 250" stroke="{color}" stroke-width="9" fill="none" stroke-linecap="round"/>')
 
 
-def candle(color, flame) -> str:
-    return svg(300, 640, f'<defs><radialGradient id="g"><stop offset="0" stop-color="{flame}" stop-opacity=".75"/><stop offset="1" stop-color="{flame}" stop-opacity="0"/></radialGradient></defs><circle cx="150" cy="150" r="148" fill="url(#g)"/>'
-               f'<path d="M150 50Q205 130 184 178Q170 210 150 210Q130 210 116 178Q95 130 150 50Z" fill="{flame}"/><path d="M150 120Q172 160 162 184Q150 202 138 184Q128 160 150 120Z" fill="#FFF7DF"/><path d="M150 200V250" stroke="#2A211B" stroke-width="8"/><path d="M95 250Q150 232 205 250V610H95Z" fill="{color}"/>')
+@moving("loop")
+def candle(color, flame, t=0.0) -> str:
+    """The tip of the flame bends, its light breathes."""
+    lean, tall, side = 20 * wave(t) + 9 * wave(t, 3), 10 * wave(t, 2), 6 * wave(t, 2)
+    return svg(300, 640, f'<defs><radialGradient id="g"><stop offset="0" stop-color="{flame}" stop-opacity=".75"/><stop offset="1" stop-color="{flame}" stop-opacity="0"/></radialGradient></defs><circle cx="150" cy="150" r="{148 * (.96 + .04 * cos(4 * pi * t)):.1f}" fill="url(#g)" opacity="{.88 + .12 * cos(4 * pi * t):.3f}"/>'
+               f'<path d="M{150 + lean:.1f} {50 - tall:.1f}Q{205 + lean * .5 + side:.1f} 130 {184 + side * .4:.1f} 178Q170 210 150 210Q130 210 {116 + side * .4:.1f} 178Q{95 + lean * .5 + side:.1f} 130 {150 + lean:.1f} {50 - tall:.1f}Z" fill="{flame}"/>'
+               f'<path d="M{150 + lean * .5:.1f} {120 - tall * .6:.1f}Q{172 + lean * .3:.1f} 160 162 184Q150 202 138 184Q{128 + lean * .3:.1f} 160 {150 + lean * .5:.1f} {120 - tall * .6:.1f}Z" fill="#FFF7DF"/><path d="M150 200V250" stroke="#2A211B" stroke-width="8"/><path d="M95 250Q150 232 205 250V610H95Z" fill="{color}"/>')
 
 
-def book(color) -> str:
-    half = '<path d="M400 120Q540 40 740 80V420Q540 380 400 460Z"/><path d="M460 180Q560 140 680 152M460 250Q560 210 680 222M460 320Q560 280 680 292"/>'
-    return svg(800, 500, f'<g fill="none" stroke="{color}" stroke-width="16" stroke-linejoin="round" stroke-linecap="round">{half}<g transform="translate(800 0) scale(-1 1)">{half}</g></g>')
+@moving("once", length=1.6, ways=("W przód", "W tył"))
+def book(color, t=1.0) -> str:
+    """One page turns over the spine, from right to left."""
+    page, words = "M400 120Q540 40 740 80V420Q540 380 400 460Z", "M460 180Q560 140 680 152M460 250Q560 210 680 222M460 320Q560 280 680 292"
+    half = f'<path d="{page}"/><path d="{words}"/>'
+    both = f'{half}<g transform="translate(800 0) scale(-1 1)">{half}</g>'
+    turn = cos(pi * inout(seg(t, .08, .88)))
+    if abs(turn) < 1:
+        # The free edge rises on its way; the page hides what lies behind it.
+        up, bend, x = 52 * (1 - turn * turn), 34 * (1 - abs(turn)), lambda a: 400 + (a - 400) * turn
+        leaf = f"M400 120Q{x(540) + bend:.1f} {40 - up * .3:.1f} {x(740):.1f} {80 - up:.1f}V{420 - up:.1f}Q{x(540) + bend:.1f} {380 - up * .3:.1f} 400 460Z"
+        lines = "".join(f"M{x(460):.1f} {y - up * .2:.1f}Q{x(560) + bend * .6:.1f} {y - 40 - up * .5:.1f} {x(680):.1f} {y - 28 - up * .86:.1f}" for y in (180, 250, 320))
+        name = f"p{t * 1000:.0f}"
+        both = (f'<mask id="{name}" maskUnits="userSpaceOnUse" x="0" y="0" width="800" height="500"><rect width="800" height="500" fill="#fff" stroke="none"/><path d="{leaf}" fill="#000" stroke="none"/></mask><g mask="url(#{name})">{both}</g><path d="{leaf}"/>'
+                + (f'<path d="{lines}"/>' if abs(turn) > .35 else ""))
+    return svg(800, 500, f'<g fill="none" stroke="{color}" stroke-width="16" stroke-linejoin="round" stroke-linecap="round">{both}</g>')
 
 
-def star(color, rays_too=True) -> str:
-    glow = f'<defs><radialGradient id="g"><stop offset="0" stop-color="{color}" stop-opacity=".8"/><stop offset="1" stop-color="{color}" stop-opacity="0"/></radialGradient></defs><circle cx="250" cy="250" r="240" fill="url(#g)" opacity=".6"/>' if rays_too else ""
-    return svg(500, 500, glow + f'<path d="M250 20Q262 214 480 250Q262 286 250 480Q238 286 20 250Q238 214 250 20Z" fill="{color}"/><path d="M250 130Q262 238 370 250Q262 262 250 370Q238 262 130 250Q238 238 250 130Z" fill="#FFFBEF" transform="rotate(45 250 250)"/>')
+@moving("loop")
+def star(color, rays_too=True, t=0.0) -> str:
+    """Long and short rays trade their length."""
+    trade = sin(pi * t) ** 2
+    long, short = 230 - 66 * trade, 120 + 58 * trade
+    glow = f'<defs><radialGradient id="g"><stop offset="0" stop-color="{color}" stop-opacity=".8"/><stop offset="1" stop-color="{color}" stop-opacity="0"/></radialGradient></defs><circle cx="250" cy="250" r="240" fill="url(#g)" opacity="{.6 + .3 * trade:.3f}"/>' if rays_too else ""
+    def four(r, a, b): return f"M250 {250 - r:.1f}Q{250 + a} {250 - b} {250 + r:.1f} 250Q{250 + a} {250 + b} 250 {250 + r:.1f}Q{250 - a} {250 + b} {250 - r:.1f} 250Q{250 - a} {250 - b} 250 {250 - r:.1f}Z"
+    # The control points of the long rays lie closer to the upright axis.
+    main = f"M250 {250 - long:.1f}Q262 214 {250 + long:.1f} 250Q262 286 250 {250 + long:.1f}Q238 286 {250 - long:.1f} 250Q238 214 250 {250 - long:.1f}Z"
+    return svg(500, 500, glow + f'<path d="{main}" fill="{color}"/><path d="{four(short, 12, 12)}" fill="#FFFBEF" transform="rotate(45 250 250)"/>')
 
 
-def snowflake(color) -> str:
+@moving("loop", length=3)
+def snowflake(color, t=0.0) -> str:
+    """Turns by one arm; the tips glint in turn."""
     arm = '<path d="M250 250V40M250 110L205 65M250 110L295 65M250 170L195 115M250 170L305 115"/>'
-    return svg(500, 500, f'<g fill="none" stroke="{color}" stroke-width="16" stroke-linecap="round">' + "".join(f'<g transform="rotate({i * 60} 250 250)">{arm}</g>' for i in range(6)) + "</g>")
+    def glint(i):
+        r = 22 * sin(pi * seg(t, .04 + i * .13, .27 + i * .13))
+        return f'<path d="M250 {40 - r:.1f}Q253 37 {250 + r:.1f} 40Q253 43 250 {40 + r:.1f}Q247 43 {250 - r:.1f} 40Q247 37 250 {40 - r:.1f}Z" fill="#fff" stroke="#fff" stroke-width="9"/>' if r > 1 else ""
+    return svg(500, 500, f'<g fill="none" stroke="{color}" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">' + "".join(f'<g transform="rotate({(i + t) * 60:.2f} 250 250)">{arm}{glint(i * 5 % 6)}</g>' for i in range(6)) + "</g>")
 
 
-def garland() -> str:
+@moving("loop", length=3)
+def garland(t=0.0) -> str:
+    """The four colours light up in turn; the others dim a little."""
     body, colors = '<path d="M0 40Q300 210 600 80Q900 200 1200 30" fill="none" stroke="#20352A" stroke-width="9"/>', ["#FFC24B", "#E8413C", "#54B36B", "#5DA8FF"]
+    night = inout(min(1, t / .08, (1 - t) / .08))
     for i in range(12):
-        t = (i + 0.5) / 12
-        if t < 0.5: u = t * 2; y = (1 - u) ** 2 * 40 + 2 * u * (1 - u) * 210 + u * u * 80
-        else: u = (t - 0.5) * 2; y = (1 - u) ** 2 * 80 + 2 * u * (1 - u) * 200 + u * u * 30
-        x, color = t * 1200, colors[i % 4]
-        body += f'<g transform="translate({x:.0f} {y:.0f}) rotate({(-1) ** i * 9})"><ellipse cx="0" cy="52" rx="44" ry="52" fill="{color}" opacity=".28"/><rect x="-11" y="0" width="22" height="22" rx="4" fill="#20352A"/><path d="M0 92Q-28 62 -20 34Q0 14 20 34Q28 62 0 92Z" fill="{color}"/><path d="M-8 40Q-14 56 -6 68" stroke="#fff" stroke-width="5" fill="none" opacity=".7" stroke-linecap="round"/></g>'
+        at = (i + 0.5) / 12
+        if at < 0.5: u = at * 2; y = (1 - u) ** 2 * 40 + 2 * u * (1 - u) * 210 + u * u * 80
+        else: u = (at - 0.5) * 2; y = (1 - u) ** 2 * 80 + 2 * u * (1 - u) * 200 + u * u * 30
+        lit = sin(pi * seg(t, .02 + (i % 4) * .23, .29 + (i % 4) * .23)) ** 1.5
+        x, plain = at * 1200, colors[i % 4]
+        color = mix(mix(plain, "#1C2420", .45 * night * (1 - lit)), "#FFFFFF", .3 * lit)
+        body += f'<g transform="translate({x:.0f} {y:.0f}) rotate({(-1) ** i * 9})"><ellipse cx="0" cy="52" rx="44" ry="52" fill="{plain}" opacity="{.28 - .2 * night * (1 - lit) + .4 * lit:.3f}"/><rect x="-11" y="0" width="22" height="22" rx="4" fill="#20352A"/><path d="M0 92Q-28 62 -20 34Q0 14 20 34Q28 62 0 92Z" fill="{color}"/><path d="M-8 40Q-14 56 -6 68" stroke="#fff" stroke-width="5" fill="none" opacity=".7" stroke-linecap="round"/></g>'
     return svg(1200, 260, body)
 
 
-def bauble(color, gold) -> str:
-    return svg(400, 540, f'<defs><radialGradient id="g" cx=".35" cy=".3"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".4"/></radialGradient></defs><path d="M200 0V90" stroke="{gold}" stroke-width="6"/><rect x="165" y="80" width="70" height="48" rx="8" fill="{gold}"/><circle cx="200" cy="310" r="190" fill="{color}"/>'
-               f'<path d="M16 270Q200 340 384 270L390 320Q200 392 11 320Z" fill="{gold}"/><circle cx="200" cy="310" r="190" fill="url(#g)"/>')
+@moving("loop")
+def bauble(color, gold, t=0.0) -> str:
+    """Swings from its hook, a little away from the viewer at both ends; the highlight stays where the light is."""
+    turn = 3.6 * wave(t)
+    size = 1 - .075 * sin(2 * pi * t) ** 2
+    x, y = 200 - 310 * size * sin(math.radians(turn)), 310 * size * cos(math.radians(turn))
+    return svg(400, 540, f'<defs><radialGradient id="g" cx=".35" cy=".3"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".4"/></radialGradient></defs>'
+               f'<g transform="translate(200 0) rotate({turn:.3f}) scale({size:.4f}) translate(-200 0)"><path d="M200 0V90" stroke="{gold}" stroke-width="6"/><rect x="165" y="80" width="70" height="48" rx="8" fill="{gold}"/><circle cx="200" cy="310" r="190" fill="{color}"/>'
+               f'<path d="M16 270Q200 340 384 270L390 320Q200 392 11 320Z" fill="{gold}"/></g><circle cx="{x:.2f}" cy="{y:.2f}" r="{190 * size:.2f}" fill="url(#g)"/>')
 
 
 def fir(color) -> str:
@@ -214,8 +304,25 @@ def fir(color) -> str:
     return svg(800, 400, f'<path d="{"".join(w for _, w in twigs)}" stroke="#5B3D26" stroke-width="10" stroke-linecap="round"/><path d="{"".join(n for n, _ in twigs)}" stroke="{color}" stroke-width="6" stroke-linecap="round"/>')
 
 
-def gift(box, ribbon) -> str:
-    return svg(500, 520, f'<rect x="60" y="210" width="380" height="280" rx="12" fill="{box}"/><rect x="36" y="150" width="428" height="84" rx="12" fill="{box}"/><rect x="36" y="214" width="428" height="20" fill="#000" opacity=".18"/><rect x="215" y="150" width="70" height="340" fill="{ribbon}"/><path d="M250 150Q120 160 120 80Q130 10 200 50Q240 80 250 150Q260 80 300 50Q370 10 380 80Q380 160 250 150Z" fill="none" stroke="{ribbon}" stroke-width="34" stroke-linejoin="round"/>')
+@moving("once", length=1.6, rest=0.0, ways=("Otwiera się", "Zamyka się"))
+def gift(box, ribbon, t=0.0) -> str:
+    """Closed at rest. The lid jumps and tilts back, a star rises out of the box."""
+    front = f'<rect x="60" y="210" width="380" height="280" rx="12" fill="{box}"/>'
+    lid = f'<rect x="36" y="150" width="428" height="84" rx="12" fill="{box}"/><rect x="36" y="214" width="428" height="20" fill="#000" opacity=".18"/>'
+    bow = f'<path d="M250 150Q120 160 120 80Q130 10 200 50Q240 80 250 150Q260 80 300 50Q370 10 380 80Q380 160 250 150Z" fill="none" stroke="{ribbon}" stroke-width="34" stroke-linejoin="round"/>'
+    if t <= 0: return svg(500, 520, f'{front}{lid}<rect x="215" y="150" width="70" height="340" fill="{ribbon}"/>{bow}')
+    # The whole parcel crouches first, which makes room for the jump.
+    crouch = inout(seg(t, 0, .2))
+    fly, rise = back(seg(t, .2, .56), 1.0), back(seg(t, .3, .72), 1.3)
+    size = lerp(1, .7, crouch)
+    star_ = "".join(f"{250 + r * sin(i * pi / 5):.1f},{-r * cos(i * pi / 5):.1f} " for i in range(10) for r in [96 if i % 2 == 0 else 44])
+    top = f'<g transform="translate({-62 * fly:.1f} {-184 * fly:.1f}) rotate({-17 * fly:.2f} 250 190)">{lid}<rect x="215" y="150" width="70" height="84" fill="{ribbon}"/>{bow}</g>'
+    inside = f'<path d="M72 214H428V250H72Z" fill="{mix(box, "#000000", .55)}"/>'
+    rays_ = "".join(f'<path d="M0 -122V{-122 - 34 * seg(t, .5, .8):.1f}" stroke="#FFE39A" stroke-width="13" stroke-linecap="round" transform="translate(282 {lerp(330, 128, rise):.1f}) rotate({a})"/>' for a in (24, 62, 100)) if t > .5 else ""
+    shine = f'{rays_}<g transform="translate(282 {lerp(330, 128, rise):.1f}) rotate({lerp(-60, 10, rise):.1f}) scale({lerp(.5, 1, rise):.3f}) translate(-250 0)"><polygon points="{star_}" fill="#FFC83D" stroke="#FFC83D" stroke-width="18" stroke-linejoin="round"/></g>' if t > .26 else ""
+    body = f'{inside if fly > 0 else ""}{shine}{front}<rect x="215" y="210" width="70" height="280" fill="{ribbon}"/>{top}'
+    squash = .05 * sin(pi * seg(t, .08, .26))
+    return svg(500, 520, f'<g transform="translate(250 490) scale({size * (1 + squash):.4f} {size * (1 - squash):.4f}) translate({-250} -490)">{body}</g>')
 
 
 # MARK: Packs
@@ -259,7 +366,7 @@ THEMES = {
             ("double_underline", "Podwójne podkreślenie", underline("#E8362D", True)),
             ("strip", "Pasek pod tekst", strip(YELLOW)),
             ("bubble", "Dymek", bubble(WHITE, BLACK)), ("corners", "Ramka na szczegół", corners(YELLOW)), ("sheet_grid", "Kartka w kratkę", sheet("grid", "#FBFAF5", "#5B7DB8")),
-            ("sheet_lines", "Kartka w linie", sheet("lines", "#FFFDF3", "#5B7DB8")), ("sticky", "Żółta karteczka", sheet("plain", "#FFE66B", BLACK))] + [(f"number_{i}", f"Numer {i}", number(i, YELLOW)) for i in range(1, 6)],
+            ("sheet_lines", "Kartka w linie", sheet("lines", "#FFFDF3", "#5B7DB8")), ("sticky", "Żółta karteczka", sticky("#FFE66B"))] + [(f"number_{i}", f"Numer {i}", number(i, YELLOW)) for i in range(1, 6)],
         "effects": ["flash", "soft_light"],
     },
     "warsztat": {

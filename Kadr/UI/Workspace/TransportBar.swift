@@ -134,18 +134,19 @@ private struct EditTools: View {
         let isEmpty = state.document.clips.isEmpty
         HStack(spacing: 0) {
             Menu {
-                Button(L.Common.fromPhotos, systemImage: "photo.on.rectangle") { target = .mainTrack; isPickingPhotos = true }
-                Button(L.Common.fromFiles, systemImage: "folder") { target = .mainTrack; isPickingFiles = true }
+                Section(L.Timeline.toFilm) {
+                    Button(L.Common.fromPhotos, systemImage: "photo.on.rectangle") { target = .mainTrack; isPickingPhotos = true }
+                    Button(L.Common.fromFiles, systemImage: "folder") { target = .mainTrack; isPickingFiles = true }
+                }
+                if !isEmpty {
+                    Section(L.Timeline.overlaysLong) {
+                        Button(L.Common.fromPhotos, systemImage: "photo.on.rectangle") { target = .overlay; isPickingPhotos = true }
+                        Button(L.Common.fromFiles, systemImage: "folder") { target = .overlay; isPickingFiles = true }
+                    }
+                }
             } label: { ToolIcon(symbol: "plus", name: L.Tool.film, isWide: isWide) }
                 .accessibilityLabel(L.Preview.addVideo)
-            Menu {
-                Section(L.Timeline.overlaysLong) {
-                    Button(L.Common.fromPhotos, systemImage: "photo.on.rectangle") { target = .overlay; isPickingPhotos = true }
-                    Button(L.Common.fromFiles, systemImage: "folder") { target = .overlay; isPickingFiles = true }
-                }
-                Button(L.Timeline.shapes, systemImage: "arrow.up.right") { state.openGraphics() }
-            } label: { ToolIcon(symbol: "rectangle.on.rectangle", name: L.Tool.overlay, isWide: isWide) }
-                .disabled(isEmpty).accessibilityLabel(L.Timeline.addOverlay)
+            Button { state.openGraphics() } label: { ToolIcon(symbol: "square.on.circle", name: L.Tool.graphic, isWide: isWide) }.accessibilityLabel(L.Packs.graphics)
             Button { titleText = ""; isAddingTitle = true } label: { ToolIcon(symbol: "textformat", name: L.Tool.title, isWide: isWide) }.disabled(isEmpty).accessibilityLabel(L.Timeline.addTitle)
             Button { state.showBrowser(.sounds) } label: { ToolIcon(symbol: "music.note", name: L.Tool.sound, isWide: isWide) }.accessibilityLabel(L.Timeline.addSound)
             StudioTheme.hairline.frame(width: 1, height: 20).padding(.horizontal, 2)

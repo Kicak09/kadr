@@ -492,6 +492,7 @@ extension AssetPack.Graphic {
         (frame.appliesLook, frame.shadow, frame.cornerRadius, frame.scale) = (false, 0, 0, scale ?? 0.4)
         var clip = OverlayClip(mediaID: mediaID, start: 0, duration: 3, layout: isFullscreen == true ? .fullscreen : .framed, frame: frame)
         clip.animation = animation ?? ElementAnimation()
+        clip.object = object
         clip.isGraphic = true
         (clip.transform.base.x, clip.transform.base.y) = (x ?? 0, y ?? 0)
         return clip

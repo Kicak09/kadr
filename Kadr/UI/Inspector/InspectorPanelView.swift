@@ -172,6 +172,7 @@ private struct SelectionInspector: View {
     @ViewBuilder private func overlay(_ overlay: OverlayClip) -> some View {
         let isImage = state.document.media[overlay.mediaID]?.kind == .image
         // A drawing is coloured first, a photo hardly ever.
+        if let motion = overlay.object { ObjectMotionSection(clip: overlay, motion: motion) }
         if isImage, !overlay.isInsert { ElementColorSection(clip: overlay) }
         if !overlay.layout.isSplit { ElementAnimationSection(clip: overlay) }
         InspectorSection(title: L.Timeline.insertSection, hint: L.Timeline.overlaysHint) {

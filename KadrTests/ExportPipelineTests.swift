@@ -91,6 +91,43 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertEqual(without, before, accuracy: 0.02, "A drawing does not measure itself")
     }
 
+    /// The battery of a pack runs down in the film, charges backwards and stands still when it is switched off.
+    func testAnObjectMovesInTheFilm() async throws {
+        let archive = try ZipArchive(Data(contentsOf: XCTUnwrap(Bundle.main.url(forResource: "technologia", withExtension: "kadrpack"))))
+        let pack = try AssetPack.decode(XCTUnwrap(archive.contents(of: "pack.json")))
+        let battery = try XCTUnwrap(pack.graphics.first { $0.id == "battery" })
+        XCTAssertEqual(battery.object?.play, .whole)
+        let url = AppFolders.media.appendingPathComponent("battery-\(UUID().uuidString).png")
+        try XCTUnwrap(archive.contents(of: battery.file)).write(to: url)
+        let item = try await MediaImporter.load(url)
+        var document = try await Self.sampleProject()
+        document.media[item.id] = item
+        var clip = battery.clip(of: item.id)
+        (clip.start, clip.duration, clip.layout, clip.animation, clip.isGraphic) = (0, 2, .fullscreen, .off, false)
+        func pictures(_ change: (inout ObjectMotion) -> Void) async throws -> [Double] {
+            var moved = clip
+            change(&moved.object!)
+            document.overlays = [moved]
+            let generator = try await FilmSampler.generator(document, lut: nil)
+            var amounts: [Double] = []
+            for time in [0.1, 1.9] {
+                let pixels = AutoLookAnalyzer.linearPixels(of: try await FilmSampler.picture(generator, at: time).value)
+                amounts.append(Double(pixels.count { $0.y > $0.x * 1.5 && $0.y > $0.z * 1.5 }) / Double(max(pixels.count, 1)))
+            }
+            return amounts
+        }
+        let runs = try await pictures { _ in }
+        XCTAssertGreaterThan(runs[0], runs[1] + 0.1, "full and green, then empty")
+        let charges = try await pictures { $0.isReversed = true }
+        XCTAssertGreaterThan(charges[1], charges[0] + 0.1)
+        let stands = try await pictures { ($0.isOn, $0.held) = (false, 0) }
+        XCTAssertEqual(stands[0], stands[1], accuracy: 0.01)
+        XCTAssertGreaterThan(stands[1], 0.1)
+        let player = await DrawingPlayer.open(url, maximumSize: 160)
+        let small = await player?.frame(0)
+        XCTAssertEqual(max(small?.value.width ?? 0, small?.value.height ?? 0), 160)
+    }
+
     /// The cards of the look browser and the waveform monitor show the real picture.
     func testLookCardsAndScope() async throws {
         let project = try await Self.sampleProject()
@@ -619,7 +656,7 @@ final class ExportPipelineTests: XCTestCase {
             state.edit { $0.titles.removeAll(); $0.overlays.removeAll() }
             state.preview.seek(to: 0)
             state.addPackTitle(theme.titles[number == 0 ? 1 : 0])
-            state.addGraphic(theme.graphics[0], of: theme)
+            state.addGraphic(try XCTUnwrap(theme.graphics.first { $0.id == "fine_arrow" }), of: theme)
             try await Task.sleep(for: .seconds(4))
             XCTAssertEqual(state.document.overlays.count, 1)
             await state.match(.overlay(state.document.overlays[0].id))
@@ -644,6 +681,20 @@ final class ExportPipelineTests: XCTestCase {
                 XCTAssertEqual(state.document.titles.count, before + 1)
                 PackLibrary.remove(sent.id)
                 PackLibrary.remove(PackLibrary.ownID)
+            }
+            if number == 0 {
+                // All graphics in one place, then one that moves by itself with its settings.
+                state.browserTab = .graphics
+                state.selection = nil
+                try await Task.sleep(for: .seconds(6))
+                try await Self.capture(window, to: "\(folder)/19-graphics.png")
+                state.panels.graphicCategory = .objects
+                state.edit { $0.overlays.removeAll() }
+                state.addGraphic(try XCTUnwrap(theme.graphics.first { $0.object != nil }), of: theme)
+                try await Task.sleep(for: .seconds(8))
+                XCTAssertFalse(state.preview.isPlaying, "shows the movement and stops")
+                try await Self.capture(window, to: "\(folder)/20-graphics-moving.png")
+                state.panels.graphicCategory = nil
             }
             PackLibrary.remove(theme.id)
         }

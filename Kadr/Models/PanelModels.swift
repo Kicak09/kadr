@@ -7,6 +7,9 @@ enum WorkspacePage: String, CaseIterable, Identifiable {
 }
 
 enum BrowserTab: String, CaseIterable, Identifiable {
-    case looks, styles, packs, media, sounds
+    case graphics, looks, sounds, media, packs
+    /// Shown under the filters
+    case styles
     var id: String { rawValue }
+    static let tabs: [BrowserTab] = [.graphics, .looks, .sounds, .media, .packs]
 }

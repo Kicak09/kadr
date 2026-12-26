@@ -8,7 +8,6 @@ struct PackBrowser: View {
 
     var body: some View {
         @Bindable var state = state
-        ScrollViewReader { reader in
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 if !state.document.clips.isEmpty {
@@ -38,14 +37,6 @@ struct PackBrowser: View {
                 Text(L.Packs.hint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
             }
             .padding(10)
-        }
-        .task(id: state.wantsGraphics) {
-            guard state.wantsGraphics else { return }
-            // The pack that was just opened has to be laid out first.
-            try? await Task.sleep(for: .milliseconds(150))
-            withAnimation(StudioTheme.spring) { reader.scrollTo("packGraphics", anchor: .top) }
-            state.wantsGraphics = false
-        }
         }
     }
 }
@@ -82,11 +73,19 @@ struct PackSections: View {
             }
         }
         if !pack.visibleGraphics.isEmpty {
-            header(L.Packs.graphics).id("packGraphics")
-            CardGrid {
-                ForEach(pack.visibleGraphics) { graphic in
-                    GraphicCard(graphic: graphic, pack: pack).ownActions(pack.id == PackLibrary.ownID) { ownMenu(.graphic(graphic.id), graphic.name) }
+            if pack.id == PackLibrary.ownID {
+                header(L.Packs.graphics)
+                CardGrid {
+                    ForEach(pack.visibleGraphics) { graphic in
+                        Button { state.addGraphic(graphic, of: pack) } label: {
+                            BrowserCard(image: nil, title: graphic.name) { EffectPicture(url: PackLibrary.effectURL(graphic.file, of: pack), isWhole: true).padding(8) }
+                        }
+                        .buttonStyle(.plain)
+                        .ownActions(true) { ownMenu(.graphic(graphic.id), graphic.name) }
+                    }
                 }
+            } else {
+                Button { state.openGraphics(of: pack.id) } label: { Label(L.Graphics.ofPack(pack.visibleGraphics.count), systemImage: "square.on.circle").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             }
         }
         if !pack.looks.isEmpty {
@@ -133,19 +132,6 @@ struct TitleCard: View {
 
     var body: some View {
         Button { state.addPackTitle(title) } label: { BrowserCard(image: nil, title: title.name) { TitlePicture(title: title) } }.buttonStyle(.plain)
-    }
-}
-
-struct GraphicCard: View {
-    let graphic: AssetPack.Graphic
-    let pack: AssetPack
-    @Environment(AppState.self) private var state
-
-    var body: some View {
-        Button { state.addGraphic(graphic, of: pack) } label: {
-            BrowserCard(image: nil, title: graphic.name) { EffectPicture(url: PackLibrary.effectURL(graphic.file, of: pack), isWhole: true).padding(8) }
-        }
-        .buttonStyle(.plain)
     }
 }
 

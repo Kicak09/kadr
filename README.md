@@ -63,7 +63,9 @@ Paczka (`.kadrpack`) dodaje naraz szablony filmów, napisy, animowane grafiki, f
 
 - **Szablon filmu** ma miejsca na ujęcia, napisy, grafiki, przejścia, styl i proporcje. Tworzy nowy film z wybranych nagrań albo nakłada się na otwarty.
 - **Własne szablony:** cały film, napis, grafikę i wygląd obrazu można zapisać. Trafiają do paczki „Moje”, którą można wysłać jako plik.
-- **Animacje grafik:** wejście, ruch w trakcie i wyjście, każde z możliwością wyłączenia.
+- **Grafiki** mają własną zakładkę: ponad 550 rysunków ze wszystkich paczek naraz, w 13 grupach, z filtrem „Ruchome” i wyborem paczki. Dotknięcie wstawia, przytrzymanie pokazuje podgląd w ruchu.
+- **Animacja przedmiotu:** bateria się rozładowuje albo ładuje, przełącznik przełącza, kłódka zamyka. Można ją wyłączyć, odwrócić, zapętlić, zwolnić i zatrzymać w wybranym miejscu.
+- **Wejście, ruch i wyjście** całej grafiki ustawia się osobno i też można je wyłączyć.
 - **Kolory z filmu:** Kadr wybiera kolory z obrazu i może sam dopasować do nich nowe elementy.
 - **Szukanie** nad lewym panelem obejmuje szablony, napisy, grafiki, filtry, efekty i dźwięki.
 

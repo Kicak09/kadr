@@ -19,6 +19,16 @@ final class RenderPipeline {
     private var lutTextures: [(lut: CubeLUT, texture: any MTLTexture)] = []
     /// Small LRU cache of still images.
     private var images: [(url: URL, texture: any MTLTexture, tone: Float)] = []
+    /// Drawings that move by themselves, and the newest of their pictures
+    private var drawings: [URL: Drawing] = [:]
+    private var pictures: [(url: URL, number: Int, texture: any MTLTexture)] = []
+
+    private struct Drawing {
+        var picture: MovingPicture?
+        var rest: [UInt8] = []
+        var width = 0
+        var height = 0
+    }
     /// Last frame per track: covers the rare moment when the decoder delivers nothing at a cut.
     private var lastFrames: [Int32: CVPixelBuffer] = [:]
     /// Smoothed person masks per track, and which of them belong to the current frame.
@@ -55,6 +65,8 @@ final class RenderPipeline {
     /// Drops everything that can be created again.
     func releaseCaches() {
         images.removeAll()
+        drawings.removeAll()
+        pictures.removeAll()
         lastFrames.removeAll()
         mattes.removeAll()
         segmenter.reset()
@@ -532,7 +544,7 @@ final class RenderPipeline {
                 mask = person?.texture
                 maskMap = person?.map ?? .identity
             }
-        } else if let url = overlay.imageURL, let texture = imageTexture(url) {
+        } else if let url = overlay.imageURL, let texture = clip.objectPicture(at: time).flatMap({ movingTexture(url, $0) }) ?? imageTexture(url) {
             var uniforms = FrameColor.rgb.uniforms(uv: uv, mirror: true)
             uniforms.correct(clip.color)
             encoder.setBytes(&uniforms, length: MemoryLayout<KadrDecodeUniforms>.stride, index: 0)
@@ -626,6 +638,59 @@ final class RenderPipeline {
         return max((Float(best) + 0.5) / 32, 0.08)
     }
 
+    /// One picture of a drawing that moves: the drawing at rest with the part that differs.
+    private func movingTexture(_ url: URL, _ number: Int) -> (any MTLTexture)? {
+        if let index = pictures.firstIndex(where: { $0.url == url && $0.number == number }) {
+            let hit = pictures.remove(at: index)
+            pictures.append(hit)
+            return hit.texture
+        }
+        // Also remembers the tone, which a colour of the user needs.
+        guard imageTexture(url) != nil else { return nil }
+        if drawings[url] == nil {
+            var drawing = Drawing()
+            if let data = try? Data(contentsOf: url), let picture = MovingPicture(data), let rest = Self.pixels(of: data) { drawing = Drawing(picture: picture, rest: rest.bytes, width: rest.width, height: rest.height) }
+            if drawings.count > 12 { drawings.removeAll() }
+            drawings[url] = drawing
+        }
+        guard let drawing = drawings[url], let parts = drawing.picture?.parts, parts.indices.contains(number) else { return nil }
+        let part = parts[number]
+        guard let texture = Self.texture(context.device, drawing.width, drawing.height) else { return nil }
+        texture.replace(region: MTLRegionMake2D(0, 0, drawing.width, drawing.height), mipmapLevel: 0, withBytes: drawing.rest, bytesPerRow: drawing.width * 4)
+        if !part.data.isEmpty, let piece = Self.pixels(of: part.data), part.x + piece.width <= drawing.width, part.y + piece.height <= drawing.height {
+            texture.replace(region: MTLRegionMake2D(part.x, part.y, piece.width, piece.height), mipmapLevel: 0, withBytes: piece.bytes, bytesPerRow: piece.width * 4)
+        }
+        pictures.append((url, number, texture))
+        // About a hundred megabytes at most
+        var size = pictures.reduce(0) { $0 + $1.texture.width * $1.texture.height * 4 }
+        while size > 100_000_000, pictures.count > 1 { size -= pictures[0].texture.width * pictures[0].texture.height * 4; pictures.removeFirst() }
+        return texture
+    }
+
+    private static func pixels(of data: Data) -> (bytes: [UInt8], width: Int, height: Int)? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        return pixels(of: image).map { ($0, image.width, image.height) }
+    }
+
+    private static func pixels(of image: CGImage) -> [UInt8]? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var data = [UInt8](repeating: 0, count: image.width * 4 * image.height)
+        let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        let isDrawn = data.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: space, bitmapInfo: info) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return true
+        }
+        return isDrawn ? data : nil
+    }
+
+    private static func texture(_ device: any MTLDevice, _ width: Int, _ height: Int) -> (any MTLTexture)? {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+        descriptor.usage = .shaderRead
+        descriptor.storageMode = .shared
+        return device.makeTexture(descriptor: descriptor)
+    }
+
     private func imageTexture(_ url: URL) -> (any MTLTexture)? {
         if let index = images.firstIndex(where: { $0.url == url }) {
             let hit = images.remove(at: index)
@@ -637,24 +702,8 @@ final class RenderPipeline {
                                         kCGImageSourceThumbnailMaxPixelSize: 2600]
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-        let bytesPerRow = image.width * 4
-        var data = [UInt8](repeating: 0, count: bytesPerRow * image.height)
-        let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        let isDrawn = data.withUnsafeMutableBytes { bytes -> Bool in
-            guard let context = CGContext(data: bytes.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
-                                          bytesPerRow: bytesPerRow, space: space, bitmapInfo: info) else { return false }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            return true
-        }
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: image.width, height: image.height, mipmapped: false)
-        descriptor.usage = .shaderRead
-        descriptor.storageMode = .shared
-        guard isDrawn, let texture = context.device.makeTexture(descriptor: descriptor) else { return nil }
-        data.withUnsafeBytes { bytes in
-            guard let base = bytes.baseAddress else { return }
-            texture.replace(region: MTLRegionMake2D(0, 0, image.width, image.height), mipmapLevel: 0, withBytes: base, bytesPerRow: bytesPerRow)
-        }
+              let data = Self.pixels(of: image), let texture = Self.texture(context.device, image.width, image.height) else { return nil }
+        texture.replace(region: MTLRegionMake2D(0, 0, image.width, image.height), mipmapLevel: 0, withBytes: data, bytesPerRow: image.width * 4)
         images.append((url, texture, Self.mainTone(data)))
         if images.count > 8 { images.removeFirst() }
         return texture

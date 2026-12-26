@@ -79,9 +79,19 @@ extension AppState {
     // MARK: Animation
 
     /// Plays the element from just before its start.
-    func playElement(from start: Double) {
-        preview.seek(to: max(0, start - 0.15))
+    /// - Parameter seconds: the film stops again after this time; `nil` = it runs on
+    func playElement(from start: Double, seconds: Double? = nil) {
+        let from = max(0, start - 0.15)
+        elementStop?.cancel()
+        preview.seek(to: from)
         preview.play()
+        guard let seconds else { return }
+        elementStop = Task {
+            try? await Task.sleep(for: .seconds(seconds + start - from))
+            // Whoever has moved on in the meantime is not stopped.
+            guard !Task.isCancelled, preview.isPlaying, abs(preview.currentTime - start - seconds) < 0.6 else { return }
+            preview.pause()
+        }
     }
 
     /// A new element is still invisible in its first frame; this shows it at rest.

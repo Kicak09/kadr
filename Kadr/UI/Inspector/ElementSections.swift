@@ -70,6 +70,41 @@ struct MatchFilmButton: View {
     }
 }
 
+/// What the drawn object does by itself: a battery charges, a switch switches.
+struct ObjectMotionSection: View {
+    let clip: OverlayClip
+    let motion: ObjectMotion
+    @Environment(AppState.self) private var state
+
+    private func bind<Value: Equatable>(_ path: WritableKeyPath<ObjectMotion, Value>, plays: Bool = true) -> Binding<Value> {
+        Binding(get: { motion[keyPath: path] }, set: { value in
+            guard motion[keyPath: path] != value else { return }
+            state.edit("\(clip.id)-object-\(String(describing: path))") { $0.overlays.update(clip.id) { $0.object?[keyPath: path] = value } }
+            if plays { show() }
+        })
+    }
+
+    private func show() { state.playElement(from: clip.start, seconds: min(clip.duration, motion.play == .whole ? clip.duration : max(1.5, min(motion.length * 2, 5)))) }
+
+    var body: some View {
+        InspectorSection(title: L.Graphics.motion) {
+            ToggleRow(title: L.Animation.title, isOn: bind(\.isOn, plays: !motion.isOn))
+            if motion.isOn {
+                MenuRow(title: L.Graphics.play, selection: bind(\.play), options: ObjectMotion.Play.allCases, label: L.Graphics.playName)
+                Segments(selection: bind(\.isReversed), options: [false, true], label: { isReversed in
+                    if let ways = motion.ways, ways.count == 2 { ways[isReversed ? 1 : 0] } else { isReversed ? L.Graphics.backwards : L.Graphics.forwards }
+                })
+                if motion.play != .whole {
+                    ParameterSlider(title: L.Graphics.speed, value: bind(\.speed, plays: false), range: 0.25...2, neutral: 1, format: ParameterSlider.percent)
+                }
+                Button(action: show) { Label(L.Animation.play, systemImage: "play").frame(maxWidth: .infinity) }.buttonStyle(.studio)
+            } else {
+                ParameterSlider(title: L.Graphics.held, value: Binding(get: { motion.held ?? motion.rest ?? 1 }, set: { bind(\.held, plays: false).wrappedValue = $0 }), range: 0...1, neutral: motion.rest ?? 1, format: ParameterSlider.percent)
+            }
+        }
+    }
+}
+
 /// Entrance, movement and exit of a shape or picture.
 struct ElementAnimationSection: View {
     let clip: OverlayClip
@@ -90,7 +125,7 @@ struct ElementAnimationSection: View {
     }
 
     var body: some View {
-        InspectorSection(title: L.Animation.title) {
+        InspectorSection(title: L.Animation.outer) {
             MenuRow(title: L.Animation.entrance, selection: bind(\.entrance), options: ElementMove.allCases, label: L.Animation.move)
             MenuRow(title: L.Animation.loop, selection: bind(\.loop), options: ElementLoop.allCases, label: L.Animation.loopName)
             MenuRow(title: L.Animation.exit, selection: bind(\.exit, plays: false), options: ElementMove.allCases, label: L.Animation.move)

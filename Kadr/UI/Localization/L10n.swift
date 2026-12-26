@@ -331,14 +331,59 @@ enum L {
         }
     }
 
+    enum Graphics {
+        static var all: String { tr("graphics.all", "Wszystkie") }
+        static var none: String { tr("graphics.none", "Nie ma tu takich grafik. Zmień paczkę albo wyłącz „Ruchome”.") }
+        static var recent: String { tr("graphics.recent", "Ostatnio używane") }
+        static func showAll(_ count: Int) -> String { tr("graphics.showAll", "Pokaż wszystkie (%ld)", count) }
+        static func ofPack(_ count: Int) -> String { tr("graphics.ofPack", "Grafiki z tej paczki (%ld)", count) }
+        static var pack: String { tr("graphics.pack", "Paczka") }
+        static var allPacks: String { tr("graphics.allPacks", "Każda paczka") }
+        static var moving: String { tr("graphics.moving", "Ruchome") }
+        static var moves: String { tr("graphics.moves", "Ma własną animację") }
+        static var add: String { tr("graphics.add", "Dodaj do filmu") }
+        static var motion: String { tr("graphics.motion", "Animacja przedmiotu") }
+        static var play: String { tr("graphics.play", "Odtwarzanie") }
+        static var forwards: String { tr("graphics.forwards", "Do przodu") }
+        static var backwards: String { tr("graphics.backwards", "Od końca") }
+        static var speed: String { tr("graphics.speed", "Tempo") }
+        static var held: String { tr("graphics.held", "Zatrzymaj na") }
+        static func playName(_ play: ObjectMotion.Play) -> String {
+            switch play {
+            case .once: tr("graphics.once", "Raz")
+            case .loop: tr("graphics.loop", "W pętli")
+            case .backForth: tr("graphics.backForth", "Tam i z powrotem")
+            case .whole: tr("graphics.whole", "Przez cały czas")
+            }
+        }
+        static func category(_ category: GraphicCategory) -> String {
+            switch category {
+            case .arrows: tr("graphics.arrows", "Strzałki i linie")
+            case .marks: tr("graphics.marks", "Ramki i zaznaczenia")
+            case .numbers: tr("graphics.numbers", "Liczby i znaki")
+            case .labels: tr("graphics.labels", "Dymki i podpisy")
+            case .time: tr("graphics.time", "Postęp i czas")
+            case .paper: tr("graphics.paper", "Kartki i papier")
+            case .screens: tr("graphics.screens", "Ekrany i sprzęt")
+            case .objects: tr("graphics.objects", "Przedmioty")
+            case .people: tr("graphics.people", "Ludzie i emocje")
+            case .music: tr("graphics.music", "Muzyka i film")
+            case .nature: tr("graphics.nature", "Przyroda")
+            case .travel: tr("graphics.travel", "Podróże")
+            case .holidays: tr("graphics.holidays", "Święta i światło")
+            case .other: tr("graphics.other", "Inne")
+            }
+        }
+    }
+
     enum Tool {
         static var large: String { tr("tool.large", "Duży") }
         static var zones: String { tr("tool.zones", "Strefy") }
         static var whole: String { tr("tool.whole", "Całość") }
         static var less: String { tr("tool.less", "Mniej") }
         static var more: String { tr("tool.more", "Więcej") }
-        static var film: String { tr("tool.film", "Film") }
-        static var overlay: String { tr("tool.overlay", "Nakładka") }
+        static var film: String { tr("tool.add", "Dodaj") }
+        static var graphic: String { tr("tool.graphic", "Grafika") }
         static var title: String { tr("tool.title", "Tytuł") }
         static var sound: String { tr("tool.sound", "Dźwięk") }
         static var crop: String { tr("tool.crop", "Kadruj") }
@@ -379,6 +424,7 @@ enum L {
 
     enum Animation {
         static var title: String { tr("animation.title", "Animacja") }
+        static var outer: String { tr("animation.outer", "Wejście, ruch i wyjście") }
         static var entrance: String { tr("animation.entrance", "Wejście") }
         static var loop: String { tr("animation.loop", "W trakcie") }
         static var exit: String { tr("animation.exit", "Wyjście") }
@@ -512,6 +558,7 @@ enum L {
         static var relink: String { tr("browser.relink", "Wskaż plik ponownie") }
         static func tab(_ tab: BrowserTab) -> String {
             switch tab {
+            case .graphics: tr("browser.graphics", "Grafiki")
             case .looks: tr("browser.looks", "Filtry")
             case .styles: tr("browser.styles", "Style")
             case .packs: tr("browser.packs", "Paczki")
@@ -519,6 +566,7 @@ enum L {
             case .sounds: tr("browser.sounds", "Dźwięki")
             }
         }
+        static var onlyLooks: String { tr("browser.onlyLooks", "Same filtry") }
         static var noMedia: String { tr("browser.noMedia", "Tu pojawią się filmy i zdjęcia tego projektu.") }
         static var toMain: String { tr("browser.toMain", "Na koniec filmu") }
         static var toOverlay: String { tr("browser.toOverlay", "Jako nakładka w tym miejscu") }
@@ -527,6 +575,7 @@ enum L {
     enum Timeline {
         static var pencilHint: String { tr("timeline.pencilHint", "Apple Pencil przesuwa końce cztery razy dokładniej niż palec.") }
         static var shotSection: String { tr("timeline.shotSection", "Montaż ujęcia") }
+        static var toFilm: String { tr("timeline.toFilm", "Ujęcia na oś filmu") }
         static var insertSection: String { tr("timeline.insertSection", "Nakładka") }
         static var soundSection: String { tr("timeline.soundSection", "Głośność") }
         static var sameRecording: String { tr("timeline.sameRecording", "Ta sama korekta dla całego nagrania") }

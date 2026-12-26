@@ -322,6 +322,8 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var blend: OverlayBlend?
     /// `nil` = the plain entrance of `frame.springIn`
     var animation: ElementAnimation?
+    /// What the drawn object does by itself; `nil` = the file has one picture only
+    var object: ObjectMotion?
     /// One colour for the whole shape; light and dark parts stay. `nil` = as drawn
     var tint: RGBAColor?
     /// A drawing from a pack, not a photo or film of the user
@@ -349,6 +351,11 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var isInsert: Bool { blend == nil && !(isGraphic ?? (animation != nil)) }
 
     /// What is played, with older films included.
+    /// Picture of the drawing at a moment, `nil` = at rest
+    func objectPicture(at time: Double) -> Int? {
+        object?.picture(local: time - start, duration: duration, delay: motion.entrance == .none ? 0 : motion.length * 0.7)
+    }
+
     var motion: ElementAnimation {
         animation ?? ElementAnimation(entrance: frame.springIn && layout != .fullscreen ? .soft : .fade, length: 0.35)
     }

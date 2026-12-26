@@ -53,6 +53,10 @@ private final class BackgroundTime {
 
 struct PanelState {
     var libraryQuery = ""
+    /// `nil` = all kinds of graphics
+    var graphicCategory: GraphicCategory?
+    var graphicPack: String?
+    var showsMovingOnly = false
     /// Looks go to the chosen shot instead of the film.
     var looksOnShot = false
     var textQuery = ""
@@ -97,16 +101,20 @@ final class AppState {
             // A page opens panels, so they must be there to be seen.
             isPreviewLarge = false
             guard page != oldValue else { return }
+            if oldValue == .edit { editTab = browserTab }
             arrangePanels()
             DiagnosticLog.shared.add("PAGE", page.rawValue)
         }
     }
     var inspectorTab = InspectorTab.color
-    var browserTab = BrowserTab.looks
+    var browserTab = BrowserTab.graphics
     /// The pack that the panel "Paczki" shows; the first one when `nil`.
     var openPackID: String?
-    /// The list of the pack should show its graphics
-    var wantsGraphics = false
+    /// The graphics used last, the newest first
+    var recentGraphics = UserDefaults.standard.stringArray(forKey: "recentGraphics") ?? []
+    /// Panel of the editing page, which the other pages leave as it was
+    @ObservationIgnored private var editTab = BrowserTab.graphics
+    @ObservationIgnored var elementStop: Task<Void, Never>?
     /// Name of the settings somebody searched for
     var wantedSection: String?
     /// Which elements the last change has hidden
@@ -306,7 +314,7 @@ final class AppState {
         default: break
         }
         switch page {
-        case .edit: break
+        case .edit: browserTab = editTab
         case .text: (inspectorTab, browserTab) = (.captions, .media)
         case .color: (inspectorTab, browserTab) = (.color, .looks)
         case .sound: (inspectorTab, browserTab) = (.audio, .sounds)
@@ -324,11 +332,16 @@ final class AppState {
         isPreviewLarge = false
     }
 
-    /// Arrows and frames: a pack that has some, opened at them
-    func openGraphics() {
-        if openPack?.visibleGraphics.isEmpty != false, let pack = packs.first(where: { !$0.visibleGraphics.isEmpty }) { openPackID = pack.id }
-        showBrowser(.packs)
-        wantsGraphics = true
+    /// - Parameter pack: only those of one pack
+    func openGraphics(of pack: String? = nil) {
+        showBrowser(.graphics)
+        if let pack { (panels.graphicPack, panels.graphicCategory) = (pack, nil) }
+    }
+
+    /// Remembered beyond this film
+    func noteGraphic(_ id: String) {
+        recentGraphics = Array(([id] + recentGraphics.filter { $0 != id }).prefix(12))
+        UserDefaults.standard.set(recentGraphics, forKey: "recentGraphics")
     }
 
     /// Film templates of all packs in one list

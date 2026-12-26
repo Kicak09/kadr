@@ -65,6 +65,10 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
         var name: String
         var file: String
         var animation: ElementAnimation?
+        /// What the object itself does
+        var object: ObjectMotion?
+        /// Group in the list of all graphics
+        var category: String?
         /// Several colours that belong together; not matched to the film by itself
         var isColorful: Bool?
         var tags: [String]?

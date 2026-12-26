@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import math
+from math import cos, pi, sin
 
+from graphics.kit import back as spring, clip, group, inout, lerp, mix, moving, seg, settle, wave as swing
 from pack_themes import (BLACK, CREAM, GOLD, GREEN, NAVY, ORANGE, RED, STEEL, WHITE, WINE, YELLOW, arrow, brush, bubble, callout, corners, divider,
-                         number, quote, rays, scribble_circle, sheet, strip, strokes, svg, text, underline)
+                         number, pressed, quote, rays, scribble_circle, sheet, strip, strokes, svg, text, underline)
 
 CYAN, VIOLET, INK, PAPER = "#4DE1FF", "#8B6CFF", "#0E1320", "#F4EAD2"
 MUSTARD, RUST, TEAL, FOREST, SAND = "#E0A526", "#C8502B", "#2F7F7A", "#2F5D46", "#E9D9B8"
@@ -32,32 +34,81 @@ def window(title_bar, body, content) -> str:
     return svg(900, 600, f'<defs><clipPath id="c"><rect x="30" y="30" width="840" height="540" rx="26"/></clipPath></defs><g clip-path="url(#c)"><rect x="30" y="30" width="840" height="540" fill="{body}"/><rect x="30" y="30" width="840" height="84" fill="{title_bar}"/></g>{dots}{content}')
 
 
-def code_lines() -> str:
+def code_lines(t=1.0) -> str:
+    """Seven lines, typed one after another."""
     widths = [(0, 220, VIOLET), (1, 340, CYAN), (1, 260, "#9FB1C9"), (2, 300, GREEN), (2, 190, "#9FB1C9"), (1, 120, CYAN), (0, 90, VIOLET)]
-    return "".join(f'<rect x="{84 + d * 52}" y="{162 + i * 54}" width="{w}" height="20" rx="10" fill="{c}"/>' for i, (d, w, c) in enumerate(widths))
+    whole, done, result = sum(w for _, w, _ in widths), 0, ""
+    typed = whole * seg(t, .04, .9)
+    for i, (d, w, c) in enumerate(widths):
+        part = max(0, min(w, round((typed - done) / 20) * 20 if typed < done + w and t < .9 else w))
+        if part > 0: result += f'<rect x="{84 + d * 52}" y="{162 + i * 54}" width="{part}" height="20" rx="10" fill="{c}"/>'
+        if done <= typed <= done + w and t < .96: result += f'<rect x="{84 + d * 52 + part + 12}" y="{152 + i * 54}" width="12" height="40" rx="3" fill="{WHITE}"/>'
+        done += w + .001
+    return result
 
 
-def cursor(color) -> str:
-    return svg(360, 460, f'<path d="M60 40V340L135 270 185 390 245 364 194 248H300Z" fill="{color}" stroke="{BLACK}" stroke-width="20" stroke-linejoin="round"/>')
+@moving("once", length=2.4)
+def window_code(t=1.0) -> str:
+    return window("#1B2233", INK, code_lines(t))
+
+
+@moving("once")
+def cursor(color, t=1.0) -> str:
+    """Presses; a ring runs out from the point of the click."""
+    down = inout(seg(t, .06, .22)) - spring(seg(t, .3, .52), 1.2)
+    arrow_ = f'<path d="M60 40V340L135 270 185 390 245 364 194 248H300Z" fill="{color}" stroke="{BLACK}" stroke-width="20" stroke-linejoin="round"/>'
+    if down: arrow_ = group(arrow_, about=(300, 420), scale=1 - .16 * down)
+    wide = seg(t, .22, .74)
+    point = (98, 101)
+    ring_ = "".join(f'<circle cx="{point[0]}" cy="{point[1]}" r="{lerp(14, 78, 1 - (1 - wide) ** 2):.1f}" fill="none" stroke="{c}" stroke-width="{w * (1 - .4 * wide):.1f}" opacity="{1 - wide:.3f}"/>' for c, w in ((BLACK, 26), ("#4DE1FF", 15))) if 0 < wide < 1 else ""
+    return svg(360, 460, ring_ + arrow_)
 
 
 def progress(back, front, width=1200, height=40) -> str:
     return svg(width, height, (f'<rect width="{width}" height="{height}" rx="{height / 2}" fill="{back}"/>' if back else "") + f'<rect width="{width}" height="{height}" rx="{height / 2}" fill="{front}"/>')
 
 
-def network(color) -> str:
+@moving("whole", ways=("Napełnia się", "Opróżnia się"))
+def loading(color, width=800, height=44, t=1.0) -> str:
+    """A bar that fills from the left; behind it the same bar, faint, shows how much is missing."""
+    full = f'<rect width="{width}" height="{height}" rx="{height / 2}" fill="{color}"/>'
+    if t >= 1: return svg(width, height, full)
+    reach = width * t
+    return svg(width, height, f'<rect width="{width}" height="{height}" rx="{height / 2}" fill="{mix(color, "#0E1320", .55)}" opacity=".7"/>' + clip(full, f'<rect x="{reach - width:.1f}" width="{width}" height="{height}" rx="{height / 2}" fill="{color}"/>'))
+
+
+@moving("loop", length=3)
+def network(color, t=0.0) -> str:
+    """Bright dots travel along the lines; a node lights up when they arrive."""
     points = [(110, 250), (260, 110), (270, 390), (450, 250), (620, 130), (640, 380), (760, 250)]
     lines = [(0, 1), (0, 2), (1, 3), (2, 3), (3, 4), (3, 5), (4, 6), (5, 6), (1, 4), (2, 5)]
+    when = [.02, .24, .24, .46, .66, .66, .86]                      # the moment at which a node is reached
+    dots = ""
+    for a, b in lines:
+        p = seg(t, when[a] + .03, when[b])
+        if 0 < p < 1: dots += f'<circle cx="{lerp(points[a][0], points[b][0], p):.1f}" cy="{lerp(points[a][1], points[b][1], p):.1f}" r="15" fill="#fff" stroke="{color}" stroke-width="6"/>'
+    def node(i, x, y):
+        light = seg(t, when[i] - .02, when[i] + .02) * (1 - seg(t, when[i] + .03, min(when[i] + .2, 1)))
+        r = 30 if i != 3 else 46
+        return (f'<circle cx="{x}" cy="{y}" r="{r + 20 * light:.1f}" fill="{color}" opacity="{.35 * light:.3f}"/>' if light else "") + f'<circle cx="{x}" cy="{y}" r="{r * (1 + .12 * light):.1f}" fill="{mix(color, "#FFFFFF", .8 * light)}"/>'
     return svg(860, 500, f'<g stroke="{color}" stroke-width="7" opacity=".65">' + "".join(f'<path d="M{points[a][0]} {points[a][1]}L{points[b][0]} {points[b][1]}"/>' for a, b in lines) + "</g>"
-               + "".join(f'<circle cx="{x}" cy="{y}" r="{30 if i != 3 else 46}" fill="{color}"/>' for i, (x, y) in enumerate(points)))
+               + dots + "".join(node(i, x, y) for i, (x, y) in enumerate(points)))
 
 
-def toggle(color) -> str:
-    return svg(500, 280, f'<rect x="30" y="30" width="440" height="220" rx="110" fill="{color}"/><circle cx="360" cy="140" r="90" fill="#fff"/>')
+@moving("once", ways=("Włącza się", "Wyłącza się"))
+def toggle(color, t=1.0) -> str:
+    on = inout(seg(t, .12, .62))
+    return svg(500, 280, f'<rect x="30" y="30" width="440" height="220" rx="110" fill="{mix("#7A7F85", color, on) if on < 1 else color}"/><ellipse cx="{140 + 220 * on:.1f}" cy="140" rx="{90 * (1 + .12 * sin(pi * on)):.1f}" ry="90" fill="#fff"/>')
 
 
-def battery(color, level) -> str:
-    return svg(600, 300, f'<rect x="30" y="50" width="480" height="200" rx="40" fill="none" stroke="#fff" stroke-width="20"/><rect x="528" y="110" width="34" height="80" rx="12" fill="#fff"/><rect x="60" y="80" width="{int(420 * level)}" height="140" rx="20" fill="{color}"/>')
+@moving("whole", rest=.29, ways=("Rozładowuje się", "Ładuje się"))
+def battery(color, t=.29) -> str:
+    """Runs down from full to empty: green, amber below 40 %, red below 15 %. Four fifths full at rest."""
+    level = 1 - seg(t, .12, .97)
+    if level < .42: color = mix("#FFB020", color, (level - .38) / .04) if level > .17 else mix("#E5322D", "#FFB020", (level - .13) / .04)
+    width = int(420 * level + .5)
+    charge = f'<rect x="60" y="80" width="{width}" height="140" rx="20" fill="{color}"/>' if width >= 40 else clip('<rect x="60" y="80" width="420" height="140" rx="20" fill="#fff"/>', f'<rect x="{20 + width}" y="80" width="40" height="140" rx="20" fill="{color}"/>') if width else ""
+    return svg(600, 300, f'<rect x="30" y="50" width="480" height="200" rx="40" fill="none" stroke="#fff" stroke-width="20"/><rect x="528" y="110" width="34" height="80" rx="12" fill="#fff"/>{charge}')
 
 
 def line_arrow(color, flip=False, straight=False) -> str:
@@ -92,17 +143,34 @@ def fine_marks(main, second=WHITE) -> list:
 
 # MARK: Conversation
 
-def microphone(color) -> str:
-    return svg(400, 600, f'<rect x="120" y="40" width="160" height="290" rx="80" fill="{color}"/><g fill="none" stroke="{color}" stroke-width="26" stroke-linecap="round"><path d="M60 230V260Q60 400 200 400Q340 400 340 260V230M200 400V520M110 540H290"/></g>')
+@moving("loop")
+def microphone(color, t=0.0) -> str:
+    """The level of the voice falls and rises inside the capsule."""
+    level = 1 - .5 * (1 - cos(2 * pi * t)) * (.74 + .2 * cos(6 * pi * t))
+    quiet = clip('<rect x="120" y="40" width="160" height="290" rx="80" fill="#fff"/>', f'<rect x="120" y="40" width="160" height="{290 * (1 - level):.1f}" fill="#101216" opacity=".62"/>') if level < .999 else ""
+    return svg(400, 600, f'<rect x="120" y="40" width="160" height="290" rx="80" fill="{color}"/>{quiet}<g fill="none" stroke="{color}" stroke-width="26" stroke-linecap="round"><path d="M60 230V260Q60 400 200 400Q340 400 340 260V230M200 400V520M110 540H290"/></g>')
 
 
-def waveform(color, bars=31) -> str:
-    return svg(900, 260, "".join(f'<rect x="{18 + i * 28}" y="{130 - h / 2:.0f}" width="14" height="{h:.0f}" rx="7" fill="{color}"/>'
-                                 for i in range(bars) for h in [30 + 190 * abs(math.sin(i * 0.9) * math.cos(i * 0.37)) * math.sin((i + 1) / (bars + 1) * math.pi)]))
+@moving("loop")
+def waveform(color, bars=31, t=0.0) -> str:
+    """Every bar swings between loud and quiet, each from where it stands."""
+    result = ""
+    for i in range(bars):
+        envelope = sin((i + 1) / (bars + 1) * pi)
+        rest = 30 + 190 * abs(sin(i * 0.9) * cos(i * 0.37)) * envelope
+        top, low = 60 + 165 * envelope, 24.0
+        phase = math.asin(max(-1, min(1, 2 * (rest - low) / (top - low) - 1)))
+        if i * 7 % 5 % 2: phase = pi - phase
+        h = low + (top - low) * (1 + sin(phase + 2 * pi * (1 + i % 2) * t)) / 2
+        result += f'<rect x="{18 + i * 28}" y="{130 - h / 2:.0f}" width="14" height="{h:.0f}" rx="7" fill="{color}"/>'
+    return svg(900, 260, result)
 
 
-def on_air() -> str:
-    return svg(700, 220, f'<rect x="20" y="20" width="660" height="180" rx="34" fill="{BLACK}"/><circle cx="96" cy="110" r="30" fill="{RECORD}"/><text x="400" y="140" font-family="PackHeavy" font-size="84" text-anchor="middle" fill="#fff">NA ŻYWO</text>')
+@moving("loop")
+def on_air(t=0.0) -> str:
+    """The red lamp fades and comes back; one ring spreads from it."""
+    ring_ = f'<circle cx="96" cy="110" r="{lerp(30, 62, t):.1f}" fill="none" stroke="{RECORD}" stroke-width="{12 * (1 - .5 * t):.1f}" opacity="{(1 - t) * min(1, t * 8):.3f}"/>' if 0 < t < 1 else ""
+    return svg(700, 220, f'<rect x="20" y="20" width="660" height="180" rx="34" fill="{BLACK}"/>{ring_}<circle cx="96" cy="110" r="30" fill="{RECORD}" opacity="{.65 + .35 * cos(2 * pi * t):.3f}"/><text x="400" y="140" font-family="PackHeavy" font-size="84" text-anchor="middle" fill="#fff">NA ŻYWO</text>')
 
 
 def person_plate(color, accent) -> str:
@@ -115,9 +183,13 @@ def frame_line(color, width=1600, height=900) -> str:
 
 # MARK: Retro
 
-def vinyl(label) -> str:
+@moving("loop", length=3)
+def vinyl(label, t=0.0) -> str:
+    """Disc and label turn, the light on the grooves stays. Two short marks on the label show the turning."""
     rings = "".join(f'<circle cx="300" cy="300" r="{r}" fill="none" stroke="#fff" stroke-opacity=".{'16' if r % 40 else '28'}" stroke-width="3"/>' for r in range(130, 280, 16))
-    return svg(600, 600, f'<circle cx="300" cy="300" r="285" fill="#131313"/>{rings}<path d="M300 300L430 60A272 272 0 0 1 520 140Z" fill="#fff" opacity=".10"/><path d="M300 300L170 540A272 272 0 0 1 80 460Z" fill="#fff" opacity=".10"/><circle cx="300" cy="300" r="104" fill="{label}"/><circle cx="300" cy="300" r="78" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="4"/><circle cx="300" cy="300" r="13" fill="#F4EAD2"/>')
+    marks = '<path d="M268 254H332M280 236H320" stroke="#fff" stroke-opacity=".85" stroke-width="9" stroke-linecap="round"/><path d="M284 350H316" stroke="#fff" stroke-opacity=".6" stroke-width="7" stroke-linecap="round"/>'
+    scratches = "".join(f'<path d="M{300 + r * cos(a):.1f} {300 + r * sin(a):.1f}A{r} {r} 0 0 1 {300 + r * cos(a + .5):.1f} {300 + r * sin(a + .5):.1f}" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="5"/>' for r, a in ((154, .4), (218, 2.6), (250, 4.4)))
+    return svg(600, 600, f'<circle cx="300" cy="300" r="285" fill="#131313"/>{rings}<g transform="rotate({360 * t:.2f} 300 300)">{scratches}</g><path d="M300 300L430 60A272 272 0 0 1 520 140Z" fill="#fff" opacity=".10"/><path d="M300 300L170 540A272 272 0 0 1 80 460Z" fill="#fff" opacity=".10"/><circle cx="300" cy="300" r="104" fill="{label}"/><circle cx="300" cy="300" r="78" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="4"/><g transform="rotate({360 * t:.2f} 300 300)">{marks}</g><circle cx="300" cy="300" r="13" fill="#F4EAD2"/>')
 
 
 def sunburst(a, b, count=16) -> str:
@@ -129,14 +201,19 @@ def stripes(*colors) -> str:
     return svg(1000, 60 * len(colors) + 40, "".join(f'<path d="M20 {50 + i * 60}H700Q820 {50 + i * 60} 980 {20 + i * 60}" stroke="{c}" stroke-width="44" fill="none"/>' for i, c in enumerate(colors)))
 
 
-def cassette(body, label) -> str:
-    wheel = lambda x: f'<circle cx="{x}" cy="235" r="46" fill="{BLACK}"/><circle cx="{x}" cy="235" r="30" fill="#EDE3CC"/>' + "".join(f'<rect x="{x - 5}" y="200" width="10" height="18" fill="{BLACK}" transform="rotate({i * 60} {x} 235)"/>' for i in range(6))
+@moving("loop")
+def cassette(body, label, t=0.0) -> str:
+    """Both reels turn the same way, by one tooth."""
+    wheel = lambda x: f'<circle cx="{x}" cy="235" r="46" fill="{BLACK}"/><circle cx="{x}" cy="235" r="30" fill="#EDE3CC"/>' + "".join(f'<rect x="{x - 5}" y="200" width="10" height="18" fill="{BLACK}" transform="rotate({(i - t) * 60:.2f} {x} 235)"/>' for i in range(6))
     return svg(800, 520, f'<rect x="30" y="30" width="740" height="460" rx="34" fill="{body}"/><rect x="90" y="80" width="620" height="260" rx="18" fill="{label}"/><rect x="90" y="140" width="620" height="16" fill="{RUST}"/><rect x="220" y="180" width="360" height="110" rx="55" fill="{STEEL}"/>{wheel(290)}{wheel(510)}<path d="M200 490L240 390H560L600 490Z" fill="{BLACK}" opacity=".45"/>')
 
 
-def film_frame() -> str:
-    holes = "".join(f'<rect x="{34 + i * 74}" y="{y}" width="42" height="32" rx="7" fill="#000"/>' for i in range(16) for y in (18, 750))
-    return svg(1200, 800, f'<defs><mask id="m"><rect width="1200" height="800" fill="#fff"/><rect x="60" y="76" width="1080" height="648" rx="18" fill="#000"/>{holes}</mask></defs><rect width="1200" height="800" fill="#141210" mask="url(#m)"/>')
+@moving("loop")
+def film_frame(t=0.0) -> str:
+    """The perforation runs on by one hole, the window stands."""
+    holes = "".join(f'<rect x="{34 + i * 74 + 74 * t:.2f}" y="{y}" width="42" height="32" rx="7" fill="#000"/>' for i in range(-1, 16) for y in (18, 750) if 34 + i * 74 + 74 * t > -38)
+    name = f"m{t * 1000:.0f}"
+    return svg(1200, 800, f'<defs><mask id="{name}"><rect width="1200" height="800" fill="#fff"/><rect x="60" y="76" width="1080" height="648" rx="18" fill="#000"/>{holes}</mask></defs><rect width="1200" height="800" fill="#141210" mask="url(#{name})"/>')
 
 
 def photo_frame() -> str:
@@ -147,22 +224,43 @@ def tape(color) -> str:
     return svg(500, 160, f'<path d="M20 30L34 44 20 58 34 72 20 86 34 100 20 114 30 130H470L484 116 470 102 484 88 470 74 484 60 470 46 480 30Z" fill="{color}" opacity=".78"/>')
 
 
-def note(color) -> str:
-    return svg(500, 560, f'<g fill="{color}"><ellipse cx="135" cy="450" rx="88" ry="64" transform="rotate(-18 135 450)"/><ellipse cx="385" cy="400" rx="88" ry="64" transform="rotate(-18 385 400)"/><path d="M196 440V120L450 60V390H424V160L222 208V440Z"/></g>')
+@moving("loop")
+def note(color, t=0.0) -> str:
+    """The two heads hop in turn, the beam stands."""
+    a, b = 46 * sin(pi * seg(t, 0, .5)), 46 * sin(pi * seg(t, .5, 1))
+    return svg(500, 560, f'<g fill="{color}"><ellipse cx="135" cy="{450 - a:.1f}" rx="88" ry="64" transform="rotate(-18 135 {450 - a:.1f})"/><ellipse cx="385" cy="{400 - b:.1f}" rx="88" ry="64" transform="rotate(-18 385 {400 - b:.1f})"/><path d="M196 {440 - a:.1f}V120L450 60V{390 - b:.1f}H424V160L222 208V{440 - a:.1f}Z"/></g>')
 
 
 # MARK: Thumbnails
 
-def versus() -> str:
-    return svg(500, 500, f'<path d="M250 20L308 100 405 78 410 178 490 235 425 312 440 410 342 415 285 490 225 420 125 440 118 340 25 285 85 208 60 112 160 105Z" fill="{RECORD}" stroke="#fff" stroke-width="16" stroke-linejoin="round"/><text x="250" y="318" font-family="PackHeavy" font-size="180" text-anchor="middle" fill="#fff">VS</text>')
+@moving("once")
+def versus(t=1.0) -> str:
+    """Two halves collide, the letters land, a spark flies."""
+    shape = "M250 20L308 100 405 78 410 178 490 235 425 312 440 410 342 415 285 490 225 420 125 440 118 340 25 285 85 208 60 112 160 105Z"
+    star_ = f'<path d="{shape}" fill="{RECORD}" stroke="#fff" stroke-width="16" stroke-linejoin="round"/>'
+    letters = '<text x="250" y="318" font-family="PackHeavy" font-size="180" text-anchor="middle" fill="#fff">VS</text>'
+    if t >= .8: return svg(500, 500, star_ + letters)
+    near = seg(t, .04, .32) ** 2
+    if near < 1:
+        # Smaller far apart: so both halves stay inside the picture.
+        size = lerp(.62, 1, near)
+        halves = "".join(f'<g transform="translate({x} 250) scale({size:.4f}) translate({-x} -250)">{clip(f"<path d={chr(34)}{cut}{chr(34)}/>", star_)}</g>' for x, cut in ((16, "M0 0H290L210 500H0Z"), (496, "M290 0H500V500H210Z")))
+        return svg(500, 500, f'<g opacity="{seg(t, 0, .08):.3f}">{halves}</g>')
+    hit = seg(t, .32, .62)
+    sparks = "".join(f'<path d="M0 {-lerp(70, 176, hit):.1f}V{-lerp(110, 214, hit):.1f}" stroke="#FFD400" stroke-width="{15 * (1 - hit):.1f}" stroke-linecap="round" transform="translate(250 250) rotate({i * 36 + 9})"/>' for i in range(10)) if 0 < hit < 1 else ""
+    land = seg(t, .34, .52)
+    words = group(letters, about=(250, 255), scale=lerp(1.4, 1, land ** 2) - .05 * sin(pi * seg(t, .52, .7)), opacity=min(1, land * 2.5)) if land else ""
+    return svg(500, 500, group(star_, about=(250, 250), scale=1 - .05 * sin(pi * seg(t, .32, .5))) + sparks + words)
 
 
 def split_line(color) -> str:
     return svg(1920, 1080, f'<path d="M990 0L930 1080" stroke="{BLACK}" stroke-opacity=".35" stroke-width="30"/><path d="M990 0L930 1080" stroke="{color}" stroke-width="14"/>')
 
 
-def burst(color) -> str:
-    points = " ".join(f"{300 + (285 if i % 2 == 0 else 225) * math.cos(i * math.pi / 14):.0f},{300 + (285 if i % 2 == 0 else 225) * math.sin(i * math.pi / 14):.0f}" for i in range(28))
+@moving("loop")
+def burst(color, t=0.0) -> str:
+    """Turns by one point; stands still in the middle for the words above it."""
+    points = " ".join(f"{300 + (285 if i % 2 == 0 else 225) * math.cos((i + 2 * t) * math.pi / 14):.{0 if t in (0, 1) else 1}f},{300 + (285 if i % 2 == 0 else 225) * math.sin((i + 2 * t) * math.pi / 14):.{0 if t in (0, 1) else 1}f}" for i in range(28))
     return svg(600, 600, f'<polygon points="{points}" fill="{color}"/>')
 
 
@@ -180,41 +278,81 @@ def spotlight() -> str:
 
 # MARK: Travel
 
-def pin(color) -> str:
-    return svg(400, 560, f'<path d="M200 530Q60 330 60 200A140 140 0 0 1 340 200Q340 330 200 530Z" fill="{color}"/><circle cx="200" cy="200" r="60" fill="#fff"/>')
+@moving("once", ways=("Wbija się", "Odrywa się"))
+def pin(color, t=1.0) -> str:
+    """Drops, gives way a little on landing, a ring spreads on the ground."""
+    shape = f'<path d="M200 530Q60 330 60 200A140 140 0 0 1 340 200Q340 330 200 530Z" fill="{color}"/><circle cx="200" cy="200" r="60" fill="#fff"/>'
+    if t >= .86: return svg(400, 560, shape)
+    fall = seg(t, .04, .36) ** 2
+    size, soft = lerp(.52, 1, fall), .09 * sin(pi * seg(t, .34, .54)) - .03 * sin(pi * seg(t, .54, .7))
+    wide = seg(t, .36, .8)
+    ring_ = f'<ellipse cx="200" cy="524" rx="{lerp(20, 176, 1 - (1 - wide) ** 2):.1f}" ry="{lerp(4, 25, 1 - (1 - wide) ** 2):.1f}" fill="none" stroke="{color}" stroke-width="{14 - 6 * wide:.1f}" opacity="{1 - wide:.3f}"/>' if 0 < wide < 1 else ""
+    return svg(400, 560, ring_ + group(shape, 0, lerp(-232, 0, fall), about=(200, 530), stretch=(size * (1 + soft), size * (1 - soft)), opacity=seg(t, 0, .1)))
 
 
-def route(color, line=((40, 380), (190, 180), (360, 300), (520, 330), (640, 120), (820, 200), (960, 60))) -> str:
+@moving("whole", ways=("Tam", "Z powrotem"))
+def route(color, line=((40, 380), (190, 180), (360, 300), (520, 330), (640, 120), (820, 200), (960, 60)), t=1.0) -> str:
+    """The dotted line grows behind a dot; the goal is a ring until it is reached."""
     dense = []
     ends = [line[0], *line, line[-1]]
     for a, b, c, d in zip(ends, ends[1:], ends[2:], ends[3:]):
         for step in range(40):
-            t = step / 40
-            dense.append(tuple(0.5 * (2 * b[i] + (c[i] - a[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t * t + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * t ** 3) for i in (0, 1)))
-    path = "M" + "L".join(f"{x:.0f} {y:.0f}" for x, y in dense)
-    return svg(1000, 440, f'<path d="{path}" fill="none" stroke="{color}" stroke-width="15" stroke-linecap="round" stroke-dasharray="4 34"/><circle cx="{line[0][0]}" cy="{line[0][1]}" r="24" fill="{color}"/><circle cx="{line[-1][0]}" cy="{line[-1][1]}" r="24" fill="{color}"/>')
+            u = step / 40
+            dense.append(tuple(0.5 * (2 * b[i] + (c[i] - a[i]) * u + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * u * u + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * u ** 3) for i in (0, 1)))
+    way = [(round(x), round(y)) for x, y in dense]
+    p, dot = seg(t, .03, .95), ""
+    goal = f'<circle cx="{line[-1][0]}" cy="{line[-1][1]}" r="24" fill="{color}"/>'
+    if p < 1:
+        lengths = [math.dist(a, b) for a, b in zip(way, way[1:])]
+        left, kept = p * sum(lengths), way[:1]
+        for a, b, size in zip(way, way[1:], lengths):
+            if left < size:
+                kept.append((lerp(a[0], b[0], left / size), lerp(a[1], b[1], left / size)))
+                break
+            left -= size
+            kept.append(b)
+        way = kept
+        dot = f'<circle cx="{way[-1][0]:.1f}" cy="{way[-1][1]:.1f}" r="21" fill="{color}"/><circle cx="{way[-1][0]:.1f}" cy="{way[-1][1]:.1f}" r="9" fill="{BLACK if color == WHITE else WHITE}"/>'
+        goal = f'<circle cx="{line[-1][0]}" cy="{line[-1][1]}" r="18" fill="none" stroke="{color}" stroke-width="12"/>'
+    path = "M" + "L".join(f"{x:.4g} {y:.4g}" for x, y in way)
+    return svg(1000, 440, f'<path d="{path}" fill="none" stroke="{color}" stroke-width="15" stroke-linecap="round" stroke-dasharray="4 34"/><circle cx="{line[0][0]}" cy="{line[0][1]}" r="24" fill="{color}"/>{goal}{dot}')
 
 
-def compass(color, needle) -> str:
+@moving("once", length=1.8)
+def compass(color, needle, t=1.0) -> str:
+    """The needle swings and settles on north."""
     ticks = "".join(f'<path d="M300 52V{92 if i % 6 == 0 else 74}" stroke="{color}" stroke-width="{10 if i % 6 == 0 else 5}" transform="rotate({i * 15} 300 300)"/>' for i in range(24))
-    return svg(600, 600, f'<circle cx="300" cy="300" r="265" fill="none" stroke="{color}" stroke-width="16"/>{ticks}<path d="M300 110L345 300H255Z" fill="{needle}"/><path d="M300 490L345 300H255Z" fill="{color}"/><circle cx="300" cy="300" r="20" fill="{BLACK}"/>')
+    turn = 70 * (1 - settle(min(1, t / .9)))
+    return svg(600, 600, f'<circle cx="300" cy="300" r="265" fill="none" stroke="{color}" stroke-width="16"/>{ticks}<g transform="rotate({turn:.2f} 300 300)"><path d="M300 110L345 300H255Z" fill="{needle}"/><path d="M300 490L345 300H255Z" fill="{color}"/></g><circle cx="300" cy="300" r="20" fill="{BLACK}"/>')
 
 
 def mountains(color, snow) -> str:
     return svg(1000, 460, f'<path d="M20 440L290 110 430 280 600 60 980 440Z" fill="{color}"/><path d="M290 110L352 185 318 210 292 180 262 214 230 184ZM600 60L690 150 646 178 604 136 566 184 528 154Z" fill="{snow}"/>')
 
 
-def tree(color) -> str:
-    return svg(400, 560, f'<path d="M200 30L300 190H250L340 330H275L375 480H25L125 330H60L150 190H100Z" fill="{color}"/><rect x="176" y="478" width="48" height="60" fill="#5B3D26"/>')
+@moving("loop", length=3)
+def tree(color, t=0.0) -> str:
+    """Sways in the wind, the top most and last; the trunk stands."""
+    def at(x, y):
+        h = (480 - y) / 450
+        return f"{x + 20 * h ** 1.4 * swing(t) + 7 * h ** 3 * swing(t, 2):.1f} {y}"
+    outline = [(200, 30), (300, 190), (250, 190), (340, 330), (275, 330), (375, 480), (25, 480), (125, 330), (60, 330), (150, 190), (100, 190)]
+    return svg(400, 560, f'<path d="M{"L".join(at(x, y) for x, y in outline)}Z" fill="{color}"/><rect x="176" y="478" width="48" height="60" fill="#5B3D26"/>')
 
 
-def sun(color) -> str:
-    beams = "".join(f'<path d="M250 40V95" transform="rotate({i * 30} 250 250)"/>' for i in range(12))
+@moving("loop")
+def sun(color, t=0.0) -> str:
+    """The rays turn by one step and are long and short in turn."""
+    beams = "".join(f'<path d="M250 {40 - (-1) ** i * 20 * sin(2 * pi * t):.1f}V95" transform="rotate({(i + t) * 30:.2f} 250 250)"/>' for i in range(12))
     return svg(500, 500, f'<circle cx="250" cy="250" r="110" fill="{color}"/><g stroke="{color}" stroke-width="24" stroke-linecap="round">{beams}</g>')
 
 
-def stamp(color, word) -> str:
-    return svg(700, 420, f'<g transform="rotate(-7 350 210)" fill="none" stroke="{color}"><rect x="50" y="80" width="600" height="260" rx="24" stroke-width="18"/><rect x="78" y="108" width="544" height="204" rx="12" stroke-width="6"/><text x="350" y="252" font-family="PackHeavy" font-size="{int(500 / max(len(word), 4) * 1.2)}" text-anchor="middle" fill="{color}" stroke="none">{word}</text></g>')
+@moving("once", length=1.4)
+def stamp(color, word, t=1.0) -> str:
+    print_ = f'<g transform="rotate(-7 350 210)" fill="none" stroke="{color}"><rect x="50" y="80" width="600" height="260" rx="24" stroke-width="18"/><rect x="78" y="108" width="544" height="204" rx="12" stroke-width="6"/><text x="350" y="252" font-family="PackHeavy" font-size="{int(500 / max(len(word), 4) * 1.2)}" text-anchor="middle" fill="{color}" stroke="none">{word}</text></g>'
+    block = ('<g transform="rotate(-7)"><rect x="-296" y="-126" width="592" height="252" rx="26" fill="#8A5A34"/><path d="M-296 66H296V100Q296 126 270 126H-270Q-296 126 -296 100Z" fill="#000" opacity=".18"/><rect x="-274" y="-106" width="548" height="10" rx="5" fill="#fff" opacity=".2"/>'
+             '<rect x="-160" y="-38" width="336" height="100" rx="50" fill="#000" opacity=".25"/><rect x="-168" y="-52" width="336" height="100" rx="50" fill="#C98B55"/><rect x="-140" y="-36" width="280" height="22" rx="11" fill="#fff" opacity=".28"/></g>')
+    return svg(700, 420, pressed(t, print_, block, (350, 210)))
 
 
 def lut(contrast, lift, top, saturation, shadows=(0, 0, 0), lights=(0, 0, 0), greens=0.3, blues=0.3) -> dict:
@@ -244,8 +382,8 @@ MORE = {
             ("free", "Za darmo", "Za darmo", text("Montserrat", 0.09, BLACK, y=0.30, weight=800, box=GREEN), -4), ("side", "Uwaga na marginesie", "to działa bez internetu", text("Poppins SemiBold", 0.046, CYAN, y=0.66))],
         "graphics": lambda: [("arrow", "Strzałka", line_arrow(CYAN)), ("arrow_left", "Strzałka w lewo", line_arrow(CYAN, flip=True)), ("arrow_straight", "Strzałka prosta", line_arrow(WHITE, straight=True)), ("circle", "Zaznaczenie", focus_ring(CYAN)), ("underline", "Podkreślenie", underline(VIOLET)),
             ("tile_code", "Kafelek: kod", app_tile("#2563EB", GLYPHS["code"])), ("tile_spark", "Kafelek: iskra AI", app_tile("#D97745", GLYPHS["spark"])), ("tile_chat", "Kafelek: rozmowa", app_tile("#16A36F", GLYPHS["chat"])), ("tile_bolt", "Kafelek: szybkość", app_tile("#8B5CF6", GLYPHS["bolt"])), ("tile_chip", "Kafelek: procesor", app_tile("#1F2937", GLYPHS["chip"])),
-            ("window_code", "Okno z kodem", window("#1B2233", INK, code_lines())), ("window_empty", "Puste okno", window("#E8E8EC", WHITE, "")), ("cursor", "Kursor", cursor(WHITE)), ("network", "Sieć połączeń", network(CYAN)), ("toggle", "Przełącznik", toggle("#34C759")), ("battery", "Bateria", battery("#34C759", 0.8)),
-            ("corners", "Ramka na szczegół", corners(CYAN)), ("progress", "Pasek postępu filmu", progress(None, CYAN)), ("loading", "Ładowanie", progress(None, VIOLET, 800, 44))],
+            ("window_code", "Okno z kodem", window_code()), ("window_empty", "Puste okno", window("#E8E8EC", WHITE, "")), ("cursor", "Kursor", cursor(WHITE)), ("network", "Sieć połączeń", network(CYAN)), ("toggle", "Przełącznik", toggle("#34C759")), ("battery", "Bateria", battery("#34C759")),
+            ("corners", "Ramka na szczegół", corners(CYAN)), ("progress", "Pasek postępu filmu", progress(None, CYAN)), ("loading", "Ładowanie", loading(VIOLET))],
         "effects": ["neon_grid", "light_sweep", "flash"],
         "templates": [
             {"id": "tool", "name": "Pokaz narzędzia", "about": "Efekt, instalacja, trzy kroki, podsumowanie.", "styleID": "demo", "scenes": [("Efekt końcowy", 5), ("Zapowiedź", 8), ("Krok 1", 0), ("Krok 2", 0), ("Krok 3", 0), ("Podsumowanie", 10)],
@@ -426,6 +564,9 @@ def details(name: str) -> dict:
     if base == "on": result["animation"] = move("fade", "blink", strength=0.35)
     if base in ("spotlight", "film", "frame", "split"): result.update(animation=move("fade"), scale=1)
     if base in ("spotlight", "film", "frame", "split"): result["isFullscreen"] = True
+    # What moves by itself is not turned, swung or beaten from outside as well, and what draws itself only fades in.
+    if base in ("loading", "route", "gear", "vinyl", "snowflake", "garland", "bauble", "note", "compass", "star", "sun", "bubble", "microphone", "versus", "burst", "warning", "on"): result["animation"]["loop"] = "none"
+    if base in ("ruler", "book", "pin", "stamp", "sticky", "quote", "versus", "compass", "cursor"): result["animation"] = move("fade", length=0.2)
     # Small drawings stand beside the speaker, not on the face.
     beside = {"number": (0.15, -0.36, -0.30), "check": (0.22, 0.32, -0.18), "cross": (0.22, 0.32, -0.18), "gear": (0.20, 0.35, 0.06), "star": (0.18, 0.36, -0.30), "snowflake": (0.18, 0.36, -0.30),
               "compass": (0.20, 0.36, -0.26), "candle": (0.13, -0.38, 0.05), "stamp": (0.28, 0.30, 0.10), "bauble": (0.14, 0.38, -0.28), "gift": (0.20, 0.35, 0.10), "sticky": (0.24, 0.33, -0.15)}

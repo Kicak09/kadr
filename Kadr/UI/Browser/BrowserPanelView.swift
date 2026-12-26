@@ -12,8 +12,12 @@ struct BrowserPanelView: View {
         VStack(spacing: 0) {
             LibrarySearchField(query: $state.panels.libraryQuery)
             if state.panels.libraryQuery.isEmpty {
-                PanelTabs(selection: $state.browserTab, options: BrowserTab.allCases, label: L.Browser.tab)
+                PanelTabs(selection: Binding(get: { state.browserTab == .styles ? .looks : state.browserTab }, set: { state.browserTab = $0 }), options: BrowserTab.tabs, label: L.Browser.tab)
+                if state.browserTab == .looks || state.browserTab == .styles {
+                    Segments(selection: $state.browserTab, options: [.looks, .styles], label: { $0 == .looks ? L.Browser.onlyLooks : L.Browser.tab($0) }).padding(.horizontal, 10).padding(.top, 8)
+                }
                 switch state.browserTab {
+                case .graphics: GraphicsBrowser()
                 case .looks: LookBrowser(gallery: gallery)
                 case .styles: StyleBrowser(gallery: gallery)
                 case .packs: PackBrowser(gallery: gallery)

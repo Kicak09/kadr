@@ -110,7 +110,11 @@ extension AppState {
         let isWhole = graphic.isWholeFilm == true
         let start = isWhole ? 0 : min(preview.currentTime, max(0, edl.duration - 1))
         aside {
-            var item = if let known = self.document.media.values.first(where: { $0.title == title && $0.kind == .image }) { known } else {
+            // An older film may have the drawing from the time before it moved.
+            let known = self.document.media.values.first { $0.title == title && $0.kind == .image }.flatMap { item in
+                graphic.object == nil || (try? Data(contentsOf: AppFolders.media.appendingPathComponent(item.fileName))).flatMap(MovingPicture.init) != nil ? item : nil
+            }
+            var item = if let known { known } else {
                 try await MediaImporter.load(PackLibrary.effectURL(graphic.file, of: pack))
             }
             item.title = title
@@ -125,7 +129,12 @@ extension AppState {
                 document.overlays.append(added)
             }
             self.selection = .overlay(added.id)
-            self.showElement(startingAt: start, duration: added.duration)
+            self.noteGraphic(GraphicItem(graphic: graphic, pack: pack).id)
+            if let object = added.object, !isWhole, !self.preview.isPlaying {
+                self.playElement(from: start, seconds: min(added.duration, max(1.5, min(object.length + 0.6, 4))))
+            } else {
+                self.showElement(startingAt: start, duration: added.duration)
+            }
             if self.matchesFilm, graphic.isColorful != true, graphic.template == nil { await self.match(.overlay(added.id)) }
         }
     }
