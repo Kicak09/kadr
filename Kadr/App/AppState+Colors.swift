@@ -30,7 +30,46 @@ extension AppState {
         Task { await match(selection) }
     }
 
+    /// All drawings and titles get the colours of the film, in one step that can be undone.
+    func matchEverything() async {
+        await loadFilmColors()
+        guard !filmColors.isEmpty else { message = L.Colors.none; return }
+        let (film, turn) = (document.id, matchIndex)
+        let all = document.overlays.filter { $0.isGraphic == true && document.media[$0.mediaID]?.kind == .image }.map { TimelineSelection.overlay($0.id) }
+            + document.titles.filter { $0.plate == nil }.map { TimelineSelection.title($0.id) }
+        for element in all where film == document.id {
+            matchIndex = turn
+            await match(element)
+        }
+        matchIndex = turn + 1
+        say(L.Colors.matched)
+    }
+
+    /// The main colours of a drawing, also those that only appear while it moves
+    func colors(of clip: OverlayClip) async -> [RGBAColor] {
+        guard let item = document.media[clip.mediaID], item.kind == .image, clip.isGraphic == true else { return [] }
+        if let known = drawnColors[item.id] { return known }
+        let url = AppFolders.media.appendingPathComponent(item.fileName)
+        guard let still = try? await FrameGrabber.picture(at: url, isImage: true, time: 0, maximumSize: 220) else { return [] }
+        var pictures = [still]
+        if let motion = clip.object, motion.count > 3, let player = await DrawingPlayer.open(url, maximumSize: 220) {
+            for part in 1...3 { if let picture = await player.frame(motion.count * part / 4) { pictures.append(picture) } }
+        }
+        let seen = pictures
+        let found = await Task.detached(priority: .userInitiated) { ElementColors.main(of: seen.flatMap { Tinting.opaque($0.value) }) }.value
+        drawnColors[item.id] = found
+        return found
+    }
+
+    /// Whether skin has to keep its colour
+    private func isPerson(_ clip: OverlayClip) -> Bool {
+        let name = document.media[clip.mediaID]?.title
+        return packs.contains { pack in pack.graphics.contains { $0.category == GraphicCategory.people.rawValue && "\($0.name) (\(pack.name))" == name } }
+    }
+
     func match(_ selection: TimelineSelection) async {
+        // Words on a card: the card gets the colour, and the letters what can be read on it.
+        if case .title(let id) = selection, let card = document.card(below: id) { return await match(.overlay(card.id)) }
         await loadFilmColors()
         let start: Double? = switch selection {
         case .overlay(let id): document.overlays.first { $0.id == id }?.start
@@ -39,6 +78,19 @@ extension AppState {
         default: nil
         }
         guard let start, !filmColors.isEmpty else { message = L.Colors.none; return }
+        // A drawing of several colours keeps its shades; a plain shape gets one colour that stands out.
+        if case .overlay(let id) = selection, let clip = document.overlays.first(where: { $0.id == id }) {
+            let drawn = await colors(of: clip)
+            // Glass and shades let the film through, so they fit already.
+            if drawn.isEmpty, clip.isGraphic == true { say(L.Colors.transparent); return }
+            // Black bars stay dark; a white arrow gets a real colour below.
+            if drawn.count > 1 || drawn.first.map({ FilmPalette.lab($0).l < 0.35 }) == true {
+                let fresh = ElementColors(drawn).matching(filmColors, turn: matchIndex, keepsSkin: isPerson(clip))
+                matchIndex += 1
+                edit("colors") { $0.overlays.update(id) { ($0.colors, $0.tint) = (fresh, nil) } }
+                return
+            }
+        }
         // What lies below the element, not the average of the whole picture
         let place = canvasElements.first { $0.selection == selection }?.box ?? CGRect(x: 0, y: 0, width: 1, height: 1)
         let pixels = await Self.filmPixels(of: document, at: start + 0.5, await Self.sampler(document, lut?.value), under: place)

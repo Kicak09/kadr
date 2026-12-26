@@ -697,3 +697,318 @@ def parts_tag(t):
     eye = circle(144, 200, 34, BRASS_DARK) + circle(144, 200, 28, BRASS) + circle(144, 200, 14, STEEL)
     wire = path("M144 200C96 190 60 150 34 100C20 70 40 46 62 58C84 72 60 104 28 128", None, DARK, 11) + path("M144 200C104 206 64 182 40 142", None, MID, 11)
     return svg(620, 400, shade(card, 10, 6, .4) + lines + eye + wire)
+
+
+# MARK: More
+
+BRICKS, SOIL, SOIL_DARK, SOIL_LIGHT, LEAF, LEAF_DARK = ("#C4573A", "#D26A4B", "#B14A30"), "#6B4630", "#4A2E1E", "#8A5F43", "#4FAE57", "#2E7D3E"
+BLUE, BLUE_DARK, BLUE_LIGHT = "#4F86C6", "#33619A", "#8DB7E6"
+
+
+def pencil(x, y, turn=30):
+    """Pencil whose tip stands on (x, y)."""
+    return group(path("M0 0L-17 -46H17Z", WOOD_LIGHT) + path("M0 0L-7 -19H7Z", STEEL) + rect(-17, -226, 34, 184, 2, YELLOW) + rect(-17, -226, 11, 184, 2, "#FFDD75") + rect(6, -226, 11, 184, 2, "#D99A00") + path("M-17 -46L-11 -36L-5.5 -46L0 -36L5.5 -46L11 -36L17 -46Z", WOOD_LIGHT) + rect(-17, -250, 34, 26, 2, LIGHT) + dim(6, -250, 11, 26, 0) + rect(-17, -276, 34, 30, 9, "#F0808A"), x, y, turn)
+
+
+@graphic("hard_hat", "Kask budowlany", "objects", "once", length=1.4, tags="kask budowa bhp ochrona głowa bezpieczeństwo", scale=.3, x=.26, y=.06)
+def hard_hat(t):
+    hit = .3
+    q = seg(t, hit, .62)
+    squash = .07 * sin(pi * seg(t, hit, hit + .14)) - .03 * sin(pi * seg(t, hit + .14, hit + .3))
+    if t < hit: nx, ny, turn = 268, lerp(34, 128, (t / hit) ** 2), 40 * t / hit
+    elif q < 1: nx, ny, turn = lerp(268, 560, q), 128 - 190 * q + 484 * q * q, 40 + 300 * q
+    else:
+        r = seg(t, .62, .84)
+        nx, ny, turn = lerp(560, 604, out(r)), 422 - 34 * sin(pi * r), 340 + 80 * out(r)
+    shell = "M68 418C60 268 140 168 262 168C384 168 456 262 456 418Z"
+    ribs = path("M150 246C176 196 214 160 268 156C326 158 372 200 392 252L364 262C342 220 310 194 266 194C226 196 198 222 178 260Z", "#FFD65C") + path("M268 156C326 158 372 200 392 252L364 262C342 220 310 194 266 194Z", "#FFC93A")
+    hat = path(shell, YELLOW) + clip(path(shell, "#000"), path("M330 150C400 230 396 330 372 430H480V150Z", "#E09E00") + path("M60 380H480V430H60Z", "#000", fill_opacity=.1)) + ribs + path("M118 356C116 300 128 268 146 240", None, "#FFF1BF", 15) + "".join(line(a, 330, b, 372, "#C98A00", 11) for a, b in ((214, 210), (246, 244), (278, 278)))
+    brim = path("M58 404H452Q520 408 554 436Q560 452 540 452H76Q44 452 44 426Q44 406 58 404Z", "#FFD65C") + path("M44 430H552Q560 452 540 452H76Q44 452 44 430Z", "#D29200")
+    nut = group(poly(hexagon(0, 0, 25), MID, MID, 6) + poly(hexagon(-2, -3, 21), LIGHT) + circle(0, 0, 11, STEEL), nx, ny, turn)
+    rays = "".join(line(*at(268, 150, 40 + 22 * h, a), *at(268, 150, 62 + 34 * h, a), ORANGE, 11, opacity=f"{1 - h ** 3:.2f}") for h in [seg(t, hit, hit + .2)] for a in (-74, -46, 46, 74)) if hit < t < hit + .2 else ""
+    return svg(670, 540, rect(20, 450, 630, 40, 10, WOOD) + rect(20, 450, 630, 13, 6, WOOD_LIGHT) + rect(20, 478, 630, 12, 6, WOOD_DARK) + group(hat + brim, about=(262, 452), stretch=(1 + squash * .6, 1 - squash)) + rays + nut)
+
+
+@graphic("wall_painter", "Osoba na drabinie", "people", "loop", length=2, rest=.1, tags="malowanie ściana drabina remont wałek mieszkanie", scale=.36, x=.24, y=.04)
+def wall_painter(t):
+    up = .5 + .5 * cos(2 * pi * t)
+    ry = lerp(262, 96, up)
+    hand = (424, ry + 96)
+    wall = rect(24, 24, 572, 540, 10, "#EFE7D8") + rect(24, 24, 572, 10, 5, WHITE)
+    paint = path("M24 34H372C364 60 380 84 372 112C382 150 366 190 374 226C364 262 380 300 368 336C376 372 362 400 340 408C300 402 280 424 236 416C190 408 160 430 118 420C84 414 60 428 24 420Z", ORANGE) + path("M40 60C140 76 260 52 352 70M36 372C120 356 220 384 340 366M44 210C90 222 150 206 200 214", None, "#FF8A47", 9, stroke_opacity=.7)
+    strip = path("M372 64H476C472 100 480 150 474 200C480 230 474 270 478 306C450 316 400 308 372 312Z", ORANGE) + rect(388, min(ry + 20, 290), 76, max(0, 296 - ry - 20), 8, "#FF9A5E", fill_opacity=.75)
+    floor = rect(24, 546, 572, 20, 0, PALE) + rect(14, 562, 592, 34, 8, WOOD) + rect(14, 562, 592, 10, 5, WOOD_LIGHT)
+    rail = lambda y: 58 * (596 - y) / 340
+    ladder = line(168, 566, 214, 270, "#6B7680", 14) + line(392, 566, 346, 270, "#6B7680", 14)
+    ladder += "".join(rect(178 + rail(y), y, 204 - 2 * rail(y), 20, 4, LIGHT) + rect(178 + rail(y), y + 13, 204 - 2 * rail(y), 7, 3, MID) for y in (536, 474, 412, 350, 300))
+    ladder += path("M168 590L226 252M392 590L334 252", None, YELLOW, 21) + path("M174 590L232 252M398 590L340 252", None, "#D99A00", 7) + rect(156, 580, 32, 18, 6, STEEL) + rect(376, 580, 32, 18, 6, STEEL) + rect(214, 240, 132, 22, 6, ORANGE)
+    bucket = path("M154 300Q183 236 211 300", None, MID, 7) + path("M150 300H214L206 366H158Z", PALE) + dark("M190 300H214L206 366H186Z") + ellipse(182, 300, 32, 9, "#D94F06") + path("M154 304Q160 332 168 308Z", ORANGE)
+    lean = 2.4 * cos(2 * pi * t)
+    legs = path("M256 330L252 462", None, BLUE_DARK, 44) + path("M304 330L308 462", None, BLUE, 44) + path("M242 474H258M304 474H320", None, "#5C3A28", 24)
+    shoulder, left = (322, 218), (183, 268)
+    e = joint(shoulder, hand, 82, 84, 1)
+    l = joint((238, 218), left, 44, 44, -1)
+    arm2 = path(open_line([(240, 216), l, left]), None, "#D9DEE3", 33) + circle(*left, 17, SKIN)
+    body = path("M220 230Q222 192 258 188H302Q338 192 340 230L334 350H226Z", WHITE) + dark("M302 188Q338 192 340 230L334 350H304C318 290 318 230 302 188Z", .13)
+    body += path("M226 300H334L336 354Q334 372 316 372H244Q226 372 224 354Z", BLUE) + path("M240 306L262 190M320 306L298 190M250 250H310", None, BLUE, 17) + rect(258, 238, 44, 26, 5, BLUE_DARK) + rect(288, 322, 34, 34, 5, BLUE_DARK)
+    # the head looks at the roller
+    tail = group(path("M246 108C206 98 186 128 196 172C200 190 192 204 184 212C214 212 234 194 232 164C230 146 238 136 252 132Z", "#7A4F37") + path("M236 122Q208 126 212 168", None, HAIR, 6), turn=6 * sin(2 * pi * t), about=(246, 118))
+    head = rect(258, 146, 38, 52, 10, SKIN_DARK) + tail + path("M236 118C236 80 316 78 318 120C320 126 328 134 330 140C330 146 322 146 318 148C318 168 304 180 282 180C254 180 236 158 236 118Z", SKIN) + path("M236 116C236 148 242 160 256 168C262 150 262 134 272 116Z", HAIR) + circle(264, 136, 10, SKIN_DARK) + circle(302, 126, 6, "#33241D") + path("M306 161Q314 163 318 158", None, "#A4553C", 6)
+    head += path("M230 116C228 62 316 56 322 108Q280 100 230 116Z", RED) + path("M230 116Q280 98 322 108L321 98Q278 86 231 102Z", "#A9201A") + path("M234 108L206 96 212 116 204 132Z", RED) + shine("M252 84Q268 74 288 76", 8, .4)
+    tool = path(f"M{hand[0]} {hand[1] + 26:.1f}V{ry + 52:.1f}H{490}V{ry:.1f}H476", None, MID, 11) + rect(hand[0] - 11, hand[1] - 24, 22, 66, 9, STEEL) + rect(376, ry - 22, 98, 44, 12, "#FF8A47") + rect(376, ry + 6, 98, 16, 8, RUST) + rect(382, ry - 16, 80, 8, 4, "#FFC09A") + rect(372, ry - 14, 9, 28, 4, STEEL)
+    arm = path(open_line([shoulder, e]), None, WHITE, 37) + path(open_line([e, hand]), None, SKIN, 26) + path(open_line([e, (lerp(e[0], hand[0], .25), lerp(e[1], hand[1], .25))]), None, "#D9DEE3", 33) + circle(*hand, 17, SKIN)
+    return svg(620, 620, wall + clip(rect(24, 24, 572, 540, 10, "#000"), paint + strip) + floor + ladder + legs + bucket + arm2 + group(body + head, turn=lean, about=(280, 350)) + tool + arm)
+
+
+@graphic("house_plan", "Plan domu", "paper", "once", length=1.4, tags="projekt dom rzut plan budowa mieszkanie", ways=("Rozkłada się", "Składa się"), scale=.46, y=.06)
+def house_plan(t):
+    a, b = -cos(pi * inout(seg(t, .04, .46))), -cos(pi * inout(seg(t, .46, .92)))
+    ink, thin, sheet, back_ = "#F4F9FF", "#9CC6F2", "#1E5AA0", "#D6E4F2"
+    plan = rect(40, 40, 640, 440, 4, sheet) + "".join(line(x, 44, x, 476, "#2F6DB6", 3) for x in range(80, 680, 40)) + "".join(line(44, y, 676, y, "#2F6DB6", 3) for y in range(80, 480, 40))
+    plan += path("M150 110H570V410H150ZM350 110V218M350 290V410M150 270H222M290 270H430M500 270H570", None, ink, 15)
+    plan += "".join(line(*q, sheet, 15) + line(*q, thin, 6) for q in ((210, 110, 290, 110), (420, 110, 510, 110), (150, 320, 150, 370), (400, 410, 520, 410)))
+    plan += butt(path("M222 270V338A68 68 0 0 0 290 270M430 270V200A70 70 0 0 1 500 270", None, thin, 5)) + line(250, 410, 312, 410, sheet, 17) + path("M250 410V348A62 62 0 0 1 312 410", None, thin, 5)
+    plan += path("M176 136H262V196H176ZM176 160H262M382 140H424V230H382ZM403 140V230M470 316H540V372H470Z", None, thin, 6) + circle(505, 344, 14, None, thin, 6) + circle(200, 380, 0, thin) + path("M178 300H210V338H178Z", None, thin, 6) + circle(530, 160, 17, None, thin, 6)
+    plan += path("M150 72H570M150 60V84M570 60V84M350 60V84M620 110V410M608 110H632M608 410H632M608 270H632", None, YELLOW, 6)
+    half = lambda y: clip(rect(36, y, 648, 220, 0, "#000"), plan)
+    cover = rect(360, 40, 320, 220, 4, "#C3D6EA") + path("M520 84L606 154H586V216H454V154H434Z", sheet) + rect(504, 170, 32, 46, 0, "#C3D6EA") + rect(382, 62, 276, 176, 6, None, "#8FB0D2", 6)
+    shadow = lambda x, y, w, h, k: rect(x, y, w, h, 4, "#000", fill_opacity=f"{.34 * (1 - abs(k)):.3f}")
+    if b <= -.999:
+        body = rect(40, 40, 320, 220, 4, back_)
+        # a cover turned over is seen from its other side
+        body += group((group(cover, about=(520, 0), stretch=(-1, 1)) if a < 0 else rect(360, 40, 320, 220, 4, back_)) + shadow(360, 40, 320, 220, a), about=(360, 0), stretch=(a, 1))
+    else:
+        flap = (half(260) if b > 0 else rect(40, 260, 640, 220, 4, back_) + line(360, 262, 360, 478, "#B4C8DD", 5)) + shadow(40, 260, 640, 220, b)
+        body = half(40) + group(flap, about=(0, 260), stretch=(1, b))
+        body += line(360, 42, 360, 258, "#143F73", 4, stroke_opacity=.6) + (line(360, 262, 360, 260 + 218 * b, "#143F73", 4, stroke_opacity=.6) + line(42, 260, 678, 260, "#143F73", 4, stroke_opacity=.6) if b > .1 else "")
+    return svg(720, 530, shade(group(body, 80 * (1 - a) , 55 * (1 - b)), 9, 7, .35))
+
+
+@graphic("concrete_mixer", "Betoniarka", "objects", "loop", length=1.6, tags="betoniarka beton budowa cement mieszać", scale=.32, x=.24, y=.06)
+def concrete_mixer(t):
+    rings = ((-158, 84), (-40, 142), (34, 142), (118, 74))
+    drum = "M-84 -158L-142 -40V34L-74 118Q0 140 74 118L142 34V-40L84 -158Z"
+    skin = path(drum, ORANGE) + path("M-142 -40Q0 -4 142 -40V34Q0 76 -142 34Z", "#FF8238")
+    for i in range(6):
+        a = 2 * pi * (t + i) / 6
+        if cos(a) > .05: skin += path("M" + "L".join(f"{r * sin(a):.1f} {y + r * .2 * cos(a):.1f}" for y, r in rings), None, RUST, 5 + 9 * cos(a))
+    gear = path("M-146 18Q0 62 146 18V46Q0 92 -146 46Z", DARK) + "".join(line(146 * sin(b), 20 + 22 * cos(b), 146 * sin(b), 46 + 22 * cos(b), LIGHT, 3 + 8 * cos(b)) for i in range(20) for b in [2 * pi * (i + 2 * t) / 20] if cos(b) > .08)
+    lit = clip(path(drum, "#000"), path("M60 -170L92 -30V60L40 140H160V-170Z", "#000", fill_opacity=.18) + path("M-78 -120L-116 -36V20", None, "#FFB184", 13))
+    mouth = ellipse(0, -158, 90, 34, PALE) + ellipse(0, -156, 76, 25, "#39434D")
+    flow = path("M-90 -120C-60 -178 -10 -150 24 -168S70 -172 90 -190V-100H-90Z", "#A9B1B8") + "".join(path(f"M{-70 + 34 * i} {-140 + 5 * sin(2 * pi * (t + i / 4)):.1f}q16 {-16 * sin(2 * pi * (t + i / 4)):.1f} 32 0", None, "#D5DBE0" if i % 2 else "#7D878F", 8) for i in range(4))
+    blade = "".join(path(f"M{62 * sin(b):.1f} {-156 + 20 * cos(b):.1f}L{24 * sin(b):.1f} {-152 + 8 * cos(b):.1f}", None, MID, 11) for i in range(3) for b in [2 * pi * (t + i) / 3])
+    top = mouth + clip(ellipse(0, -156, 76, 25, "#000"), blade + flow)
+    legs = path("M196 330L128 520M196 330L330 520M344 330L330 520", None, DARK, 24) + line(110, 520, 420, 520, STEEL, 22) + path("M150 470H300", None, MID, 13)
+    yoke = path("M142 250L176 368Q270 420 372 344", None, STEEL, 26)
+    wheel = circle(150, 510, 46, STEEL) + circle(150, 510, 27, LIGHT) + circle(150, 510, 9, DARK)
+    motor = rect(60, 300, 122, 100, 14, YELLOW) + dim(60, 370, 122, 30, 12) + "".join(line(84 + 22 * i, 322, 84 + 22 * i, 356, "#D99A00", 10) for i in range(4)) + circle(88, 384, 8, RED) + circle(116, 384, 8, GREEN)
+    shake = 2 * sin(4 * pi * t)
+    return svg(560, 580, legs + wheel + group(motor, y=shake) + yoke + group(skin + gear + lit + top, 280, 262 + shake, turn=36) + circle(196, 330, 20, LIGHT) + circle(196, 330, 8, STEEL))
+
+
+@graphic("brick_wall", "Mur z cegieł", "objects", "once", length=1.4, tags="mur cegły budowa murować ściana zaprawa", ways=("Rośnie", "Rozbiera się"), scale=.38, x=.2, y=.08)
+def brick_wall(t):
+    w, h, gap, left, floor = 106, 54, 9, 40, 484
+    bricks = []
+    for row in range(6):
+        x, first = left, row % 2
+        for k in range(5 if first else 4):
+            size = (w - gap) / 2 if first and k in (0, 4) else w
+            bricks.append((x, floor - (row + 1) * (h + gap) + gap, size, row, k))
+            x += size + gap
+    wide, n = 4 * w + 3 * gap, len(bricks)
+    body, last = "", (left, floor - h)
+    for i, (x, y, size, row, k) in enumerate(bricks):
+        q = seg(t, .02 + .76 * i / n, .02 + .76 * i / n + .085)
+        if q <= 0: break
+        land = q * q
+        if q > .8: last = (x + size, y)
+        tone = BRICKS[(i * 7 + row) % 3]
+        body = rect(x - gap * (k > 0), y - 1, size + gap * (k > 0), h + gap + 1, 2, "#D8D2C6") + body if q > .7 else body
+        body += group(rect(x, y, size, h, 5, tone) + rect(x, y, size, 11, 5, "#FFF", fill_opacity=.22) + rect(x, y + h - 13, size, 13, 5, "#000", fill_opacity=.17) + "".join(ellipse(x + size * a, y + 28 + b, 5, 3, "#000", fill_opacity=.18) for a, b in ((.24, -4), (.52, 5), (.8, -2))), y=-64 * (1 - land), turn=(8 if i % 2 else -8) * (1 - land), about=(x + size / 2, y + h / 2), opacity=min(1, q * 4))
+    ground = rect(16, floor, wide + 48, 30, 8, DARK) + rect(16, floor, wide + 48, 10, 5, MID)
+    p = seg(t, .82, .98)
+    tx, ty = lerp(clamp(last[0], 146, 376), 330, inout(p)), lerp(last[1] - 6, floor - 6 * (h + gap) + gap - 3, inout(p))
+    mortar = path("M-104 -6Q-84 -34 -50 -26Q-24 -34 -8 -6Z", "#D8D2C6", opacity=f"{1 - p:.2f}")
+    trowel = path("M-132 -2L-30 -16Q-6 -16 4 -6V0H-126Z", LIGHT) + path("M-132 -2L4 -4V0H-126Z", MID) + path("M-6 -8Q24 -10 30 -44H48", None, DARK, 11) + rect(42, -58, 96, 27, 12, ORANGE) + rect(42, -42, 96, 11, 6, RUST)
+    return svg(520, 540, ground + body + group(mortar + trowel, tx, ty, turn=-6 * (1 - p) * sin(26 * t), scale=.92))
+
+
+@graphic("axe_log", "Siekiera i pień", "nature", "once", length=1.3, rest=.44, tags="siekiera rąbać drewno pień opał drwal", scale=.36, x=.2, y=.05)
+def axe_log(t):
+    strike = seg(t, .16, .34) ** 2
+    lift = 42 + 10 * sin(pi / 2 * seg(t, 0, .16)) if t < .16 else 52 * (1 - strike)
+    q = seg(t, .28, .72)
+    cx, top = 380, 420
+    bark, bark_dark, bark_light, inner = "#7A5233", "#573721", "#96694A", "#EBC48F"
+    stump = path(f"M246 {top}L230 556Q226 572 246 574H514Q534 572 530 556L514 {top}Z", bark) + clip(path(f"M246 {top}L230 556Q226 572 246 574H514Q534 572 530 556L514 {top}Z", "#000"), "".join(path(f"M{x} {top}Q{x - 8} 500 {x + 4} 580", None, bark_dark, 10) for x in range(260, 520, 38)) + dim(450, top, 90, 160, 0, .2))
+    stump += ellipse(cx, top, 134, 34, WOOD) + ellipse(cx, top - 2, 118, 27, inner) + "".join(ellipse(cx, top - 2, a, b, None, WOOD, 5) for a, b in ((86, 19), (52, 11), (20, 4)))
+    def half(k):
+        """One half of the log; its foot is at (0, 0), the cut on the inner side."""
+        face = min(1, 3 * q)
+        d = f"M0 0H{62 * k}Q{70 * k} -10 {66 * k} -100Q{62 * k} -170 {66 * k} -206H0Z"
+        body = path(d, bark) + clip(path(d, "#000"), "".join(path(f"M{x * k} 0Q{(x + 5) * k} -100 {x * k} -206", None, c, 8) for x, c in ((22, bark_dark), (40, bark_light), (56, bark_dark))) + (dim(30, -220, 40, 230, 0, .2) if k > 0 else ""))
+        body += clip(rect(0 if k > 0 else -80, -260, 80, 100, 0, "#000"), ellipse(0, -206, 66, 20, WOOD) + ellipse(0, -207, 56, 15, inner) + ellipse(0, -207, 34, 9, None, WOOD, 5) + ellipse(0, -207, 12, 3, None, WOOD, 4))
+        if face > 0: body += path(f"M0 -4L{-26 * k * face:.1f} -12Q{-20 * k * face:.1f} -110 {-26 * k * face:.1f} -200L0 -222Z", inner) + path(f"M{-8 * k * face:.1f} -20Q{-14 * k * face:.1f} -110 {-8 * k * face:.1f} -196", None, WOOD, 6)
+        drop = q * q
+        hop = 14 * sin(pi * seg(t, .72, .86))
+        return group(body, cx + k * 160 * out(q), top + 6 - 60 * sin(pi * min(1, q * 1.3)) + 84 * drop - hop, turn=k * (90 * drop + 14 * sin(pi * q)))
+    chips = "".join(poly([(x + 9 * cos(a + o), y + 6 * sin(a + o)) for o in (0, 2, 4)], inner if i % 2 else WOOD, inner if i % 2 else WOOD, 4) for i in range(9) for u in [seg(t, .3, .3 + .4 + .02 * i)] if 0 < u < 1 for x, y, a in [(cx + (i - 4) * 62 * u, 230 - (150 + 40 * (i % 3)) * u + 420 * u * u, 9 * u + i)])
+    head = path("M-40 0C-26 -30 -20 -52 -22 -92H34C32 -52 40 -30 56 0Q8 18 -40 0Z", MID) + path("M-40 0C-32 -16 -28 -26 -25 -38H37C42 -26 48 -14 56 0Q8 18 -40 0Z", PALE) + rect(-24, -96, 60, 16, 4, DARK)
+    handle = path("M-14 -78H40C130 -82 210 -60 300 -66Q322 -70 326 -50Q326 -32 304 -32C210 -30 130 -50 40 -50H-14Z", WOOD) + path("M236 -61C262 -62 280 -66 300 -66Q322 -70 326 -50Q326 -32 304 -32C280 -32 256 -33 232 -35Z", RED) + path("M40 -56C130 -56 210 -36 304 -40Q322 -42 326 -50Q326 -32 304 -32C210 -30 130 -50 40 -50Z", "#000", fill_opacity=.2)
+    axe = group(path("M-14 -78H34V-50H-14Z", WOOD_DARK) + handle + head, cx - 8, lerp(300, top + 4, strike), turn=lift, about=(310, -50))
+    logs = half(-1) + half(1)
+    return svg(800, 676, group(stump + logs + axe + chips, 20, 84))
+
+
+@graphic("wheelbarrow", "Taczka z ziemią", "travel", "once", length=1.4, rest=.72, tags="taczka ziemia ogród budowa wysypać wozić", scale=.42, x=.16, y=.1)
+def wheelbarrow(t):
+    go, tip, empty = inout(seg(t, .0, .42)), inout(seg(t, .4, .66)), seg(t, .5, .92)
+    x, y = lerp(316, 480, go), 412
+    turn = 62 * tip - 3 * sin(pi * seg(t, .34, .46))
+    bump = -4 * abs(sin(7 * pi * go)) * (go < 1)
+    ground = path("M24 458Q200 448 400 456T792 454V474Q792 486 780 486H36Q24 486 24 474Z", "#7FA85A") + path("M24 474Q200 464 400 472T792 470V474Q792 486 780 486H36Q24 486 24 474Z", "#5C8240")
+    q = out(empty) if empty < 1 else 1
+    heap = ""
+    if empty > .06:
+        s = seg(empty, .06, 1) ** .7
+        d = f"M{672 - 104 * s:.1f} 462C{672 - 70 * s:.1f} {462 - 24 * s:.1f} {672 - 46 * s:.1f} {462 - 98 * s:.1f} {672 - 6 * s:.1f} {462 - 104 * s:.1f}C{672 + 40 * s:.1f} {462 - 106 * s:.1f} {672 + 62 * s:.1f} {462 - 30 * s:.1f} {672 + 108 * s:.1f} 462Z"
+        heap = path(d, SOIL) + clip(path(d, "#000"), path("M690 340C716 390 720 430 700 470H800V340Z", SOIL_DARK, fill_opacity=.6) + "".join(circle(a, b, r, c) for a, b, r, c in ((636, 436, 9, SOIL_LIGHT), (668, 398, 8, SOIL_LIGHT), (656, 452, 7, SOIL_DARK), (690, 430, 9, SOIL_DARK), (620, 452, 7, SOIL_LIGHT), (726, 446, 8, SOIL_LIGHT))))
+    falling = ""
+    noise = random.Random(4)
+    for i in range(26):
+        u, side, size = seg(empty, .02 + .026 * i, .02 + .026 * i + .24), noise.uniform(-1, 1), noise.uniform(9, 19)
+        if 0 < u < 1: falling += circle(lerp(x + 128 + 14 * side, 668 + 40 * side, u), lerp(y - 34 + 12 * side, 430 - 60 * empty, u * u), size, (SOIL, SOIL_DARK, SOIL_LIGHT)[i % 3])
+    full = 1 - seg(empty, 0, .8)
+    mound = path(f"M-178 -128C-150 {-150 - 40 * full:.1f} -110 {-138 - 70 * full:.1f} -60 {-136 - 76 * full:.1f}C-10 {-136 - 74 * full:.1f} 30 {-138 - 34 * full:.1f} 66 -128L20 -60H-130Z", SOIL) + "".join(circle(a, b * full - 134 * (1 - full), 8 * full, c) for a, b, c in ((-120, -164, SOIL_LIGHT), (-70, -190, SOIL_LIGHT), (-30, -168, SOIL_DARK), (12, -160, SOIL_LIGHT), (-90, -152, SOIL_DARK))) if full > .02 else ""
+    tub = path("M-196 -136H92Q100 -134 96 -124L28 -38Q22 -30 10 -30H-124Q-138 -30 -144 -42L-200 -124Q-204 -134 -196 -136Z", ORANGE) + path("M-164 -72H54L28 -38Q22 -30 10 -30H-124Q-138 -30 -144 -42Z", "#000", fill_opacity=.18) + rect(-204, -142, 304, 16, 8, "#FF8A47") + path("M-104 -112L-88 -50M-34 -112V-50", None, RUST, 9) + shine("M-168 -112L-146 -78", 10, .5)
+    frame = path("M0 0L-60 -24H-168L-300 -100", None, DARK, 15) + path("M-300 -100L-250 -71", None, STEEL, 27) + path("M-150 -26L-168 40M-104 -26L-168 40H-190", None, DARK, 14) + line(0, 0, 20, -34, DARK, 13)
+    wheel = group(circle(0, 0, 45, STEEL) + circle(0, 0, 29, YELLOW) + "".join(line(0, 0, *at(0, 0, 24, a), "#B98400", 7) for a in range(0, 360, 72)) + circle(0, 0, 9, STEEL) + "".join(line(*at(0, 0, 40, a), *at(0, 0, 45, a), DARK, 6) for a in range(0, 360, 30)), turn=164 * go / 45 * 180 / pi)
+    barrow = group(mound + tub + frame, turn=turn) + wheel
+    return svg(816, 510, ground + group(barrow, x, y + bump) + falling + heap)
+
+
+@graphic("watering_can", "Konewka i roślina", "nature", "once", length=1.4, rest=.74, tags="konewka podlewać roślina ogród rosnąć woda", ways=("Rośnie", "Maleje"), scale=.34, x=.24, y=.04)
+def watering_can(t):
+    tilt, grow = inout(seg(t, .02, .2)) - inout(seg(t, .84, 1)), inout(seg(t, .3, .9))
+    pot = path("M92 432H296L272 566Q270 580 256 580H132Q118 580 116 566Z", "#D0653F") + path("M236 432H296L272 566Q270 580 256 580H214Q232 500 236 432Z", "#000", fill_opacity=.18) + rect(78, 400, 232, 48, 9, "#E27B50") + rect(78, 434, 232, 14, 6, "#A94A2A") + shine("M122 474L132 540", 11, .35)
+    soil = ellipse(194, 402, 100, 15, mix(SOIL_LIGHT, SOIL_DARK, seg(t, .25, .6)))
+    high = lerp(52, 306, grow)
+    spot = lambda u: (194 + 22 * sin(3.2 * u) * grow, 402 - high * u)
+    stem = path(open_line([spot(i / 14) for i in range(15)]), None, LEAF_DARK, lerp(9, 15, grow))
+    def leaf(u, side, size):
+        s = size * back(seg(grow, u * .8 - .12, u * .8 + .22), 1.1) if grow > u * .8 - .12 else 0
+        if s < .03: return ""
+        x, y = spot(u)
+        return group(path("M0 0C22 -46 84 -56 122 -22C92 14 40 24 0 0Z", LEAF) + path("M0 0C40 24 92 14 122 -22Q60 -16 0 0Z", LEAF_DARK), x, y, turn=-8, stretch=(side * s, s))
+    leaves = "".join(leaf(*q) for q in ((.1, 1, .5), (.1, -1, .5), (.34, -1, .92), (.46, 1, .96), (.64, -1, .74), (.76, 1, .66)))
+    bloom = back(seg(grow, .72, 1), 1) if grow > .72 else 0
+    x, y = spot(1)
+    flower = group("".join(group(ellipse(0, -36, 20, 33, "#FFC20E" if i % 2 else "#FFD95E"), turn=36 * i) for i in range(10)) + circle(0, 0, 24, "#8A4B1C") + circle(-4, -4, 15, "#A9642D"), x, y, scale=max(.02, bloom)) if bloom > 0 else circle(x, y, lerp(9, 17, grow), LEAF)
+    # the can turns around the middle of its body
+    turn = -34 * tilt
+    can = path("M66 -58C140 -88 156 40 66 48", None, "#2F6BA5", 19) + path("M-62 -76C-40 -138 40 -138 60 -76", None, "#2F6BA5", 19) + path("M-60 44L-166 -62L-146 -78L-58 0Z", BLUE) + path("M-60 44L-166 -62L-160 -67L-58 26Z", BLUE_DARK) + path("M-192 -44L-140 -98L-128 -84L-178 -34Z", YELLOW) + path("M-192 -44L-178 -34L-170 -42L-184 -52Z", "#D99A00")
+    can += path("M-66 -78H66L76 72Q76 84 64 84H-64Q-76 84 -76 72Z", BLUE) + path("M30 -78H66L76 72Q76 84 64 84H28Q40 0 30 -78Z", BLUE_DARK) + rect(-72, -86, 144, 18, 8, BLUE_LIGHT) + rect(-74, 30, 150, 12, 0, BLUE_DARK, fill_opacity=.5) + shine("M-46 -46L-50 14", 13, .5)
+    cx, cy = 482, 196 - 14 * tilt
+    c, s = cos(turn * pi / 180), sin(turn * pi / 180)
+    nose = lambda a, b: (cx + a * c - b * s, cy + a * s + b * c)
+    water = ""
+    power = seg(t, .16, .24) * (1 - seg(t, .82, .9))
+    if power > 0:
+        for i in range(24):
+            u = (5 * t + i * .381) % 1
+            if t - .16 < u * .16 or t - .84 > u * .1 and t > .84: continue
+            k = (i % 6) / 5
+            sx, sy = nose(-190 + 52 * k, -44 - 52 * k)
+            ex = 126 + 138 * k
+            px, py = lerp(sx, ex, u), sy - 18 * sin(pi * u) + (398 - sy) * u * u
+            water += group(path("M0 -17C5 -6 9 0 9 6A9 9 0 0 1 -9 6C-9 0 -5 -6 0 -17Z", WATER) + circle(-3, 5, 3, "#CBE8FF"), px, py, turn=24 * (1 - u), scale=min(1, 6 * (1 - u)) * 1.15)
+    return svg(650, 600, stem + leaves + flower + soil + pot + water + group(can, cx, cy, turn=turn))
+
+
+@graphic("car_on_lift", "Auto na podnośniku", "travel", "once", length=1.4, tags="auto podnośnik mechanik serwis naprawa przegląd", ways=("Podnosi się", "Opuszcza się"), scale=.36, x=.2, y=.04)
+def car_on_lift(t):
+    p = inout(seg(t, .06, .84))
+    high = lerp(34, 214, p)
+    span = math.sqrt(330 ** 2 - high ** 2)
+    cx, base = 320, 530
+    top = base - 18 - high
+    x1, x2 = cx - span / 2, cx + span / 2
+    floor = rect(40, base, 560, 28, 8, DARK) + rect(40, base, 560, 9, 4, MID) + "".join(path(f"M{x} {base + 28}l18 -19h18l-18 19Z", YELLOW) for x in range(56, 570, 56))
+    cylinder = line(cx - 60, base - 14, lerp(x1, x2, .5) + 40, (top + base) / 2 + 6, STEEL, 27) + line(cx - 10, lerp(base - 14, (top + base) / 2, .5), lerp(x1, x2, .5) + 40, (top + base) / 2 + 6, LIGHT, 13)
+    arms = line(x1, top + 22, x2, base - 10, "#D99A00", 25) + line(x1, base - 10, x2, top + 22, YELLOW, 25) + "".join(circle(a, b, 13, STEEL) + circle(a, b, 5, LIGHT) for a, b in ((x1, base - 10), (x2, base - 10), (cx, (top + base) / 2 + 6), (x1, top + 22), (x2, top + 22)))
+    deck = rect(136, top, 368, 25, 7, ORANGE) + rect(136, top + 15, 368, 10, 5, RUST) + "".join(rect(a, top - 20, 46, 22, 5, STEEL) for a in (206, 392))
+    # the body comes first, the wheels hang down on their springs before they leave the floor
+    y = top - 20
+    droop = 15 * seg(p, .0, .16)
+    def wheel(x): return group(circle(0, 0, 47, "#1D2228") + circle(0, 0, 30, LIGHT) + "".join(line(0, 0, *at(0, 0, 25, a), DARK, 8) for a in range(0, 360, 60)) + circle(0, 0, 10, STEEL) + path(arc(0, 0, 40, -60, 10), None, "#4A535C", 6), x, y - 8 + droop)
+    shell = f"M64 {y - 22}C54 {y - 60} 62 {y - 92} 92 {y - 98}L176 {y - 112}C216 {y - 160} 246 {y - 178} 300 {y - 178}H372C420 {y - 178} 454 {y - 150} 486 {y - 112}L548 {y - 100}C578 {y - 92} 586 {y - 60} 580 {y - 22}Q578 {y - 6} 560 {y - 6}H84Q68 {y - 6} 64 {y - 22}Z"
+    car = path(shell, RED) + clip(path(shell, "#000"), rect(40, y - 44, 580, 50, 0, "#000", fill_opacity=.2) + rect(40, y - 100, 580, 8, 0, "#FF7A6E") + rect(150, y - 184, 330, 14, 0, "#FF7A6E"))
+    car += path(f"M204 {y - 112}C234 {y - 148} 256 {y - 158} 298 {y - 158}H322V{y - 108}H204ZM342 {y - 158}H372C406 {y - 158} 432 {y - 140} 456 {y - 108}H342Z", "#BFE0F5", "#2A3138", 7) + path(f"M236 {y - 116}L270 {y - 152}H290L254 {y - 116}ZM362 {y - 116}V{y - 152}H378L396 {y - 116}Z", WHITE, fill_opacity=.65)
+    car += path(f"M332 {y - 106}V{y - 16}", None, "#A9201A", 6) + rect(348, y - 88, 34, 9, 4, "#A9201A") + rect(216, y - 88, 34, 9, 4, "#A9201A") + path(f"M556 {y - 88}Q580 {y - 82} 581 {y - 56}H562Q548 {y - 66} 556 {y - 88}Z", "#FFF1BF") + path(f"M66 {y - 84}H84Q90 {y - 66} 82 {y - 54}H61Z", "#FF9A5E") + rect(54, y - 32, 60, 22, 9, STEEL) + rect(534, y - 32, 56, 22, 9, STEEL)
+    arch = "".join(path(f"M{a - 62} {y - 4}A62 62 0 0 1 {a + 62} {y - 4}Z", STEEL) for a in (164, 474))
+    return svg(640, 580, floor + cylinder + arms + deck + car + arch + wheel(164) + wheel(474))
+
+
+@graphic("square_line", "Kątownik i ołówek", "paper", "once", length=1.4, tags="kątownik ołówek linia projekt kreślić ekierka", ways=("Kreśli", "Wymazuje"), scale=.4, x=.16, y=.06)
+def square_line(t):
+    come, p = back(seg(t, .0, .26), .7) if t > 0 else 0, inout(seg(t, .3, .92))
+    sheet = rect(40, 76, 600, 440, 6, "#FBF8F0") + "".join(line(x, 80, x, 512, "#CFE0EE", 3) for x in range(80, 640, 40)) + "".join(line(44, y, 636, y, "#CFE0EE", 3) for y in range(116, 510, 40))
+    done = path("M116 156H586M116 156V436H586", None, STEEL, 9) + path("M116 296H396", None, STEEL, 9) + path("M116 474H396M116 464V484M396 464V484", None, ORANGE, 6)
+    x = lerp(300, 396, come)
+    tool = rect(x - 78, 90, 72, 412, 4, LIGHT) + rect(x - 20, 90, 14, 412, 3, "#000", fill_opacity=.12) + rect(x - 78, 90, 12, 412, 3, WHITE, fill_opacity=.8) + "".join(line(x - 8, 140 + 13 * i, x - 8 - (30 if i % 5 == 0 else 18), 140 + 13 * i, STEEL, 5) for i in range(27))
+    tool += rect(x - 196, 40, 226, 76, 10, WOOD) + rect(x - 196, 40, 226, 15, 7, WOOD_LIGHT) + rect(x - 196, 98, 226, 18, 8, WOOD_DARK) + path(f"M{x - 176} 72Q{x - 130} 64 {x - 96} 74", None, WOOD_DARK, 6) + "".join(circle(x + a, b, 8, BRASS) for a, b in ((-60, 66), (-24, 66), (-42, 90)))
+    y = lerp(156, 436, p)
+    mark = line(396, 156, 396, y, RED, 11) if p > 0 else ""
+    off = 1 - inout(seg(t, .16, .3)) + .45 * inout(seg(t, .93, 1))
+    return svg(700, 570, group(shade(sheet, 8, 6, .35) + done + mark + shade(tool, 5, 4, .35) + pencil(398 + 46 * off, y + 14 * off, 58), y=16))
+
+
+@graphic("parts_checklist", "Lista części", "paper", "once", length=1.4, tags="lista części zakupy zestaw odhaczyć montaż", ways=("Odhacza", "Czyści"), scale=.32, x=.27, y=.02)
+def parts_checklist(t):
+    plate = rect(40, 56, 420, 560, 22, "#B9793F") + rect(40, 594, 420, 22, 14, "#8E5828") + rect(66, 92, 368, 496, 6, "#FBF8F0") + rect(66, 562, 368, 26, 6, "#E3DDCF")
+    clamp_ = rect(166, 44, 168, 60, 12, MID) + rect(166, 44, 168, 18, 9, LIGHT) + rect(166, 90, 168, 14, 6, DARK) + path("M214 48Q214 18 250 18T286 48", None, DARK, 15)
+    def screw(x, y): return group(path("M-9 -18H9V28L0 44 -9 28Z", LIGHT) + "".join(line(-11, -6 + 12 * i, 11, -11 + 12 * i, DARK, 6) for i in range(4)) + path("M-25 -40H25L11 -18H-11Z", MID) + line(-8, -40, 8, -40, STEEL, 8), x, y, turn=38)
+    def nut(x, y): return poly(hexagon(x, y, 33), BRASS_DARK, BRASS_DARK, 6) + poly(hexagon(x - 2, y - 3, 29), BRASS) + circle(x, y, 15, STEEL) + circle(x + 1, y + 2, 11, "#FBF8F0")
+    def bearing(x, y): return circle(x, y, 38, DARK) + circle(x, y, 32, LIGHT) + circle(x, y, 24, DARK) + "".join(circle(*at(x, y, 22, 45 * i), 6.5, PALE) for i in range(8)) + circle(x, y, 14, LIGHT) + circle(x, y, 8, "#FBF8F0")
+    def coil(x, y): return "".join(path(f"M{x - 24} {y - 24 + 16 * i}L{x + 24} {y - 32 + 16 * i}", None, ORANGE if i % 2 else RUST, 11) for i in range(5)) + line(x - 24, y - 38, x + 24, y - 38, DARK, 9) + line(x - 24, y + 40, x + 24, y + 40, DARK, 9)
+    rows, body, tip = (166, 274, 382, 490), "", None
+    for i, (y, icon) in enumerate(zip(rows, (screw, nut, bearing, coil))):
+        q = seg(t, .08 + .21 * i, .2 + .21 * i)
+        body += icon(122, y) + rect(182, y - 22, (124, 104, 132, 96)[i], 15, 7, DARK) + rect(182, y + 8, (84, 116, 70, 104)[i], 13, 6, LIGHT) + rect(342, y - 30, 60, 60, 11, mix("#FFFFFF", "#DDF6E5", q), mix(MID, GREEN, q), 8)
+        body += path(open_line([(355, y), (370, y + 17), (370 + 40 * seg(q, .35, 1), y + 17 - 48 * seg(q, .35, 1))] if q > .35 else [(355, y), (355 + 15 * q / .35, y + 17 * q / .35)]), None, "#1F9A4C", 14) if q > 0 else ""
+        if i < 3: body += line(92, y + 54, 408, y + 54, "#E3DDCF", 5)
+    spots = [(.0, 440, 190)]
+    for i, y in enumerate(rows): spots += [(.08 + .21 * i, 355, y), (.122 + .21 * i, 370, y + 17), (.2 + .21 * i, 410, y - 31)]
+    spots.append((1, 440, 520))
+    for (a, x0, y0), (b, x1, y1) in zip(spots, spots[1:]):
+        if a <= t <= b: tip = (lerp(x0, x1, seg(t, a, b)), lerp(y0, y1, seg(t, a, b)))
+    return svg(560, 640, plate + body + clamp_ + group(pencil(0, 0, 32), *tip, scale=.62))
+
+
+@graphic("sewing_machine", "Maszyna do szycia", "objects", "loop", length=1.3, rest=.12, tags="maszyna szycie krawiectwo tkanina nić igła", scale=.34, x=.22, y=.06)
+def sewing_machine(t):
+    beat = .5 + .5 * cos(4 * pi * t)
+    needle, pitch = 34 * beat, 34
+    light, main, deep = "#7CC7BC", "#3E9C90", "#2A736A"
+    table = rect(24, 474, 592, 40, 10, WOOD) + rect(24, 474, 592, 13, 6, WOOD_LIGHT) + rect(24, 502, 592, 12, 6, WOOD_DARK)
+    base = rect(110, 410, 460, 66, 12, main) + rect(110, 446, 460, 30, 12, deep) + rect(110, 406, 460, 13, 6, light)
+    wheel = rect(560, 168, 42, 128, 12, STEEL) + clip(rect(560, 168, 42, 128, 12, "#000"), "".join(line(560, 232 + 64 * sin(a), 602, 232 + 64 * sin(a), MID, 2 + 8 * cos(a)) for i in range(10) for a in [2 * pi * (i + 4 * t) / 10] if cos(a) > .05)) + rect(546, 214, 18, 36, 4, LIGHT)
+    d = "M118 178Q118 146 150 146H520Q556 146 556 182V410H436V282Q436 254 408 254H226V318Q226 330 214 330H130Q118 330 118 318Z"
+    body = path(d, main) + clip(path(d, "#000"), rect(100, 146, 470, 20, 0, light) + path("M510 140H570V420H510Z", deep) + path("M226 236H436V262H226ZM196 250H232V340H196Z", deep, fill_opacity=.75)) + path("M240 206H400", None, "#F4D08A", 9) + "".join(circle(x, 206, 11, "#F4D08A") for x in (222, 418)) + circle(480, 216, 27, PALE) + circle(480, 216, 19, STEEL) + line(480, 216, 480, 202, WHITE, 6) + circle(480, 316, 16, PALE) + rect(136, 186, 13, 96, 6, "#FFF", fill_opacity=.35)
+    # the spool turns, the thread runs over the lever to the needle
+    spool = rect(376, 60, 9, 90, 3, LIGHT) + rect(346, 68, 70, 14, 5, WOOD_LIGHT) + rect(346, 134, 70, 14, 5, WOOD) + rect(352, 80, 58, 56, 5, RED) + "".join(line(352 + 58 * ((i + 3 * t) % 3) / 3, 82, 352 + 58 * ((i + 3 * t) % 3) / 3 - 8, 134, "#A9201A", 6) for i in range(3) if .3 < (i + 3 * t) % 3 < 2.8)
+    lever = 176 + 40 * (1 - beat)
+    thread = path(f"M352 104L262 128L104 {lever:.1f}L122 300L172 {346 + needle:.1f}", None, "#E0444C", 6)
+    guide = circle(262, 132, 8, LIGHT) + line(122, lever + 4, 100, lever, LIGHT, 11) + circle(103, lever, 8, LIGHT) + circle(122, 300, 7, LIGHT)
+    pin = rect(163, 318, 18, 24 + needle, 3, LIGHT) + path(f"M167 {338 + needle:.1f}H177L174 {402 + needle * .6:.1f}L172 {408 + needle * .6:.1f}L170 {402 + needle * .6:.1f}Z", PALE, MID, 3) + rect(158, 334 + needle * .9, 28, 13, 4, DARK)
+    foot = rect(196, 326, 12, 60, 3, MID) + path("M148 392Q150 384 162 384H208L214 400H150Z", LIGHT) + rect(148, 396, 66, 7, 3, MID)
+    cloth = "M36 500C34 440 60 402 110 402H420Q440 400 452 384Q470 392 462 418H112C92 420 84 450 90 500Q62 512 36 500Z"
+    walk_ = 2 * pitch * t
+    fabric = path(cloth, YELLOW) + path("M36 500C34 440 60 402 110 402L112 418C92 420 84 450 90 500Q62 512 36 500Z", "#F0AE00") + path("M452 384Q470 392 462 418H400Q440 410 452 384Z", "#D99A00")
+    route = [(172 - s, 410) if s < 60 else (112 - 46 * sin((s - 60) / 62 * pi / 2 if s < 122 else pi / 2), 410 + (48 * (1 - cos((s - 60) / 62 * pi / 2)) if s < 122 else 48 + s - 122)) for s in range(0, 164, 2)]
+    for i in range(6):
+        s0 = pitch * (i - 1) + walk_ % pitch
+        part = [route[k] for k in range(len(route)) if s0 + 6 <= 2 * k <= s0 + pitch - 9]
+        if len(part) > 1: fabric += path(open_line(part), None, RED, 8)
+    return svg(640, 540, table + wheel + spool + body + base + fabric + thread + guide + pin + foot)

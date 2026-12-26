@@ -52,6 +52,30 @@ final class PackTests: XCTestCase {
         }
     }
 
+    /// Grounds for words in ten looks: every look has every form, and the words have a place and a font.
+    func testNotesAndFramesAreComplete() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Packs")
+        let folder = FileManager.default.fileExists(atPath: root.path) ? root : URL(fileURLWithPath: "/home/user/kadr/Packs")
+        let archive = try ZipArchive(Data(contentsOf: folder.appendingPathComponent("notatki.kadrpack")))
+        let pack = try AssetPack.decode(XCTUnwrap(archive.contents(of: "pack.json")))
+        let fonts = Set(pack.fonts.map(\.name))
+        XCTAssertGreaterThanOrEqual(pack.graphics.count, 160)
+        XCTAssertGreaterThanOrEqual(Dictionary(grouping: pack.graphics.filter { $0.text != nil }, by: \.look).filter { $0.value.count >= 10 }.count, 10)
+        for graphic in pack.graphics {
+            XCTAssertEqual(graphic.category.flatMap(GraphicCategory.init)?.isPicture, false, graphic.id)
+            XCTAssertNotNil(try archive.contents(of: graphic.file), graphic.id)
+            guard let text = graphic.text else { continue }
+            XCTAssertTrue(fonts.contains(text.style.fontID), graphic.id)
+            XCTAssertLessThanOrEqual(text.area.x + text.area.width, 1, graphic.id)
+            XCTAssertLessThanOrEqual(text.area.y + text.area.height, 1, graphic.id)
+            XCTAssertFalse(text.sample.isEmpty)
+        }
+        let everyday = GraphicItem.all(in: [pack], shelf: .everyday)
+        XCTAssertEqual(everyday.count, pack.graphics.count)
+        XCTAssertTrue(GraphicItem.all(in: [pack], shelf: .pictures).isEmpty)
+        XCTAssertEqual(GraphicItem.all(in: [pack], shelf: .everyday, look: "szkło").count, 10)
+    }
+
     func testThemedPacksAreComplete() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Packs")
         let folder = FileManager.default.fileExists(atPath: root.path) ? root : URL(fileURLWithPath: "/home/user/kadr/Packs")

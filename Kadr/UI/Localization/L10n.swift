@@ -354,8 +354,6 @@ enum L {
         static func lookGiven(_ count: Int) -> String { tr("again.lookGiven", "Zmieniono elementy: %ld", count) }
         static var nothingHere: String { tr("again.nothingHere", "W miejscu czerwonej linii nie ma grafik ani tytułów.") }
         static var fileGone: String { tr("again.fileGone", "Plik skopiowanego elementu został usunięty. Skopiuj go jeszcze raz z filmu, w którym jest.") }
-        static var library: String { tr("again.library", "Biblioteka") }
-        static func used(_ count: Int) -> String { tr("again.used", "W tym filmie (%ld)", count) }
         static var usedHint: String { tr("again.usedHint", "Gotowe elementy z Twoimi kolorami i animacją. Dotknij, a kopia pojawi się w miejscu czerwonej linii.") }
         static var usedNone: String { tr("again.usedNone", "Dodaj grafikę albo tytuł i ustaw je po swojemu. Potem wstawisz je stąd jednym dotknięciem.") }
         static var usedGraphics: String { tr("again.usedGraphics", "Grafiki i nakładki") }
@@ -366,6 +364,12 @@ enum L {
         static func times(_ count: Int) -> String { tr("again.times", "%ld×", count) }
     }
 
+    enum Plates {
+        static var sample: String { tr("plates.sample", "Twój tekst") }
+        static var write: String { tr("plates.write", "Napisz na tym") }
+        static var hint: String { tr("plates.hint", "Litery same dopasowują się do kartki i ruszają się razem z nią. Inny wygląd: przytrzymaj kartę w „Grafikach” i wybierz „Zamień zaznaczoną grafikę”. Tekst zostanie.") }
+    }
+
     enum Graphics {
         static var all: String { tr("graphics.all", "Wszystkie") }
         static var none: String { tr("graphics.none", "Nie ma tu takich grafik. Zmień paczkę albo wyłącz „Ruchome”.") }
@@ -374,6 +378,15 @@ enum L {
         static func ofPack(_ count: Int) -> String { tr("graphics.ofPack", "Grafiki z tej paczki (%ld)", count) }
         static var pack: String { tr("graphics.pack", "Paczka") }
         static var allPacks: String { tr("graphics.allPacks", "Każda paczka") }
+        static var look: String { tr("graphics.look", "Styl") }
+        static var allLooks: String { tr("graphics.allLooks", "Każdy styl") }
+        static func shelf(_ shelf: GraphicShelf, used: Int) -> String {
+            switch shelf {
+            case .everyday: tr("graphics.everyday", "Na co dzień")
+            case .pictures: tr("graphics.pictures", "Obrazki")
+            case .used: used == 0 ? tr("graphics.used", "W filmie") : tr("graphics.usedCount", "W filmie (%ld)", used)
+            }
+        }
         static var moving: String { tr("graphics.moving", "Ruchome") }
         static var moves: String { tr("graphics.moves", "Ma własną animację") }
         static var add: String { tr("graphics.add", "Dodaj do filmu") }
@@ -393,11 +406,18 @@ enum L {
         }
         static func category(_ category: GraphicCategory) -> String {
             switch category {
+            case .cards: tr("graphics.cards", "Karty z tekstem")
             case .arrows: tr("graphics.arrows", "Strzałki i linie")
-            case .marks: tr("graphics.marks", "Ramki i zaznaczenia")
+            case .notes: tr("graphics.notes", "Karteczki")
+            case .tags: tr("graphics.tags", "Paski i plakietki")
+            case .bubbles: tr("graphics.bubbles", "Dymki")
+            case .shapes: tr("graphics.shapes", "Kształty")
+            case .frames: tr("graphics.frames", "Ramki")
+            case .marks: tr("graphics.highlights", "Zaznaczenia i linie")
             case .numbers: tr("graphics.numbers", "Liczby i znaki")
-            case .labels: tr("graphics.labels", "Dymki i podpisy")
-            case .time: tr("graphics.time", "Postęp i czas")
+            case .charts: tr("graphics.charts", "Schematy i postęp")
+            case .cinema: tr("graphics.cinema", "Kino")
+            case .time: tr("graphics.time", "Czas i zegary")
             case .paper: tr("graphics.paper", "Kartki i papier")
             case .screens: tr("graphics.screens", "Ekrany i sprzęt")
             case .objects: tr("graphics.objects", "Przedmioty")
@@ -582,6 +602,13 @@ enum L {
         static var mine: String { tr("colors.mine", "Moje kolory") }
         static var keep: String { tr("colors.keep", "Zapamiętaj albo usuń ten kolor") }
         static var match: String { tr("colors.match", "Dopasuj do filmu") }
+        static var matchAll: String { tr("colors.matchAll", "Dopasuj wszystkie grafiki do filmu") }
+        static var transparent: String { tr("colors.transparent", "Ta grafika jest półprzezroczysta, więc pasuje do filmu") }
+        static var matched: String { tr("colors.matched", "Grafiki i tytuły mają kolory filmu") }
+        static var each: String { tr("colors.each", "Dotknij koloru grafiki, a potem wybierz nowy.") }
+        static var chosen: String { tr("colors.chosen", "Zaznaczony kolor") }
+        static var one: String { tr("colors.one", "Jeden kolor dla całości") }
+        static var original: String { tr("colors.original", "Przywróć kolory oryginału") }
         static var auto: String { tr("colors.auto", "Dopasuj kolory nowych elementów do filmu") }
         static var none: String { tr("colors.none", "Najpierw dodaj film, z którego mam wziąć kolory.") }
     }

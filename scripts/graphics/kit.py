@@ -19,7 +19,21 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-CATEGORIES = ("arrows", "marks", "numbers", "labels", "time", "paper", "screens", "objects", "music", "nature", "travel", "people", "holidays")
+# First what is used every day, then pictures of a subject. "labels" only waits for its place in PLACES.
+CATEGORIES = ("cards", "notes", "tags", "bubbles", "shapes", "frames", "arrows", "marks", "numbers", "charts", "cinema",
+              "time", "paper", "screens", "objects", "people", "music", "nature", "travel", "holidays", "labels")
+# Drawings whose place in the app differs from the group in which they were made
+PLACES = {place: words.split() for place, words in {
+    "cards": "definition_card quote_card",
+    "tags": "place_label topic_tag source_tag parts_tag chapter_card verse_reference strip tape callout callout_orange plate plate_navy plate_white plate_black plate_wine plate_orange plate_red timestamp_chip masking_tape_label hazard",
+    "bubbles": "bubble bubble_yellow question_answer typing_dots bubble_thought bubble_clash bubble_stack chat_answer",
+    "shapes": "burst burst_red burst_yellow",
+    "frames": "negative_frame medium_format_frame deckle_frame slide_mount album_corners contact_sheet gate_weave_frame split_talk_frame portrait_round illuminated_corners phone_frame monitor_frame blueprint_frame frame corners split split_yellow",
+    "marks": "quote quote_white", "numbers": "rating_stars",
+    "charts": "venn_circles mind_map flow_blocks percent_ring poll_result growth_bars bar_chart line_chart pie_chart chart_falling time_axis progress loading countdown_321 counter_rolling",
+    "cinema": "analog_viewfinder light_leak film_burn film_dust hair_in_gate oval_vignette vhs_overlay film_leader_count film_countdown halftone_dots spotlight rays speed_lines",
+    "objects": "question_mark exclamation_mark comic_blast curtain_reveal crack_glass spreading_crack flower_seventies rainbow_arc price_tag_cut film_box_label bulb_sign ticket_stub open_neon",
+    "nature": "frost_growth snowy_ledge", "travel": "boarding_pass signpost binoculars_view", "holidays": "gift_tag star star_white", "screens": "key_cap pixel_grid"}.items()}
 # Size of moving pictures: enough for a third of a 1080p film; those over the whole film are soft anyway
 AREA, FULL_AREA, COLORS = 480 * 480, 720 * 405, 96
 RATE = {"once": 25, "loop": 18, "backForth": 18, "whole": 12}
@@ -138,7 +152,9 @@ class Drawing:
         return [i / (self.count if self.play == "loop" else self.count - 1) for i in range(self.count)]
 
     def entry(self) -> dict:
-        entry = {"id": self.id, "name": self.name, "file": f"graphics/{self.id}.png", "category": self.category, "tags": self.tags, "isColorful": True, "animation": {"entrance": "pop", "loop": "none", "exit": "fade", "length": 0.4, "strength": 1}, **self.more}
+        category = next((place for place, ids in PLACES.items() if self.id in ids), self.category)
+        assert category != "labels", self.id
+        entry = {"id": self.id, "name": self.name, "file": f"graphics/{self.id}.png", "category": category, "tags": self.tags, "isColorful": True, "animation": {"entrance": "pop", "loop": "none", "exit": "fade", "length": 0.4, "strength": 1}, **self.more}
         if self.play:
             entry["object"] = {"count": self.count, "rate": RATE[self.play], "play": self.play, "rest": round(self.rest, 3), **({"ways": list(self.ways)} if self.ways else {})}
         return entry

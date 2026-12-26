@@ -142,23 +142,91 @@ struct ElementAnimationSection: View {
     }
 }
 
+/// Every drawing and title of the film at once
+struct MatchEverythingButton: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        Button { Task { await state.matchEverything() } } label: { Label(L.Colors.matchAll, systemImage: "paintpalette").frame(maxWidth: .infinity) }
+            .buttonStyle(.studio).disabled(state.document.clips.isEmpty)
+    }
+}
+
 struct ElementColorSection: View {
     let clip: OverlayClip
     @Environment(AppState.self) private var state
+    /// Colours as drawn
+    @State private var drawn: [RGBAColor] = []
+    /// Which of them is being changed
+    @State private var chosen = 0
 
     private var tint: Binding<RGBAColor> {
         Binding(get: { clip.tint ?? .amber }, set: { value in state.edit("\(clip.id)-tint") { $0.overlays.update(clip.id) { $0.tint = value } } })
     }
 
+    private var shown: [RGBAColor] { clip.colors?.to ?? drawn }
+
+    private var single: Binding<RGBAColor> {
+        let index = min(chosen, max(0, shown.count - 1))
+        return Binding(get: { shown.indices.contains(index) ? shown[index] : .white }, set: { value in
+            var colors = clip.colors ?? ElementColors(drawn)
+            guard colors.to.indices.contains(index), colors.to[index] != value else { return }
+            colors.to[index] = value
+            let fresh = colors
+            state.edit("\(clip.id)-color-\(index)") { $0.overlays.update(clip.id) { ($0.colors, $0.tint) = (fresh, nil) } }
+        })
+    }
+
     var body: some View {
         InspectorSection(title: L.Colors.title) {
             MatchFilmButton()
-            FilmSwatches(color: tint)
-            ToggleRow(title: L.Colors.own, isOn: Binding(get: { clip.tint != nil }, set: { isOn in
-                state.edit { $0.overlays.update(clip.id) { $0.tint = isOn ? .amber : nil } }
-            }))
-            if clip.tint != nil { ColorRow(title: L.Colors.title, color: tint) }
+            if shown.count > 1 {
+                if clip.tint == nil {
+                    Text(L.Colors.each).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
+                    parts
+                    FilmSwatches(color: single)
+                    ColorRow(title: L.Colors.chosen, color: single)
+                } else {
+                    FilmSwatches(color: tint)
+                    ColorRow(title: L.Colors.title, color: tint)
+                }
+                oneColor(L.Colors.one)
+            } else {
+                FilmSwatches(color: tint)
+                oneColor(L.Colors.own)
+                if clip.tint != nil { ColorRow(title: L.Colors.title, color: tint) }
+            }
+            if clip.tint != nil || clip.colors != nil {
+                Button { state.edit { $0.overlays.update(clip.id) { ($0.colors, $0.tint) = (nil, nil) } } } label: { Label(L.Colors.original, systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity) }.buttonStyle(.studio)
+            }
+            MatchEverythingButton()
             SaveTemplateButton(suggestion: state.document.media[clip.mediaID]?.title ?? "") { state.saveTemplate(clip, named: $0) }
+        }
+        .task(id: clip.mediaID) {
+            chosen = 0
+            drawn = await state.colors(of: clip)
+        }
+    }
+
+    private func oneColor(_ title: String) -> some View {
+        ToggleRow(title: title, isOn: Binding(get: { clip.tint != nil }, set: { isOn in
+            state.edit { $0.overlays.update(clip.id) { $0.tint = isOn ? .amber : nil } }
+        }))
+    }
+
+    /// The colours of the drawing; a tap picks the one to change.
+    private var parts: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 0)], alignment: .leading, spacing: 0) {
+            ForEach(shown.indices, id: \.self) { index in
+                Button { chosen = index } label: {
+                    RoundedRectangle(cornerRadius: 6).fill(Color(shown[index])).frame(width: 36, height: 36)
+                        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(index == chosen ? StudioTheme.accent : StudioTheme.separator, lineWidth: index == chosen ? 3 : 1) }
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(L.Colors.chosen): \(L.Colors.name(shown[index]))")
+                .accessibilityAddTraits(index == chosen ? .isSelected : [])
+            }
         }
     }
 }

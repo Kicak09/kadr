@@ -125,12 +125,23 @@ private struct SelectionInspector: View {
             }
         case .overlay(let id):
             if let overlay = state.document.overlays.first(where: { $0.id == id }) {
+                if let words = state.document.words(on: id) {
+                    InspectorSection(title: L.Timeline.titleText) { TitleField(text: bind(\.titles, words, \.text)) }
+                } else if overlay.isGraphic == true, state.document.media[overlay.mediaID]?.kind == .image {
+                    Button { state.writeOn(id) } label: { Label(L.Plates.write, systemImage: "character.cursor.ibeam").frame(maxWidth: .infinity) }.buttonStyle(.studio).padding(.horizontal, 12).padding(.bottom, 8)
+                }
                 self.overlay(overlay)
                 if overlay.isInsert { InsertColorSection(clip: overlay) }
                 CutoutSection(cutout: bind(\.overlays, overlay, \.cutout), mediaID: overlay.mediaID)
             }
         case .title(let id):
-            if let title = state.document.titles.first(where: { $0.id == id }) { self.title(title) }
+            if let title = state.document.titles.first(where: { $0.id == id }) {
+                self.title(title)
+                if let card = state.document.card(below: id) {
+                    ElementColorSection(clip: card)
+                    ElementAnimationSection(clip: card)
+                }
+            }
         case .audio(let id):
             if let audio = state.document.audioClips.first(where: { $0.id == id }) {
                 self.audio(audio)
@@ -214,8 +225,8 @@ private struct SelectionInspector: View {
 
     @ViewBuilder private func title(_ title: TitleClip) -> some View {
         InspectorSection(title: L.Timeline.titleText) {
-            TextField(L.Timeline.titleText, text: bind(\.titles, title, \.text), axis: .vertical)
-                .font(StudioTheme.ui(13)).padding(8).background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+            TitleField(text: bind(\.titles, title, \.text))
+            if title.plate != nil { Text(L.Plates.hint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
             if !title.text.contains(where: \.isNewline) { Text(L.Captions.returnHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
             ParameterSlider(title: L.Timeline.duration, value: bind(\.titles, title, \.duration), range: 0.5...max(12, title.duration), format: ParameterSlider.seconds)
             ToggleRow(title: L.Timeline.isChapter, isOn: Binding(get: { title.isChapter == true }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.isChapter = isOn ? true : nil } } }))
@@ -233,14 +244,14 @@ private struct SelectionInspector: View {
                 }
                 ParameterSlider(title: L.Captions.lineDelay, value: Binding(get: { title.style.lineDelay ?? 0 }, set: { delay in state.edit("lines-\(title.id)") { $0.titles.update(title.id) { $0.style.lineDelay = delay > 0.04 ? delay : nil } } }), range: 0...3, neutral: 0, format: ParameterSlider.seconds)
             }
-            ToggleRow(title: L.Timeline.titleBehind, isOn: Binding(
+            if title.plate == nil { ToggleRow(title: L.Timeline.titleBehind, isOn: Binding(
                 get: { title.style.animation == .behindSpeakerChapter },
-                set: { isBehind in state.edit { $0.titles.update(title.id) { $0.style.animation = isBehind ? .behindSpeakerChapter : .fadeLift } } }))
-            ToggleRow(title: L.Captions.leader, isOn: Binding(get: { title.style.leader != nil }, set: { isOn in state.edit { document in
+                set: { isBehind in state.edit { $0.titles.update(title.id) { $0.style.animation = isBehind ? .behindSpeakerChapter : .fadeLift } } })) }
+            if title.plate == nil { ToggleRow(title: L.Captions.leader, isOn: Binding(get: { title.style.leader != nil }, set: { isOn in state.edit { document in
                 var leader = CalloutLeader()
                 leader.fit(document.aspect)
                 document.titles.update(title.id) { $0.style.leader = isOn ? leader : nil }
-            }; state.playElement(from: title.start) }))
+            }; state.playElement(from: title.start) })) }
             if title.style.leader != nil { Text(L.Captions.leaderHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
         }
         InspectorSection(title: L.Animation.title) {
@@ -272,6 +283,15 @@ private struct SelectionInspector: View {
         return Binding(get: { direct.wrappedValue }, set: { value in
             state.edit("\(audio.id)-\(String(describing: path))") { $0.audioClips.update(audio.id) { $0[keyPath: path] = value; $0.isAutomatic = false } }
         })
+    }
+}
+
+private struct TitleField: View {
+    @Binding var text: String
+
+    var body: some View {
+        TextField(L.Timeline.titleText, text: $text, axis: .vertical)
+            .font(StudioTheme.ui(13)).padding(8).background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
     }
 }
 

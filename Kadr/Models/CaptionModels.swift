@@ -258,6 +258,8 @@ struct TitleClip: Codable, Sendable, Equatable, Identifiable {
     var motionLength: Double?
     /// Number of its place in that template
     var templatePlace: Int?
+    /// The drawing on which it is written
+    var plate: TextPlate?
 
     /// A title behaves like a cue whose words appear at once.
     var cue: CaptionCue {

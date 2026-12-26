@@ -124,14 +124,17 @@ extension AppState {
             clip.duration = isWhole ? self.edl.duration : min(clip.duration, max(self.edl.duration - start, 1))
             clip.keepClear(of: self.document.aspect, item)
             let added = clip
+            let words = graphic.text?.title(on: added)
             self.edit { document in
                 document.media[item.id] = item
                 document.overlays.append(added)
+                if let words { document.titles.append(words) }
             }
-            self.selection = .overlay(added.id)
+            // The words of a card are written next.
+            self.selection = words.map { .title($0.id) } ?? .overlay(added.id)
             self.noteGraphic(GraphicItem(graphic: graphic, pack: pack).id)
             self.show(added)
-            if self.matchesFilm, graphic.isColorful != true, graphic.template == nil { await self.match(.overlay(added.id)) }
+            if self.matchesFilm, graphic.template == nil { await self.match(.overlay(added.id)) }
         }
     }
 

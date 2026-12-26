@@ -591,6 +591,17 @@ final class RenderPipeline {
             opacity: Float(pose.opacity * placement.opacity), axis: SIMD2(Float(cos(angle)), Float(sin(angle))),
             isScreen: clip.blend == .screen ? 1 : 0, reveal: pose.reveal.rawValue, tint: tint(of: overlay), drawn: Float(pose.drawn), smear: smear)
         encoder.setBytes(&uniforms, length: MemoryLayout<KadrOverlayUniforms>.stride, index: 0)
+        // Count, then the colours as drawn, then their shifts
+        var swaps = [SIMD4<Float>](repeating: .zero, count: 1 + 2 * ElementColors.limit)
+        if clip.tint == nil, let colors = clip.colors, !colors.isPlain {
+            let shifts = colors.shifts.prefix(ElementColors.limit)
+            swaps[0].x = Float(shifts.count)
+            for (index, shift) in shifts.enumerated() {
+                swaps[1 + index] = SIMD4(Float(shift.from.l), Float(shift.from.a), Float(shift.from.b), 0)
+                swaps[1 + ElementColors.limit + index] = SIMD4(Float(shift.by.l), Float(shift.by.a), Float(shift.by.b), 0)
+            }
+        }
+        encoder.setBytes(&swaps, length: MemoryLayout<SIMD4<Float>>.stride * swaps.count, index: 1)
         let result = try makeTexture(image.width, image.height)
         dispatch(.compositeOverlay, [image, graded, result], size: result, encoder: encoder)
         return result

@@ -10,6 +10,7 @@ struct UsedElementsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 Text(graphics.isEmpty && titles.isEmpty ? L.Again.usedNone : L.Again.usedHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
+                if !graphics.isEmpty || !titles.isEmpty { MatchEverythingButton() }
                 if !graphics.isEmpty {
                     header(L.Again.usedGraphics)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 6)], spacing: 6) { ForEach(graphics) { UsedOverlayCard(element: $0) } }
@@ -38,7 +39,7 @@ private struct UsedOverlayCard: View {
             Button { state.put(element.elements, at: [state.preview.currentTime]) } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Color(hex: 0x4C5055)
-                        .overlay { ElementPicture(clip: clip, item: item, maximumSize: 220).padding(8) }
+                        .overlay { ElementPicture(clip: clip, item: item, maximumSize: 220, words: element.words).padding(8) }
                         .overlay(alignment: .topTrailing) { UsedCount(count: element.count) }
                         .aspectRatio(1.2, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: StudioTheme.radius))
@@ -54,7 +55,7 @@ private struct UsedOverlayCard: View {
                 UsedActions(element: element)
                 if item.kind == .image { Button(L.Again.save, systemImage: "square.and.arrow.down") { state.saveTemplate(clip, named: element.name) } }
             } preview: {
-                ElementPicture(clip: clip, item: item, maximumSize: 420, repeats: true).padding(24).frame(width: 300, height: 300).background(Color(hex: 0x4C5055))
+                ElementPicture(clip: clip, item: item, maximumSize: 420, repeats: true, words: element.words).padding(24).frame(width: 300, height: 300).background(Color(hex: 0x4C5055))
             }
         }
     }
@@ -112,6 +113,7 @@ struct ElementPicture: View {
     let item: MediaItem
     let maximumSize: Int
     var repeats = false
+    var words: PlateText?
     @Environment(\.accessibilityReduceMotion) private var isCalm
     /// When the entrance began; `nil` = at rest
     @State private var began: Date?
@@ -143,7 +145,7 @@ struct ElementPicture: View {
 
     private var picture: some View {
         DrawingPicture(url: AppFolders.media.appendingPathComponent(item.fileName), motion: clip.object?.isOn == false ? nil : clip.object, maximumSize: maximumSize, repeats: repeats,
-                       tint: clip.tint, crop: clip.crop, videoTime: item.kind == .video ? clip.sourceStart + 0.3 : nil, corners: clip.isInsert ? clip.frame.cornerRadius : 0, hasBorder: clip.isInsert && clip.frame.hasBorder)
+                       tint: clip.tint, colors: clip.colors, crop: clip.crop, videoTime: item.kind == .video ? clip.sourceStart + 0.3 : nil, corners: clip.isInsert ? clip.frame.cornerRadius : 0, hasBorder: clip.isInsert && clip.frame.hasBorder, words: words)
             .rotation3DEffect(.degrees(clip.isMirrored == true ? 180 : 0), axis: (x: 0, y: 1, z: 0))
     }
 

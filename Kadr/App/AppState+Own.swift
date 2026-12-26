@@ -23,13 +23,14 @@ extension AppState {
 
     func saveTemplate(_ clip: OverlayClip, named name: String) {
         guard let item = document.media[clip.mediaID], item.kind == .image else { return }
+        let words = document.words(on: clip.id).flatMap { title in title.plate.map { PlateText(area: $0.area, sample: title.text, style: title.style, followsTint: $0.followsTint) } }
         save { pack in
             let source = AppFolders.media.appendingPathComponent(item.fileName)
             let file = "graphics/\(UUID().uuidString.lowercased()).\(source.pathExtension)"
             try FileManager.default.copyItem(at: source, to: PackLibrary.effectURL(file, of: pack))
             for old in pack.graphics where old.name == name { try? FileManager.default.removeItem(at: PackLibrary.effectURL(old.file, of: pack)) }
             pack.graphics.removeAll { $0.name == name }
-            pack.graphics.insert(AssetPack.Graphic(id: UUID().uuidString.lowercased(), name: name, file: file, isWholeFilm: clip.fillsFilm, template: clip), at: 0)
+            pack.graphics.insert(AssetPack.Graphic(id: UUID().uuidString.lowercased(), name: name, file: file, isWholeFilm: clip.fillsFilm, template: clip, text: words), at: 0)
         }
     }
 

@@ -15,6 +15,17 @@ enum FilmPalette {
         let step = max(1, pixels.count / 6000)
         let samples = stride(from: 0, to: pixels.count, by: step).map { lab(linear: SIMD3<Double>(pixels[$0])) }
         guard samples.count >= 8 else { return [] }
+        let (centers, counts) = groups(of: samples)
+        func score(_ index: Int) -> Double { (Double(counts[index]) / Double(samples.count)).squareRoot() * (0.03 + centers[index].chroma) }
+        var chosen: [Lab] = []
+        for index in centers.indices.sorted(by: { score($0) > score($1) }) where Double(counts[index]) > 0.004 * Double(samples.count) {
+            if chosen.count < 6, chosen.allSatisfy({ $0.distance(centers[index]) > 0.07 }) { chosen.append(centers[index]) }
+        }
+        return chosen.map(color)
+    }
+
+    /// Colours that belong together, with their number of samples
+    static func groups(of samples: [Lab]) -> (centers: [Lab], counts: [Int]) {
         // Farthest point seeding finds small but strong colours, and always the same ones.
         var centers = [mean(samples)]
         while centers.count < 9, let next = samples.max(by: { nearest($0, centers).distance < nearest($1, centers).distance }), nearest(next, centers).distance > 0.05 { centers.append(next) }
@@ -32,12 +43,7 @@ enum FilmPalette {
                 centers[index] = Lab(l: sums[index].l / n, a: sums[index].a / n, b: sums[index].b / n)
             }
         }
-        func score(_ index: Int) -> Double { (Double(counts[index]) / Double(samples.count)).squareRoot() * (0.03 + centers[index].chroma) }
-        var chosen: [Lab] = []
-        for index in centers.indices.sorted(by: { score($0) > score($1) }) where Double(counts[index]) > 0.004 * Double(samples.count) {
-            if chosen.count < 6, chosen.allSatisfy({ $0.distance(centers[index]) > 0.07 }) { chosen.append(centers[index]) }
-        }
-        return chosen.map(color)
+        return (centers, counts)
     }
 
     /// The strongest colour of the film, moved so far towards light or dark that it stands out from the background.
@@ -106,7 +112,7 @@ enum FilmPalette {
                    b: 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
     }
 
-    private static func color(_ c: Lab) -> RGBAColor {
+    static func color(_ c: Lab) -> RGBAColor {
         let l = pow(c.l + 0.3963377774 * c.a + 0.2158037573 * c.b, 3)
         let m = pow(c.l - 0.1055613458 * c.a - 0.0638541728 * c.b, 3)
         let s = pow(c.l - 0.0894841775 * c.a - 1.2914855480 * c.b, 3)

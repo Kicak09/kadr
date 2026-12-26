@@ -326,6 +326,8 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var object: ObjectMotion?
     /// One colour for the whole shape; light and dark parts stay. `nil` = as drawn
     var tint: RGBAColor?
+    /// Every colour of the drawing by itself; `nil` = as drawn. `tint` goes before.
+    var colors: ElementColors?
     /// A drawing from a pack, not a photo or film of the user
     var isGraphic: Bool? = false
     /// Placed by a film template; the next one replaces it.

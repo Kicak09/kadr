@@ -55,7 +55,8 @@ extension AppState {
         guard let first = added.first else { return }
         guard times.count == 1 else { selection = nil; say(L.Again.pastedMany(times.count)); return }
         if let clip = document.overlays.first(where: { $0.id == first }) {
-            selection = added.count == 1 ? .overlay(first) : nil
+            let words = document.words(on: first)
+            selection = added.count == (words == nil ? 1 : 2) ? words.map { .title($0.id) } ?? .overlay(first) : nil
             show(clip)
         } else if let title = document.titles.first(where: { $0.id == first }) {
             selection = added.count == 1 ? .title(first) : nil
@@ -86,17 +87,17 @@ extension AppState {
 
     func pasteLook() {
         guard let clipboard, let id = selectedElementID else { return }
-        edit { $0.giveLook(of: clipboard, to: [id]) }
+        edit { $0.giveLook(of: clipboard, to: $0.withPartners([id])) }
     }
 
     /// All copies of a drawing, or all titles, look like the chosen one; new titles as well.
     func giveLookToAlike() {
         guard let id = selectedElementID else { return }
-        let others = document.alike(id)
+        let others = document.withPartners(document.alike(id))
         var changed = 0
         edit { document in
             changed = document.giveLook(of: document.elements([id]), to: others)
-            if let title = document.titles.first(where: { $0.id == id }) { document.titleStyle = title.style }
+            if let title = document.titles.first(where: { $0.id == id }), title.plate == nil { document.titleStyle = title.style }
         }
         say(L.Again.lookGiven(changed))
     }
@@ -107,14 +108,23 @@ extension AppState {
             var item = try MediaImporter.loadPicture(PackLibrary.effectURL(graphic.file, of: pack))
             item.title = "\(graphic.name) (\(pack.name))"
             let new = item
+            let hadColors = document.overlays.first { $0.id == id }?.colors != nil
             edit { document in
                 document.media[new.id] = new
                 document.overlays.update(id) { clip in
-                    (clip.mediaID, clip.crop) = (new.id, nil)
+                    (clip.mediaID, clip.crop, clip.colors) = (new.id, nil, nil)
                     clip.object = graphic.object ?? graphic.template?.object
                 }
+                // Another card for the same words
+                guard let text = graphic.text, let card = document.overlays.first(where: { $0.id == id }) else { return }
+                var fresh = text.title(on: card)
+                if let index = document.titles.firstIndex(where: { $0.plate?.overlay == id }) {
+                    (fresh.id, fresh.text) = (document.titles[index].id, document.titles[index].text)
+                    document.titles[index] = fresh
+                } else { document.titles.append(fresh) }
             }
             if let clip = document.overlays.first(where: { $0.id == id }) { show(clip) }
+            if hadColors { Task { await match(.overlay(id)) } }
         } catch { message = error.localizedDescription }
     }
 

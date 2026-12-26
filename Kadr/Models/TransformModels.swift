@@ -155,6 +155,14 @@ struct TransformTrack: Codable, Sendable, Equatable {
         for index in keys.indices { keys[index].time = fits ? times[index] : keys[index].time * factor }
     }
 
+    /// The same movement of another point
+    func mapped(_ change: (FrameTransform) -> FrameTransform) -> TransformTrack {
+        var track = self
+        track.base = change(base)
+        for index in track.keys.indices { track.keys[index].value = change(keys[index].value) }
+        return track
+    }
+
     mutating func shiftKeys(by seconds: Double) { for index in keys.indices { keys[index].time += seconds } }
 }
 

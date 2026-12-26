@@ -50,11 +50,40 @@ static float roundedBox(float2 p, float2 halfSize, float radius) {
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
 }
 
+static float3 labFromLinear(float3 c) {
+    float3 cone = float3(dot(c, float3(0.4122214708, 0.5363325363, 0.0514459929)), dot(c, float3(0.2119034982, 0.6806995451, 0.1073969566)), dot(c, float3(0.0883024619, 0.2817188376, 0.6299787005)));
+    cone = pow(max(cone, 0.0), 1.0 / 3.0);
+    return float3(dot(cone, float3(0.2104542553, 0.7936177850, -0.0040720468)), dot(cone, float3(1.9779984951, -2.4285922050, 0.4505937099)), dot(cone, float3(0.0259040371, 0.7827717662, -0.8086757660)));
+}
+
+static float3 linearFromLab(float3 lab) {
+    float3 cone = float3(lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z, lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z, lab.x - 0.0894841775 * lab.y - 1.2914855480 * lab.z);
+    cone = cone * cone * cone;
+    return saturate(float3(dot(cone, float3(4.0767416621, -3.3077115913, 0.2309699292)), dot(cone, float3(-1.2684380046, 2.6097574011, -0.3413193965)), dot(cone, float3(-0.0041960863, -0.7034186147, 1.7076147010))));
+}
+
+/// Every main colour of a drawing takes its shades along to its new place; the same rule as `ElementColors.apply`.
+static float3 recoloured(float3 color, constant float4 *swaps) {
+    float3 lab = labFromLinear(color);
+    float sum = 0.002;
+    float3 shift = 0.0;
+    for (int i = 0; i < int(swaps[0].x); i++) {
+        float3 away = lab - swaps[1 + i].xyz;
+        float weight = exp(-dot(away * away, float3(0.5, 4.0, 4.0)) / 0.02);
+        sum += weight;
+        shift += weight * swaps[9 + i].xyz;
+    }
+    lab += shift / sum;
+    lab.x = saturate(lab.x);
+    return linearFromLab(lab);
+}
+
 /// Screenshot, photo, PiP or split-screen half: rounded SDF frame, layered soft shadow, optional hairline.
 kernel void compositeOverlay(texture2d<float, access::read> base [[texture(0)]],
                              texture2d<float, access::sample> content [[texture(1)]],
                              texture2d<float, access::write> output [[texture(2)]],
                              constant KadrOverlayUniforms &u [[buffer(0)]],
+                             constant float4 *swaps [[buffer(1)]],
                              uint2 gid [[thread_position_in_grid]]) {
     float3 color = base.read(gid).rgb;
     float2 pixel = float2(gid) + 0.5;
@@ -110,6 +139,8 @@ kernel void compositeOverlay(texture2d<float, access::read> base [[texture(0)]],
             float3 tint = linearToSrgb(u.tint.rgb);
             float3 toned = light <= u.tint.w ? tint * (light / u.tint.w) : mix(tint, float3(1.0), (light - u.tint.w) / max(1.0 - u.tint.w, 0.01));
             texel.rgb = srgbToLinear(toned) * texel.a;
+        } else if (swaps[0].x > 0.0 && texel.a > 0.001) {
+            texel.rgb = recoloured(saturate(texel.rgb / texel.a), swaps) * texel.a;
         }
         float alpha = texel.a * coverage * u.opacity;
         if (u.isScreen != 0) {

@@ -59,16 +59,18 @@ Na osi czasu palec przewija 1:1, a Apple Pencil cztery razy wolniej, klatka po k
 
 ## Paczki
 
-Paczka (`.kadrpack`) dodaje naraz szablony filmów, napisy, animowane grafiki, filtry, style, czcionki, efekty i dźwięki. Dziesięć gotowych ([lista](Packs/README.md)) jest już w aplikacji. Nową paczkę wgrasz w Kadrze: **Paczki → Wgraj paczkę .kadrpack** (można kilka naraz).
+Paczka (`.kadrpack`) dodaje naraz szablony filmów, napisy, animowane grafiki, filtry, style, czcionki, efekty i dźwięki. Jedenaście gotowych ([lista](Packs/README.md)) jest już w aplikacji. Nową paczkę wgrasz w Kadrze: **Paczki → Wgraj paczkę .kadrpack** (można kilka naraz).
 
 - **Szablon filmu** ma miejsca na ujęcia, napisy, grafiki, przejścia, styl i proporcje. Tworzy nowy film z wybranych nagrań albo nakłada się na otwarty.
 - **Własne szablony:** cały film, napis, grafikę i wygląd obrazu można zapisać. Trafiają do paczki „Moje”, którą można wysłać jako plik.
-- **Grafiki** mają własną zakładkę: ponad 550 rysunków ze wszystkich paczek naraz, w 13 grupach, z filtrem „Ruchome” i wyborem paczki. Dotknięcie wstawia, przytrzymanie pokazuje podgląd w ruchu.
+- **Grafiki na co dzień**: karty, karteczki, plakietki, dymki, kształty, ramki, strzałki, zaznaczenia i kinowe przyciemnienia. Filtr „Styl” pokazuje te, które do siebie pasują: czysta biel, papier, szkło, rysunek ręczny, pastele, granat i złoto i inne.
+- **Tekst na karcie**: po dodaniu karty od razu piszesz. Litery same dopasowują się do miejsca i ruszają się razem z kartą. „Zamień zaznaczoną grafikę” zmienia wygląd, a tekst zostaje.
+- **Obrazki** (przedmioty, ludzie, przyroda, podróże, święta) mają osobną półkę. Przytrzymanie pokazuje podgląd w ruchu. Razem z półką codzienną jest ich ponad 800.
 - **Raz zrobione, używane wiele razy**: „W tym filmie” pokazuje użyte grafiki, nakładki i tytuły z ich kolorem, ramką i animacją; dotknięcie wkleja kopię dokładnie w miejscu kursora. „Kopiuj” i „Wklej” działają też między projektami, a „Ten wygląd dla pozostałych” zmienia wszystkie podobne naraz.
 - **Dłużej jednym ruchem**: „Koniec tutaj”, „Do końca ujęcia”, „Do końca filmu” albo przeciągnięcie do brzegu ekranu, gdzie oś czasu przewija się sama. Przytrzymaj element, żeby go przenieść.
 - **Animacja przedmiotu:** bateria się rozładowuje albo ładuje, przełącznik przełącza, kłódka zamyka. Można ją wyłączyć, odwrócić, zapętlić, zwolnić i zatrzymać w wybranym miejscu.
 - **Wejście, ruch i wyjście** całej grafiki ustawia się osobno i też można je wyłączyć.
-- **Kolory z filmu:** Kadr wybiera kolory z obrazu i może sam dopasować do nich nowe elementy.
+- **Kolory z filmu:** „Dopasuj do filmu” przenosi rysunek w kolory obrazu, a cienie, biel i kolor skóry zostają. Każdy kolor grafiki można też zmienić osobno. „Dopasuj wszystkie grafiki do filmu” robi to jednym dotknięciem.
 - **Szukanie** nad lewym panelem obejmuje szablony, napisy, grafiki, filtry, efekty i dźwięki.
 
 ## Budowa kodu

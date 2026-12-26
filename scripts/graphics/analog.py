@@ -1011,3 +1011,276 @@ def masking_tape_label(t):
     crepe = [(r.uniform(30, 770), r.uniform(26, 150), r.uniform(14, 40)) for _ in range(90)]
     grain = "".join(path(f"M{x:.1f} {y:.1f}q{4 if i % 2 else -4} {h / 2:.1f} 0 {h:.1f}", None, "#C9A876" if i % 3 else "#FFFFFF", 3, opacity=.45) for i, (x, y, h) in enumerate(crepe))
     return svg(800, 200, shade(path(d, "#F0DDB4") + clip(path(d, "#fff"), grain + folds + rect(0, 160, 800, 40, 0, "#B08D5C", opacity=.25)), 5, 4, .4))
+
+
+# MARK: More
+
+PALE, TONED = "#E9BE90", "#CF9C6A"
+CLOTH = "#8E2A1F"
+
+
+def joint(a, b, first, second, side=1):
+    """Elbow or knee between a and b."""
+    d = min(math.dist(a, b), first + second - .01) or 1
+    turn = math.atan2(b[1] - a[1], b[0] - a[0]) + side * math.acos(clamp((first ** 2 + d ** 2 - second ** 2) / (2 * first * d), -1, 1))
+    return a[0] + first * cos(turn), a[1] + first * sin(turn)
+
+
+def limb(points, color, width): return path("M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in points), None, color, width)
+
+
+@graphic("print_viewer", "Osoba ogląda odbitki", "people", "once", length=1.4, ways=("Następne zdjęcie", "Poprzednie zdjęcie"), tags="osoba ogląda odbitki wspomina zdjęcia przegląda pamięć", scale=.3, x=.28, y=.05)
+def print_viewer(t):
+    up, down = inout(seg(t, .08, .46)), inout(seg(t, .46, .84))
+    lift = 200 * (up - down)
+    def held(kind, dx=0.0, dy=0.0): return f'<g transform="translate({404 + dx:.1f} {330 + dy:.1f}) matrix(.8 .16 0 1 0 0)">' + rect(-92, -104, 192, 212, 6, SAND) + print_card(kind, -96, -106, 192, 212, 14, WHITE) + "</g>"
+    flying = held("sea", 10 * up + 14 * down, -lift - 8 * down)
+    hand = (322 + 4 * up, 296 - lift * .8)
+    elbow = joint((196, 372), hand, 100, 104, 1)
+    b = limb([(196, 372), elbow, hand], CLOTH, 46) + (flying if t >= .46 else "") + held("hills", 14, -8) + held("portrait")
+    b += path("M34 500C34 396 74 336 138 316H214C262 332 286 398 288 500Z", RED) + path("M214 316C262 332 286 398 288 500H238C238 420 226 360 190 316Z", "#000", opacity=.18)
+    nod = 5 * sin(pi * seg(t, .1, .8)) - 3 * seg(t, .8, 1)
+    head = path("M126 236H208L214 330Q172 356 128 330Z", TONED) + ellipse(162, 160, 100, 102, DARK) + circle(70, 214, 40, DARK) + path("M54 196Q66 184 84 188", None, BROWN, 9)
+    head += path("M150 92C196 72 242 92 246 128C247 144 244 150 248 160L268 192Q272 202 254 206L252 216Q260 222 252 228Q258 236 250 242C250 266 232 274 210 270Q170 262 156 226Z", PALE)
+    head += path("M66 152C70 62 220 30 250 112C216 104 184 120 178 158Q176 190 160 226C110 236 72 206 66 152Z", DARK) + path("M108 104Q134 70 178 68", None, BROWN, 12) + ellipse(170, 188, 15, 20, PALE) + path("M166 180q10 6 2 16", None, TONED, 6)
+    head += path("M212 160q12 8 24 2", None, INK, 9) + path("M206 138q14 -10 30 -2", None, DARK, 8) + path(f"M250 228q-14 6 -26 -6", None, BROWN, 7) + circle(212, 216, 15, "#DC9A72", opacity=.6)
+    b += group(head, turn=7 + nod, about=(168, 300)) + path("M118 318Q170 366 222 322L230 344Q172 392 110 340Z", CREAM)
+    if t < .46: b += flying
+    for i in range(3): b += line(hand[0] - 14, hand[1] - 18 + i * 17, hand[0] + 20, hand[1] - 16 + i * 17, PALE if i % 2 == 0 else "#DDAE7E", 18)
+    near = joint((112, 404), (330, 456), 128, 124, 1)
+    b += path(f"M112 408Q{150} {500} 246 474L330 456", None, "#A63226", 62) + line(330, 455, 352, 450, CREAM, 48) + ellipse(384, 444, 34, 25, PALE) + line(372, 428, 398, 398, PALE, 20) + line(398, 446, 428, 438, "#DDAE7E", 18)
+    return svg(540, 500, b)
+
+
+@graphic("family_portrait", "Rodzinny portret", "people", "once", length=1.4, rest=.62, tags="rodzina portret wspólne zdjęcie atelier dziadkowie błysk", scale=.42, x=.2, y=.02)
+def family_portrait(t):
+    near = 1 - out(seg(t, .04, .42))
+    fire = seg(t, .5, .57) * (1 - out(seg(t, .66, .96)))
+    def face(x, y, r, hair, smile):
+        return ellipse(x, y, r * .8, r, PALE) + "".join(circle(x + s * r * .3, y - r * .02, r * .1, INK) for s in (-1, 1)) + path(f"M{x - r * .3:.1f} {y + r * .4:.1f}q{r * .3:.1f} {r * (.1 + .28 * smile):.1f} {r * .6:.1f} 0", None, BROWN, max(5, r * .11)) + "".join(circle(x + s * r * .5, y + r * .28, r * .13, "#DC9A72", opacity=.6) for s in (-1, 1)) + hair
+    smile = seg(t, .3, .48)
+    dad = rect(530, 372, 38, 96, 6, INK) + rect(576, 372, 38, 96, 6, DARK) + path("M516 472H566V458Q530 450 516 472ZM574 472H624Q612 450 574 458Z", INK) + path("M506 250Q508 210 552 204H592Q636 210 638 250L632 388H512Z", BROWN) + path("M592 204Q636 210 638 250L632 388H600Z", "#000", opacity=.2) + path("M546 204L572 262L598 204Z", CREAM) + path("M566 214H578L582 250L572 262L562 250Z", RED) + rect(558, 176, 28, 36, 10, TONED)
+    dad += limb([(622, 236), (640, 306), (616, 352)], "#4C2F1D", 30) + circle(612, 356, 14, PALE) + ellipse(572, 128, 47, 50, DARK) + face(572, 142, 50, path("M526 140Q522 82 572 82T618 140Q606 112 582 110Q548 114 526 140Z", DARK) + path("M552 160Q572 148 592 160Q572 172 552 160Z", DARK), smile)
+    mum = path("M364 466L386 300H452L476 466Z", RED) + path("M428 300H452L476 466H440Z", "#000", opacity=.18) + "".join(ellipse(x, 470, 20, 10, INK) for x in (400, 442)) + path("M372 256Q374 216 404 210H436Q466 216 468 256L456 318H384Z", RED) + path("M436 210Q466 216 468 256L456 318H434Z", "#000", opacity=.18) + rect(382, 306, 76, 14, 5, DARK) + rect(406, 184, 28, 38, 10, TONED) + path("M396 212L420 236L444 212Z", CREAM)
+    mum += ellipse(420, 142, 52, 54, "#7A4A2B") + circle(420, 82, 24, "#7A4A2B") + face(420, 154, 48, path("M376 152Q372 98 420 98T464 152Q452 122 420 120T376 152Z", "#7A4A2B"), smile) + limb([(382, 240), (364, 300), (392, 336)], CLOTH, 28) + circle(398, 338, 13, PALE)
+    kid = "".join(rect(x, 420, 18, 44, 5, CREAM) + ellipse(x + 9, 468, 17, 9, INK) for x in (474, 502)) + path("M462 430L470 344H524L532 430Z", AMBER) + path("M510 344H524L532 430H512Z", "#000", opacity=.16) + rect(486, 322, 22, 28, 8, TONED) + limb([(474, 356), (458, 392), (464, 414)], "#C98529", 20) + limb([(520, 356), (537, 392), (530, 414)], "#C98529", 20) + circle(465, 418, 9, PALE) + circle(529, 418, 9, PALE)
+    kid += circle(497, 284, 45, DARK) + circle(452, 296, 15, DARK) + circle(542, 296, 15, DARK) + face(497, 294, 42, path("M458 290Q458 246 497 246T536 290Q520 268 497 268T458 290Z", DARK), smile)
+    b = ellipse(500, 476, 172, 13, "#000", opacity=.25) + group(mum, x=-46 * near, turn=2.5 * (1 - near), about=(420, 470)) + group(dad, x=34 * near, turn=-2 * (1 - near), about=(572, 470)) + kid
+    legs = line(140, 268, 62, 466, BROWN, 18) + line(140, 268, 218, 466, BROWN, 18) + line(140, 268, 146, 474, TAN, 18)
+    bellows = "".join(poly([(152 + i * 12, 136 + i * 2 + (i % 2) * 9), (164 + i * 12, 138 + i * 2 + ((i + 1) % 2) * 9), (164 + i * 12, 246 - i * 2 - ((i + 1) % 2) * 9), (152 + i * 12, 248 - i * 2 - (i % 2) * 9)], (RED, "#7E2519")[i % 2]) for i in range(6))
+    camera = legs + rect(76, 256, 170, 20, 6, TAN) + bellows + rect(60, 112, 92, 146, 10, BROWN) + rect(60, 112, 20, 146, 8, METAL) + rect(134, 112, 18, 146, 6, "#000", opacity=.2) + rect(222, 142, 18, 106, 5, TAN) + rect(238, 164, 34, 60, 6, INK) + rect(268, 158, 14, 72, 5, AMBER)
+    lamp = rect(100, 62, 14, 54, 4, STEEL) + rect(58, 48, 98, 18, 6, METAL)
+    if fire > 0: b += group(glow(107, 62, 104, GLOW, .95), opacity=fire)
+    b += camera + lamp
+    if fire > .02: b += group(burst(112, 58, 56 * (.6 + .4 * fire), 9, GLOW, .5) + burst(112, 58, 36, 9, "#FFFFFF", .5, 12), opacity=min(1, 1.6 * fire))
+    return svg(704, 540, group(b, 4, 48))
+
+
+@graphic("fountain_pen", "Wieczne pióro", "objects", "once", length=1.4, ways=("Pisze", "Cofa pismo"), tags="pióro atrament pisać list podpis pismo", scale=.32, x=.24, y=-.05)
+def fountain_pen(t):
+    def at_(u):
+        size = (27 + 26 * max(0, 1 - 7 * u) + 22 * exp(-((u - .6) / .1) ** 2)) * (1 - .25 * u)
+        return 92 + 300 * u - 25 * sin(2 * pi * 5 * u) * (1 - .3 * u), 372 - 12 * u + size * cos(2 * pi * 5 * u) - 34 * u ** 6
+    p = inout(seg(t, .06, .92)) * .5 + seg(t, .06, .92) * .5
+    count = max(2, round(170 * p))
+    x, y = at_(p)
+    sheet = group(rect(36, 260, 424, 226, 8, "#C9AE86") + rect(30, 252, 424, 226, 8, CREAM) + line(70, 442, 410, 442, SAND, 7) + line(70, 296, 250, 296, SAND, 7), turn=-3, about=(240, 370))
+    ink = path("M" + "L".join("%.1f %.1f" % at_(p * i / count) for i in range(count + 1)), None, INK, 9) if p > .01 else ""
+    nib = path("M0 0C-6 -22 -25 -44 -23 -80H23C25 -44 6 -22 0 0Z", AMBER) + path("M0 0C6 -22 25 -44 23 -80H7Z", "#000", opacity=.18) + line(0, -5, 0, -50, INK, 4) + circle(0, -53, 6.5, INK) + path("M-15 -72Q-17 -54 -10 -40", None, GLOW, 5)
+    pen = nib + path("M-20 -78H20L25 -148H-25Z", INK) + rect(-29, -160, 58, 16, 5, AMBER) + path("M-29 -160H29L31 -330Q31 -390 0 -394Q-31 -390 -31 -330Z", RED) + path("M8 -160H29L31 -330Q31 -390 0 -394Q14 -380 12 -330Z", "#000", opacity=.22) + path("M-17 -176L-18 -330Q-18 -358 -10 -370", None, "#FFFFFF", 7, opacity=.55) + rect(-30, -268, 60, 11, 3, GLOW) + rect(-30, -250, 60, 6, 3, AMBER)
+    away = inout(seg(t, .93, 1))
+    b = sheet + ink + clip(rect(30, 252, 424, 226, 8, "#fff", transform="rotate(-3 240 370)"), path(f"M{x:.1f} {y:.1f}l84 -20l7 15Z", "#000", opacity=.14)) + group(pen, x + 12 * away, y - 14 * away, 40 + 5 * sin(2 * pi * 5 * p))
+    return svg(690, 500, b)
+
+
+@graphic("leather_notebook", "Notes w skórze", "paper", "once", length=1.4, ways=("Otwiera się", "Zamyka się"), tags="notes skóra dziennik zapiski pamiętnik notatnik", scale=.32, x=.24, y=-.08)
+def leather_notebook(t):
+    loose, p = inout(seg(t, .02, .26)), inout(seg(t, .22, .9))
+    a = pi * p
+    def swing(body):
+        k = cos(a)
+        return f'<g transform="translate(400 0) matrix({k if abs(k) > .01 else .01:.4f} {-.09 * sin(a):.4f} 0 1 0 0) translate(-400 0)">{body}</g>'
+    LEATHER, WARM = "#7A4A2B", "#96603A"
+    b = rect(392, 34, 344, 436, 24, BROWN) + "".join(rect(400, 52, 316 - i * 5, 402, 8, (SAND, CREAM)[i % 2]) for i in range(4)) + "".join(line(436, 112 + i * 44, 648, 112 + i * 44, SAND, 5) for i in range(8))
+    words = random.Random(4)
+    for i in range(4):
+        x = 438
+        while x < (604 if i < 3 else 540):
+            w = words.uniform(20, 48)
+            b += path(f"M{x:.0f} {101 + i * 44}q{w / 8:.1f} -15 {w / 4:.1f} 0t{w / 4:.1f} 0t{w / 4:.1f} 0t{w / 4:.1f} 0", None, BROWN, 5)
+            x += w + 14
+    b += path("M692 52V428L681 416L670 428V52Z", RED) if p > .02 else ""
+    front = rect(400, 34, 336, 436, 24, LEATHER) + rect(400, 34, 40, 436, 4, "#000", opacity=.2) + path("M712 34Q736 34 736 58V446Q736 470 712 470H690Q714 470 714 446V58Q714 34 690 34Z", "#000", opacity=.2) + rect(456, 58, 238, 388, 12, None, "#B47A4C", 5, stroke_dasharray="16 13") + path("M470 48H640", None, "#FFFFFF", 8, opacity=.3)
+    front += circle(575, 236, 54, WARM) + poly([at(575, 236, 40 if i % 2 == 0 else 15, i * 45) for i in range(8)], "#5A3420")
+    inside = rect(400, 34, 336, 436, 24, LEATHER) + rect(400, 50, 320, 404, 12, SAND) + rect(400, 50, 40, 404, 0, "#000", opacity=.12)
+    inside += group(print_card("mountains", 480, 122, 190, 220, 14, WHITE), turn=5, about=(570, 240)) + path("M400 254H720V442Q720 454 708 454H400Z", WARM) + line(410, 262, 712, 262, "#B47A4C", 5, stroke_dasharray="16 13")
+    b += swing(front if cos(a) > 0 else inside)
+    if loose < 1: b += group(rect(640, 26, 24, 452, 6, RED) + rect(656, 26, 8, 452, 4, "#000", opacity=.2), x=100 * loose, opacity=1 - seg(loose, .5, 1))
+    b += rect(390, 34, 20, 436, 8, "#5A3420")
+    return svg(800, 500, group(b, x=-170 * (1 - inout(seg(t, .22, .8)))))
+
+
+def perforated(x, y, w, h, across, down, r=9):
+    """Outline of a postage stamp, with half-round bites on all sides."""
+    d = f"M{x} {y}"
+    for (dx, dy), long, n in (((1, 0), w, across), ((0, 1), h, down), ((-1, 0), w, across), ((0, -1), h, down)):
+        gap = (long / n - 2 * r) / 2
+        for _ in range(n): d += f"l{dx * gap:.2f} {dy * gap:.2f}a{r} {r} 0 0 0 {dx * 2 * r} {dy * 2 * r}l{dx * gap:.2f} {dy * gap:.2f}"
+    return d + "Z"
+
+
+@graphic("postage_stamp", "Znaczek pocztowy", "paper", "once", length=1.4, tags="znaczek poczta stempel list korespondencja kolekcja", scale=.26, x=.32, y=-.1)
+def postage_stamp(t):
+    down, up = seg(t, .06, .3) ** 2, inout(seg(t, .42, .78))
+    b = path(perforated(74, 68, 352, 432, 11, 13, 10), "#000", opacity=.28, transform="translate(6 10)") + path(perforated(74, 68, 352, 432, 11, 13, 10), WHITE, SAND, 3)
+    sky = rect(108, 102, 284, 364, 0, "#EFC688") + circle(284, 214, 74, GLOW) + circle(284, 214, 50, WHITE) + path("M108 330L176 236L226 300L262 262L392 380V466H108Z", TAN) + path("M176 236L152 270L170 264L182 280L196 262Z", WHITE)
+    keep = rect(172, 288, 40, 110, 0, RED) + rect(234, 262, 48, 136, 0, RED) + rect(196, 322, 60, 80, 0, "#96301F") + path("M164 292L192 236L220 292ZM226 266L258 198L290 266Z", DARK) + rect(266, 266, 16, 130, 0, "#000", opacity=.2) + "".join(rect(x, y, 13, 22, 6, GLOW) for x, y in ((186, 306), (251, 282), (251, 322))) + path("M214 402V366A13 13 0 0 1 240 366V402Z", INK) + path("M258 198V172l26 9l-26 10", RED, RED, 5)
+    sky += keep + path("M108 392Q200 366 280 394T392 388V466H108Z", "#D08E4E") + path("M108 428Q220 402 392 434V466H108Z", "#B87038") + path("M330 146q-14 -20 -32 -14q16 6 32 24q18 -20 36 -22q-20 -8 -36 12Z", INK) + path("M140 168q-9 -13 -21 -9q10 4 21 16q12 -13 24 -14q-14 -6 -24 7Z", INK)
+    b += clip(rect(108, 102, 284, 364, 0, "#fff"), sky) + rect(108, 102, 284, 364, 0, None, BROWN, 6)
+    mark = circle(196, 384, 84, None, INK, 9) + circle(196, 384, 56, None, INK, 6) + burst(196, 384, 34, 5, INK, .5, 0, 1) + "".join(circle(*at(196, 384, 70, a), 4.5, INK) for a in range(0, 360, 30)) + "".join(path(f"M{286} {336 + i * 30}q18 -18 36 0t36 0t36 0", None, INK, 9) for i in range(4))
+    bottom = 486 - 320 * (1 - down) - 330 * up
+    if t >= .3: b += clip(path(perforated(74, 68, 352, 432, 11, 13, 10), "#fff"), clip(rect(0, bottom - 4, 500, 600, 0, "#fff"), group(mark, turn=-10, about=(250, 384), opacity=.86)))
+    press = 1 - .06 * sin(pi * seg(t, .29, .43))
+    tool = path("M234 -128Q214 -214 250 -218Q286 -214 266 -128L282 -84H218Z", TAN) + path("M250 -218Q286 -214 266 -128L282 -84H256Z", "#000", opacity=.18) + path("M240 -196Q236 -176 242 -140", None, "#FFFFFF", 8, opacity=.5) + path("M116 -52Q124 -86 156 -86H344Q376 -86 384 -52Z", METAL) + path("M320 -86H344Q376 -86 384 -52H340Z", "#000", opacity=.18) + rect(100, -54, 300, 32, 8, BROWN) + rect(108, -24, 284, 24, 5, INK)
+    if up < 1: b += group(tool, y=bottom, stretch=(1 / press, press), about=(250, 0), opacity=min(seg(down, 0, .3) if t < .3 else 1, 1 - seg(up, .3, .85)))
+    return svg(500, 530, b)
+
+
+@graphic("letter_box", "Skrzynka na listy", "objects", "once", length=1.4, rest=.46, ways=("List wpada", "List wypada"), tags="skrzynka list poczta wysłać korespondencja wiadomość", scale=.27, x=.31, y=-.08)
+def letter_box(t):
+    lid = inout(seg(t, .02, .2)) - seg(t, .72, .84) ** 2 + .1 * sin(pi * seg(t, .84, .94))
+    fall = seg(t, .18, .4) * .42 + seg(t, .4, .52) * .06 + seg(t, .52, .72) ** 1.6 * .52
+    shake = 1.6 * sin(5 * pi * seg(t, .72, 1)) * (1 - seg(t, .72, 1))
+    letter = rect(150, 0, 200, 140, 8, CREAM) + path("M156 134L232 66H268L344 134Z", SAND) + path("M152 6L250 88L348 6Z", WHITE, "#C9AE86", 6) + circle(250, 78, 19, RED) + circle(250, 78, 9, "#8E2A1F")
+    b = rect(224, 470, 52, 116, 6, BROWN) + rect(256, 470, 20, 116, 4, "#000", opacity=.2) + ellipse(250, 586, 88, 10, STEEL)
+    b += path("M84 252A166 116 0 0 1 416 252V476Q416 494 398 494H102Q84 494 84 476Z", RED) + clip(path("M84 252A166 116 0 0 1 416 252V476Q416 494 398 494H102Q84 494 84 476Z", "#fff"), path("M300 120H440V500H352Q370 494 370 476V252Q370 170 300 120Z", "#000", opacity=.18)) + path("M112 246Q118 182 186 160", None, "#FFFFFF", 13, opacity=.45)
+    b += rect(108, 222, 284, 62, 14, INK)
+    if fall < 1: b += clip(rect(0, -40, 500, 306, 0, "#fff"), group(letter, y=lerp(-8, 280, fall), turn=5 * sin(9 * fall) * (1 - fall), about=(250, 70), opacity=seg(t, .12, .2)))
+    b += path("M108 262H392V270Q392 284 378 284H122Q108 284 108 270Z", CLOTH) + rect(108, 260, 284, 9, 4, "#D9604F")
+    k = cos(clamp(lid, 0, 1) * pi * .72)
+    flap = rect(100, 0, 300, 62, 12, METAL if k > 0 else STEEL) + (rect(116, 10, 200, 9, 4, WHITE, opacity=.7) + rect(206, 32, 88, 14, 7, STEEL) if k > 0 else "")
+    back_flap = group(flap, y=214, stretch=(1, k if abs(k) > .03 else .03))
+    b += rect(150, 322, 200, 116, 10, CREAM) + rect(150, 322, 200, 116, 10, None, AMBER, 9) + path("M176 344H324V416H176ZM176 346L250 388L324 346", None, BROWN, 10) + circle(250, 464, 11, INK) + rect(96, 208, 308, 14, 7, DARK)
+    b += back_flap
+    return svg(500, 610, group(b, turn=shake, about=(250, 590)))
+
+
+@graphic("wrist_watch", "Zegarek na rękę", "time", "whole", rest=0, ways=("Czas płynie", "Czas się cofa"), tags="zegarek czas godzina pasek wskazówki ręka", scale=.26, x=.32, y=-.05)
+def wrist_watch(t):
+    LEATHER = "#7A4A2B"
+    strap = path("M168 190L182 34Q184 18 200 18H300Q316 18 318 34L332 190Z", LEATHER) + path("M168 430L184 596Q188 632 250 632T316 596L332 430Z", LEATHER) + path("M296 18H300Q316 18 318 34L332 190H304ZM304 430H332L316 596Q312 616 290 624Z", "#000", opacity=.2)
+    strap += path("M190 172L200 40M310 172L300 40M190 448L204 590M310 448L296 590", None, "#B47A4C", 5, stroke_dasharray="13 11") + "".join(ellipse(250, y, 8, 10, INK) for y in (500, 536, 572)) + rect(176, 8, 148, 34, 10, None, METAL, 13) + rect(243, 10, 14, 44, 5, METAL)
+    b = strap + rect(428, 292, 40, 38, 8, METAL) + "".join(rect(438, 297 + i * 8, 30, 4, 2, STEEL) for i in range(4)) + "".join(path(f"M{x} {y}h40v{s * 54}h-40Z", STEEL) for x in (164, 296) for y, s in ((160, 1), (460, -1)))
+    b += circle(250, 310, 186, AMBER) + path(arc(250, 310, 174, 100, 190), None, "#000", 22, opacity=.18) + path(arc(250, 310, 174, 285, 345), None, WHITE, 13, opacity=.75) + circle(250, 310, 158, BROWN) + circle(250, 310, 150, CREAM)
+    for i in range(60): b += line(*at(250, 310, 139, i * 6), *at(250, 310, 116 if i % 15 == 0 else 122 if i % 5 == 0 else 134, i * 6), INK if i % 5 == 0 else STEEL, 13 if i % 15 == 0 else 9 if i % 5 == 0 else 3)
+    b += circle(250, 372, 36, SAND) + circle(250, 372, 36, None, STEEL, 4) + line(250, 372, *at(250, 372, 27, 360 * 3 * t), RED, 6) + circle(250, 372, 5, RED)
+    hand = lambda a, long, w: path(f"M{-w} 0L{-w * .8} {-long * .72}L0 {-long}L{w * .8} {-long * .72}L{w} 0L0 {w * 1.6}Z", INK, transform=f"translate(250 310) rotate({a:.2f})") + path(f"M0 {-long * .18}L0 {-long * .72}", None, AMBER, w * .5, transform=f"translate(250 310) rotate({a:.2f})")
+    b += hand(305 + 30 * t, 82, 12) + hand(60 + 360 * t, 122, 9) + circle(250, 310, 14, AMBER) + circle(250, 310, 6, INK)
+    b += path("M128 296A124 124 0 0 1 226 189L176 330Q140 330 128 296Z", "#FFFFFF", opacity=.28)
+    return svg(500, 650, b)
+
+
+@graphic("eyeglasses_focus", "Okulary", "objects", "once", length=1.4, ways=("Wyostrza się", "Rozmywa się"), tags="okulary wzrok ostro widzieć wyraźnie rozmycie", scale=.32, x=.24, y=-.08)
+def eyeglasses_focus(t):
+    def view(size):
+        """The print out of focus: many thin copies, each a little aside."""
+        spots = [(0, 0)] + [at(0, 0, size * (1 if i % 2 else .55), i * 36) for i in range(10)]
+        return "".join(group(scene("house", 60, 60, 520, 370), dx, dy, opacity=1 / (i + 1)) for i, (dx, dy) in enumerate(spots if size > .5 else spots[:1]))
+    p = back(seg(t, .04, .56), .6)
+    clear = inout(seg(t, .5, .88))
+    y = lerp(-250, 0, p)
+    lens = lambda s: f"M{320 + s * 38} 214Q{320 + s * 40} 170 {320 + s * 90} 166H{320 + s * 196}Q{320 + s * 250} 170 {320 + s * 246} 226C{320 + s * 240} 306 {320 + s * 204} 336 {320 + s * 146} 336C{320 + s * 84} 336 {320 + s * 44} 302 {320 + s * 38} 214Z"
+    b = rect(40, 40, 560, 410, 8, "#C9AE86") + rect(36, 32, 560, 410, 8, WHITE) + clip(rect(60, 60, 512, 354, 0, "#fff"), view(20))
+    glass = "".join(clip(path(lens(s), "#fff", transform=f"translate(0 {y:.1f})"), clip(rect(60, 60, 512, 354, 0, "#fff"), view(20 * (1 - clear))) + rect(0, 0, 640, 500, 0, WHITE, opacity=.1)) for s in (-1, 1))
+    frame = "".join(path(f"M{320 + s * 244} 196H{320 + s * 284}Q{320 + s * 298} 198 {320 + s * 298} 226V270", None, BROWN, 24) + path(lens(s), None, INK, 26) + path(lens(s), None, BROWN, 12) + path(f"M{320 + s * 146 - 62} 246Q{320 + s * 146 - 56} 206 {320 + s * 146 - 18} 200", None, WHITE, 11, opacity=.8) for s in (-1, 1)) + path("M282 214Q320 172 358 214", None, INK, 26) + path("M284 212Q320 176 356 212", None, BROWN, 11)
+    if t > .02: b += group(glass if p > .5 else "", opacity=seg(p, .5, .7)) + group(frame, y=y, opacity=seg(t, .03, .18))
+    return svg(640, 480, b)
+
+
+@graphic("photographer_bag", "Torba fotografa", "travel", "once", length=1.4, ways=("Otwiera się", "Zamyka się"), tags="torba sprzęt fotograf plener pakowanie wyjazd", scale=.28, x=.3, y=-.06)
+def photographer_bag(t):
+    CANVAS, DEEP = "#8B7A4E", "#6B5C38"
+    k = cos(pi * inout(seg(t, .18, .56)))
+    rise = back(seg(t, .4, .86), .9) if t > .4 else 0
+    loose = inout(seg(t, .02, .2))
+    b = path("M92 300C40 60 200 26 290 26S540 60 488 300", None, DEEP, 30) + path("M92 300C40 60 200 26 290 26S540 60 488 300", None, TAN, 14) + rect(262, 12, 56, 28, 10, BROWN)
+    flap = path("M66 0H514V150Q514 178 486 178H94Q66 178 66 150Z", CANVAS if k > 0 else DEEP)
+    if k > 0: flap += rect(82, 12, 416, 150, 14, None, SAND, 5, stroke_dasharray="16 13") + path("M476 0H514V150Q514 178 486 178H456Q476 178 476 150Z", "#000", opacity=.16)
+    else: flap += rect(84, 14, 412, 146, 14, "#7D6D44")
+    lid = group(flap, y=240, stretch=(1, k if abs(k) > .02 else .02))
+    if k <= 0: b += lid
+    b += rect(74, 236, 432, 100, 18, INK)
+    if rise > 0:
+        cam = rect(0, 40, 190, 130, 20, DARK) + rect(0, 40, 190, 40, 14, METAL) + path("M62 42L74 10H118L130 42Z", METAL) + rect(18, 26, 30, 18, 6, RED) + circle(96, 112, 50, INK) + circle(96, 112, 42, METAL) + circle(96, 112, 31, "#D98B2E") + circle(96, 112, 16, "#7A3B16") + path(arc(96, 112, 23, 285, 345), None, WHITE, 8, opacity=.8)
+        tube = rect(0, 24, 92, 170, 10, INK) + rect(8, 0, 76, 34, 8, METAL) + rect(0, 66, 92, 40, 0, BROWN) + "".join(rect(6 + i * 14, 66, 6, 40, 2, TAN) for i in range(6)) + rect(0, 118, 92, 10, 0, RED) + rect(12, 34, 10, 140, 4, "#FFFFFF", opacity=.25)
+        roll = rect(20, 0, 24, 20, 5, INK) + rect(4, 14, 56, 110, 8, AMBER) + rect(4, 50, 56, 40, 0, RED) + rect(0, 12, 64, 13, 5, DARK) + rect(44, 25, 16, 90, 0, "#000", opacity=.18)
+        b += clip(rect(0, -40, 580, 360, 0, "#fff"), group(roll, 424, 186 + 146 * (1 - rise), 8) + group(tube, 316, 128 + 218 * (1 - rise), 0) + group(cam, 104, 136 + 204 * (1 - rise), -3))
+    b += path("M64 296H516V488Q516 528 476 528H104Q64 528 64 488Z", CANVAS)
+    b += "".join(rect(x, 372, 164, 122, 14, DEEP) + rect(x + 10, 382, 144, 102, 8, None, SAND, 4, stroke_dasharray="13 11") + rect(x - 4, 362, 172, 38, 12, CANVAS) + rect(x + 70, 384, 24, 28, 6, METAL) for x in (96, 296)) + path("M476 296H516V488Q516 528 476 528H436Q476 528 476 488Z", "#000", opacity=.18) + rect(64, 296, 452, 18, 6, BROWN)
+    if k > 0: b += lid
+    for x in (160, 384):
+        if k > 0: b += group(rect(x, 0, 36, 218, 6, BROWN) + rect(x + 24, 0, 12, 218, 4, "#000", opacity=.2) + rect(x - 8, 158 + 24 * loose, 52, 38, 8, None, METAL, 9), y=240, stretch=(1, max(k, .02)))
+    return svg(580, 550, b)
+
+
+@graphic("pressed_flower", "Suszony kwiat", "nature", "once", length=1.4, ways=("Odkrywa się", "Chowa się"), tags="kwiat suszony książka zielnik pamiątka wspomnienie", scale=.33, x=.23, y=-.08)
+def pressed_flower(t):
+    a = pi * inout(seg(t, .06, .82))
+    def leaf_page(s, lines, tone=CREAM):
+        X = lambda v: 400 + s * v
+        b = path(f"M400 82Q{X(90)} 36 {X(200)} 50T{X(346)} 62V424Q{X(240)} 398 {X(140)} 410T400 446Z", tone)
+        for i in range(lines): b += path(f"M{X(56)} {120 + i * 34}Q{X(130)} {98 + i * 34} {X(300 - (i % 4 == 3) * 90)} {102 + i * 34}", None, "#CDB48E", 7)
+        return b
+    b = path("M24 76Q24 60 40 60H760Q776 60 776 76V452Q776 468 760 468H440Q400 486 360 468H40Q24 468 24 452Z", CLOTH) + path("M24 440V452Q24 468 40 468H360Q400 486 440 468H760Q776 468 776 452V440Q776 452 760 452H440Q400 470 360 452H40Q24 452 24 440Z", "#000", opacity=.25)
+    for d, tone in ((20, "#C9AE86"), (12, SAND), (5, "#E8D5B4")): b += group(leaf_page(-1, 0, tone) + leaf_page(1, 0, tone), y=d)
+    b += leaf_page(-1, 9) + leaf_page(1, 0)
+    def petal(angle, long, w, c): return group(path(f"M0 0C{-w} {-long * .4} {-w * .8} {-long} 0 {-long}S{w} {-long * .4} 0 0Z", c) + line(0, -14, 0, -long * .72, "#8E4A3A", 3), 590, 160, angle)
+    stem = path("M590 170C596 240 566 310 580 392", None, "#7D7440", 9) + path("M578 300C610 250 650 250 670 262C656 296 620 312 578 300Z", "#8F8650") + path("M576 336C540 300 506 306 492 322C510 350 546 356 576 336Z", "#7D7440") + path("M582 299Q620 276 656 266M572 336Q540 322 506 324", None, "#5F5830", 4)
+    flower = stem + "".join(petal(i * 45 + 22, 78, 27, "#B9604A") for i in range(8)) + "".join(petal(i * 45, 70, 23, ("#D08468", "#C77259")[i % 2]) for i in range(8)) + circle(590, 160, 24, BROWN) + "".join(circle(*at(590, 160, 14, i * 60), 5, AMBER) for i in range(6)) + rect(552, 352, 58, 20, 2, GLOW, opacity=.75, transform="rotate(-8 580 362)")
+    b += path("M596 176C602 246 572 316 586 398", None, "#CDB48E", 9) + flower
+    k = cos(a)
+    tone = mix(CREAM, "#E2CDA8", sin(a) ** .7 if 0 < a < pi else 0)
+    page = leaf_page(1, 9, tone) if k > 0 else leaf_page(1, 0, tone)
+    ghost = "" if k > 0 else group(flower, opacity=.16)
+    b += f'<g transform="translate(400 0) matrix({k if abs(k) > .01 else .01:.4f} {-.12 * sin(a):.4f} 0 1 0 0) translate(-400 0)">{page}{ghost}</g>'
+    b += path("M388 84Q400 78 412 84V444Q400 450 388 444Z", "#000", opacity=.14)
+    q = seg(t, .74, 1)
+    b += group(path("M0 0C-20 -14 -16 -40 6 -46C20 -28 18 -8 0 0Z", "#C77259"), 672 + 12 * sin(3 * q), lerp(204, 352, inout(q)), 40 + 90 * q, opacity=seg(q, 0, .15)) if q > 0 else ""
+    return svg(800, 500, b)
+
+
+@graphic("memory_box", "Pudełko wspomnień", "objects", "once", length=1.4, ways=("Otwiera się", "Zamyka się"), tags="pudełko wspomnienia pamiątki skarby dzieciństwo listy", scale=.28, x=.3, y=-.06)
+def memory_box(t):
+    p = inout(seg(t, .06, .5)); rise = back(seg(t, .3, .84), 1) if t > .3 else 0
+    BOX, DEEP = "#C98F52", "#A06B38"
+    b = path("M86 306H494L470 268H110Z", INK)
+    if rise > 0:
+        out_ = lambda body, x, y, turn, dy: group(body, x, y + dy * (1 - rise), turn * rise)
+        photo = lambda kind: print_card(kind, 0, 0, 150, 180, 12, WHITE)
+        letters = "".join(rect(i * 5, -i * 7, 150, 104, 5, (SAND, CREAM, WHITE)[i]) for i in range(3)) + path("M12 -12L85 44L158 -12", None, "#C9AE86", 6) + rect(76, -14, 18, 104, 0, RED) + path("M85 40Q50 10 50 36T85 44Q120 10 120 36T85 44Z", RED) + circle(85, 42, 9, CLOTH)
+        bear = rect(28, 92, 88, 90, 30, TAN) + circle(34, 20, 21, TAN) + circle(110, 20, 21, TAN) + circle(34, 20, 11, SAND) + circle(110, 20, 11, SAND) + circle(72, 58, 52, TAN) + ellipse(72, 76, 26, 21, SAND) + circle(52, 50, 6, INK) + circle(92, 50, 6, INK) + ellipse(72, 68, 9, 7, INK) + path("M72 74V82q-8 7 -14 2M72 82q8 7 14 2", None, INK, 4) + path("M72 116L42 102V130ZM72 116L102 102V130Z", RED, RED, 6) + circle(72, 116, 9, CLOTH)
+        b += clip(rect(-20, -60, 620, 370, 0, "#fff"), out_(photo("sea"), 82, 126, -13, 200) + out_(photo("portrait"), 198, 98, 4, 230) + out_(letters, 322, 176, 12, 170) + out_(bear, 352 - 236, 170, -4, 170))
+    b += rect(84, 300, 412, 214, 12, BOX) + path("M448 300H496V502Q496 514 484 514H448Z", "#000", opacity=.18) + rect(84, 300, 412, 26, 0, "#000", opacity=.2) + "".join(path(f"M{x} 326V514", None, DEEP, 7) for x in (124, 456)) + rect(196, 372, 188, 96, 8, CREAM) + rect(196, 372, 188, 96, 8, None, STEEL, 9) + path("M290 446C246 418 254 388 276 390Q288 392 290 404Q292 392 304 390C326 388 334 418 290 446Z", RED)
+    lid = rect(66, 262, 448, 74, 12, DEEP) + rect(66, 262, 448, 18, 9, "#FFFFFF", opacity=.25) + path("M466 262H502Q514 262 514 274V324Q514 336 502 336H466Z", "#000", opacity=.18) + rect(256, 262, 68, 74, 0, RED) + rect(306, 262, 18, 74, 0, "#000", opacity=.18)
+    b += group(lid, -26 * p, -222 * sin(pi / 2 * p), -9 * p, (290, 300))
+    return svg(580, 540, b)
+
+
+@graphic("faded_photo", "Wyblakłe zdjęcie", "paper", "once", length=1.4, ways=("Odzyskuje kolory", "Blaknie"), tags="wyblakłe kolory renowacja stare zdjęcie odnowić pamięć", scale=.3, x=.28, y=-.08)
+def faded_photo(t):
+    def tone(old, new, late=0.0): return mix(old, new, inout(seg(t, .08 + late, .62 + late)))
+    old = 1 - inout(seg(t, .1, .7))
+    x, y, w, h = 60, 58, 440, 330
+    pic = rect(x, y, w, h, 0, tone("#E6D8BC", "#8FBFCB", .24)) + circle(420, 126, 34, tone("#EFE5CD", "#FFD78A", .2)) + "".join(ellipse(cx, cy, rx, 14, tone("#EADFC6", "#F7F3E6", .22)) for cx, cy, rx in ((150, 118, 46), (182, 106, 34), (300, 150, 40)))
+    pic += path("M60 250Q170 160 290 226T500 196V390H60Z", tone("#D3C09B", "#6F9B72", .14)) + path("M60 306Q220 250 500 296V390H60Z", tone("#C6B189", "#4F7F4C", .1))
+    pic += rect(116, 214, 132, 92, 0, tone("#E9DDC3", "#F7EBD3", .06)) + rect(214, 214, 34, 92, 0, "#000", opacity=.12) + path("M98 220L182 148L266 220Z", tone("#B49A72", "#C23B2C", .04)) + rect(214, 156, 20, 42, 0, tone("#A98F69", "#7A4A2B")) + rect(166, 252, 32, 54, 3, tone("#A68B64", "#6E4427")) + rect(130, 240, 26, 26, 0, tone("#BBA37C", "#5E8FA6")) + path("M182 306Q196 350 150 390H226Q240 344 198 306Z", tone("#DACBAA", "#E8C98C", .08))
+    pic += rect(396, 236, 18, 80, 0, tone("#A68B64", "#6E4427")) + circle(405, 206, 50, tone("#B9A57C", "#3F6E42", .06)) + circle(388, 192, 26, tone("#C6B48D", "#5C9055", .06)) + "".join(circle(cx, cy, 7, tone("#C9B690", "#C23B2C", .1)) for cx, cy in ((424, 196), (400, 232), (432, 222)))
+    def person(px, py, k, coat, hair, late): return rect(px - 13 * k, py + 66 * k, 11 * k, 40 * k, 3, tone("#9C825C", "#33251D")) + rect(px + 2 * k, py + 66 * k, 11 * k, 40 * k, 3, tone("#9C825C", "#33251D")) + path(f"M{px - 22 * k} {py + 78 * k}L{px - 16 * k} {py + 24 * k}Q{px} {py + 14 * k} {px + 16 * k} {py + 24 * k}L{px + 22 * k} {py + 78 * k}Z", tone("#B0966D", coat, late)) + circle(px, py, 18 * k, tone("#A0855E", hair)) + ellipse(px, py + 5 * k, 12 * k, 14 * k, tone("#E9DDC3", "#EDC29A"))
+    pic += person(300, 262, 1, "#C23B2C", "#33251D", .1) + person(344, 256, 1.06, "#35607C", "#5E3B25", .1) + person(322, 304, .66, "#E6A03C", "#7A4A2B", .1)
+    b = group(rect(34, 32, 492, 426, 8, "#000", opacity=.25), 6, 8) + rect(34, 32, 492, 426, 8, mix("#E9DBBB", "#FFFBF2", 1 - old)) + clip(rect(x, y, w, h, 0, "#fff"), pic + rect(x, y, w, h, 0, "#F3E7CB", opacity=f"{.22 * old:.3f}"))
+    if old > .01:
+        marks = path("M34 150L120 170L210 148L330 178L526 156", None, WHITE, 5) + path("M34 153L120 173L210 151L330 181L526 159", None, "#A98F69", 3) + path("M440 58L420 150M250 300L262 388", None, WHITE, 4) + path("M526 392L462 458H526Z", "#CDB98F") + circle(470, 346, 24, None, "#B89A66", 6, opacity=.6) + ellipse(92, 420, 26, 14, "#D3BE93")
+        b += group(marks, opacity=old)
+    shine = seg(t, .72, .98)
+    if 0 < shine < 1: b += clip(rect(x, y, w, h, 0, "#fff"), group(rect(-24, -260, 48, 520, 0, WHITE, opacity=.45) + rect(40, -260, 16, 520, 0, WHITE, opacity=.45), x - 80 + 620 * shine, y + h / 2, 24))
+    return svg(560, 490, group(b, turn=-2.5, about=(280, 245)))

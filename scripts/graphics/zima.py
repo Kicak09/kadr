@@ -1122,3 +1122,408 @@ def gift_tag(t):
     tag += "".join(put(path("M0 0Q26 -15 62 0Q26 15 0 0Z", c), 690, 300, a) for a, c in ((-168, FIR), (-128, FIR_LIGHT), (-88, FIR))) + "".join(circle(x, y, 9, RED) for x, y in ((684, 296), (700, 286), (698, 304)))
     string = lambda c, w: path("M182 210C130 190 96 150 70 104C50 66 84 36 104 66C122 98 90 150 40 160", None, c, w) + path("M182 210C140 214 90 224 52 262C34 284 26 300 30 322", None, c, w)
     return svg(780, 390, shade(tag, 10, 8, .35) + string(RED_DARK, 13) + string("#DD3A48", 7))
+
+
+# MARK: More
+
+def snow_ground(x0, x1, y, deep=30) -> str:
+    """Low snow bank to stand on."""
+    w = x1 - x0
+    d = f"M{x0} {y + deep * .5:.1f}Q{x0 + w * .06:.1f} {y - 6} {x0 + w * .3:.1f} {y - 2}T{x0 + w * .62:.1f} {y - 4}Q{x1 - w * .04:.1f} {y - 6} {x1} {y + deep * .5:.1f}Q{x1 - w * .06:.1f} {y + deep} {x0 + w * .5:.1f} {y + deep}T{x0} {y + deep * .5:.1f}Z"
+    return path(d, SNOW_SHADE) + clip(path(d, "#000"), group(path(d, SNOW), y=-deep * .36))
+
+
+def warm_person(x, y, s, side, coat, dark, trousers, hat, trim, scarf, front, rear, skin=SKIN, hair=None, lean=0.0, feet=((-17, 0), (19, 0)), head=1.0, nod=0.0, long=False) -> str:
+    """Person in winter clothes seen from the side, standing on (x, y), 330·s high; side = -1 looks left. Hands are given from the feet."""
+    def arm(sx, sy, hand, tone):
+        ex, ey = joint(sx, sy, *hand, 56, 56, 1)
+        return path(f"M{sx} {sy}L{ex:.1f} {ey:.1f}L{lerp(ex, hand[0], .8):.1f} {lerp(ey, hand[1], .8):.1f}", None, tone, 33) + circle(*hand, 17, trim)
+    legs = ""
+    for (fx, fy), hip, tone, shoe in ((feet[0], -14, mix(trousers, "#000000", .25), "#38221A"), (feet[1], 13, trousers, "#553728")):
+        kx, ky = joint(hip, -112, fx, fy - 22, 46, 47, -1)
+        legs += path(f"M{hip} -112L{kx:.1f} {ky:.1f}L{fx:.1f} {fy - 26:.1f}", None, tone, 35) + path(f"M{fx - 17:.1f} {fy - 34:.1f}H{fx + 15:.1f}V{fy - 20:.1f}Q{fx + 34:.1f} {fy - 18:.1f} {fx + 34:.1f} {fy:.1f}H{fx - 17:.1f}Z", shoe, shoe, 5)
+    low = -62 if long else -92
+    trunk = path(f"M-40 -196Q-36 -228 0 -230Q34 -228 38 -196L{46 if long else 42} {low}Q0 {low + 14} {-50 if long else -45} {low}Z", coat) + path(f"M-40 -196Q-36 -228 0 -230Q-22 -200 -22 {low + 7}Q-40 {low + 5} {-50 if long else -45} {low}Z", dark) + path(f"M22 -222Q32 -160 29 {low + 3}", None, dark, 5) + (rect(-47, -150, 90, 13, 5, dark) if long else rect(-46, low - 10, 90, 15, 7, trim))
+    face = (path("M-30 -14C-56 10 -52 52 -34 70C-14 62 -8 40 -10 10Z", hair) if hair else "") + circle(0, 0, 37, skin) + circle(37, 5, 7, skin) + circle(16, -1, 5, "#22262E") + circle(7, 14, 7.5, "#EE8E7E") + path("M19 20Q26 24 31 18", None, "#A4553C", 4.5)
+    cap = path("M-39 0C-46 -58 34 -64 38 -14Q0 -24 -39 0Z", hat)
+    face += cap + clip(cap, path("M-50 4V-70H16Q-20 -44 -20 -4Z", "#000", fill_opacity=.14)) + path("M-39 -1Q-2 -24 39 -13", None, trim, 16) + circle(-8, -54, 15, trim)
+    turned = put(face, 6, -262 - 32 * (head - 1), nod, head)
+    neck = rect(-25, -240, 56, 24, 11, scarf) + path("M-20 -230L-34 -178H-12L-2 -226Z", mix(scarf, "#000000", .16))
+    return put(legs + put(put(arm(-16, -204, rear, dark) + trunk + turned + neck + arm(-4, -200, front, mix(coat, "#FFFFFF", .13)), 0, 112), 0, -112, lean), x, y, 0, side * s, s)
+
+
+@graphic("walking_reindeer", "Renifer", "nature", "loop", length=1.6, rest=.1, scale=.34, x=.24, y=.02, tags="renifer zwierzę zima poroże północ las święta")
+def walking_reindeer(t):
+    coat, dark, deep, pale = "#9A6B45", "#76502F", "#553720", "#F0E2CB"
+    ground, bob = 560, 4 * wave(t, 2)
+    def leg(x, hip, lag, front, tone):
+        fx, fy, tilt = walk(t + lag, x - 4, ground, 44, 34)
+        side = -1 if front else 1
+        kx, ky = joint(x, hip + bob, fx, fy - 20, 86, 94, side)
+        thigh = path(f"M{x - (17 if front else 30)} {hip - 24 + bob:.1f}Q{x + 32} {hip - 34 + bob:.1f} {x + 27} {hip + 14 + bob:.1f}L{kx + 11:.1f} {ky:.1f}H{kx - 11:.1f}Z", tone, tone, 8)
+        return thigh + path(f"M{kx:.1f} {ky:.1f}L{fx:.1f} {fy - 18:.1f}", None, tone, 21) + put(path("M-13 -26H11L19 -2H-13Z", "#2B1C10", "#2B1C10", 5), fx, fy, tilt) + line(lerp(kx, fx, .72), lerp(ky, fy - 20, .72), fx, fy - 26, pale, 18)
+    far = leg(204, 372, .5, False, dark) + leg(376, 372, .75, True, dark)
+    near = leg(170, 372, .0, False, coat) + leg(344, 372, .25, True, coat)
+    trunk = path("M122 304C126 262 176 254 236 262C300 268 336 256 366 232L420 262C424 326 408 380 372 398C316 412 230 402 178 400C138 392 118 350 122 304Z", coat) + path("M124 330C150 370 250 378 330 374C380 366 408 338 418 296C420 340 404 384 372 398C316 412 230 402 178 400C146 394 126 366 124 330Z", dark) + path("M150 280Q210 270 268 280", None, "#B98A60", 11)
+    tail = put(path("M10 -8C-14 -30 -38 -12 -34 16Q-14 24 12 14Z", pale) + path("M10 -10C-10 -28 -28 -22 -36 -4Q-12 -8 10 2Z", dark), 128, 292, 10 * wave(t, 2, .2))
+    def antler(tone, k): return path("M0 0C-22 -34 -62 -54 -66 -100C-68 -128 -48 -150 -26 -164M-58 -72Q-86 -80 -98 -106M-66 -108Q-88 -122 -92 -148M-46 -146Q-46 -168 -56 -180M-12 -18Q18 -34 26 -62M26 -62L46 -70M26 -62L20 -82", None, tone, 14 if k else 13)
+    head = put(antler("#A98A5E", 0), 30, -52, 14) + path("M-6 -56C-30 -78 -54 -74 -62 -60C-44 -44 -24 -40 -4 -42Z", dark)
+    head += path("M-10 -48C4 -72 46 -74 62 -50C82 -36 116 -26 128 -8C134 8 122 22 104 22C72 24 30 22 6 6C-10 -8 -18 -28 -10 -48Z", coat) + path("M128 -8C134 8 122 22 104 22C72 24 30 22 6 6Q60 10 96 2T128 -8Z", pale) + ellipse(120, -10, 15, 13, "#2B1C10") + circle(116, -14, 4, "#8A7058") + circle(46, -34, 7, "#1B120B") + circle(48, -36, 2.5, WHITE) + path("M34 -50Q46 -56 58 -48", None, dark, 6) + path("M108 12Q98 14 90 10", None, deep, 5)
+    head += put(path("M0 6C-30 -14 -58 -8 -66 8C-46 24 -20 24 4 18Z", coat) + path("M-8 8C-28 -2 -44 -2 -54 8C-38 16 -22 16 -6 14Z", "#D9A98A"), 2, -46, 12 * max(0, wave(t, 1, .1)) ** 3) + put(antler("#D3B384", 1), 14, -56)
+    nod = 5 * wave(t, 2, .15)
+    hx, hy = 432, 196
+    neck = path(f"M344 262C356 216 392 176 {hx - 10} {hy - 40}L{hx + 40} {hy + 14}C{hx + 14} {hy + 60} 440 330 392 366C366 350 336 306 344 262Z", coat) + path(f"M{hx + 24} {hy + 6}C{hx + 20} {hy + 60} 452 330 398 382C376 372 368 344 380 318C402 280 404 230 {hx - 4} {hy + 2}Z", pale) + "".join(path(d, None, "#D2BFA0", 6) for d in ("M428 246Q424 288 408 316", "M412 300Q408 336 396 360"))
+    collar = path("M350 236Q392 268 442 268", None, RED, 19) + path("M350 236Q392 268 442 268", None, GOLD, 5) + circle(414, 284, 17, BRONZE) + circle(411, 281, 14, GOLD) + line(406, 288, 418, 288, "#4A2D12", 5)
+    q = (t * 1 + .2) % 1
+    breath = "".join(circle(568 + 46 * q + 15 * k, 212 - 12 * q - 8 * k, (9 + 13 * q) * (1 - .22 * k), "#E8F1FA", opacity=f"{.9 * sin(pi * q) ** .8:.2f}") for k in range(3))
+    return svg(670, 670, group(back_plate(snow_ground(40, 610, 560), 6, .2) + far + tail + group(trunk, y=bob) + near + group(neck + collar + put(head, hx, hy, nod), y=bob) + back_plate(breath, 5, .22), y=62))
+
+
+@graphic("snowman_family", "Rodzina lepi bałwana", "people", "loop", length=2, rest=.1, scale=.46, x=.12, y=.06, tags="rodzina bałwan lepić dzieci zabawa śnieg ferie")
+def snowman_family(t):
+    ground = 590
+    lift = .5 + .5 * wave(t, 1)
+    pat = max(0, sin(4 * pi * t))
+    hop = max(0, sin(4 * pi * t + .6)) * 30
+    ball = lambda x, y, r: circle(x, y, r, SNOW_SHADE) + clip(circle(x, y, r, "#000"), circle(x - r * .15, y - r * .16, r, SNOW))
+    man = path("M334 372L270 334M294 348L290 318", None, WOOD_DARK, 10) + ball(388, 508, 88) + ball(388, 388, 62) + ball(388, 298, 46)
+    man += "".join(circle(394, y, 7, "#22262E") for y in (376, 402, 428)) + circle(378, 288, 6, "#22262E") + circle(408, 288, 6, "#22262E") + "".join(circle(393 + 21 * cos(a), 300 + 19 * sin(a), 3.6, "#22262E") for a in (.4, 1, 1.57, 2.14, 2.74)) + path("M394 292L440 304Q444 308 438 310L392 306Z", "#F0812D")
+    man += path("M350 330Q388 352 428 330Q436 340 428 350Q388 374 348 350Q342 340 350 330Z", FIR) + path("M404 350L428 346L438 408L412 412Z", FIR_LIGHT) + line(412, 396, 436, 392, GOLD, 7)
+    hx, hy = 386 - 6 * lift, 262 - 34 * lift
+    hat = put(path("M-34 -62Q0 -70 34 -62L30 0H-30Z", "#2A2F3A") + rect(-31, -22, 62, 17, 0, RED) + rect(-54, -8, 108, 15, 7, "#1A1E26") + path("M-26 -56L-22 -26H-12L-14 -58Z", "#4A5160"), hx, hy, -9 * lift)
+    fs, ms, cs = 1.14, 1.06, .74
+    fx, mx, cx = 262, 548, 684
+    local = lambda x, y, px, s, side: ((x - px) / s * side, (y - ground) / s)
+    father = warm_person(fx, ground, fs, 1, "#2E5E96", "#1F4470", "#3A4354", "#3D78B8", CREAM, GOLD, local(334 - 10 * pat, 398, fx, fs, 1), local(hx - 44, hy - 6, fx, fs, 1), nod=-9 - 4 * lift)
+    mother = warm_person(mx, ground, ms, -1, RED, RED_DARK, "#33415F", CREAM, "#DCE6F0", FIR_LIGHT, local(452 + 34 * pat, 392 - 12 * pat, mx, ms, -1), local(440 + 26 * (1 - pat), 352, mx, ms, -1), hair="#7A4A2A", lean=5 - 3 * pat, long=True, skin="#EDBE9C")
+    flap = 9 * sin(4 * pi * t + .6)
+    child = warm_person(cx, ground - hop, cs, -1, GOLD, "#C48F3C", "#2F7D53", FIR_LIGHT, CREAM, RED, (92, -272 - flap), (-88, -276 + flap), head=1.22, feet=((-17 - hop * .3, 0), (19 + hop * .2, 0)))
+    return svg(780, 520, group(back_plate(snow_ground(24, 756, ground - 4, 36), 6, .2) + ellipse(cx, ground + 8, 40 - hop * .5, 6, SNOW_SHADE) + back_plate(man, 6, .22) + father + hat + mother + child, y=-122))
+
+
+@graphic("figure_skater", "Łyżwiarka", "people", "loop", length=2.4, rest=.5, scale=.34, x=.24, y=.03, tags="łyżwy łyżwiarstwo lodowisko taniec lód ferie jaskółka")
+def figure_skater(t):
+    q = inout(.5 - .5 * cos(2 * pi * t))
+    flow = wave(t, 1, .1)
+    red, red_dark, tights = "#D93444", "#A31E2F", "#EAB896"
+    def polar(x, y, long, a): return x + long * sin(math.radians(a)), y - long * cos(math.radians(a))
+    foot = (306, 548)
+    hip = (lerp(300, 292, q), lerp(338, 346, q))
+    lean = lerp(6, 66, q)
+    chest = polar(*hip, 116, lean)
+    head = polar(*chest, 58, lerp(4, 40, q))
+    knee = (lerp(320, 306, q), 446)
+    def skate(x, y, turn): return put(path("M-17 -48H15L18 -18Q42 -16 42 -2H-19Z", WHITE, WHITE, 5) + path("M-19 -9H42V-1H-19Z", "#C3CEDA") + path("M-13 0V10M30 0V10", None, "#8B99A9", 7) + path("M-29 12H40Q52 11 54 2", None, "#B9C5D2", 7) + path("M4 -40H15M5 -28H17", None, RED, 5), x, y, turn)
+    a = lerp(206, 292, q)
+    k2 = polar(*hip, 102, a + lerp(-14, 3, q))
+    f2 = polar(*k2, 98, a + lerp(16, 1, q))
+    free = path(smooth([hip, (lerp(hip[0], k2[0], .5), lerp(hip[1], k2[1], .5)), k2, f2]), None, "#D59F7D", 33) + skate(*polar(*f2, 22, a + lerp(16, 1, q)), a + lerp(16, 1, q) - 180)
+    stand = path(f"M{hip[0]} {hip[1]}Q{knee[0]:.1f} {knee[1] - 40} {knee[0]:.1f} {knee[1]}L{foot[0]} {foot[1] - 40}", None, tights, 35) + skate(*foot, 0)
+    def turned(p): return put(p, *hip, lean)
+    skirt = turned(path(f"M-30 -34H30C44 -10 {70 + 5 * flow:.1f} 12 {82 + 6 * flow:.1f} {34 - 6 * flow:.1f}Q50 {28 + 8 * flow:.1f} 34 40Q12 28 -6 42Q-28 28 -44 {38 + 6 * flow:.1f}Q-62 24 {-86 + 5 * flow:.1f} {30 - 8 * flow:.1f}C-66 8 -44 -8 -30 -34Z", red) + path(f"M-30 -34H-8C-12 0 -30 22 -44 {38 + 6 * flow:.1f}Q-62 24 {-86 + 5 * flow:.1f} {30 - 8 * flow:.1f}C-66 8 -44 -8 -30 -34Z", red_dark) + path("M8 -24Q18 6 34 36M28 -24Q44 4 60 28", None, red_dark, 6))
+    top = turned(path("M-30 -30C-24 -56 -38 -92 -36 -118Q-20 -136 0 -132Q22 -136 36 -116C38 -88 24 -56 30 -30Z", red) + path("M-30 -30C-24 -56 -38 -92 -36 -118Q-28 -128 -16 -131C-20 -90 -12 -60 -12 -30Z", red_dark) + rect(-31, -42, 62, 14, 6, GOLD) + "".join(star4(x, y, 9, LIGHT, .3) for x, y in ((8, -106), (20, -82), (6, -66))))
+    sh1, sh2 = polar(*chest, 6, lean + 90), polar(*chest, -14, lean + 90)
+    h1 = polar(*sh1, 104, lerp(112, 78, q) - 6 * flow)
+    h2 = polar(*sh2, 104, lerp(248, 322, q) + 6 * flow)
+    def arm(s, h, bend, tone):
+        mx, my = (s[0] + h[0]) / 2, (s[1] + h[1]) / 2 + bend
+        ax, ay = lerp(s[0], h[0], .82), lerp(s[1], h[1], .82) + bend * .35
+        return path(f"M{s[0]:.1f} {s[1]:.1f}Q{mx:.1f} {my:.1f} {ax:.1f} {ay:.1f}", None, tone, 24) + path(f"M{ax:.1f} {ay:.1f}L{h[0]:.1f} {h[1]:.1f}", None, SKIN, 17)
+    face = path(f"M-34 -6C-66 {-4 - 6 * flow:.1f} {-84 - 4 * q:.1f} {14 - 18 * q + 9 * flow:.1f} {-96 - 6 * q:.1f} {34 - 34 * q + 14 * flow:.1f}C{-70:.1f} {38 - 20 * q + 8 * flow:.1f} -48 26 -28 14Z", "#6B3F25") + circle(0, 0, 37, SKIN) + circle(37, 5, 6.5, SKIN) + path("M26 -30C4 -52 -40 -42 -40 0C-40 18 -34 28 -24 32C-14 20 -10 4 -6 -8C6 -10 20 -16 26 -30Z", "#7F4C2D") + circle(18, 0, 5, "#22262E") + circle(8, 14, 7.5, "#EE8E7E") + path("M19 20Q26 24 31 18", None, "#A4553C", 4.5) + circle(-37, -4, 10, RED)
+    skull = put(rect(-13, 20, 26, 40, 9, SKIN_DARK), *head, lerp(4, 34, q)) + put(face, *head, lerp(0, 10, q))
+    ice = ellipse(306, 576, 262, 30, "#9CC7EA") + ellipse(306, 572, 254, 25, "#D5EAF9")
+    for i in range(6):
+        u = (2 * t + i / 6) % 1
+        far = min(1, 5 * u, 5 * (1 - u))
+        y = (560, 584, 571, 590, 556, 578)[i]
+        x = lerp(500, 112, u)
+        ice += line(x - 24 * far, y, x + 24 * far, y, WHITE, 6 * far)
+    spray = "".join(circle(282 - 78 * u, 556 - 34 * u + 44 * u * u, 7 * (1 - u) + 1, WHITE) for i in range(5) for u in [(3 * t + i / 5) % 1])
+    return svg(620, 620, back_plate(ice, 6, .16) + arm(sh2, h2, -8, red_dark) + back_plate(free, 5, .18) + back_plate(stand + spray, 5, .18) + skirt + top + skull + arm(sh1, h1, 12, red))
+
+
+@graphic("snow_plow", "Pług śnieżny", "travel", "loop", length=1.4, rest=.05, scale=.5, y=.1, tags="pług śnieg droga odśnieżanie zima pługopiaskarka drogowcy")
+def snow_plow(t):
+    orange, deep, bright = "#F07F22", "#C45E10", "#FFA04F"
+    ground, bump = 420, 2.4 * wave(t, 3)
+    road = path("M24 412H560V446H36Q24 446 24 434Z", "#3F4853") + rect(24, 412, 536, 7, 0, "#5B6673")
+    road += clip(rect(40, 410, 500, 40, 0, "#000"), "".join(rect(40 + (i * 125 - 250 * t) % 625 - 90, 429, 62, 7, 3, "#E9EDF2") for i in range(5)))
+    bank = "M556 450Q560 412 592 384Q612 350 648 356Q690 346 716 372Q752 366 776 392Q796 404 796 432Q796 450 776 450Z"
+    piled = path(bank, SNOW_SHADE) + clip(path(bank, "#000"), group(path(bank, SNOW), y=-13) + "".join(circle(790 - (i * 62 + 248 * t) % 248, 418 + 9 * (i % 2), 9, "#D9E6F2") for i in range(4)))
+    truck = rect(88, 344, 470, 34, 6, "#2F3743") + rect(546, 336, 38, 22, 5, "#2F3743")
+    truck += path("M92 208H352L330 338H128Z", orange) + path("M106 286H339L330 338H128Z", deep) + rect(84, 196, 276, 20, 7, bright) + "".join(line(x, 226, x + (206 - x) * .12, 326, deep, 8) for x in (140, 184, 228, 272, 314)) + path("M104 198Q150 156 206 172Q270 146 344 198Z", "#E8EEF4") + path("M200 198Q260 158 344 198Z", "#C9D5E1")
+    truck += path("M372 346V172Q372 152 392 152H476Q494 152 502 170L532 244L566 256Q576 260 576 272V346Z", orange) + path("M372 304H576V346H372Z", deep) + path("M448 170H474Q482 170 486 180L510 244H448Z", "#BFE0F5", "#2F3743", 7) + rect(392, 174, 42, 68, 5, "#BFE0F5", "#2F3743", 7) + path("M398 236L426 180M462 238V178", None, WHITE, 7, stroke_opacity=.7) + rect(396, 262, 24, 8, 4, "#2F3743") + line(442, 170, 442, 340, deep, 5) + rect(556, 276, 22, 28, 6, "#FFF1BF")
+    truck += "".join(path(f"M{x} 304l16 0l-20 26l-16 0Z", WHITE) for x in (404, 440, 476, 512))
+    on = [max(0, cos(2 * pi * (2 * t + k / 2))) for k in (0, 1)]
+    lamps = "".join(rect(x - 17, 126, 34, 28, 9, mix("#B35A0C", "#FFC93A", v)) + rect(x - 21, 148, 42, 9, 4, "#2F3743") for x, v in ((408, on[0]), (462, on[1])))
+    halo = "".join(glow(x, 138, 52, "#FFB12E", .8 * v) for x, v in ((408, on[0]), (462, on[1])) if v > .05)
+    def wheel(x): return circle(x, 380, 45, "#1D2228") + circle(x, 380, 26, "#C7CFDA") + group("".join(circle(x + 16 * cos(a), 380 + 16 * sin(a), 4.5, "#5B6673") for a in (2 * pi * i / 5 for i in range(5))) + "".join(line(x + 38 * cos(a), 380 + 38 * sin(a), x + 45 * cos(a), 380 + 45 * sin(a), "#4A5360", 7) for a in (pi * i / 5 for i in range(10))), turn=288 * t, about=(x, 380)) + circle(x, 380, 8, "#5B6673")
+    arches = "".join(path(f"M{x - 58} 366A58 58 0 0 1 {x + 58} 366Z", "#2F3743") for x in (152, 264, 494))
+    blade = path("M566 344L616 330M566 368L612 380", None, "#5B6673", 15) + path("M604 262Q584 340 612 424L640 432Q616 344 648 262Z", "#FFC93A") + path("M604 262Q584 340 612 424L622 427Q598 342 620 262Z", "#D99712") + "".join(path(f"M{a} {b}l22 3l-3 24l-22 -4Z", "#22262E") for a, b in ((608, 288), (602, 336), (610, 384))) + line(612, 426, 644, 434, "#5B6673", 11)
+    rng, spray = random.Random(8), ""
+    for i in range(34):
+        u, high, reach, r = (2 * t + rng.random()) % 1, rng.uniform(70, 230), rng.uniform(30, 150), rng.uniform(9, 24)
+        spray += circle(638 + reach * u, 388 - high * u * (2 - 1.7 * u) * .9, r * (1 - u) ** .6 * min(1, u * 8 + .4), SNOW if i % 3 else "#E2ECF6")
+    return svg(820, 480, road + halo + group(truck + lamps, y=bump) + arches + "".join(wheel(x) for x in (152, 264, 494)) + back_plate(piled, 7, .2) + blade + back_plate(spray, 6, .22))
+
+
+@graphic("snow_fox", "Lis w śniegu", "nature", "loop", length=2.4, rest=.0, scale=.32, x=.26, y=.04, tags="lis zwierzę las śnieg zima rudy przyroda")
+def snow_fox(t):
+    fur, deep, bright, pale, sock = "#E2742B", "#B9551A", "#F2934A", "#FFF4E6", "#4A2A1E"
+    sway, tilt = wave(t), 7 * wave(t, 1, .12)
+    flick = 13 * sin(pi * seg(t, .5, .6)) + 9 * sin(pi * seg(t, .62, .7))
+    shut = sin(pi * seg(t, .26, .36))
+    # tail behind the body, its tip swings
+    tx, ty = 470 + 20 * sway, 262 - 8 * sway
+    tail = f"M330 500C420 520 470 470 {tx - 30:.1f} 400C{tx - 52:.1f} 350 {tx - 44:.1f} 290 {tx:.1f} {ty:.1f}C{tx + 52:.1f} 300 {tx + 62:.1f} 390 {tx + 26:.1f} 460C500 540 400 570 326 548Z"
+    body = path(tail, fur) + clip(path(tail, "#000"), path(f"M{tx - 90:.1f} {ty - 20:.1f}H{tx + 90:.1f}V{ty + 78:.1f}L{tx + 40:.1f} {ty + 62:.1f}L{tx + 14:.1f} {ty + 92:.1f}L{tx - 14:.1f} {ty + 62:.1f}L{tx - 60:.1f} {ty + 86:.1f}Z", pale) + path(f"M330 560C420 560 500 520 {tx + 40:.1f} 330L560 400V600H330Z", deep, fill_opacity=.55))
+    body += path("M176 548C146 470 164 370 214 316H326C378 370 396 470 366 548Z", fur) + path("M326 316C378 370 396 470 366 548H312C346 470 344 390 296 316Z", deep) + path("M214 322C196 372 220 452 270 474C320 452 344 372 326 322Z", pale) + path("M236 372L246 398M270 384V414M304 372L294 398", None, "#E6D3BC", 7)
+    body += path("M222 420Q210 490 216 552H262Q266 490 264 448ZM318 420Q330 490 324 552H278Q274 490 276 448Z", bright) + path("M216 500Q214 530 214 556H262Q266 530 264 500ZM324 500Q326 530 326 556H278Q274 530 276 500Z", sock)
+    def ear(side, turn): return put(path("M-42 34Q-48 -40 -28 -88Q22 -56 46 16Z", fur, fur, 8) + path("M-30 24Q-34 -26 -22 -60Q10 -36 26 12Z", "#5E3320") + path("M-22 24Q-24 -6 -12 -30Q4 -14 14 12Z", pale) + path("M-30 -54L-28 -88Q-8 -74 6 -58Q-12 -48 -30 -54Z", sock), side * -66 if side > 0 else 66, -84, turn, side, 1)
+    head = ear(1, 0) + ear(-1, flick) + path("M0 -112C70 -112 118 -72 126 -14C104 -4 96 22 66 46C40 74 18 92 0 92S-40 74 -66 46C-96 22 -104 -4 -126 -14C-118 -72 -70 -112 0 -112Z", fur) + path("M0 -112C20 -112 38 -108 54 -102Q20 -60 0 -8Q-20 -60 -54 -102C-38 -108 -20 -112 0 -112Z", bright)
+    head += path("M-126 -14C-90 -22 -46 -10 -28 26Q-14 40 0 40T28 26C46 -10 90 -22 126 -14C104 -4 96 22 66 46C40 74 18 92 0 92S-40 74 -66 46C-96 22 -104 -4 -126 -14Z", pale) + path("M-17 58Q0 50 17 58Q14 78 0 82Q-14 78 -17 58Z", "#22181A") + ellipse(-5, 62, 6, 3.5, "#7A6A6A") + path("M-22 84Q-10 94 0 84Q10 94 22 84", None, "#8A5A44", 6)
+    for k in (-1, 1): head += ellipse(k * 48, -14, 14, 17 * (1 - .92 * shut), "#22181A") + (circle(k * 48 - 4, -20, 5, WHITE) if shut < .5 else "") + path(f"M{k * 30} {-38 + 5 * shut:.1f}Q{k * 48} {-48 + 5 * shut:.1f} {k * 66} {-34 + 5 * shut:.1f}", None, deep, 7)
+    head += path("M-40 -112Q-30 -130 -6 -126Q18 -138 40 -112Q22 -100 0 -106Q-22 -98 -40 -112Z", SNOW) + path("M-38 -112Q-20 -104 0 -109Q22 -103 40 -112Q22 -96 0 -103Q-22 -95 -38 -112Z", SNOW_SHADE)
+    snow = "M34 588C50 540 130 536 190 548Q270 524 350 546C430 530 540 540 558 588Q540 616 296 616T34 588Z"
+    drift = path(snow, SNOW_SHADE) + clip(path(snow, "#000"), group(path(snow, SNOW), y=-12)) + path("M96 578Q130 570 160 574M410 580Q450 572 486 578", None, "#D5E3F1", 7)
+    rng, flakes = random.Random(14), ""
+    for i in range(9):
+        q, x = (t + rng.random()) % 1, (44, 540, 90, 500, 130, 440, 66, 560, 400)[i]
+        r = rng.uniform(7, 11) * min(1, 6 * q, 6 * (1 - q))
+        flakes += circle(x + 12 * wave(t, 1, i * .3), lerp(40, 520, q), r, SNOW)
+    return svg(592, 630, back_plate(flakes, 5, .28) + body + put(head, 270, 252, tilt) + back_plate(drift, 6, .2))
+
+
+@graphic("aurora_forest", "Zorza polarna", "nature", "loop", length=2, scale=.6, y=-.04, animation=FADE, tags="zorza polarna noc niebo północ las gwiazdy")
+def aurora_forest(t):
+    frame = rect(20, 20, 760, 460, 34, "#000")
+    sky = rect(20, 20, 760, 460, 0, "#0E1B3A") + rect(20, 210, 760, 270, 0, "#12264A") + rect(20, 300, 760, 180, 0, "#17335A")
+    rng = random.Random(31)
+    for i in range(30):
+        x, y, r = rng.uniform(44, 756), rng.uniform(40, 270), rng.uniform(2.4, 4.4)
+        sky += star4(x, y, 13, WHITE, .2) if i % 9 == 0 else circle(x, y, r, "#C9DCF2")
+    def curtain(y0, tall, phase, foot, high, size, seed):
+        """Upright rays of light that hang over a waving lower edge."""
+        chance = random.Random(seed)
+        body = f'<linearGradient id="ray{seed}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{foot}" stop-opacity="0"/><stop offset=".07" stop-color="{foot}" stop-opacity=".62"/><stop offset=".4" stop-color="{high}" stop-opacity=".45"/><stop offset="1" stop-color="{high}" stop-opacity="0"/></linearGradient>'
+        edge = lambda u: y0 + size * sin(2 * pi * (1.15 * u + phase) + 1.1 * sin(2 * pi * t)) + size * .45 * sin(2 * pi * (2.6 * u - t + phase))
+        for i in range(38):
+            u = i / 37
+            x, w, lag = 10 + 780 * u, 44, chance.random()
+            reach = tall * (.62 + .2 * sin(2 * pi * (3 * u + t + phase)) + .2 * chance.random() + .1 * sin(2 * pi * (t + lag)))
+            y1, y2 = edge(u - .02), edge(u + .02)
+            body += path(f"M{x - w / 2:.1f} {y1:.1f}L{x + w / 2:.1f} {y2:.1f}V{y2 - reach:.1f}L{x - w / 2:.1f} {y1 - reach:.1f}Z", f"url(#ray{seed})")
+        return body
+    sky += curtain(214, 176, .55, "#7E5FC0", "#5A3F9A", 24, 1) + curtain(304, 262, .1, "#8CF5B4", "#2FA98C", 34, 2)
+    hills = path("M0 392Q120 330 240 366T480 340T800 372V500H0Z", "#21456B") + path("M0 392Q120 330 240 366T480 340T800 372V384Q640 340 480 354T240 380T0 406Z", "#3E7F92")
+    trees = "".join(fir_tree(x, 446, h, "#12324A", "#1A4660", False) for x, h in ((70, 96), (128, 74), (226, 90), (290, 70), (392, 84), (462, 66), (560, 92), (640, 76), (706, 98), (756, 80)))
+    snow = "M0 440Q140 416 300 434T560 430T800 424V500H0Z"
+    front = path(snow, "#8FB8D6") + group(path(snow, "#CFE6F0"), y=9) + "".join(fir_tree(x, y, h, "#0C2336", "#143A4E") for x, y, h in ((96, 474, 170), (180, 478, 122), (612, 476, 138), (700, 474, 188)))
+    return svg(800, 500, clip(frame, sky + hills + trees + front) + rect(20, 20, 760, 460, 34, None, "#0A1430", 6))
+
+
+@graphic("chair_lift", "Wyciąg krzesełkowy", "travel", "loop", length=2.4, rest=.5, scale=.4, x=.2, tags="wyciąg narty stok ferie góry krzesełko kolejka")
+def chair_lift(t):
+    slope = lambda x: 150 - .16 * (x - 320)
+    swing = 3.2 * wave(t)
+    # the support passes by on the way up
+    u = (t + .5) % 1
+    px = lerp(570, 70, u)
+    seen = min(1, 6 * u, 6 * (1 - u)) ** 1.5
+    py = slope(px)
+    wheels = "".join(circle(px + d, py + 15 - .16 * d, 14, "#2F3743") + circle(px + d, py + 15 - .16 * d, 6, "#C7CFDA") for d in (-42, -14, 14, 42))
+    tower = group(path(f"M{px - 15:.1f} {py + 40:.1f}H{px + 15:.1f}L{px + 25:.1f} 560H{px - 25:.1f}Z", "#7C8A9A") + path(f"M{px + 3:.1f} {py + 40:.1f}H{px + 15:.1f}L{px + 25:.1f} 560H{px + 7:.1f}Z", "#5B6B80") + line(px - 52, py + 42, px + 52, py + 26, "#5B6B80", 19) + "".join(line(px - 13, y, px + 13, y, "#4A586B", 6) for y in range(240, 540, 44)) + wheels, opacity=seen) if seen > .02 else ""
+    trees = ""
+    for i in range(6):
+        v = (t + i / 6) % 1
+        size = min(1, 5 * v, 5 * (1 - v))
+        x = lerp(612, 28, v)
+        if size > .05: trees += fir_tree(x, 598 - .05 * (x - 320), (150, 108, 168, 120, 144, 104)[i] * size)
+    ground = "M24 590Q60 566 200 578T440 566T616 562V600Q616 624 592 624H48Q24 624 24 600Z"
+    hill = path(ground, SNOW_SHADE) + clip(path(ground, "#000"), group(path(ground, SNOW), y=14))
+    cable = line(24, slope(24), 614, slope(614), "#22262E", 11) + line(24, slope(24) - 2, 614, slope(614) - 2, "#7C8A9A", 4)
+    top = slope(320)
+    def rider(x, coat, dark, trousers, helmet, glass, skis, lag):
+        kick = 7 * wave(t, 1, lag)
+        b = ""
+        for k in (-1, 1): b += put(line(0, 0, 0, 78, trousers if k < 0 else mix(trousers, "#000000", .2), 33) + path("M-17 66H17L20 106H-20Z", "#D8DEE6", "#D8DEE6", 5) + line(-16, 84, 17, 84, "#7C8798", 6) + put(rect(-11, -7, 22, 116, 10, skis) + rect(-11, -7, 8, 116, 5, WHITE, fill_opacity=.45), 0, 100, k * -6), x + k * 21, 402, k * -3 + kick * (1 if k > 0 else -.6))
+        b += path(f"M{x - 45} 298Q{x - 40} 268 {x} 266Q{x + 40} 268 {x + 45} 298L{x + 43} 410H{x - 43}Z", coat) + path(f"M{x + 45} 298L{x + 43} 410H{x + 12}Q{x + 26} 330 {x + 14} 267Q{x + 40} 270 {x + 45} 298Z", dark) + line(x, 280, x, 400, dark, 5)
+        b += path(f"M{x - 38} 300Q{x - 54} 350 {x - 26} 374M{x + 38} 300Q{x + 54} 350 {x + 26} 374", None, mix(coat, "#FFFFFF", .13), 27) + circle(x - 22, 374, 15, "#22262E") + circle(x + 22, 374, 15, "#22262E")
+        face = circle(0, 0, 36, SKIN) + path("M-9 20Q0 27 9 20", None, "#A4553C", 5) + path("M-40 2C-44 -56 44 -56 40 2Q20 -14 0 -14T-40 2Z", helmet) + path("M-39 -6Q0 -28 39 -6L36 12Q18 14 0 8Q-18 14 -36 12Z", "#22262E") + path("M-29 -5Q0 -19 29 -5L27 5Q13 6 0 1Q-13 6 -27 5Z", glass) + path("M-23 -26Q-13 -36 2 -36", None, WHITE, 6, stroke_opacity=.6)
+        return b + rect(x - 24, 256, 48, 20, 9, GOLD if helmet != GOLD else CREAM) + put(face, x, 234, 5 * wave(t, 1, lag + .3))
+    steel = "#4A586B"
+    hanger = path(f"M320 {top}V{top + 58}M320 {top + 58}Q320 {top + 82} 296 {top + 82}H222Q198 {top + 82} 198 {top + 106}V430M320 {top + 58}Q320 {top + 82} 344 {top + 82}H418Q442 {top + 82} 442 {top + 106}V430", None, steel, 15)
+    seat = rect(206, 300, 228, 24, 9, "#8A5A34") + rect(206, 344, 228, 24, 9, "#8A5A34") + rect(192, 396, 256, 28, 10, WOOD) + rect(192, 396, 256, 9, 5, WOOD_LIGHT)
+    bar = path("M194 330Q194 392 214 392H426Q446 392 446 330", None, "#C7CFDA", 13) + circle(194, 328, 10, RED) + circle(446, 328, 10, RED)
+    grip = rect(296, top - 17, 48, 32, 9, RED) + rect(296, top + 3, 48, 12, 6, RED_DARK) + circle(320, top - 2, 7, CREAM)
+    chair = put(put(hanger + seat + rider(262, RED, RED_DARK, "#33415F", "#DCE6F0", "#F2A93B", "#2F7D53", 0) + rider(378, "#2E5E96", "#1F4470", "#5B4636", GOLD, "#7CC4FF", "#E0812D", .4) + bar, -320, -top), 320, top, swing)
+    return svg(640, 640, back_plate(hill, 6, .18) + tower + trees + back_plate(cable, 4, .2) + chair + grip)
+
+
+@graphic("borscht_bowl", "Barszcz z uszkami", "objects", "loop", length=2.4, scale=.32, x=.25, y=.08, tags="barszcz uszka wigilia zupa gorąca talerz potrawa")
+def borscht_bowl(t):
+    steam = ""
+    for k, x0 in enumerate((196, 290, 384)):
+        q = (t + k * .37) % 1
+        points = [(x0 + 15 * sin(2 * pi * (i / 16 * .9 + q + k * .4)), 226 - 62 * q - i / 16 * 108, 11 * sin(pi * clamp(i / 16 * .96 + .02)) ** .7 + .5) for i in range(17)]
+        steam += path(smooth([(x - w, y) for x, y, w in points]) + "L" + smooth([(x + w, y) for x, y, w in points][::-1])[1:] + "Z", "#E8EDF2", opacity=f"{sin(pi * q) * .95:.3f}")
+    plate = ellipse(290, 494, 262, 44, "#C9D3DE") + ellipse(290, 486, 262, 43, "#F4F6F8") + ellipse(290, 486, 262, 43, None, RED, 5) + ellipse(290, 492, 176, 24, "#D5DDE6")
+    shape = "M56 268C60 390 150 478 222 486H358C430 478 520 390 524 268Z"
+    bowl = path(shape, "#F7F7F5") + clip(path(shape, "#000"), path("M430 260H540V500H300Q430 420 430 260Z", "#D3DCE6") + path("M40 330Q290 420 540 330V372Q290 462 40 372Z", RED) + path("M430 340L540 320V380L370 420Q414 380 430 340Z", RED_DARK) + "".join(put(path("M0 -14L12 0L0 14L-12 0Z", CREAM), x, 366 + 29 * (1 - ((x - 290) / 234) ** 2), 0) for x in range(80, 520, 42)) + path("M92 300Q104 352 126 386", None, WHITE, 12))
+    bowl += ellipse(290, 268, 236, 72, "#C9D3DE") + ellipse(290, 264, 236, 70, "#FFFFFF") + ellipse(290, 270, 212, 58, "#D3DCE6")
+    pool = ellipse(290, 278, 204, 50, "#8F1226")
+    soup = pool + clip(ellipse(290, 278, 204, 50, "#000"), ellipse(262, 272, 190, 44, "#B01D34") + path("M110 268Q170 238 270 236", None, "#D94A5C", 8))
+    for i, (x, y, r) in enumerate(((150, 286, 13), (208, 262, 9), (350, 250, 10), (420, 272, 14), (300, 316, 11), (392, 304, 8), (238, 312, 8), (446, 292, 7))): soup += ellipse(x + 6 * wave(t, 1, i * .2), y, r, r * .42, "#D65A4A", "#F0A070", 3)
+    def dumpling(turn): return put(path("M-46 10C-54 -20 -28 -42 0 -42S54 -20 46 10Q26 26 0 24T-46 10Z", "#E0C08C") + path("M-46 8C-54 -20 -28 -42 0 -42S54 -20 46 8Q24 16 0 14T-46 8Z", "#F6E2B8") + path("M-34 2Q-30 -26 0 -28T34 2", None, "#DDB97F", 6) + path("M-19 14Q0 -10 19 14Q0 26 -19 14Z", "#E9CB95") + path("M-24 -30Q-12 -36 0 -36", None, "#FFF6DF", 6), 0, 0, turn)
+    for i, (x, y, turn, s) in enumerate(((244, 262, -8, .86), (344, 268, 10, .88), (176, 290, -14, .94), (290, 304, 3, 1), (402, 298, 14, .92))):
+        rise = 4.5 * wave(t, 1, i * .23)
+        soup += ellipse(x, y + 17, 56 * s + rise, 12 * s, "#7C0E20") + put(dumpling(turn + 4 * wave(t, 1, i * .23 + .2)), x, y + rise, 0, s)
+    herbs = "".join(put(path("M-9 0Q0 -8 9 0Q0 8 -9 0Z", c), x, y + 2 * wave(t, 1, x * .01), a) for x, y, a, c in ((128, 272, 20, FIR_LIGHT), (228, 300, -30, "#4FA070"), (346, 318, 40, FIR_LIGHT), (300, 244, 10, "#4FA070"), (448, 276, -20, FIR_LIGHT), (218, 238, 0, FIR_LIGHT)))
+    return svg(580, 560, plate + bowl + soup + herbs + back_plate(steam, 8, .25))
+
+
+@graphic("resolution_list", "Lista postanowień", "paper", "once", length=1.4, ways=("Odhacza", "Czyści"), scale=.32, x=.27, y=.02, tags="postanowienia nowy rok cele plan lista zmiana")
+def resolution_list(t):
+    sheet = rect(44, 60, 420, 556, 18, NAVY) + rect(60, 70, 398, 530, 8, "#D8C8A8") + rect(60, 66, 392, 526, 8, "#FFFBF2") + "".join(line(92, y, 420, y, "#E6DCC8", 5) for y in (276, 384, 492))
+    rings = "".join(circle(x, 92, 11, "#D8C8A8") + path(f"M{x} 92V46", None, "#9AA7B6", 11) + path(f"M{x - 3} 88V48", None, "#E6ECF2", 4) for x in range(94, 440, 46))
+    shoe = path("M-40 14V-24Q-28 -14 -14 -22L12 0Q40 2 42 18Z", RED) + path("M-40 -2Q-20 6 -8 -4L10 12H-40Z", RED_DARK) + path("M-44 22H44", None, "#2A2F3A", 11) + path("M-6 -8L4 -18M4 0L14 -10", None, CREAM, 5)
+    book = path("M0 -24Q-20 -36 -42 -28V24Q-20 16 0 28Q20 16 42 24V-28Q20 -36 0 -24Z", "#2E5E96", "#2E5E96", 6) + path("M0 -20Q-18 -30 -36 -24V16Q-18 10 0 20Q18 10 36 16V-24Q18 -30 0 -20Z", CREAM) + path("M0 -20V20M-28 -12L-10 -9M-28 2L-10 5M10 -9L28 -12M10 5L28 2", None, "#A9946C", 4)
+    apple = path("M0 -16C-14 -30 -40 -22 -38 6C-36 30 -14 42 0 34C14 42 36 30 38 6C40 -22 14 -30 0 -16Z", "#4FA84A") + path("M20 -21C34 -16 38 -6 38 6C36 30 14 42 0 34C24 30 32 6 20 -21Z", FIR_LIGHT) + path("M0 -14Q0 -30 9 -38", None, WOOD_DARK, 6) + path("M5 -28Q20 -46 34 -36Q24 -22 5 -28Z", "#7CC46A") + path("M-26 -6Q-24 -14 -16 -16", None, WHITE, 6)
+    moon = circle(0, 0, 38, NAVY) + path("M10 -28A29 29 0 1 0 27 14A24 24 0 0 1 10 -28Z", LAMP) + star4(15, -7, 12, LIGHT, .25)
+    body, tip, rows = "", (0, 0), (216, 324, 432, 540)
+    for i, (y, icon) in enumerate(zip(rows, (shoe, book, apple, moon))):
+        q = seg(t, .08 + .21 * i, .2 + .21 * i)
+        body += put(icon, 128, y) + rect(192, y - 22, (128, 104, 134, 96)[i], 15, 7, "#5B6B84") + rect(192, y + 8, (88, 120, 72, 106)[i], 13, 6, "#C3CEDA") + circle(384, y, 31, mix("#FFFFFF", "#FFE9E4", q), mix("#9AA7B6", RED, q), 8)
+        way = [(367, y - 1), (381, y + 15), (381 + 38 * seg(q, .35, 1), y + 15 - 47 * seg(q, .35, 1))] if q > .35 else [(367, y - 1), (367 + 14 * q / .35, y - 1 + 16 * q / .35)]
+        if q > 0: body += path("M" + "L".join(f"{a:.1f} {b:.1f}" for a, b in way), None, RED, 14)
+    head = star4(130, 138, 27, GOLD, .3) + rect(172, 127, 216, 22, 10, RED) + rect(172, 127, 216, 8, 4, "#EE6E78")
+    spots = [(0, 446, 180)]
+    for i, y in enumerate(rows): spots += [(.08 + .21 * i, 367, y - 1), (.122 + .21 * i, 381, y + 15), (.2 + .21 * i, 419, y - 32)]
+    spots.append((1, 452, 566))
+    for (a, x0, y0), (b, x1, y1) in zip(spots, spots[1:]):
+        if a <= t <= b: tip = (lerp(x0, x1, seg(t, a, b)), lerp(y0, y1, seg(t, a, b)))
+    pen = path("M0 0L-9 -26H9Z", GOLD) + path("M-13 -26H13V-150Q13 -166 0 -166T-13 -150Z", "#2E5E96") + path("M3 -26H13V-150Q13 -166 3 -166Z", "#1F4470") + rect(-14, -98, 28, 10, 2, GOLD) + rect(8, -150, 8, 48, 4, GOLD)
+    return svg(580, 640, sheet + rings + head + body + put(pen, *tip, 34))
+
+
+@graphic("winter_town", "Zaśnieżone miasteczko", "nature", "once", length=1.4, ways=("Zapala okna", "Gasi okna"), scale=.6, y=.1, animation=FADE, tags="miasteczko domy okna wieczór śnieg zima światła")
+def winter_town(t):
+    ground = 430
+    order = random.Random(6)
+    def window(x, y, w, h, frame, arch=False):
+        late = order.uniform(.04, .82)
+        on = inout(seg(t, late, late + .1))
+        r = w / 2 if arch else 3
+        return rect(x - 4, y - 4, w + 8, h + 8, r + 2, frame) + rect(x, y, w, h, r, mix("#1B2A48", "#FFC95C", on)) + (rect(x + 3, y + 3, w * .4, h * .4, 2, "#FFE9A8", opacity=f"{on:.2f}") if on and not arch else "") + line(x + w / 2, y + 2, x + w / 2, y + h - 2, frame, 4) + line(x + 2, y + h / 2, x + w - 2, y + h / 2, frame, 4) + rect(x - 6, y + h + 2, w + 12, 7, 3, SNOW)
+    def house(x, w, h, wall, side, roof, floors, columns, chimney=0):
+        top = ground - h
+        b = rect(x + (w * .66 if chimney > 0 else w * .2), top - roof * .98, 22, roof * .8, 2, "#7A3F33") + rect(x + (w * .66 if chimney > 0 else w * .2) - 4, top - roof * .98 - 9, 30, 13, 6, SNOW) if chimney else ""
+        b += path(f"M{x} {ground}V{top}L{x + w / 2} {top - roof}L{x + w} {top}V{ground}Z", wall) + path(f"M{x + w * .8:.1f} {ground}V{top - roof * .4:.1f}L{x + w} {top}V{ground}Z", side)
+        for f in range(floors):
+            for c in range(columns):
+                step = w / columns
+                if f == floors - 1 and c == columns // 2: b += rect(x + step * (c + .5) - 16, ground - 56, 32, 60, 4, WOOD_DARK) + rect(x + step * (c + .5) - 11, ground - 50, 22, 18, 3, "#E8C27A") + circle(x + step * (c + .5) + 9, ground - 24, 3, GOLD)
+                else: b += window(x + step * (c + .5) - 13, top + 12 + f * 56, 26, 34, CREAM)
+        if roof > 70: b += window(x + w / 2 - 10, top - roof * .42, 20, 26, CREAM, True)
+        e, drop = 14, 13
+        cap = f"M{x - e} {top + 9}L{x + w / 2} {top - roof - 15}L{x + w + e} {top + 9}Q{x + w + e + 2} {top + 22} {x + w + 2} {top + 20}L{x + w / 2} {top - roof + drop + 5}L{x - 2} {top + 20}Q{x - e - 2} {top + 22} {x - e} {top + 9}Z"
+        return b + path(cap, SNOW_SHADE, SNOW_SHADE, 6) + group(path(cap, SNOW, SNOW, 4), x=-1, y=-6)
+    rear = "".join(fir_tree(x, ground + 4, h) for x, h in ((58, 150), (786, 168), (742, 120), (330, 170)))
+    town = house(96, 122, 122, "#B9563F", "#97402D", 72, 2, 2, 1) + house(566, 132, 176, "#3F6E8E", "#2E5570", 78, 3, 3, -1)
+    # church in the middle
+    tower = rect(414, 176, 74, 258, 2, "#E8DCC4") + rect(466, 176, 22, 258, 2, "#CDBD9E") + path("M404 180L451 62L498 180Z", "#5C6F86") + path("M451 62L498 180H470Z", "#46586E") + path("M404 184L426 126Q436 140 446 124Q456 140 468 122L498 184Q486 192 474 183Q462 193 451 184Q438 193 427 184Q414 192 404 184Z", SNOW) + line(451, 34, 451, 64, GOLD, 6) + line(441, 45, 461, 45, GOLD, 6) + circle(449, 222, 21, CREAM) + circle(449, 222, 17, "#2A3550") + path("M449 222V210M449 222L457 226", None, WHITE, 4) + window(438, 262, 24, 46, "#F7EFDD", True) + window(438, 336, 24, 40, "#F7EFDD", True)
+    town += tower + house(232, 150, 156, "#D9A24E", "#B98238", 84, 3, 3, 1) + house(482, 100, 104, "#8E4A5C", "#713546", 60, 2, 2, 1) + house(682, 104, 112, "#C97B4A", "#A86236", 64, 2, 2, -1)
+    lit = inout(seg(t, .1, .24))
+    lamps = "".join((glow(x, 356, 42, LAMP, .85 * lit) if lit else "") + line(x, 366, x, 446, "#232B3B", 8) + path(f"M{x - 12} 344H{x + 12}L{x + 8} 368H{x - 8}Z", mix("#50607A", "#FFE08A", lit)) + path(f"M{x - 17} 345L{x} 328L{x + 17} 345Z", "#232B3B") + path(f"M{x - 13} 338Q{x} 318 {x + 13} 338Z", SNOW) for x in (226, 600))
+    snow = "M24 470Q24 430 90 432Q200 416 330 432Q470 420 600 432Q740 418 800 436Q826 446 826 470Q826 492 800 492H50Q24 492 24 470Z"
+    front = path(snow, SNOW_SHADE) + clip(path(snow, "#000"), group(path(snow, SNOW), y=-12) + "".join(ellipse(x, 456, 46, 9, mix("#DCE8F4", "#FFE3A6", lit)) for x in (226, 600)))
+    return svg(850, 510, back_plate(rear + town, 6, .16) + back_plate(front, 6, .18) + lamps + fir_tree(420, 462, 92) + fir_tree(816, 470, 84))
+
+
+@graphic("knitted_sweater", "Dziergany sweter", "objects", "once", length=1.4, ways=("Dzierga się", "Pruje się"), scale=.34, x=.24, y=.05, tags="sweter wełna druty dziergać ciepło ubranie prezent")
+def knitted_sweater(t):
+    p = seg(t, .02, .86)
+    done = seg(t, .86, .97)
+    level = lerp(548, 64, p)
+    shape = "M232 84Q300 116 368 84L424 104C480 122 508 170 522 236L562 420L486 440L448 300V550H152V300L114 440L38 420L78 236C92 170 120 122 176 104Z"
+    size, tones = 22, {}
+    tree = ("...x...", "..xxx..", ".xxxxx.", "..xxx..", ".xxxxx.", "xxxxxxx")
+    for row in range(26):
+        y = 548 - row * size
+        if y < level - size: break
+        for k in range(26):
+            x = 14 + k * size + size / 2
+            color = RED
+            if row in (6, 15): color = CREAM if k % 2 else RED
+            elif row in (7, 14): color = CREAM
+            elif 8 <= row <= 13:
+                color = FIR if tree[13 - row][(k + 1) % 7] == "x" else CREAM
+            elif row in (17, 19) and k % 4 == (0 if row == 17 else 2): color = GOLD
+            elif row < 2: color = RED_DARK
+            tones[color] = tones.get(color, "") + f"M{x - 9} {y - 17}L{x} {y - 5}L{x + 9} {y - 17}"
+    wool = rect(0, 0, 600, 560, 0, "#6B0F1B") + "".join(path(d, None, c, 11) for c, d in tones.items())
+    wool += path("M448 300V560M152 300V560", None, "#000", 13, opacity=".28") + path("M600 0V600H420Q440 300 380 80Z", "#000", opacity=".14")
+    knit = clip(rect(0, level, 600, 600, 0, "#000"), clip(path(shape, "#000"), wool))
+    ribs = lambda d, w: path(d, None, RED_DARK, w)
+    cuffs = "".join(line(160 + 20 * i, 520, 160 + 20 * i, 548, "#5E0F19", 6) for i in range(15)) + ribs("M46 404L114 422M554 404L486 422", 24)
+    cuffs = clip(rect(0, level, 600, 600, 0, "#000"), cuffs)
+    neck = path("M234 84Q300 118 366 84", None, RED_DARK, 25) + path("M238 78Q300 110 362 78", None, "#DD3A48", 8) if done else ""
+    # the needles work along the edge, the thread comes from the ball
+    beat = sin(9 * pi * p)
+    half = 250 if level > 300 else lerp(120, 236, seg(level, 90, 240))
+    needles_ = ""
+    if done < 1:
+        wide = 1 - done
+        stick = lambda tip: line(-150, 0, 122, 0, WOOD, 13) + line(-146, -3, 118, -3, WOOD_LIGHT, 4) + path("M120 -6L146 0L120 6Z", tip) + circle(-154, 0, 14, GOLD)
+        needles_ = "".join(line(x, level + 3, x, level - 9, RED, 9) for x in range(int(300 - half * .8), int(300 + half * .8), 22) if level < 540 or 150 < x < 450)
+        needles_ += put(stick(WOOD_DARK), 236, level - 8, 8 + 7 * beat, 1.15) + put(stick(WOOD_DARK), 364, level - 8, -8 + 7 * beat, -1.15, 1.15)
+        needles_ = group(needles_, y=-26 * done, opacity=wide)
+    r = lerp(62, 34, p)
+    bx, by = 612, 566 - r
+    end = (330 + 60 * beat, level - 4) if done < 1 else (0, 0)
+    yarn = path(f"M{bx - r * .4:.1f} {by - r * .8:.1f}C{bx - 10:.1f} {lerp(by - 90, level + 30, .5):.1f} {bx - 20:.1f} {max(30, level - 60):.1f} {end[0]:.1f} {end[1]:.1f}", None, RED, 8, opacity=f"{1 - done:.2f}") if done < 1 else path(f"M{bx - r * .6:.1f} {by + r * .7:.1f}Q{bx - 60} 572 {bx - 88} 560", None, RED, 8)
+    ball = circle(bx, by, r, RED) + clip(circle(bx, by, r, "#000"), group("".join(path(f"M{bx - r} {by + k * r * .4 - 6:.1f}Q{bx} {by + k * r * .4 - 24:.1f} {bx + r} {by + k * r * .4:.1f}", None, RED_DARK, 6) for k in range(-2, 4)), turn=-540 * p, about=(bx, by)) + path(f"M{bx + r * .2:.1f} {by - r}Q{bx + r * .7:.1f} {by} {bx} {by + r}H{bx + r}V{by - r}Z", "#000", opacity=".15")) + path(f"M{bx - r * .62:.1f} {by - r * .3:.1f}Q{bx - r * .5:.1f} {by - r * .62:.1f} {bx - r * .2:.1f} {by - r * .7:.1f}", None, "#EE6E78", 7)
+    return svg(700, 590, knit + cuffs + neck + yarn + needles_ + ball)
+
+
+@graphic("snowball_fight", "Bitwa na śnieżki", "people", "once", length=1.4, rest=.44, scale=.52, x=.08, y=.08, animation=FADE, tags="śnieżki dzieci zabawa śnieg ferie rzucać bitwa")
+def snowball_fight(t):
+    ground, s = 470, 1.02
+    def throw(q):
+        """Hand of the thrower: back and up, over the head, forward and down."""
+        a = lerp(-52, -78, out(seg(q, 0, .4))) if q < .4 else lerp(-78, 100, inout(seg(q, .4, .72))) if q < .72 else lerp(100, 128, seg(q, .72, 1))
+        return -4 + 108 * sin(math.radians(a)), -200 - 108 * cos(math.radians(a))
+    qa, qb = seg(t, 0, .42), seg(t, .26, .72)
+    hit_b, hit_a = seg(t, .58, .98), seg(t, .84, 1)
+    def shake(h): return sin(pi * min(1, h * 1.4)) * 13
+    ax, bx = 172, 648
+    ha, hb = throw(qa), throw(qb)
+    tip = lambda q: lerp(-7, 10, inout(seg(q, .3, .75)))
+    lean_a, lean_b = tip(qa) - shake(hit_a), tip(qb) * (1 - seg(hit_b, 0, .2)) - shake(hit_b)
+    step = 16 * seg(qa, .35, .7)
+    a = warm_person(ax, ground, s, 1, RED, RED_DARK, "#33415F", GOLD, CREAM, FIR_LIGHT, ha, (52, -168 + 26 * qa), lean=lean_a, feet=((-34, 0), (26 + step, 0)), head=1.18)
+    b = warm_person(bx, ground, s, -1, "#2E5E96", "#1F4470", "#5B4636", FIR_LIGHT, "#DCE6F0", RED, hb, (50, -170 + 22 * qb), lean=lean_b, feet=((-32, 0), (28, 0)), hair="#8A5A34", head=1.18, skin="#EDBE9C")
+    ball = lambda x, y, r: circle(x, y, r, SNOW_SHADE) + circle(x - 3, y - 4, r * .8, SNOW)
+    snow = ""
+    def world(px, side, q):
+        """The ball in the hand, which leans with the body."""
+        (x, y), a = throw(q), math.radians(tip(q))
+        x, y = x + 5, y + 104
+        return px + side * s * (x * cos(a) - y * sin(a)), ground + s * (x * sin(a) + y * cos(a) - 112)
+    for px, side, q, go, land, goal in ((ax, 1, qa, .245, .58, (bx - 34, 300)), (bx, -1, qb, .53, .84, (ax + 34, 296))):
+        start = world(px, side, .583)
+        if t < go: snow += ball(*world(px, side, q), 20)
+        elif t < land:
+            u = seg(t, go, land)
+            x, y = lerp(start[0], goal[0], u), lerp(start[1], goal[1], u) - 90 * u * (1 - u) * 2
+            snow += "".join(circle(x - side * (24 + 17 * k), y + (4 * k - 8) * (1 - 2 * u) * -1, 9 - 2 * k, SNOW) for k in range(3) if u > .08 * (k + 1)) + ball(x, y, 21)
+        else:
+            u = seg(t, land, land + .36)
+            for i in range(13):
+                w = 2 * pi * i / 13
+                far = (56 + 26 * (i % 3)) * out(u)
+                r = (13 - 3 * (i % 3)) * (1 - seg(u, .5, 1))
+                if r > .5: snow += circle(goal[0] + far * cos(w), goal[1] + far * sin(w) * .85 + 90 * u * u, r, SNOW)
+            snow += put(path("M-26 0Q-30 -18 -12 -22Q0 -34 14 -22Q32 -18 26 0Q32 18 12 22Q0 32 -14 22Q-30 18 -26 0Z", SNOW), *goal, 0, min(1, .4 + 3 * u))
+    piles = "".join(ball(x, y, 20) for x, y in ((398, 468), (436, 470), (417, 440)))
+    return svg(820, 440, group(back_plate(snow_ground(24, 796, ground - 6, 36) + piles, 6, .2) + a + b + back_plate(snow, 6, .28), y=-72))

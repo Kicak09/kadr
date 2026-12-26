@@ -50,16 +50,19 @@ extension AppState {
             front.append(CanvasElement(selection: .captions, box: box, transform: document.captionTransform ?? .identity, pivot: document.captionStyle.pivot(in: document.aspect), aspect: aspect))
         }
         for title in document.titles.reversed() where now >= title.start && now < title.start + title.duration {
+            if let card = document.card(below: title.id), let item = document.media[card.mediaID], item.width > 0, item.height > 0 {
+                // Card and words are one thing.
+                let box = Self.restingBox(card, item, document.aspect)
+                front.append(CanvasElement(selection: .title(title.id), box: box, transform: card.transform.value(at: now - card.start), pivot: (Double(box.midX), Double(box.midY)), aspect: aspect))
+                continue
+            }
             guard let box = textBox(title.cue, title.style) else { continue }
             let element = CanvasElement(selection: .title(title.id), box: box, transform: title.transform.value(at: now - title.start), pivot: title.style.pivot(in: document.aspect), aspect: aspect)
             if title.style.animation == .behindSpeakerChapter { back.append(element) } else { front.append(element) }
         }
-        let canvas = CGSize(width: document.aspect.canvasWidth, height: document.aspect.canvasHeight)
         for clip in document.overlays.reversed() where now >= clip.start && now < clip.end && clip.needsFilm != true {
             guard let item = document.media[clip.mediaID], item.width > 0, item.height > 0 else { continue }
-            let source = clip.crop?.ratio(source: item.width / item.height) ?? item.width / item.height
-            let rect = RenderPipeline.overlayRect(layout: clip.layout, scale: clip.frame.scale, sourceAspect: source, canvas: canvas, insets: document.aspect.safeInsets)
-            let box = CGRect(x: rect.minX / canvas.width, y: rect.minY / canvas.height, width: rect.width / canvas.width, height: rect.height / canvas.height)
+            let box = Self.restingBox(clip, item, document.aspect)
             // Light effects cover everything, so they are picked on the timeline.
             let isLight = clip.blend == .screen && selection != .overlay(clip.id)
             if isLight { continue }
@@ -118,6 +121,10 @@ extension AppState {
 
     func duplicateSelection() {
         guard let selection else { return }
+        if let id = selectedElementID, document.withPartners([id]).count > 1, let span = selectedSpan {
+            put(document.elements([id]), at: [span.end])
+            return
+        }
         var copy: TimelineSelection?
         edit { document in
             switch selection {

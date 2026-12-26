@@ -931,3 +931,325 @@ def illuminated_corners(t):
 def verse_reference(t):
     body = rect(96, 40, 880, 120, 16, NAVY, opacity=".86") + rect(96, 40, 10, 120, 0, GOLD) + line(24, 100, 74, 100, GOLD, 10) + path("M96 84L112 100L96 116L80 100Z", GOLD, NAVY, 5)
     return svg(1000, 200, body + line(136, 142, 936, 142, GOLD, 4))
+
+
+# MARK: More
+
+@graphic("open_hands_light", "Światło z dłoni", "people", "once", length=1.4, ways=("Unosi się", "Wraca"), scale=.3, x=.28, y=.02, tags="dłonie światło dar nadzieja oddać modlitwa ofiarowanie")
+def open_hands_light(t):
+    p = inout(seg(t, .06, .82))
+    line_color, y = "#A66A48", lerp(306, 168, p)
+    def hand(side):
+        tone, low = (SKIN, "#D49C74") if side < 0 else ("#DDA781", "#C88F68")
+        far = path("M36 372C70 352 92 316 100 268", None, low, 34) + path("M50 388C94 366 124 326 136 274", None, tone, 36)
+        near = path("M62 408C112 386 150 342 166 288", None, low, 40) + path("M62 408C112 386 150 342 166 288", None, tone, 34) + path("M70 432C122 414 168 372 188 316", None, low, 40) + path("M70 432C122 414 168 372 188 316", None, tone, 34)
+        palm = path("M2 372C36 356 76 366 104 380C126 404 110 440 90 466C76 486 66 500 62 520H8Q2 460 2 372Z", tone) + path("M2 420C40 424 70 410 98 384", None, low, 9) + path("M20 520C22 476 44 458 84 446", None, low, 8)
+        thumb = path("M22 420C14 384 18 352 34 322", None, low, 41) + path("M22 420C14 384 18 352 34 322", None, tone, 34) + path("M30 334L36 318", None, "#F6D3BC", 14)
+        sleeve = path("M-6 512L78 500L98 590Q50 606 -6 596Z", NAVY) + path("M-6 498Q40 504 80 488L86 520Q40 534 -6 528Z", CREAM)
+        return f'<g transform="translate({250 + side * 4} {4 * sin(pi * p):.1f}) scale({side} 1)">{far + near + palm + thumb + sleeve}</g>'
+    light = glow(250, y, lerp(74, 158, p), SUN, .9)
+    for i in range(12):
+        a, long = 2 * pi * i / 12, (44 if i % 2 else 28) * inout(seg(p, .35, 1))
+        if long > 1: light += line(250 + 70 * cos(a), y + 70 * sin(a), 250 + (70 + long) * cos(a), y + (70 + long) * sin(a), GOLD, 11)
+    light += circle(250, y, lerp(30, 52, p), SUN) + circle(250, y, lerp(18, 34, p), LIGHT)
+    for x, late, r in ((176, .16, 20), (330, .3, 24), (222, .42, 15), (292, .06, 16)):
+        q = seg(t, late, late + .56)
+        if q > 0: light += star4(x + (x - 250) * .4 * q, lerp(360, 220 + r * 2, out(q)), r * min(1, q * 5, (1 - q) * 4), GOLD, .22)
+    return svg(500, 610, light + hand(1) + hand(-1))
+
+
+@graphic("bench_under_tree", "Ławka pod drzewem", "people", "loop", length=2.4, rest=.3, scale=.38, x=.22, y=.04, tags="ławka drzewo park samotność czytanie odpoczynek cisza")
+def bench_under_tree(t):
+    sway = wave(t)
+    ground = ellipse(330, 566, 296, 26, "#6E9A4A") + ellipse(330, 560, 280, 19, LEAF)
+    trunk = path("M96 566C126 540 132 470 128 380C126 320 118 280 100 230L128 218C142 254 152 268 164 280C172 250 190 220 218 196L236 214C204 250 190 300 190 370C190 470 198 540 226 566Z", WOOD_DARK) + path("M112 560C140 520 146 440 142 360C140 320 136 300 130 278C160 330 166 440 150 560Z", WOOD)
+    crown = ""
+    for k, (x, y, r, late) in enumerate(((84, 210, 66, 0), (262, 196, 74, .1), (356, 172, 58, .2), (170, 230, 60, .05), (110, 130, 76, .1), (214, 100, 86, .16), (312, 116, 68, .22))):
+        dx, dy = 6 * wave(t, 1, -late), 3 * wave(t, 1, .2 - late)
+        crown += circle(x + dx, y + dy, r, "#4F7A40" if k < 4 else OLIVE) + clip(circle(x + dx, y + dy, r, "#000"), circle(x + dx - r * .16, y + dy - r * .22, r * .9, "#5E8F45" if k < 4 else LEAF))
+    crown += "".join(ellipse(x + 6 * wave(t, 1, -.12), y, 15, 9, "#A9CC6E") for x, y in ((92, 104), (138, 88), (196, 62), (246, 76), (300, 90), (336, 118), (230, 132), (70, 180), (252, 176), (160, 148)))
+    bench = "".join(rect(262, y, 326, 24, 9, WOOD) + rect(262, y, 326, 8, 4, WOOD_LIGHT) for y in (340, 374)) + "".join(rect(x, 330, 18, 232, 5, "#3A3F4B") for x in (286, 546)) + rect(252, 428, 346, 26, 10, WOOD_LIGHT) + rect(252, 444, 346, 14, 6, WOOD) + "".join(rect(x, 456, 18, 108, 5, "#4C5361") for x in (272, 560))
+    cx, lift = 434, 2.5 * wave(t)
+    legs = "".join(path(f"M{cx + s * 24} 440L{cx + s * 30} 546", None, "#26375A" if s < 0 else "#1F2E4C", 38) + path(f"M{cx + s * 30} 556H{cx + s * 42}", None, "#3A2A1E", 22) + rect(cx + s * 26 - 26, 414, 52, 46, 22, "#33476F" if s < 0 else "#2B3D61") for s in (-1, 1))
+    torso = path(f"M{cx - 60} 428C{cx - 64} 380 {cx - 66} 330 {cx - 46} {304 - lift}Q{cx} {286 - lift} {cx + 46} {304 - lift}C{cx + 66} 330 {cx + 64} 380 {cx + 60} 428Q{cx} 440 {cx - 60} 428Z", GOLD) + path(f"M{cx + 20} {294 - lift}Q{cx + 40} {296 - lift} {cx + 46} {304 - lift}C{cx + 66} 330 {cx + 64} 380 {cx + 60} 428L{cx + 22} 434C{cx + 36} 380 {cx + 34} 330 {cx + 20} {294 - lift}Z", "#C8963E")
+    arms = "".join(path(f"M{cx + s * 50} {322 - lift:.1f}L{cx + s * 70} 382L{cx + s * 30} 402", None, "#D3A24F" if s < 0 else "#B98634", 29) + circle(cx + s * 32, 402, 14, SKIN) for s in (-1, 1))
+    book = path(f"M{cx} 414Q{cx - 26} 398 {cx - 56} 404L{cx - 48} 362Q{cx - 22} 358 {cx} 372Q{cx + 22} 358 {cx + 48} 362L{cx + 56} 404Q{cx + 26} 398 {cx} 414Z", WINE, WINE, 7) + path(f"M{cx} 366Q{cx - 20} 352 {cx - 44} 357V364Q{cx - 20} 360 {cx} 374Q{cx + 20} 360 {cx + 44} 364V357Q{cx + 20} 352 {cx} 366Z", CREAM)
+    y = 246 - lift
+    head = rect(cx - 13, y + 24, 26, 42, 10, SKIN_DARK) + group(ellipse(cx, y, 35, 40, SKIN) + path(f"M{cx - 38} {y + 12}C{cx - 50} {y - 58} {cx + 50} {y - 58} {cx + 38} {y + 12}C{cx + 34} {y - 6} {cx + 24} {y - 16} {cx + 6} {y - 18}C{cx - 14} {y - 16} {cx - 32} {y - 8} {cx - 38} {y + 12}Z", "#6B4325") + path(f"M{cx - 18} {y + 8}Q{cx - 12} {y + 13} {cx - 6} {y + 8}M{cx + 6} {y + 8}Q{cx + 12} {y + 13} {cx + 18} {y + 8}", None, "#5E3A20", 5) + path(f"M{cx - 8} {y + 25}Q{cx} {y + 30} {cx + 8} {y + 25}", None, "#A66A48", 5), turn=3 * wave(t, 1, .1), about=(cx, y + 30))
+    falling = ""
+    for x, late, color in ((292, .0, "#E9B84A"), (352, .37, "#D9822F"), (238, .68, "#E9B84A")):
+        q = (t + late) % 1
+        falling += group(path("M-15 0Q0 -13 17 0Q0 13 -15 0Z", color) + line(-15, 0, -22, 2, color, 3), x + 26 * sin(4 * pi * q), lerp(196, 552, q), 50 * cos(4 * pi * q), opacity=min(1, q * 8, (1 - q) * 8))
+    lying = "".join(group(path("M-15 0Q0 -9 17 0Q0 9 -15 0Z", c), x, y, a) for x, y, a, c in ((250, 566, 8, "#D9822F"), (330, 572, -10, "#E9B84A"), (506, 572, 14, "#D9822F"), (80, 570, -8, "#E9B84A")))
+    return svg(640, 600, ground + trunk + crown + bench + legs + torso + head + book + arms + lying + falling)
+
+
+@graphic("kneeling_prayer", "Modlitwa na kolanach", "people", "loop", length=2.4, rest=.2, scale=.3, x=.27, y=.06, tags="modlitwa klęczy wiara pokora świeca prośba człowiek")
+def kneeling_prayer(t):
+    lift = 3 * wave(t)
+    floor = ellipse(262, 550, 236, 20, "#000000", opacity=".22")
+    legs = path("M226 408L300 522", None, "#1F2E4C", 62) + path("M298 528L166 528", None, "#26375A", 44) + path("M150 508C128 508 114 520 112 548H150Q166 548 168 530V508Z", "#3A2A1E")
+    coat = f"M196 {244 - lift}C158 300 146 380 158 462Q220 484 284 458C288 400 296 330 288 {254 - lift}Q250 {214 - lift} 196 {244 - lift}Z"
+    body = path(coat, WINE) + clip(path(coat, "#000"), path("M130 220H206C184 300 186 390 210 490H130Z", "#5B1520") + path("M160 420Q220 440 290 420", None, "#5B1520", 7)) + path(f"M206 {238 - lift}Q244 {216 - lift} 282 {246 - lift}L270 {266 - lift}Q240 {244 - lift} 212 {258 - lift}Z", CREAM)
+    x, y = 282, 184 - lift
+    neck = rect(236, y + 22, 34, 58, 12, SKIN_DARK, transform=f"rotate(24 253 {y + 50})")
+    face = path(f"M{x - 38} {y - 6}C{x - 38} {y - 58} {x + 40} {y - 56} {x + 40} {y - 8}C{x + 42} {y + 2} {x + 52} {y + 10} {x + 52} {y + 15}Q{x + 50} {y + 20} {x + 42} {y + 20}C{x + 42} {y + 38} {x + 30} {y + 46} {x + 14} {y + 46}C{x - 18} {y + 46} {x - 38} {y + 28} {x - 38} {y - 6}Z", SKIN)
+    face += path(f"M{x + 38} {y - 26}C{x + 30} {y - 66} {x - 52} {y - 72} {x - 52} {y - 2}C{x - 52} {y + 28} {x - 36} {y + 44} {x - 22} {y + 40}C{x - 24} {y + 22} {x - 16} {y + 14} {x - 8} {y + 8}C{x - 6} {y - 16} {x + 14} {y - 22} {x + 38} {y - 26}Z", "#4A2F24") + ellipse(x - 6, y + 10, 8, 11, SKIN_DARK) + path(f"M{x + 18} {y + 4}Q{x + 26} {y + 10} {x + 33} {y + 4}", None, "#5E3A20", 5) + path(f"M{x + 26} {y + 30}H{x + 38}", None, "#A66A48", 5)
+    head = group(face, turn=24 + 1.5 * wave(t, 1, .1), about=(x - 16, y + 34))
+    far = path(f"M262 {282 - lift:.1f}L322 {356 - lift:.1f}L360 {282 - lift:.1f}", None, "#5B1520", 38)
+    hands = path("M-17 34L-13 -14C-10 -42 4 -56 12 -52C20 -48 16 -22 15 -6L17 34Z", SKIN_DARK) + path("M-20 36L-18 -10C-16 -38 -4 -54 4 -50C12 -46 8 -20 8 -4L12 36Z", SKIN) + path("M-14 18C-8 2 0 -4 6 -8", None, SKIN_DARK, 6)
+    arms = far + group(hands, 366, 252 - lift, 14) + path(f"M236 {288 - lift:.1f}L306 {366 - lift:.1f}L356 {290 - lift:.1f}", None, "#94303D", 42) + path(f"M347 {303 - lift:.1f}L357 {289 - lift:.1f}", None, CREAM, 42)
+    bend = .08 * wave(t) + .05 * wave(t, 3, .2)
+    wax = path("M418 548Q420 520 442 516H466Q488 520 490 548Z", BRONZE) + rect(410, 538, 88, 14, 7, GOLD) + rect(434, 392, 40, 128, 8, CREAM) + rect(460, 392, 14, 128, 6, "#DCC9A4") + path("M434 398Q454 408 474 398V414Q468 430 462 412Q452 418 446 412Q440 424 434 412Z", "#FFFFFF") + line(454, 396, 454, 378, "#2B211B", 6)
+    return svg(570, 580, floor + legs + neck + body + head + arms + wax + flame(454, 386, 70 + 5 * wave(t, 2), bend, .5))
+
+
+# MARK: More nature
+
+def small_bird(x, y, s, side, fold, beat, colors) -> str:
+    """Bird that looks to the side (1 = right); fold 0 = flies with the wing at beat (−1 down … 1 up), 1 = sits."""
+    back_, wing, breast, cap = colors
+    turn = lerp(-4, -30, fold)
+    legs = path("M-4 34L-6 62M12 32L12 62M-14 62H4M4 62H22", None, "#5E3A20", 6, opacity=f"{fold:.2f}") if fold > .3 else ""
+    tail = path("M-46 4L-116 -8L-108 5L-122 14L-46 26Z", wing)
+    body = path("M-62 6C-40 -34 16 -44 48 -30C76 -20 72 20 44 34C6 50 -40 38 -62 6Z", back_) + path("M-46 18C-20 20 30 14 62 -12C70 10 58 28 40 36C6 48 -28 38 -46 18Z", breast)
+    head = circle(54, -32, 31, back_) + path("M26 -44C32 -68 76 -70 84 -40C66 -46 44 -46 26 -44Z", cap) + path("M44 -20C54 -6 70 -8 80 -20C74 0 50 6 38 -4Z", breast) + path("M82 -38L108 -28L82 -22Z", "#E59A3C") + circle(64, -34, 6.5, "#1B1512") + circle(66, -36, 2.2, WHITE)
+    high = lerp(beat, .0, fold)
+    if fold > .75: feathers = path("M22 -12C-6 -26 -40 -14 -84 16C-50 28 -2 26 18 10Z", wing) + path("M8 0C-14 -4 -40 4 -62 14M10 10C-8 10 -26 14 -40 18", None, mix(wing, "#FFFFFF", .35), 5)
+    else: feathers = path(f"M24 -14C{16} {-16 - 60 * high:.1f} {-20} {-20 - 112 * high:.1f} {-66} {-10 - 128 * high:.1f}C{-62} {-6 - 78 * high:.1f} {-52} {4 - 30 * high:.1f} -30 8Z", wing) + path(f"M10 -14C{0} {-14 - 48 * high:.1f} {-24} {-16 - 86 * high:.1f} {-52} {-12 - 104 * high:.1f}", None, mix(wing, "#FFFFFF", .35), 6)
+    far = path(f"M30 -18C{40} {-22 - 60 * high:.1f} {26} {-26 - 104 * high:.1f} {-2} {-18 - 120 * high:.1f}C{-12} {-10 - 64 * high:.1f} {-10} {-4 - 30 * high:.1f} 2 0Z", mix(wing, "#000000", .3)) if fold <= .75 else ""
+    return f'<g transform="translate({x:.1f} {y:.1f}) scale({side * s:.3f} {s:.3f})">{legs}<g transform="rotate({turn:.1f})">{far + tail + body}</g><g transform="rotate({turn:.1f}) rotate({-turn * .8:.1f} 40 -16)">{head}</g><g transform="rotate({turn:.1f})">{feathers}</g></g>'
+
+
+@graphic("birds_on_branch", "Ptaki na gałęzi", "nature", "once", length=1.4, ways=("Siadają", "Odlatują"), scale=.36, x=.22, y=-.14, tags="ptaki gałąź wolność poranek śpiew wiosna lądują")
+def birds_on_branch(t):
+    robin, tit = ("#8A6A4C", "#5F4632", "#E0803A", "#6F523A"), ("#6E94B8", "#3F6385", "#F2CC5C", "#2F4D6B")
+    landings = ((196, .5, 1, robin, (96, 96)), (330, .68, -1, tit, (524, 84)), (456, .86, -1, robin, (540, 110)))
+    dip = sum(9 * exp(-9 * (t - at)) * sin(26 * (t - at)) for _, at, _, _, _ in landings if t > at) * (1 - seg(t, .94, 1))
+    level = lambda x: 274 - .1 * (x - 100) + 26 * sin((x - 60) / 130) * .5 + dip * (x / 420)
+    top = [(x, level(x)) for x in range(28, 593, 47)]
+    under = [(x, y + lerp(34, 9, i / 12)) for i, (x, y) in enumerate(top)]
+    shape = smooth(top) + "L" + smooth(under[::-1])[1:] + "Z"
+    twig = lambda x, dx, dy, w: path(f"M{x} {level(x) + 10:.1f}Q{x + dx * .4:.1f} {level(x) + dy * .7:.1f} {x + dx} {level(x) + dy:.1f}", None, WOOD_DARK, w)
+    body = twig(120, 74, 74, 13) + twig(388, 86, 72, 11) + twig(500, 60, -58, 10) + path(shape, WOOD_DARK) + path(smooth([(x + 12 * (x < 30), y + 9) for x, y in top]), None, WOOD, 9)
+    for x, dx, dy, a, s in ((120, 74, 74, 40, 1), (120, 40, 52, 120, .8), (388, 86, 72, 30, 1), (388, 48, 50, 110, .8), (500, 60, -58, -40, 1), (500, 34, -40, -130, .8), (566, 0, 4, -10, 1), (264, 0, 22, 80, .8), (74, 0, 24, 100, .8)):
+        body += group(path("M0 0C12 -20 40 -22 60 -4C42 14 14 16 0 0Z", LEAF) + path("M0 0C20 2 40 0 60 -4C42 14 14 16 0 0Z", OLIVE), x + dx, level(x) + dy, a + dip, scale=s)
+    birds = ""
+    for x, at, side, colors, (x0, y0) in landings:
+        q = seg(t, at - .48, at)
+        if q <= 0: continue
+        e = 1 - (1 - q) ** 2
+        yy = level(x) + 6 - 60 * .74
+        px, py = lerp(x0, x, e), lerp(y0, yy, e) - 46 * sin(pi * e) * (1 - q)
+        birds += group(small_bird(px, py, .74, side, seg(t, at - .06, at + .02), sin(2 * pi * (4 * q + .1)), colors), opacity=seg(q, 0, .16))
+    return svg(640, 396, body + birds)
+
+
+@graphic("water_spring", "Źródło", "nature", "loop", length=2, rest=.3, scale=.3, x=.27, y=.06, tags="źródło woda czysta strumień skały życie pragnienie")
+def water_spring(t):
+    def stone(points, light, mid, dark):
+        d = smooth(points, True)
+        x0, x1 = min(p[0] for p in points), max(p[0] for p in points)
+        y0, y1 = min(p[1] for p in points), max(p[1] for p in points)
+        w, h = x1 - x0, y1 - y0
+        return path(d, mid) + clip(path(d, "#000"), ellipse(x0 + w * .4, y0 + h * .16, w * .5, h * .34, light) + ellipse(x0 + w * .66, y1 + h * .1, w * .62, h * .42, dark))
+    grey, warm = ("#A9B0BC", "#7D8594", "#5B6270"), ("#B9AE9E", "#8F8475", "#6A6055")
+    rocks = stone([(70, 420), (62, 330), (104, 270), (170, 262), (214, 320), (210, 420)], *grey) + stone([(334, 420), (330, 320), (380, 262), (448, 280), (494, 344), (488, 424)], *grey)
+    rocks += stone([(120, 292), (112, 206), (156, 146), (220, 140), (248, 196), (236, 290)], *warm) + stone([(304, 290), (298, 196), (340, 142), (404, 158), (436, 220), (420, 296)], *warm) + stone([(182, 170), (196, 100), (262, 66), (334, 78), (368, 128), (352, 176), (270, 190)], *grey)
+    rocks += path("M214 176Q270 150 330 176L352 400H196Z", "#3F4653")
+    fall = "M238 196C236 176 306 176 304 196C306 270 310 340 322 440H222C232 340 238 270 238 196Z"
+    water = path(fall, "#5C93BF")
+    streaks = "".join(path(f"M{x} 176C{x} 260 {x + b * .5} 340 {x + b} 446", None, c, w, stroke_dasharray=dash, stroke_dashoffset=f"{-n * t:.2f}") for x, b, w, c, dash, n in ((254, -12, 13, "#A9D4EE", "64 36", 200), (272, 0, 11, "#EAF7FF", "38 62", 300), (288, 10, 12, "#A9D4EE", "50 50", 200), (264, -5, 6, "#EAF7FF", "24 76", 300)))
+    water += clip(path(fall, "#000"), streaks) + ellipse(271, 194, 33, 11, "#CFE9F8")
+    pool = path("M40 440C50 396 160 386 272 386S500 398 508 440C516 484 420 512 272 512S28 484 40 440Z", "#2F5B84") + path("M52 436C62 400 164 392 272 392S488 402 496 436C500 474 414 500 272 500S44 474 52 436Z", "#5C93BF")
+    rings = ""
+    for k in range(3):
+        q = (t + k / 3) % 1
+        rings += ellipse(272, 440, 40 + 178 * q, 14 + 48 * q, None, "#DDF2FF", 9 * (1 - q) + 2, opacity=f"{min(1, q * 6) * (1 - q):.3f}")
+    foam = "".join(circle(272 + x + 5 * wave(t, 2, p), 440 - 5 * abs(wave(t, 1, p)), r, "#F4FBFF") for x, r, p in ((-52, 13, 0), (-30, 18, .3), (-4, 20, .6), (24, 18, .15), (48, 13, .45)))
+    drops = ""
+    for x, high, late in ((-74, 54, 0), (70, 60, .3), (-46, 78, .55), (48, 74, .8)):
+        q = (t * 2 + late) % 1
+        drops += circle(272 + x * (.5 + .7 * q), 436 - 4 * high * q * (1 - q), 7 * (1 - .4 * q), "#CFE9F8")
+    edge = stone([(24, 470), (30, 424), (72, 410), (108, 436), (104, 484), (60, 496)], *warm) + stone([(434, 486), (440, 440), (484, 420), (526, 446), (524, 490), (478, 502)], *warm) + stone([(108, 502), (120, 474), (158, 470), (182, 496), (160, 520), (124, 520)], *grey)
+    def tuft(x, y, s, lean): return group("".join(path(f"M{a * 5} 0Q{a * 8 + b * .3} -30 {a * 15 + b + 4 * wave(t, 1, a * .06)} {-62 + abs(a) * 9}Q{a * 9 + 9} -26 {a * 5 + 9} 0Z", LEAF if a % 2 else OLIVE) for a, b in ((-2, lean), (-1, lean), (0, lean), (1, lean), (2, lean))), x, y, scale=s)
+    green = path("M190 104C210 60 320 44 362 118C330 96 300 104 280 96C250 108 216 92 190 104Z", OLIVE) + path("M196 94C222 60 306 54 346 96C316 82 294 90 278 82C250 94 222 82 196 94Z", LEAF) + tuft(232, 74, .8, -8) + tuft(306, 76, .7, 10) + tuft(76, 420, 1, -10) + tuft(476, 428, 1, 10) + tuft(128, 160, .8, -10)
+    flowers = "".join(line(x, y, x + b, y - 36, OLIVE, 5) + "".join(circle(x + b + 7 * cos(a), y - 36 + 7 * sin(a), 6.5, "#E7A3B4") for a in (2 * pi * i / 5 for i in range(5))) + circle(x + b, y - 36, 5, SUN) for x, y, b in ((398, 172, 6), (424, 206, 16)))
+    return svg(550, 530, rocks + water + pool + rings + clip(rect(200, 380, 150, 62, 0, "#000"), clip(path(fall, "#000"), path(fall, "#5C93BF") + streaks)) + foam + drops + edge + green + flowers)
+
+
+@graphic("forest_path", "Leśna ścieżka", "nature", "once", length=1.4, ways=("Rozjaśnia się", "Ciemnieje"), scale=.36, x=.24, y=.0, animation=FADE, tags="las ścieżka światło droga cisza drzewa spacer")
+def forest_path(t):
+    p = inout(seg(t, .04, .86))
+    c = lambda a, b: mix(a, b, p)
+    frame = "M40 520V250C40 120 150 40 300 40S560 120 560 250V520Q560 548 532 548H68Q40 548 40 520Z"
+    scene = rect(30, 30, 540, 520, 0, c("#22384A", "#CFE0A0")) + ellipse(300, 306, 210, 190, c("#2B465A", "#F3EDB4")) + glow(300, 300, 210, c("#4C7084", "#FFFDEB"), .95)
+    for x, w in ((214, 13), (246, 9), (352, 9), (388, 13), (180, 15), (424, 15)): scene += rect(x - w / 2, 60, w, 290, 0, c("#203344", "#B2BF80"))
+    scene += "".join(ellipse(x, 352, a, b, c("#24402F", "#A9C776")) for x, a, b in ((92, 80, 46), (190, 62, 34), (252, 40, 22), (350, 42, 23), (414, 66, 36), (510, 80, 48))) + path("M30 360C130 338 220 350 300 346S470 338 570 360V560H30Z", c("#1D3328", "#8FB35A")) + path("M30 404C110 380 190 392 236 420C226 470 196 520 150 560H30ZM570 404C490 380 410 392 366 416C392 450 440 500 452 560H570Z", c("#172A21", "#5E8F45"))
+    way = "M284 347Q300 343 318 347C326 370 300 388 330 418C372 460 420 500 436 560H150C164 510 232 470 262 426C284 396 272 372 284 347Z"
+    scene += path(way, c("#4A4436", "#E6CB94")) + clip(path(way, "#000"), path("M284 347C276 372 292 392 270 426C240 470 190 510 176 560H140V347Z", c("#3B362B", "#C9A768")) + "".join(ellipse(x, y, a, b, "#FFF3CF", opacity=f"{.85 * p:.3f}") for x, y, a, b in ((304, 372, 14, 4), (300, 412, 24, 7), (296, 458, 40, 10), (330, 508, 50, 13))))
+    def tree(x, w, foot, dark, light):
+        return path(f"M{x - w * .5} 30L{x - w * .56} {foot - 40}Q{x - w * .7} {foot - 6} {x - w * 1.05} {foot + 6}H{x + w * 1.05}Q{x + w * .7} {foot - 6} {x + w * .56} {foot - 40}L{x + w * .5} 30Z", dark) + path(f"M{x + (w * .16 if x < 300 else -w * .5)} 30H{x + (w * .5 if x < 300 else -w * .16)}L{x + (w * .56 if x < 300 else -w * .2)} {foot - 34}H{x + (w * .2 if x < 300 else -w * .56)}Z", light)
+    for x, w, foot, a, b in ((150, 30, 388, "#5A4A34", "#A98B58"), (452, 32, 390, "#5A4A34", "#A98B58"), (88, 54, 462, "#4A3322", "#8E6A40"), (516, 58, 470, "#4A3322", "#8E6A40")): scene += tree(x, w, foot, c("#141F29", a), c("#22323E", b))
+    scene += f'<linearGradient id="beams" x1="0" y1="120" x2="0" y2="470" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="{LIGHT}" stop-opacity=".6"/><stop offset="1" stop-color="{LIGHT}" stop-opacity="0"/></linearGradient>'
+    for x0, x1, w in ((236, 120, 24), (300, 250, 30), (370, 392, 26)): scene += path(f"M{x0 - 12} 120H{x0 + 12}L{x1 + w} 470H{x1 - w}Z", "url(#beams)", opacity=f"{p:.3f}")
+    leaves = [(70, 110, 74), (150, 74, 70), (240, 54, 60), (330, 50, 62), (420, 66, 72), (512, 104, 84), (560, 190, 50), (40, 196, 48)]
+    scene += "".join(circle(x, y, r, c("#14251D", "#4F7A40")) for x, y, r in leaves) + "".join(circle(x - 6, y - 16, r * .82, c("#1B3126", "#6F9F4C")) for x, y, r in leaves) + "".join(ellipse(x, y, 17, 10, c("#24402F", "#A9CC6E")) for x, y in ((120, 104), (190, 82), (286, 74), (366, 78), (450, 96), (88, 148), (500, 146), (232, 96)))
+    for x, y, s in ((74, 528, 1), (130, 540, .8), (478, 534, .9), (532, 526, 1)): scene += group("".join(path(f"M0 0Q{a * 14} -40 {a * 34} {-54 + abs(a) * 14}Q{a * 22} -22 8 0Z", c("#1B3126", "#3F6B38" if a % 2 else "#7FAE55")) for a in (-2, -1, 0, 1, 2)), x, y, scale=s)
+    return svg(600, 590, clip(path(frame, "#000"), scene))
+
+
+# MARK: More objects
+
+@graphic("gratitude_journal", "Dziennik wdzięczności", "paper", "once", length=1.4, scale=.3, x=.27, y=.02, tags="dziennik wdzięczność pisanie notes pamiętnik pióro refleksja")
+def gratitude_journal(t):
+    noise, words, script = random.Random(9), [], ""
+    for row, parts in enumerate(((82, 60, 96), (118, 84), (56, 104, 66), (92, 120))):
+        x = 152.0
+        for w in parts:
+            count = max(3, int(w / 19))
+            points = [(x, 246 + row * 58)]
+            for i in range(count):
+                a, tall = x + w * (i + .5) / count, noise.choice((17, 17, 34, 20))
+                points += [(a + 5, 246 + row * 58 - tall), (a - 3, 246 + row * 58 - tall * .7), (a + 1, 246 + row * 58 + (noise.random() < .2) * 13), (x + w * (i + 1) / count, 246 + row * 58 - 7)]
+            words.append(points)
+            x += w + 24
+    q, tip = seg(t, .16, .92) * len(words), (150, 246)
+    for i, points in enumerate(words):
+        part = clamp(q - i)
+        if part <= 0: break
+        script += drawn(smooth(points), part, NAVY, 7)
+        at = part * (len(points) - 1)
+        k = min(int(at), len(points) - 2)
+        tip = (lerp(points[k][0], points[k + 1][0], at - k), lerp(points[k][1], points[k + 1][1], at - k))
+    leave = inout(seg(t, .92, 1))
+    tip = (lerp(tip[0], 404, leave), lerp(tip[1], 462, leave))
+    book = rect(70, 46, 400, 496, 24, "#5B1520") + rect(78, 40, 392, 490, 22, WINE) + rect(112, 60, 350, 462, 10, "#CDB98F") + rect(112, 54, 344, 458, 10, "#E3D3AE") + rect(112, 50, 338, 452, 10, "#FFF8EA") + rect(112, 50, 26, 452, 8, "#E9DCC0")
+    book += "".join(rect(84, 92 + i * 82, 42, 13, 6.5, GOLD) + rect(84, 92 + i * 82, 42, 5, 2.5, LIGHT) for i in range(6)) + "".join(line(152, 262 + i * 58, 424, 262 + i * 58, "#E3D3AE", 5) for i in range(4))
+    pulse = back(seg(t, 0, .18), 1.6) if t > 0 else 0
+    heart = group(path("M0 34C-46 2 -44 -34 -21 -34C-9 -34 -3 -26 0 -18C3 -26 9 -34 21 -34C44 -34 46 2 0 34Z", "#C2404F") + path("M-26 -12Q-26 -22 -17 -23", None, "#F2A3A8", 6), 281, 134, scale=pulse)
+    sprig = "".join(path(f"M{281 + s * 56} 140Q{281 + s * 84} 144 {281 + s * 118} 126", None, OLIVE, 6) + "".join(group(path("M0 0Q10 -13 26 -5Q15 9 0 0Z", LEAF if k else OLIVE), 281 + s * (68 + k * 18), 142 - k * 4, (-50 if k % 2 else 34) if s > 0 else (230 if k % 2 else 146)) for k in range(3)) for s in (-1, 1))
+    ribbon = path("M392 500V566L406 552L420 566V500Z", GOLD)
+    pen = path("M0 0L-9 -34Q0 -44 9 -34Z", GOLD) + line(0, -6, 0, -28, BRONZE, 3) + path("M-10 -36H10L15 -76H-15Z", "#22324F") + rect(-17, -92, 34, 18, 5, GOLD) + path("M-17 -90H17V-206Q17 -232 0 -232Q-17 -232 -17 -206Z", NAVY) + rect(-11, -204, 7, 104, 3.5, "#5B7A99") + rect(-17, -150, 34, 9, 0, GOLD)
+    return svg(610, 610, group(shade(ribbon + book, 8, 7, .3) + sprig + heart + script + group(pen, tip[0], tip[1], 42), turn=-4, about=(270, 300)))
+
+
+@graphic("church_dawn", "Kościół o świcie", "holidays", "once", length=1.4, ways=("Świta", "Zmierzcha"), scale=.34, x=.25, animation=FADE, tags="kościół świt poranek wiara niedziela wieś wschód")
+def church_dawn(t):
+    p = inout(seg(t, .04, .84))
+    c = lambda a, b: mix(a, b, p)
+    y = lerp(470, 214, p)
+    sun = glow(196, y, 176, SUN, .25 + .5 * p)
+    for i in range(16):
+        a, q = 2 * pi * i / 16, inout(seg(p, .45, 1))
+        if q > 0: sun += line(196 + 112 * cos(a), y + 112 * sin(a), 196 + (112 + (46 if i % 2 else 28) * q) * cos(a), y + (112 + (46 if i % 2 else 28) * q) * sin(a), GOLD, 11)
+    sun = clip(rect(0, 0, 600, 470, 0, "#000"), sun + circle(196, y, 92, c("#EE8A3C", SUN)))
+    hill = path("M28 500C120 430 230 436 330 440S548 436 582 488C590 540 540 552 500 552H100C60 552 24 540 28 500Z", c("#22324F", "#5E8F45")) + path("M28 500C120 430 230 436 330 440S548 436 582 488C490 456 400 458 320 458S120 456 28 500Z", c("#2F456A", "#C9D47A"))
+    way = path("M316 446H346C346 476 380 500 400 552H270C290 500 320 480 316 446Z", c("#4A5878", "#EBD7AC"))
+    wall, side, roof, edge = c("#33456A", "#FBF1DC"), c("#25344F", "#DCC7A0"), c("#1B2740", "#A5482F"), c("#141E33", "#7E3322")
+    lit = c("#FFC65A", "#6F9CC4")
+    nave = rect(360, 300, 176, 156, 0, wall) + rect(360, 300, 176, 18, 0, side) + path("M344 306L372 206H506L556 306Z", roof) + path("M344 306H556L550 292H348Z", edge) + rect(520, 318, 16, 138, 0, side)
+    for x in (398, 448, 498): nave += path(f"M{x - 15} 420V362a15 17 0 0 1 30 0V420Z", c("#1B2740", "#8A6A48")) + path(f"M{x - 9} 414V364a9 11 0 0 1 18 0V414Z", lit)
+    tower = rect(270, 196, 116, 262, 0, wall) + rect(350, 196, 36, 262, 0, side) + rect(260, 188, 136, 18, 4, side) + rect(260, 300, 136, 12, 3, side)
+    tower += path("M262 190L328 66L394 190Z", roof) + path("M328 66L394 190H352Z", edge) + path("M328 24V74M310 42H346", None, c("#8C7440", GOLD), 11)
+    tower += path("M306 286V244a22 24 0 0 1 44 0V286Z", c("#141E33", "#4A3324")) + path("M314 274C314 258 318 248 328 248S342 258 342 274Z", c("#8C7440", GOLD)) + circle(328, 278, 5, BRONZE)
+    tower += circle(328, 342, 20, c("#1B2740", "#8A6A48")) + circle(328, 342, 13, lit) + path("M298 458V406a30 32 0 0 1 60 0V458Z", c("#141E33", "#6B4325")) + path("M306 458V408a22 24 0 0 1 44 0V458Z", c("#1B2740", WOOD)) + line(328, 386, 328, 456, c("#141E33", WOOD_DARK), 5)
+    trees = "".join(path(f"M{x} {b - h}C{x + w * .7} {b - h * .5} {x + w} {b - h * .2} {x + w * .6} {b}H{x - w * .6}C{x - w} {b - h * .2} {x - w * .7} {b - h * .5} {x} {b - h}Z", c("#16243C", "#3F6B38")) + path(f"M{x} {b - h}C{x - w * .7} {b - h * .5} {x - w} {b - h * .2} {x - w * .6} {b}H{x - w * .1}C{x - w * .5} {b - h * .3} {x - w * .2} {b - h * .6} {x} {b - h}Z", c("#22324F", "#7FAE55")) for x, b, h, w in ((232, 470, 116, 30), (196, 482, 84, 26), (556, 480, 96, 26)))
+    return svg(600, 570, sun + hill + way + nave + tower + trees)
+
+
+@graphic("balanced_stones", "Kamienie w równowadze", "objects", "once", length=1.4, ways=("Układają się", "Unoszą się"), scale=.27, x=.29, y=.05, tags="kamienie równowaga spokój harmonia skupienie zen balans")
+def balanced_stones(t):
+    tones = (("#7D8594", "#A9B0BC", "#565D6B"), ("#B08F70", "#D6BA9B", "#86694D"), ("#5F6B7C", "#8D99AA", "#434D5B"), ("#CFC6B8", "#F1EBE0", "#A2988A"), ("#8E6A5A", "#BA9585", "#694A3D"), ("#6F7F78", "#9DADA5", "#4F5D57"))
+    sizes = ((152, 45, 250), (118, 38, 262), (92, 34, 240), (66, 28, 256), (44, 23, 246), (26, 18, 252))
+    base, floor = ellipse(250, 552, 214, 30, "#B9A27C") + ellipse(250, 546, 204, 25, "#DCC8A2") + "".join(ellipse(250, 546, a, b, None, "#C7B189", 5) for a, b in ((186, 20), (164, 15))), 556.0
+    body, end = "", .06
+    for i, ((a, b, x), (mid, light, dark)) in enumerate(zip(sizes, tones)):
+        q, at = seg(t, .02 + i * .13, .18 + i * .13), .18 + i * .13
+        y = floor - b
+        floor -= 2 * b - 5
+        if q <= 0: continue
+        hit = sum(exp(-14 * (t - .18 - k * .13)) for k in range(i, 6) if t > .18 + k * .13)
+        rock = (1 if i % 2 else -1) * 3.2 * sin(34 * (t - at)) * exp(-6 * (t - at)) * (1 - seg(t, .92, 1)) if t > at else 0
+        shape = smooth([(-a, b * .1), (-a * .78, -b * .72), (-a * .2, -b), (a * .46, -b * .92), (a * .95, -b * .3), (a * .9, b * .52), (a * .36, b), (-a * .5, b * .94)], True)
+        stone = path(shape, mid) + clip(path(shape, "#000"), ellipse(-a * .2, -b * .7, a * .84, b * .74, light) + ellipse(a * .2, b * 1.15, a * 1.1, b * .8, dark) + path(f"M{-a * .1:.1f} {-b}Q{a * .16:.1f} 0 {a * .02:.1f} {b}M{a * .1:.1f} {-b}Q{a * .32:.1f} 0 {a * .2:.1f} {b}", None, "#F7F1E4", 5, opacity=".6" if i in (1, 4) else "0"))
+        stone += path(f"M{-a * .66:.1f} {-b * .42:.1f}Q{-a * .4:.1f} {-b * .74:.1f} {-a * .06:.1f} {-b * .76:.1f}", None, "#FFFFFF", 6, opacity=".55")
+        body += group(stone, x, lerp(y - 112, y, q * q) + 2.5 * hit * (i > 0), rock + (4 if i % 2 else -3) * (1 - q), opacity=min(1, q * 4))
+    leaf = group(path("M0 0C10 -20 40 -26 62 -8C44 10 14 14 0 0Z", LEAF) + path("M0 0C20 0 44 -4 62 -8C44 10 14 14 0 0Z", OLIVE), 402, 556, -16)
+    return svg(500, 516, group(base + body + leaf, y=-80))
+
+
+@graphic("lamb", "Baranek", "nature", "loop", length=2.4, rest=.05, scale=.3, x=.27, y=.08, tags="baranek owieczka owca pasterz wielkanoc niewinność łąka")
+def lamb(t):
+    nod, wag = 4 * wave(t), 22 * wave(t, 4) * (.5 - .5 * cos(2 * pi * t))
+    flick = 16 * (sin(pi * seg(t, .3, .38)) + sin(pi * seg(t, .4, .48)))
+    shut = sin(pi * seg(t, .66, .74))
+    face, shadow, wool, dim_ = "#F3D9C2", "#D9B296", "#FFFDF6", "#DCD3C4"
+    ground = ellipse(262, 474, 226, 24, "#6E9A4A") + ellipse(262, 468, 214, 18, LEAF)
+    def leg(x, near):
+        a, b = (face, shadow) if near else (shadow, "#BF9779")
+        return path(f"M{x - 15} 350L{x - 12} 452H{x + 13}L{x + 15} 350Z", a) + path(f"M{x + 3} 350L{x + 2} 452H{x + 13}L{x + 15} 350Z", b) + path(f"M{x - 14} 446H{x + 15}L{x + 18} 468H{x - 15}Z", "#4C3B33")
+    tail = group(ellipse(74, 296, 21, 38, wool) + ellipse(68, 306, 9, 22, dim_), turn=24 + wag, about=(88, 262))
+    puffs = [(120, 240, 48), (178, 214, 52), (244, 212, 52), (306, 238, 46), (112, 302, 48), (322, 298, 42), (156, 340, 46), (222, 350, 48), (286, 340, 44)]
+    fleece = "".join(circle(x, y, r, wool) for x, y, r in puffs) + rect(120, 224, 200, 130, 50, wool)
+    under = "".join(circle(x, y + 8, r, dim_) for x, y, r in puffs[4:])
+    curls = path("M128 262a17 17 0 0 1 32 4M190 246a17 17 0 0 1 32 2M252 260a17 17 0 0 1 32 2M156 310a17 17 0 0 1 32 2M220 304a17 17 0 0 1 32 2M282 312a15 15 0 0 1 28 2", None, dim_, 9)
+    head = path("M330 200C330 150 362 128 398 130C436 132 458 160 462 192C478 206 486 226 478 244C468 264 436 268 412 260C368 262 334 244 330 200Z", face) + path("M462 192C478 206 486 226 478 244C468 264 436 268 412 260C368 262 340 250 332 218C360 240 420 246 446 232C460 224 466 208 462 192Z", shadow, opacity=".55")
+    head += group(path("M352 168C322 156 292 166 280 188C304 204 338 204 358 190Z", face) + path("M344 176C324 170 306 174 296 186C314 194 334 194 348 186Z", "#E8A9A0"), turn=-flick, about=(354, 180))
+    head += "".join(circle(x, y, r, wool) for x, y, r in ((352, 146, 26), (384, 126, 28), (418, 128, 24), (366, 170, 20))) + path("M366 134a13 13 0 0 1 25 1M398 132a12 12 0 0 1 23 2", None, dim_, 8)
+    head += ellipse(420, 188, 9.5, 11.5 * (1 - .88 * shut), "#2B211B") + (circle(423, 184, 3.6, WHITE) if shut < .4 else "") + ellipse(472, 220, 9, 7, "#8A5A50") + path("M470 228Q462 244 444 242", None, "#8A5A50", 6) + ellipse(436, 220, 12, 7, "#F0A99A", opacity=".7")
+    body = leg(152, 0) + leg(300, 0) + leg(114, 1) + leg(262, 1) + tail + under + fleece + curls
+    grass = "".join(path(f"M{x} 480Q{x + 2} 456 {x - 9 + 3 * wave(t, 1, x / 90):.1f} 440Q{x + 10} 454 {x + 10} 480Z", OLIVE) for x in (60, 78, 196, 214, 356, 408, 426, 444))
+    flowers = "".join("".join(circle(x + 8 * cos(a), y + 8 * sin(a), 7, WHITE) for a in (2 * pi * i / 5 for i in range(5))) + circle(x, y, 6, SUN) for x, y in ((392, 456), (56, 462), (222, 466)))
+    return svg(520, 510, ground + back_plate(body + group(head, turn=nod, about=(330, 250)), 10, .3) + grass + flowers)
+
+
+@graphic("chalice_grapes", "Kielich i winogrona", "holidays", "loop", length=2.4, scale=.3, x=.28, y=.02, tags="kielich winogrona wino eucharystia komunia msza winorośl")
+def chalice_grapes(t):
+    bowl = "M112 96C110 210 140 292 226 304C312 292 342 210 340 96Z"
+    foot = "M212 420C210 470 178 492 128 506Q112 512 112 528V540H340V528Q340 512 324 506C274 492 242 470 240 420Z"
+    slide = lerp(-190, 520, inout(seg(t, .12, .62)))
+    shine = path(f"M{slide} 60H{slide + 46}L{slide - 34} 560H{slide - 80}Z", "#FFFBE8", opacity=".75") + path(f"M{slide + 62} 60H{slide + 76}L{slide - 4} 560H{slide - 18}Z", "#FFFBE8", opacity=".6")
+    def metal(d, extra=""): return path(d, GOLD) + clip(path(d, "#000"), extra + shine)
+    cup = metal(foot, path("M232 410C240 470 262 500 300 546H350V500L250 410Z", BRONZE) + path("M112 526H340", None, "#8C6222", 7) + path("M150 512Q190 500 206 470", None, LIGHT, 8)) + metal("M208 298H244L240 426H212Z", rect(230, 290, 20, 140, 0, BRONZE))
+    cup += metal("M226 326C262 326 276 342 276 358S262 390 226 390S176 374 176 358S190 326 226 326Z", path("M240 320H290V396H226Q258 372 240 320Z", BRONZE) + ellipse(200, 346, 9, 7, LIGHT)) + "".join(circle(x, 358, 8, WINE) + circle(x - 2, 355, 2.5, "#E58A94") for x in (196, 226, 256))
+    cup += metal(bowl, path("M270 90C284 200 270 270 220 306H350V90Z", BRONZE) + path("M136 120C138 190 150 236 178 264", None, LIGHT, 13) + path("M112 196Q226 232 342 196", None, "#8C6222", 7)) + path("M226 226V282M206 246H246", None, "#8C6222", 12) + path("M224 224V280M204 244H244", None, LIGHT, 6)
+    tilt = 2.6 * wave(t)
+    rim = ellipse(226, 96, 114, 25, "#8C6222") + clip(ellipse(226, 96, 104, 19, "#000"), group(ellipse(226, 104, 112, 19, WINE) + path("M150 100Q190 88 236 90", None, "#C2404F", 7), turn=tilt, about=(226, 100))) + ellipse(226, 96, 109, 22, None, "#F0CC7E", 9)
+    spark_ = sin(pi * seg(t, .5, .74))
+    cup += rim + (star4(334, 92, 50 * spark_, GOLD, .26) + star4(334, 92, 40 * spark_, LIGHT, .22) if spark_ > .03 else "")
+    sway = 2 * wave(t, 1, .2)
+    grapes = ""
+    for x, y in ((452, 326), (404, 340), (366, 366), (424, 372), (474, 364), (386, 404), (440, 412), (482, 400), (356, 418), (408, 446), (456, 450), (376, 462), (428, 484), (392, 498), (412, 526)):
+        grapes += circle(x, y, 28, "#3B1236") + circle(x, y, 25, "#6A2560") + clip(circle(x, y, 25, "#000"), circle(x - 5, y - 6, 21, "#8A3A80")) + ellipse(x - 9, y - 11, 6, 5, "#E9C4E6")
+    leaf = "M0 0C-18 -22 -50 -24 -62 -8C-66 -30 -84 -34 -100 -30C-92 -48 -104 -66 -118 -76C-96 -78 -84 -92 -80 -110C-64 -96 -48 -98 -36 -112C-26 -96 -8 -92 8 -96C4 -78 14 -64 28 -58C14 -46 12 -20 0 0Z"
+    vine = path("M438 318C434 288 446 262 478 244", None, WOOD_DARK, 13) + path("M446 282C480 292 510 276 502 252C496 238 480 248 488 260", None, OLIVE, 6) + group(path(leaf, LEAF) + clip(path(leaf, "#000"), path("M0 0L-80 -110L60 -120L40 0Z", OLIVE)) + path("M0 0L-76 -96M-22 -28L-96 -36M-34 -44L-28 -96", None, "#D3E6AE", 6), 440, 322, 8 + sway * 2)
+    shadow = ellipse(300, 546, 216, 16, "#000000", opacity=".22")
+    return svg(540, 580, shadow + cup + group(grapes + vine, turn=sway * .5, about=(450, 270)))
+
+
+@graphic("butterfly_emerging", "Motyl z kokonu", "nature", "once", length=1.4, scale=.32, x=.26, y=-.04, tags="motyl kokon przemiana nowe życie poczwarka zmiana wolność")
+def butterfly_emerging(t):
+    crack, slide, grown = inout(seg(t, .18, .34)), inout(seg(t, .26, .54)), back(seg(t, .5, .88), 1.1) if t > .5 else 0
+    shake = 7 * sin(2 * pi * 4 * seg(t, 0, .24)) * (1 - seg(t, .16, .24))
+    branch = path("M44 66C150 44 230 74 320 60S480 40 560 62Q566 74 556 80C480 66 400 82 320 88S150 80 48 96Q36 82 44 66Z", WOOD_DARK) + path("M60 72C150 56 230 82 320 70S470 54 540 66", None, WOOD, 8)
+    for x, y, a, s in ((110, 64, -50, 1), (150, 88, 60, .9), (452, 58, -36, 1), (500, 74, 50, .9)): branch += group(path("M0 0C14 -24 48 -26 72 -4C50 16 16 18 0 0Z", LEAF) + path("M0 0C24 2 48 0 72 -4C50 16 16 18 0 0Z", OLIVE), x, y, a, scale=s)
+    half = "M300 96C274 104 250 140 252 184C254 224 280 262 300 274Z"
+    def shell(side):
+        body = path(half, "#A9B266") + path("M300 96C284 110 272 140 274 184C276 224 288 254 300 274Z", "#C9CF8A") + path("M258 150Q280 160 300 158M253 184Q278 194 300 192M260 220Q282 228 300 226", None, "#7F8848", 6) + "".join(circle(x, y, 4.5, GOLD) for x, y in ((268, 140), (264, 172), (270, 208)))
+        return f'<g transform="translate(300 0) scale({side} 1) translate(-300 0) rotate({15 * crack:.2f} 300 100)">{body}</g>'
+    dark_shell = path("M300 96C274 104 250 140 252 184C254 224 280 262 300 274C320 262 346 224 348 184C350 140 326 104 300 96Z", "#4F5530", opacity=f"{crack:.2f}")
+    hang = line(300, 78, 300, 104, "#EDE6D2", 9)
+    y = lerp(196, 372, slide)
+    size, beat = lerp(.2, 1, grown), 1 - .1 * sin(pi * seg(t, .86, 1))
+    fore = "M6 -30C40 -110 130 -166 214 -150C236 -144 236 -112 220 -78C200 -34 150 4 90 10C50 14 16 6 6 -8Z"
+    hind = "M6 -4C60 0 130 8 160 44C182 76 160 122 120 132C84 140 52 112 34 74C20 46 8 22 6 -4Z"
+    wing = path(hind, NAVY, NAVY, 10) + path("M14 6C60 8 112 18 136 48C152 72 138 104 112 110C84 114 60 92 44 64C30 42 18 24 14 6Z", "#E9843A") + path("M16 8C44 20 84 40 112 110M18 8C60 20 104 32 142 62", None, NAVY, 6) + "".join(circle(a, b, 6, LIGHT) for a, b in ((160, 66), (156, 92), (136, 118)))
+    wing += path(fore, NAVY, NAVY, 10) + path("M16 -30C50 -98 124 -140 186 -132C200 -126 196 -102 184 -80C164 -40 124 -8 84 -2C52 2 22 0 16 -14Z", SUN) + path("M16 -14C50 -10 84 -10 110 -22C90 -2 50 6 20 0Z", "#E9843A") + path("M14 -20C70 -50 120 -90 180 -128M14 -18C70 -30 130 -50 188 -84M60 -46C74 -76 100 -106 128 -128", None, NAVY, 6) + "".join(circle(a, b, r, WHITE) for a, b, r in ((208, -128, 8), (214, -104, 6), (204, -82, 6), (190, -58, 5)))
+    wings = "".join(f'<g transform="translate({300 + s * 4} {y:.1f}) scale({s * size * beat:.3f} {lerp(.42, 1, grown):.3f}) rotate({lerp(58, 0, grown):.1f})">{wing}</g>' for s in (-1, 1)) if slide > .3 else ""
+    body = "".join(path(f"M{300 + s * 4} {y - 58:.1f}Q{300 + s * 14} {y - 100 * lerp(.72, 1, grown):.1f} {300 + s * 44 * lerp(.3, 1, grown):.1f} {y - 118 * lerp(.66, 1, grown):.1f}", None, NAVY, 6) + circle(300 + s * 44 * lerp(.3, 1, grown), y - 118 * lerp(.66, 1, grown), 6, NAVY) for s in (-1, 1))
+    body += ellipse(300, y + 44, 14, 62, NAVY) + ellipse(300, y - 18, 19, 32, "#22324F") + circle(300, y - 54, 18, NAVY) + "".join(circle(300 + s * 9, y - 58, 4, LIGHT) for s in (-1, 1)) + "".join(path(f"M290 {y + 26 + k * 20:.1f}Q300 {y + 31 + k * 20:.1f} 310 {y + 26 + k * 20:.1f}", None, GOLD, 5) for k in range(4))
+    if slide < .98: body = clip(path(f"M252 {lerp(330, 100, crack) if crack < 1 else 100}H348V640H252Z", "#000"), body) if slide > 0 else ""
+    cocoon = group(hang + dark_shell + shell(1) + shell(-1), turn=shake, about=(300, 80))
+    whole = cocoon if slide <= .02 else hang + dark_shell + wings + body + shell(1) + shell(-1) if slide < .6 else cocoon + wings + body
+    return svg(600, 560, whole + branch)

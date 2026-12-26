@@ -5,7 +5,7 @@ import Foundation
 extension AppState {
     /// `nil` for sounds and without a selection.
     var selectedTransform: TransformTrack? {
-        switch selection {
+        switch placedSelection {
         case .clip(let id): document.clips.first { $0.id == id }?.transform
         case .overlay(let id): document.overlays.first { $0.id == id }?.transform
         case .title(let id): document.titles.first { $0.id == id }?.transform
@@ -36,7 +36,7 @@ extension AppState {
     }
 
     func editTransform(_ key: String? = nil, _ change: (inout TransformTrack) -> Void) {
-        guard let selection else { return }
+        guard let selection = placedSelection else { return }
         edit(key) { document in
             switch selection {
             case .clip(let id): document.clips.update(id) { change(&$0.transform) }

@@ -585,3 +585,313 @@ def halftone_dots(t):
             r = 25 * (1 - (x + y) / 560)
             if r > 2.5: body += circle(x, y, r, RUST)
     return svg(560, 560, body)
+
+
+# MARK: More
+
+def joint(a, b, first, second, side=1):
+    """Knee or elbow between hip or shoulder a and foot or hand b."""
+    d = min(math.dist(a, b), first + second - .01) or 1
+    turn = math.atan2(b[1] - a[1], b[0] - a[0]) + side * math.acos(clamp((first ** 2 + d ** 2 - second ** 2) / (2 * first * d), -1, 1))
+    return a[0] + first * cos(turn), a[1] + first * sin(turn)
+
+
+@graphic("floppy_drive", "Dyskietka w stacji", "screens", "once", 1.4, rest=.36, ways=("Wsuwa się", "Wysuwa się"), tags="dyskietka stacja komputer zapis dane pliki", scale=.24, x=.32)
+def floppy_drive(t):
+    p = .8 * inout(seg(t, .04, .5)) + .2 * out(seg(t, .56, .7)) + antic(t) * .4
+    y = 26 + 232 * p
+    click = bump(t, .6, .82)
+    lamp = seg(t, .72, .78) * (.55 + .45 * cos(2 * pi * 2 * seg(t, .78, 1)))
+    disk = path(f"M136 {y}H346L372 {y + 26}V{y + 252}H128V{y + 8}Q128 {y} 136 {y}Z", STEEL) + dark(rect(348, y + 30, 24, 222), .22) + path(f"M140 {y + 5}H342", None, "#77828C", 7)
+    disk += rect(152, y + 22, 196, 128, 8, PAPER) + rect(152, y + 22, 196, 30, 8, RUST) + "".join(rect(170, y + 70 + i * 26, w, 10, 5, "#B9A67C") for i, w in enumerate((160, 160, 96))) + rect(178, y + 172, 144, 80, 6, "#C9CED2") + rect(270, y + 184, 30, 62, 4, STEEL) + dark(rect(178, y + 172, 18, 80, 4), .15)
+    disk = clip(rect(0, 0, 500, 296, 0, "#000"), disk)
+    case = path("M66 262H434L470 308H30Z", "#CDBE9A") + path("M106 276H394L402 296H98Z", BLACK) + disk + path("M98 296H402L406 308H94Z", "#B9A67C")
+    front = rect(30, 304, 440, 160, 16, SAND) + dark(path("M30 436H470V448A16 16 0 0 1 454 464H46A16 16 0 0 1 30 448Z"), .16) + light(rect(42, 312, 416, 9, 4), .5) + "".join(rect(62 + i * 26, 344, 12, 74, 6, "#A8966C") for i in range(5))
+    front += rect(214, 348, 112, 24, 6, BARK) + rect(220, 353, 60, 7, 3, MUSTARD) + circle(236, 404, 13, mix("#5E2A14", "#FFB02E", lamp)) + (circle(236, 404, 22, "#FFB02E", opacity=f"{.35 * lamp:.2f}") if lamp > .05 else "") + rect(360, 344 + 5 * (1 - seg(t, .58, .64)), 78, 74, 10, "#8E3219") + rect(360, 340 + 8 * click, 78, 66, 10, RUST) + light(rect(370, 347 + 8 * click, 58, 9, 4))
+    return svg(500, 500, case + front + rect(64, 458, 60, 18, 7, BLACK) + rect(376, 458, 60, 18, 7, BLACK))
+
+
+@graphic("green_computer", "Komputer z zielonym ekranem", "screens", "loop", 2.4, rest=.5, tags="komputer zielony ekran terminal kod lata 80 klawiatura", scale=.28, x=.3)
+def green_computer(t):
+    noise = random.Random(9)
+    lines = [[(noise.randint(3, 7) if i else 2) for i in range(n)] for n in (4, 5, 3)]
+    row, p = int(t * 3) % 3, t * 3 % 1
+    typed, feed = seg(p, .06, .74), inout(seg(p, .84, 1))
+    text = ""
+    for k in range(-5, 1):
+        words, x, left = lines[(row + k) % 3], 180, 99
+        if k == 0: left = round(typed * (sum(words) + len(words) - 1))
+        y = 246 + k * 32 - 32 * feed
+        for word in words:
+            n = min(word, left)
+            if n > 0: text += "".join(rect(x + i * 11, y + (0 if (i * 7 + word) % 3 else 6), 8, 16 if (i * 7 + word) % 3 else 10, 1, "#59F08A") for i in range(n))
+            x += (n + 1) * 11 if n < word else (word + 1) * 11
+            left -= word + 1
+            if left < 0: break
+        if k == 0: text += rect(min(x, 440) - (11 if left < 0 and typed < 1 else 0), y - 3, 14, 22, 1, "#C8FFD8")
+    screen = rect(150, 62, 320, 220, 30, "#0C2A1A")
+    monitor = path("M118 30H502Q524 30 526 52L534 304Q534 326 512 326H108Q86 326 86 304L94 52Q96 30 118 30Z", SAND) + dark(path("M88 284L86 304Q86 326 108 326H512Q534 326 534 304L533 284Q530 304 508 304H112Q90 304 88 284Z"), .16) + rect(130, 44, 360, 256, 40, STEEL) + screen + clip(rect(150, 62, 320, 220, 30, "#000"), text + light(path("M150 62H290L190 282H150Z"), .07)) + circle(500, 310, 7, "#59F08A") + rect(110, 308, 60, 7, 3, RUST)
+    case = rect(170, 322, 280, 24, 6, "#A8966C") + rect(60, 340, 500, 84, 14, SAND) + dark(path("M60 404H560V410A14 14 0 0 1 546 424H74A14 14 0 0 1 60 410Z"), .16) + "".join(rect(324, 356 + i * 26, 206, 18, 5, STEEL) + rect(340, 363 + i * 26, 174, 5, 2, BLACK) for i in range(2)) + "".join(rect(84 + i * 20, 358, 9, 40, 4, "#A8966C") for i in range(6)) + rect(226, 362, 60, 28, 6, RUST) + light(rect(232, 366, 48, 6, 3))
+    keys, now = "", int(t * 24) % 24
+    for r in range(3):
+        for i in range(13):
+            hit = typed < 1 and typed > 0 and (r * 13 + i) == (now * 17 + 5) % 39
+            keys += rect(66 + i * 38 - r * 5, 452 + r * 24 + (4 if hit else 0), 31, 18, 5, MUSTARD if hit else (RUST if i == 12 and r == 1 else PAPER))
+    board = path("M54 438H566L596 534Q598 550 582 550H38Q22 550 24 534Z", "#CDBE9A") + path("M50 446H570L588 524H32Z", BARK) + keys + rect(170, 526, 280, 13, 5, PAPER)
+    return svg(620, 570, monitor + case + board)
+
+
+@graphic("phone_box", "Budka telefoniczna", "objects", "once", 1.4, ways=("Otwiera się", "Zamyka się"), tags="budka telefoniczna telefon ulica rozmowa dawniej drzwi", scale=.24, x=.32)
+def phone_box(t):
+    a = (antic(t) + back(seg(t, .1, .72), .7)) * 104 * pi / 180 if t > .1 else antic(t) * .3
+    lamp = seg(t, .3, .4)
+    deep = "#8E3219"
+    inside = rect(112, 142, 276, 452, 0, mix("#1E3B3A", "#F3D48C", lamp * .55)) + "".join(rect(122 + i * 90, 152, 78, 420, 0, mix("#28504E", "#FBE7B4", lamp * .7)) for i in range(3)) + rect(112, 142, 276, 22, 0, mix("#5B3D26", "#FFF3C9", lamp))
+    phone = rect(186, 214, 136, 176, 14, STEEL) + dark(rect(298, 214, 24, 176, 12), .25) + rect(236, 232, 66, 26, 5, "#8FB9A8") + "".join(circle(248 + i * 21, 280 + k * 21, 7.5, PAPER) for i in range(3) for k in range(4)) + path("M213 358C211 408 256 414 258 382", None, BLACK, 7) + rect(200, 228, 26, 136, 13, BLACK) + rect(196, 226, 34, 40, 12, RUST) + rect(196, 326, 34, 40, 12, RUST) + rect(236, 366, 66, 12, 5, BLACK) + rect(168, 440, 172, 16, 5, BARK) + rect(200, 412, 108, 30, 4, MUSTARD) + rect(200, 420, 108, 5, 0, OCHRE)
+    frame = path("M88 118H412V608H388V142H112V608H88Z", RUST) + dark(rect(388, 118, 24, 490), .2) + rect(74, 594, 352, 28, 8, deep)
+    roof = path("M96 64Q250 8 404 64V84H96Z", RUST) + light(path("M120 60Q250 20 340 46Q240 32 130 66Z"), .3) + rect(76, 76, 348, 56, 8, deep) + rect(94, 84, 312, 40, 6, mix("#CDBE9A", "#FFF3C9", lamp))
+    sign = path("M196 112Q192 96 208 94Q250 86 292 94Q308 96 304 112L280 114L274 104Q250 100 226 104L220 114Z", deep)
+    w, far = 276 * cos(a), sin(a)
+    x0, x1 = 112, 112 + w
+    def at(u, v): return lerp(x0, x1, u), lerp(lerp(142, 142 - 16 * far, u), lerp(594, 594 + 24 * far, u), v)
+    def quad(u1, v1, u2, v2, c, **more): return poly([at(u1, v1), at(u2, v1), at(u2, v2), at(u1, v2)], c, **more)
+    door = quad(0, 0, 1, .035, RUST) + quad(0, .8, 1, 1, RUST) + quad(0, 0, .09, 1, RUST) + quad(.91, 0, 1, 1, RUST)
+    for i in range(3):
+        for k in range(4): door += quad(.09 + i * .2734, .035 + k * .19125, .09 + (i + 1) * .2734, .035 + (k + 1) * .19125, "#BFE0DA", opacity=".34")
+    door += "".join(quad(.09 + i * .2734 - .018, .03, .09 + i * .2734 + .018, .81, RUST) for i in (1, 2)) + "".join(quad(.05, .035 + k * .19125 - .009, .95, .035 + k * .19125 + .009, RUST) for k in (1, 2, 3)) + quad(.16, .85, .84, .95, deep) + quad(.93, .44, .985, .56, MUSTARD)
+    if a > 1.5: door += quad(0, 0, 1, 1, "#000", opacity=".14")
+    return svg(500, 640, inside + phone + frame + roof + sign + door)
+
+
+@graphic("game_pad", "Pad do gier", "screens", "loop", rest=.08, tags="pad gra konsola przyciski sterowanie gracz", scale=.28, x=.3)
+def game_pad(t):
+    def down(*marks): return max(bump((t - m + .5) % 1, .42, .58) for m in marks)
+    right, left, up = down(.08, .3), down(.72), down(.5)
+    cable = path("M350 104V74Q350 40 390 40H440Q474 40 474 22", None, BLACK, 20) + path("M350 104V74Q350 40 390 40H440Q474 40 474 22", None, "#77828C", 9) + rect(328, 78, 44, 40, 8, STEEL)
+    body = "M176 100H524C610 100 668 160 676 250C682 330 640 396 586 396C536 396 520 340 470 340H230C180 340 164 396 114 396C60 396 18 330 24 250C32 160 90 100 176 100Z"
+    shell = path(body, SAND) + clip(path(body, "#000"), dark(path("M10 270C30 350 80 372 114 372C164 372 176 316 230 316H470C524 316 536 372 586 372C620 372 670 350 690 270V420H10Z"), .16) + light(path("M70 160C110 116 150 114 176 114H524C550 114 590 116 630 160C590 132 550 130 524 130H176C150 130 110 132 70 160Z"), .55))
+    cross = "M150 158H194Q202 158 202 166V200H236Q244 200 244 208V252Q244 260 236 260H202V294Q202 302 194 302H150Q142 302 142 294V260H108Q100 260 100 252V208Q100 200 108 200H142V166Q142 158 150 158Z"
+    pad = circle(172, 230, 92, "#CDBE9A") + path(cross, BLACK, transform="translate(0 7)") + group(path(cross, STEEL) + circle(172, 230, 17, BLACK) + "".join(path("M-11 6L0 -9L11 6Z", mix("#77828C", MUSTARD, on), transform=f"translate({172 + 50 * sin(g * pi / 180):.1f} {230 - 50 * cos(g * pi / 180):.1f}) rotate({g}) scale({1 + .35 * on:.2f})") for g, on in ((0, up), (90, right), (180, 0), (270, left))), 5 * (right - left), 5 * (right + left) - 3 * up, 3.5 * (right - left), (172, 230))
+    keys = circle(528, 230, 98, "#CDBE9A")
+    for x, y, c, on in ((528, 176, MUSTARD, down(.2)), (582, 230, RED, down(.08, .4, .62)), (528, 284, TEAL, down(.86)), (474, 230, RUST, down(.5, .72))):
+        keys += (circle(x, y + 4, 37, "#FFF3C9", opacity=f"{.95 * on:.2f}") if on > .02 else "") + circle(x, y + 8, 28, BLACK) + circle(x, y + 8 * on, 28, mix(c, "#FFFFFF", .3 * on)) + light(ellipse(x - 7, y - 10 + 8 * on, 12, 7), .45)
+    middle = rect(282, 214, 58, 20, 10, STEEL) + rect(360, 214, 58, 20, 10, STEEL) + rect(286, 268, 128, 12, 6, RUST) + rect(286, 286, 128, 12, 6, MUSTARD) + rect(286, 304, 128, 12, 6, TEAL) + circle(350, 160, 13, mix("#7A1F1A", "#FF5A4A", .5 + .5 * wave(t, 2)))
+    return svg(700, 420, cable + shell + pad + keys + middle)
+
+
+@graphic("logic_cube", "Kostka logiczna", "objects", "once", 1.4, rest=.42, ways=("Układa się", "Miesza się"), tags="kostka łamigłówka układanka logika zabawka kolory", scale=.23, x=.32)
+def logic_cube(t):
+    sides = {(0, 0, 1): PAPER, (0, 0, -1): MUSTARD, (1, 0, 0): TEAL, (-1, 0, 0): "#3E5E96", (0, 1, 0): RUST, (0, -1, 0): "#7A1F2B"}
+    def spin(v, axis, a):
+        i, k = ((1, 2), (2, 0), (0, 1))[axis]
+        w = list(v); w[i], w[k] = v[i] * cos(a) - v[k] * sin(a), v[i] * sin(a) + v[k] * cos(a)
+        return tuple(w)
+    moves = ((2, 1, 1), (0, 1, -1), (1, 1, 1), (2, 1, -1))
+    cubes = [((x, y, z), [(n, c) for n, c in sides.items() if any(n[i] and n[i] == (x, y, z)[i] for i in range(3))]) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1)]
+    def turned(cubes, axis, layer, a, whole): return [((spin(p, axis, a), [(spin(n, axis, a), c) for n, c in s]) if abs(p[axis] - layer) < .1 else (p, s)) if not whole else ((tuple(map(round, spin(p, axis, a))), [(tuple(map(round, spin(n, axis, a))), c) for n, c in s]) if p[axis] == layer else (p, s)) for p, s in cubes]
+    for axis, layer, way in moves: cubes = turned(cubes, axis, layer, way * pi / 2, True)
+    active, angle = (2, 9), 0
+    for i, (axis, layer, way) in enumerate(reversed(moves)):
+        p = inout(seg(t, .03 + i * .235, .235 + i * .235))
+        if p >= 1: cubes = turned(cubes, axis, layer, -way * pi / 2, True)
+        else:
+            active, angle = (axis, layer), -way * pi / 2 * p
+            break
+    def flat(v):
+        a, b = -45 * pi / 180, 31 * pi / 180
+        x, y, z = spin(v, 2, a)
+        # x = right, y = away from the eye
+        return 250 + 92 * y, 256 - 92 * (z * cos(b) - x * sin(b)), x * cos(b) + z * sin(b)
+    parts = []
+    for p, s in cubes:
+        moving_ = abs(p[active[0]] - active[1]) < .1
+        for n in sides:
+            axis = [abs(c) for c in n].index(1)
+            others = [i for i in range(3) if i != axis]
+            def corner(u, v, k, far=.5):
+                w = [p[i] + n[i] * far for i in range(3)]; w[others[0]] += u * k; w[others[1]] += v * k
+                return spin(w, active[0], angle) if moving_ else tuple(w)
+            normal = spin(n, active[0], angle) if moving_ else n
+            if flat(normal)[2] - flat((0, 0, 0))[2] <= .001: continue
+            quad = lambda k: [flat(corner(u, v, k))[:2] for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            piece = poly(quad(.5), BLACK, BLACK, 5)
+            color = next((c for m, c in s if m == n), None)
+            if color: piece += poly(quad(.36), mix(color, BLACK, clamp(.42 - .42 * (normal[2] * .8 + normal[1] * .55 + normal[0] * .22), 0, .4)), mix(color, BLACK, clamp(.42 - .42 * (normal[2] * .8 + normal[1] * .55 + normal[0] * .22), 0, .4)), 9)
+            parts.append(((p[active[0]] if active[1] == 1 else 0) > .9, flat(spin(p, active[0], angle) if moving_ else p)[2] + .01 * flat(normal)[2], piece))
+    return svg(500, 500, "".join(piece for *_, piece in sorted(parts, key=lambda part: part[:2])))
+
+
+@graphic("motor_scooter", "Skuter", "travel", "loop", rest=.1, tags="skuter jazda miasto wakacje podróż motorower", scale=.27, x=.3)
+def motor_scooter(t):
+    bounce = 4 * wave(t, 3)
+    def wheel(x): return circle(x, 404, 58, BLACK) + circle(x, 404, 36, "#C9CED2") + circle(x, 404, 27, "#77828C") + group("".join(rect(x - 5, 379, 10, 18, 4, STEEL, transform=f"rotate({i * 72} {x} 404)") for i in range(5)), turn=288 * t, about=(x, 404)) + circle(x, 404, 9, PAPER)
+    shell = "M66 344C58 262 116 222 196 220H292Q324 220 322 246C320 304 336 352 384 362L436 366V398H238C236 344 206 318 166 318C120 318 92 342 90 384Q68 380 66 344Z"
+    rear = path(shell, MUSTARD) + clip(path(shell, "#000"), dark(path("M200 398C260 392 270 330 322 330L440 366V410H200Z"), .16) + light(path("M88 300C100 256 140 238 200 238H290V250H204C150 250 118 268 104 306Z"), .4)) + path("M130 306C140 268 180 258 232 260C270 262 276 300 262 330", None, OCHRE, 8) + "".join(line(208 + i * 17, 280, 204 + i * 17, 306, OCHRE, 7) for i in range(3))
+    seat = path("M112 216C112 190 134 186 160 188C196 192 214 200 236 192C268 182 322 184 328 206Q330 226 306 226H126Q112 226 112 216Z", BARK) + path("M136 200Q180 200 222 208Q270 194 308 202", None, WOOD, 8)
+    shield = path("M412 398H440Q462 398 466 374L484 214Q486 176 458 172L436 176Q448 196 444 232L424 350Q420 372 396 372L400 398Z", MUSTARD) + dark(path("M398 372Q418 368 424 350H469L466 374Q462 398 440 398H400Z"), .16) + path("M462 178Q480 184 478 214L460 372Q456 392 440 392", None, PAPER, 9)
+    fork = line(470, 250, 522, 404, STEEL, 20) + line(466, 250, 517, 400, "#C9CED2", 7)
+    fender = path("M452 384C446 322 486 306 522 314C566 322 590 356 592 392C570 356 540 346 512 350C486 354 468 366 452 384Z", MUSTARD) + dark(path("M560 332Q588 356 592 392Q576 366 548 354Z"))
+    head = line(456, 190, 446, 138, STEEL, 24) + line(420, 138, 402, 74, "#77828C", 8) + ellipse(400, 62, 22, 17, STEEL) + ellipse(398, 62, 14, 10, "#CFE3E0") + path("M416 126Q470 112 484 140Q488 172 456 176Q428 174 416 156Z", MUSTARD) + rect(356, 128, 72, 22, 11, BLACK) + circle(486, 146, 25, STEEL) + ellipse(491, 146, 18, 21, "#FFE9A8") + path("M372 158Q394 168 424 156", None, "#C9CED2", 7)
+    extras = path("M66 262H112M76 262L88 296", None, "#77828C", 10) + rect(54, 300, 26, 34, 9, RED) + path("M196 416H132Q104 416 92 404", None, "#77828C", 17) + rect(268, 392, 150, 16, 8, STEEL)
+    puffs = "".join(circle(74 - 40 * q, 406 - 46 * q, 6 + 16 * q, "#A9A39A", opacity=f"{min(1, q * 8) * (1 - q):.3f}") for q in ((t + i / 3) % 1 for i in range(3)))
+    return svg(620, 490, puffs + sector(170, 398, 82, 180, 360, BLACK) + group(fork, 0, bounce * .3) + wheel(170) + wheel(522) + group(extras + fender + rear + seat + shield + head, 0, bounce))
+
+
+@graphic("dancing_couple", "Tańcząca para", "people", "loop", 2.2, rest=.02, tags="taniec para impreza dyskoteka zabawa rytm wesele", scale=.32, x=.26, y=.06)
+def dancing_couple(t):
+    skins = (("#E9AE85", "#C27F5A"), ("#A2683F", "#74431F"))
+    away, step = .5 + .5 * cos(4 * pi * t), wave(t, 1)
+    bob = 9 * abs(sin(2 * pi * t))
+    def leg(hip, foot, color, width, shoe, side, lift):
+        knee = joint(hip, (foot[0], foot[1] - 16), 92, 92, side)
+        return path(f"M{hip[0]:.1f} {hip[1]:.1f}L{knee[0]:.1f} {knee[1]:.1f}L{foot[0]:.1f} {foot[1] - 16:.1f}", None, color, width), group(path("M-15 -14H10Q20 -6 34 -2Q42 6 34 12H-15Z", shoe, shoe, 5), foot[0], foot[1] - 6, 20 * lift)
+    def arm(a, b, side, sleeve, skin, bare):
+        elbow = joint(a, b, 62, 62, side)
+        whole = path(f"M{a[0]:.1f} {a[1]:.1f}L{elbow[0]:.1f} {elbow[1]:.1f}L{b[0]:.1f} {b[1]:.1f}", None, skin, 19)
+        k = .55 if bare else 1
+        return whole + line(a[0], a[1], lerp(a[0], elbow[0], k), lerp(a[1], elbow[1], k), sleeve, 27) + circle(b[0], b[1], 13, skin)
+    def face(skin, dim): return ellipse(0, 0, 32, 37, skin) + path("M28 -4Q42 4 40 11Q34 15 27 13Z", skin) + circle(17, -5, 4.2, BLACK) + path("M9 -17Q17 -21 24 -16", None, dim, 5) + path("M10 17Q21 20 26 13Q22 29 10 17Z", WHITE, "#7A2230", 3)
+    hands = (320, 262 - 60 * away + 30 * step)
+    # man on the left, looks right; everything about his hip
+    mx, my = 214 - 34 * away, 330 + bob
+    chest = (mx - 14 * away, my - 118)
+    lift = max(0, step) ** .8
+    lift2 = max(0, -step) ** .8
+    near, shoe1 = leg((mx + 8, my), (mx + 22 + 46 * lift, 524 - 46 * lift), "#D9C08C", 40, BARK, -1, -lift)
+    far, shoe2 = leg((mx - 12, my), (mx - 46 - 10 * lift2, 524 - 26 * lift2), "#C2A872", 40, BLACK, -1, lift2)
+    free = (chest[0] - 82 - 12 * step, chest[1] - 6 - 60 * step)
+    shirt = f"M{chest[0] - 38:.1f} {chest[1] - 2:.1f}Q{chest[0] - 34:.1f} {chest[1] - 22:.1f} {chest[0]:.1f} {chest[1] - 24:.1f}Q{chest[0] + 32:.1f} {chest[1] - 22:.1f} {chest[0] + 36:.1f} {chest[1]:.1f}L{mx + 30:.1f} {my + 8:.1f}Q{mx} {my + 20:.1f} {mx - 32:.1f} {my + 8:.1f}Z"
+    man = arm((chest[0] - 24, chest[1] + 2), free, 1, "#1E5450", skins[0][0], False) + shoe2 + far + shoe1 + near + rect(chest[0] - 13, chest[1] - 44, 28, 34, 8, skins[0][1]) + path(shirt, TEAL, TEAL, 8) + clip(path(shirt, "#000"), dark(rect(chest[0] - 90, 150, 66, 260, 0), .16)) + path(f"M{chest[0] - 6:.1f} {chest[1] - 24:.1f}L{chest[0] + 14:.1f} {chest[1] + 22:.1f}L{chest[0] + 25:.1f} {chest[1] - 20:.1f}Z", skins[0][0]) + path(f"M{chest[0] - 10:.1f} {chest[1] - 27:.1f}L{chest[0] + 12:.1f} {chest[1] + 18:.1f}M{chest[0] + 26:.1f} {chest[1] - 24:.1f}L{chest[0] + 14:.1f} {chest[1] + 14:.1f}", None, PAPER, 9) + line(mx - 26, my + 8, mx + 27, my + 8, BARK, 11) + rect(mx + 8, my + 1, 15, 14, 3, MUSTARD)
+    man += group(face(*skins[0]) + path("M22 -24C30 -48 -4 -58 -24 -44C-46 -32 -44 6 -30 26C-20 30 -12 20 -14 6C-16 -10 -6 -20 22 -24Z", BARK) + ellipse(-9, 3, 7, 9, skins[0][0]), chest[0] + 5, chest[1] - 72, -7 + 9 * away * step)
+    # woman on the right, drawn looking right and mirrored
+    wx, wy = 214 - 34 * away, 322 + 9 * abs(sin(2 * pi * t))
+    bust = (wx - 12 * away, wy - 104)
+    side = 20 * wave(t, 2, .18)
+    near, shoe1 = leg((wx + 8, wy + 20), (wx + 20 + 40 * lift2, 524 - 44 * lift2), skins[1][0], 23, RED, -1, -lift2)
+    far, shoe2 = leg((wx - 10, wy + 20), (wx - 34 - 24 * lift, 524 - 40 * lift), skins[1][1], 23, "#B3231B", -1, lift * 1.6)
+    hem = wy + 116 - 10 * away
+    skirt = f"M{wx - 22:.1f} {wy - 6:.1f}H{wx + 23:.1f}C{wx + 40:.1f} {wy + 40:.1f} {wx + 72 + side:.1f} {wy + 70:.1f} {wx + 88 + side:.1f} {hem:.1f}Q{wx + 62 + side:.1f} {hem + 16:.1f} {wx + 42 + side:.1f} {hem + 6:.1f}Q{wx + 14 + side:.1f} {hem + 24:.1f} {wx - 12 + side:.1f} {hem + 8:.1f}Q{wx - 40 + side:.1f} {hem + 22:.1f} {wx - 84 + side:.1f} {hem - 4:.1f}C{wx - 66 + side:.1f} {wy + 60:.1f} {wx - 38:.1f} {wy + 40:.1f} {wx - 22:.1f} {wy - 6:.1f}Z"
+    folds = "".join(path(f"M{wx + k * .2:.1f} {wy + 14:.1f}Q{wx + k * .7:.1f} {wy + 60:.1f} {wx + k + side:.1f} {hem + 2:.1f}", None, "#9E3A1B", 7) for k in (-44, -10, 42))
+    dots = "".join(circle(wx + a + side * b, wy + 20 + 88 * b, 6.5, PAPER) for a, b in ((-8, .1), (14, .3), (-26, .42), (-4, .6), (34, .62), (-50, .82), (16, .88), (62, .9), (-22, .92)))
+    top = f"M{bust[0] - 27:.1f} {bust[1] - 6:.1f}Q{bust[0]:.1f} {bust[1] + 16:.1f} {bust[0] + 28:.1f} {bust[1] - 6:.1f}Q{bust[0] + 42:.1f} {bust[1] + 30:.1f} {wx + 23:.1f} {wy:.1f}H{wx - 22:.1f}Q{bust[0] - 32:.1f} {bust[1] + 40:.1f} {bust[0] - 27:.1f} {bust[1] - 6:.1f}Z"
+    free = (bust[0] - 74 + 10 * step, bust[1] - 18 + 62 * step)
+    woman = arm((bust[0] - 22, bust[1] + 4), free, 1, skins[1][1], skins[1][1], True) + shoe2 + far + shoe1 + near + rect(bust[0] - 10, bust[1] - 40, 22, 40, 8, skins[1][1]) + path(f"M{bust[0] - 30:.1f} {bust[1] + 8:.1f}Q{bust[0] - 28:.1f} {bust[1] - 16:.1f} {bust[0]:.1f} {bust[1] - 18:.1f}Q{bust[0] + 28:.1f} {bust[1] - 16:.1f} {bust[0] + 31:.1f} {bust[1] + 8:.1f}L{bust[0]:.1f} {bust[1] + 30:.1f}Z", skins[1][0]) + path(skirt, RUST, RUST, 6) + clip(path(skirt, "#000"), folds + dots) + path(top, RUST, RUST, 6) + line(wx - 20, wy, wx + 21, wy, MUSTARD, 13)
+    swing = 14 * wave(t, 2, .1)
+    hair = path(f"M12 -44C-22 -58 -50 -32 -44 6C-42 30 {-66 - swing:.1f} 40 {-60 - swing:.1f} 62C-40 66 -14 54 -12 24C-14 4 -2 -14 24 -24Z", "#2B1A12")
+    woman += group(face(*skins[1]) + hair + path("M-32 -30Q-8 -50 20 -36", None, MUSTARD, 10) + circle(-8, 16, 6, MUSTARD), bust[0] + 5, bust[1] - 68, -8 - 8 * away * step)
+    reach = lambda a, sleeve, skin, bare: arm(a, (320, hands[1]), -1 if hands[1] < 235 else 1, sleeve, skin, bare)
+    shadow = ellipse(mx, 530, 92, 11, "#000", opacity=".22") + ellipse(640 - wx, 530, 92, 11, "#000", opacity=".22")
+    return svg(640, 560, shadow + group(woman + reach((bust[0] + 22, bust[1] + 6), skins[1][0], skins[1][0], True), 640, 0, stretch=(-1, 1)) + man + reach((chest[0] + 22, chest[1] + 4), TEAL, skins[0][0], False))
+
+
+@graphic("saxophone", "Saksofon", "music", "loop", rest=.3, tags="saksofon jazz instrument melodia koncert blues", scale=.26, x=.31)
+def saxophone(t):
+    def tube(points, color, shift=0.0, part=1.0):
+        """Conical pipe: (x, y, width) joined softly."""
+        path_ = []
+        ends = [points[0], *points, points[-1]]
+        for i in range(1, len(ends) - 2):
+            for k in range(10):
+                u = k / 10
+                path_.append(tuple(.5 * (2 * ends[i][j] + (ends[i + 1][j] - ends[i - 1][j]) * u + (2 * ends[i - 1][j] - 5 * ends[i][j] + 4 * ends[i + 1][j] - ends[i + 2][j]) * u ** 2 + (3 * ends[i][j] - ends[i - 1][j] - 3 * ends[i + 1][j] + ends[i + 2][j]) * u ** 3) for j in range(3)))
+        path_.append(points[-1])
+        one, two = [], []
+        for i, (x, y, w) in enumerate(path_):
+            (x1, y1, _), (x2, y2, _) = path_[max(i - 1, 0)], path_[min(i + 1, len(path_) - 1)]
+            n = math.dist((x1, y1), (x2, y2)) or 1
+            nx, ny = -(y2 - y1) / n * w / 2, (x2 - x1) / n * w / 2
+            one.append((x + nx * (shift + part), y + ny * (shift + part))); two.append((x + nx * (shift - part), y + ny * (shift - part)))
+        return poly(one + two[::-1], color)
+    body = ((196, 122, 26), (208, 180, 30), (222, 280, 38), (236, 372, 47), (262, 440, 56), (318, 466, 62), (368, 424, 68), (386, 350, 76), (398, 280, 96), (420, 226, 150))
+    neck = ((78, 128, 14), (112, 92, 17), (156, 78, 20), (188, 92, 23), (196, 126, 25))
+    horn = tube(neck, MUSTARD) + tube(neck, "#F6D27A", .4, .22) + group(rect(-46, -11, 60, 22, 9, BLACK) + rect(-8, -14, 12, 28, 4, "#C9CED2"), 82, 124, -46) + rect(180, 112, 34, 18, 6, OCHRE)
+    horn += tube(body, MUSTARD) + tube(body, OCHRE, -.68, .32) + tube(body[:8], "#F6D27A", .5, .13)
+    horn += group(ellipse(0, 0, 80, 27, OCHRE) + ellipse(0, 0, 64, 18, BARK) + path("M-76 -4A78 25 0 0 1 60 -18", None, "#F6D27A", 7), 424, 214, 20)
+    horn += path("M262 300L352 316M250 388L346 366", None, OCHRE, 11) + line(238, 148, 270, 388, "#C9CED2", 7)
+    for i, (x, y, r) in enumerate(((214, 168, 14), (220, 210, 15), (226, 252, 16), (234, 304, 18), (241, 348, 19), (252, 396, 20))):
+        down = bump((t + .5) % 1, .02 + i * .15, .02 + i * .15 + .2) if i else bump(t, .4, .6)
+        horn += circle(x + 3, y + 5, r + 3, "#7A5210") + circle(x, y - 6 + 9 * down, r + 1, mix("#C9CED2", WHITE, .3)) + circle(x, y - 6 + 9 * down, r * .62, mix(PAPER, RUST, down))
+    horn += "".join(circle(x + 2, y + 4, 25, "#7A5210") + circle(x, y, 23, "#E9B84A") + circle(x, y, 12, OCHRE) for x, y in ((330, 452), (374, 378)))
+    notes = ""
+    for i, c in enumerate((RUST, PAPER, TEAL)):
+        p = (t - i / 3) % 1
+        notes += eighth((400, 456, 506)[i] + 14 * p + 9 * sin(2 * pi * p + i), 206 - 122 * p, .4 + .42 * out(p), c, 10 * sin(2 * pi * p), min(1, p * 8) * min(1, (1 - p) * 4))
+    return svg(580, 520, back_plate(notes, 10) + group(horn, turn=3.5 * wave(t, 1), about=(280, 400)))
+
+
+@graphic("open_neon", "Neon „Otwarte”", "labels", "once", 1.4, ways=("Zapala się", "Gaśnie"), tags="neon otwarte szyld sklep bar światło napis", scale=.46)
+def open_neon(t):
+    def lit(*steps): return next((v for a, v in reversed(steps) if t >= a), 0.0)
+    word, ring = lit((.12, .8), (.18, .1), (.26, .6), (.31, .15), (.44, .9), (.48, .7), (.52, 1)), lit((.3, .5), (.35, .05), (.58, .8), (.62, .3), (.66, 1))
+    frame = "M112 72H648A60 60 0 0 1 708 132V208A60 60 0 0 1 648 268H112A60 60 0 0 1 52 208V132A60 60 0 0 1 112 72Z"
+    def tube(d, off, on, core, k): return path(d, None, on, 38, opacity=f"{.22 * k:.2f}") + path(d, None, mix(off, on, k), 15) + path(d, None, mix("#8B7F78", core, k), 5)
+    def letters(color, width, opacity=1.0): return label(380, 205, "OTWARTE", 98, "none", stroke=color, stroke_width=width, stroke_linejoin="round", letter_spacing=7, opacity=f"{opacity:.2f}")
+    board = path("M180 40V6M580 40V6", None, "#77828C", 9) + rect(20, 36, 720, 268, 44, BLACK) + rect(28, 44, 704, 252, 38, "#2B201C") + light(rect(60, 50, 640, 6, 3), .12) + "".join(circle(x, y, 7, "#77828C") for x in (52, 708) for y in (60, 280))
+    return svg(760, 324, board + tube(frame, "#5A4A22", "#FFB62E", "#FFF3C9", ring) + letters("#FF5A36", 24, .28 * word) + letters(mix("#5E2C22", "#FF5A36", word), 10) + letters(mix("#8B6A62", "#FFE8DC", word), 3.4))
+
+
+@graphic("popcorn_box", "Popcorn", "objects", "loop", rest=.12, tags="popcorn kino przekąska film prażona kukurydza", scale=.22, x=.33)
+def popcorn_box(t):
+    def kernel(x, y, size, turn, kind=0):
+        a, b = (("#FFF6DC", "#F2D58C"), ("#FBE9B8", "#E5B94F"))[kind % 2]
+        return group(circle(-15, 5, 18, b) + circle(14, 9, 17, b) + circle(-13, -4, 17, a) + circle(12, -7, 19, a) + circle(2, 9, 16, a) + path("M-6 -1Q1 7 9 1", None, OCHRE, 5) + circle(-17, -9, 5, WHITE), x, y, turn, (0, 0), size)
+    noise = random.Random(5)
+    flying = ""
+    for i in range(9):
+        p = (t * (1 if i % 2 else 2) + i * .37) % 1
+        side, high = (-1 + 2 * ((i * 5) % 9) / 8) * 66, (140 + 40 * ((i * 4) % 5) / 4) * (.72 if i % 2 == 0 else 1)
+        flying += kernel(250 + side * .8 + side * 1.1 * (p - .5), 232 - high * 4 * p * (1 - p), .82, 300 * p * (1 if side > 0 else -1), i)
+    pile = "".join(kernel(130 + (i % 7) * 40 + noise.uniform(-6, 6), 232 - 26 * sin(pi * (i % 7) / 6) + (i // 7) * 24 + 5 * wave(t, 2, i * .17), 1, i * 47, i) for i in range(14))
+    box = "M96 226H404L366 508Q364 522 350 522H150Q136 522 134 508Z"
+    stripes = "".join(path(f"M{96 + k * 44} 220H{140 + k * 44}L{139 + (k + 1) * 31.7:.1f} 530H{139 + k * 31.7:.1f}Z", RUST) for k in (0, 2, 4, 6))
+    front = path(box, PAPER) + clip(path(box, "#000"), stripes + dark(path("M356 210H420V540H318Z"), .16) + dark(rect(90, 496, 320, 40), .12)) + ellipse(250, 382, 74, 50, MUSTARD) + ellipse(250, 382, 74, 50, None, PAPER, 8) + kernel(250, 382, 1.35, 0)
+    return svg(500, 540, flying + path("M96 226Q250 196 404 226L398 262H102Z", "#7A3218") + pile + front)
+
+
+@graphic("old_bus", "Stary autobus", "travel", "loop", rest=.1, tags="autobus ogórek wycieczka podróż dawniej pasażerowie", scale=.32, x=.27)
+def old_bus(t):
+    bounce = 4 * wave(t, 3)
+    def wheel(x): return circle(x, 372, 54, BLACK) + circle(x, 372, 33, PAPER) + circle(x, 372, 25, "#C9CED2") + group("".join(rect(x - 5, 350, 10, 16, 4, STEEL, transform=f"rotate({i * 72} {x} 372)") for i in range(5)), turn=288 * t, about=(x, 372)) + circle(x, 372, 8, RUST)
+    shell = "M54 340C40 250 48 150 74 96Q92 62 138 60H676C738 62 768 110 782 196Q796 230 794 300V346Q794 364 776 364H76Q56 364 54 340Z"
+    windows, people = "", ((0, BARK, "#E9AE85", TEAL), (1, "#7D6A55", "#C98B62", MUSTARD), (3, "#2B1A12", "#A2683F", RUST), (4, OCHRE, "#E9AE85", STEEL))
+    for i in range(6):
+        x = 92 + i * 92
+        frame = rect(x, 112, 80, 88, 16, "#CFE3E0")
+        head = "".join(group(path("M-34 62Q-32 28 0 26Q32 28 34 62Z", cloth) + ellipse(0, 4, 19, 23, skin) + path("M16 -6Q18 -28 -4 -27Q-24 -24 -20 8Q-14 6 -12 -6Q2 -4 16 -6Z", hair), x + 40, 156 + 3 * wave(t, 3, .12 + i * .09), 3 * wave(t, 1, i * .2)) for k, hair, skin, cloth in people if k == i)
+        windows += frame + clip(rect(x, 112, 80, 88, 16, "#000"), head + light(path(f"M{x + 46} 104H{x + 66}L{x + 32} 210H{x + 12}Z"), .35))
+    front = path("M730 124C742 142 750 168 756 200H730Z", "#CFE3E0", "#CFE3E0", 8)
+    body = path(shell, RUST) + clip(path(shell, "#000"), rect(20, 40, 800, 174, 0, PAPER) + rect(20, 210, 800, 14, 0, MUSTARD) + dark(rect(20, 318, 800, 60), .16) + light(path("M96 78Q110 70 140 70H674Q712 72 736 100Q700 84 670 84H140Q110 84 96 78Z"), .9)) + windows + front
+    door = rect(644, 106, 74, 254, 12, "#8E3219") + "".join(rect(653 + i * 30, y, 26, h, 6, c) for i in (0, 1) for y, h, c in ((116, 148, "#CFE3E0"), (276, 74, RUST))) + light(path("M653 200L679 160V190L653 230ZM683 154L709 116V146L683 184Z"), .4) + rect(676, 254, 7, 34, 3, MUSTARD)
+    details = "".join(rect(250 + i * 74, 252, 50, 9, 4, "#8E3219") for i in range(3)) + circle(772, 268, 21, PAPER) + circle(773, 268, 14, "#FFE9A8") + rect(752, 322, 56, 22, 11, "#C9CED2") + rect(38, 322, 60, 22, 11, "#C9CED2") + rect(46, 258, 18, 38, 8, RED) + rect(152, 40, 380, 10, 5, "#77828C") + "".join(rect(180 + i * 104, 42, 9, 22, 2, "#77828C") for i in range(4))
+    bags = rect(200, 4, 96, 40, 8, WOOD) + rect(222, 4, 9, 40, 0, MUSTARD) + rect(264, 4, 9, 40, 0, MUSTARD) + rect(306, 14, 120, 30, 8, TEAL) + rect(360, 14, 10, 30, 0, PAPER)
+    arches = sector(206, 366, 70, 180, 360, BLACK) + sector(574, 366, 70, 180, 360, BLACK)
+    puffs = "".join(circle(46 - 34 * q, 356 - 50 * q, 7 + 17 * q, "#A9A39A", opacity=f"{min(1, q * 8) * (1 - q):.3f}") for q in ((t + i / 3) % 1 for i in range(3)))
+    return svg(852, 450, group(puffs, 20, 0) + group(bags + body + door + details + arches, 20, 16 + bounce) + group(wheel(206) + wheel(574), 20, 16))
+
+
+@graphic("spinning_top", "Bączek", "objects", "loop", rest=.1, tags="bączek zabawka wirowanie kręci się dzieciństwo", scale=.23, x=.32)
+def spinning_top(t):
+    shape = ((-96, 20), (-88, 62), (-66, 112), (-34, 152), (0, 164), (30, 150), (66, 108), (104, 60), (138, 22), (160, 5))
+    tilt = .24
+    def at(k, a): y, r = shape[k]; return r * sin(a), y + tilt * r * cos(a)
+    rows = ((RUST, RUST), (PAPER, RUST), (MUSTARD, MUSTARD), (TEAL, PAPER), (MUSTARD, MUSTARD), (RUST, RUST), (RUST, PAPER), (TEAL, TEAL), (BARK, BARK))
+    body, count = "", 24
+    for k in range(len(shape) - 1):
+        for i in range(count):
+            a = 2 * pi * (i / count + t)
+            b = a + 2 * pi / count
+            middle = math.remainder((a + b) / 2, 2 * pi)
+            lamp = .5 + .5 * cos(middle + .75)
+            c = rows[k][i // 2 % 2]
+            color = mix(mix(c, "#2B1408", .5 * (1 - lamp) + (.13 if k > 4 else 0)), WHITE, .3 * max(0, lamp - .82) / .18)
+            corners = [at(k, a), at(k, (a + b) / 2), at(k, b), at(k + 1, b), at(k + 1, (a + b) / 2), at(k + 1, a)]
+            if sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(corners, corners[1:] + corners[:1])) > 0: body += poly(corners, color, color, 2.5)
+    hull = poly([(-r, y) for y, r in shape] + [(r, y) for y, r in reversed(shape)], "#5B2412", "#5B2412", 10)
+    knob = rect(-9, -190, 18, 104, 6, "#C9CED2") + rect(2, -190, 7, 104, 3, "#77828C") + "".join(path(f"M-9 {-160 + i * 18}L9 {-168 + i * 18}", None, "#77828C", 5) for i in range(4)) + ellipse(0, -90, 22, 8, OCHRE) + rect(-24, -222, 48, 40, 16, RUST) + light(rect(-15, -216, 14, 22, 7), .4)
+    lean, a = 9, 2 * pi * t
+    turn = lean * sin(a)
+    rings = ""
+    for side in (-1, 1):
+        arc, seen = f"M{250 + side * 212} 262Q{250 + side * 238} 300 {250 + side * 204} 338", .35 + .6 * (.5 + .5 * side * cos(2 * a))
+        rings += path(arc, None, BLACK, 19, opacity=f"{.35 * seen:.2f}") + path(arc, None, SAND, 12, opacity=f"{seen:.2f}")
+    return svg(500, 500, ellipse(250, 462, 112 + 10 * cos(a), 17, "#000", opacity=".28") + rings + group(group(hull + body + knob, stretch=(1, 1 + .015 * cos(a))), 250, 294, turn, (0, 166)))

@@ -84,6 +84,10 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
         var template: OverlayClip?
         /// Belongs to a film template only
         var isHidden: Bool?
+        /// Name of the style in which it is drawn, to find others that go with it
+        var look: String?
+        /// Words that are written on it
+        var text: PlateText?
     }
 
     var id: String
@@ -129,6 +133,13 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
         root["titles"] = list("titles").map { item in
             var item = item
             item["style"] = merged(plain, item["style"] as? [String: Any] ?? [:])
+            return item
+        }
+        root["graphics"] = list("graphics").map { item in
+            guard var words = item["text"] as? [String: Any] else { return item }
+            words["style"] = merged(plain, words["style"] as? [String: Any] ?? [:])
+            var item = item
+            item["text"] = words
             return item
         }
         (root["looks"], root["styles"]) = (looks, styles)

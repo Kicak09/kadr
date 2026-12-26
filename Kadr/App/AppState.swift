@@ -58,7 +58,8 @@ struct PanelState {
     var graphicPack: String?
     var showsMovingOnly = false
     /// Only what is already in the film, as it looks there
-    var showsUsed = false
+    var graphicShelf = GraphicShelf.everyday
+    var graphicLook: String?
     /// Looks go to the chosen shot instead of the film.
     var looksOnShot = false
     var textQuery = ""
@@ -143,6 +144,8 @@ final class AppState {
     var ownColors = UserDefaults.standard.data(forKey: "ownColors").flatMap { try? JSONDecoder().decode([RGBAColor].self, from: $0) } ?? []
     var ownPackFile: URL?
     /// New shapes and texts from packs take a colour from the film.
+    /// Main colours of the drawings, found once
+    var drawnColors: [UUID: [RGBAColor]] = [:]
     var matchesFilm = UserDefaults.standard.bool(forKey: "matchesFilm") { didSet { UserDefaults.standard.set(matchesFilm, forKey: "matchesFilm") } }
     var openPack: AssetPack? { packs.first { $0.id == openPackID } ?? packs.first }
     /// Narrow windows have room for one side panel; this one puts the browser there.
@@ -343,7 +346,10 @@ final class AppState {
     /// - Parameter pack: only those of one pack
     func openGraphics(of pack: String? = nil) {
         showBrowser(.graphics)
-        if let pack { (panels.graphicPack, panels.graphicCategory, panels.showsUsed) = (pack, nil, false) }
+        if let pack { 
+            let isEveryday = packs.first { $0.id == pack }?.visibleGraphics.contains { $0.text != nil } == true
+            (panels.graphicPack, panels.graphicCategory, panels.graphicLook, panels.graphicShelf) = (pack, nil, nil, isEveryday ? .everyday : .pictures)
+        }
     }
 
     /// Remembered beyond this film
@@ -377,6 +383,7 @@ final class AppState {
         change(&after)
         after.stretchWholeFilm(since: before)
         Self.settleBadges(in: &after, since: before)
+        Self.settleWords(in: &after, since: before)
         syncAutoSFX(&after)
         hiddenNote = nil
         guard after != before else { return }
@@ -482,7 +489,7 @@ final class AppState {
                 item.title = ""
                 return item
             },
-            overlays: document.overlays.map { var clip = $0; clip.layout = .framed; clip.frame = OverlayFrameStyle(); clip.transform = TransformTrack(); clip.crop = nil; clip.isMirrored = nil; clip.cutout = Cutout(); clip.color = nil; clip.tint = nil; return clip },
+            overlays: document.overlays.map { var clip = $0; clip.layout = .framed; clip.frame = OverlayFrameStyle(); clip.transform = TransformTrack(); clip.crop = nil; clip.isMirrored = nil; clip.cutout = Cutout(); clip.color = nil; clip.tint = nil; clip.colors = nil; return clip },
             audio: document.audioClips.map(stripped), voice: document.voice, ducking: document.ducking)
     }
 

@@ -21,12 +21,16 @@ struct UsedElement: Identifiable, Sendable {
     /// Where it stands first
     var id: UUID
     var name: String
+
+    /// What is written on the card now
+    var words: PlateText? { elements.titles.first.flatMap { title in title.plate.map { PlateText(area: $0.area, sample: title.text, style: title.style) } } }
 }
 
 extension ProjectDocument {
     // MARK: Copying
 
     func elements(_ ids: Set<UUID>) -> ElementSet {
+        let ids = withPartners(ids)
         var set = ElementSet()
         set.overlays = overlays.filter { ids.contains($0.id) }
         set.titles = titles.filter { ids.contains($0.id) }
@@ -72,10 +76,13 @@ extension ProjectDocument {
         }
         var added: [UUID] = []
         for time in times {
+            var cards: [UUID: UUID] = [:]
             let shift = min(max(0, time), max(0, film - 0.5)) - set.start
             for var clip in set.overlays {
                 guard let file = places[clip.mediaID], clip.start + shift < film - 0.05 else { continue }
+                let old = clip.id
                 (clip.id, clip.mediaID) = (UUID(), file)
+                cards[old] = clip.id
                 clip.start += shift
                 clip.duration = max(0.3, min(clip.duration, film - clip.start))
                 (clip.isFromTemplate, clip.templatePlace, clip.fillsFilm) = (nil, nil, nil)
@@ -84,6 +91,10 @@ extension ProjectDocument {
             }
             for var title in set.titles where title.start + shift < film - 0.05 {
                 title.id = UUID()
+                if let card = title.plate?.overlay {
+                    guard let new = cards[card] else { continue }
+                    title.plate?.overlay = new
+                }
                 title.start += shift
                 title.duration = max(0.3, min(title.duration, film - title.start))
                 (title.isFromTemplate, title.templatePlace, title.isChapter) = (nil, nil, nil)
@@ -120,6 +131,7 @@ extension ProjectDocument {
                 let before = titles[index]
                 var style = model.style
                 (style.verticalPosition, style.side, style.leader, style.listMark) = (before.style.verticalPosition, before.style.side, before.style.leader, before.style.listMark)
+                if before.plate != nil { (style.size, style.wrapWidth) = (before.style.size, before.style.wrapWidth) }
                 (titles[index].style, titles[index].loop, titles[index].motionLength) = (style, model.loop, model.motionLength)
                 if titles[index] != before { changed += 1 }
             }
@@ -136,7 +148,8 @@ extension ProjectDocument {
 
     /// The other elements that usually look the same: all copies of a drawing, all titles, all inserts of the user.
     func alike(_ id: UUID) -> Set<UUID> {
-        if titles.contains(where: { $0.id == id }) { return Set(titles.map(\.id)).subtracting([id]) }
+        if let card = card(below: id) { return alike(card.id) }
+        if titles.contains(where: { $0.id == id }) { return Set(titles.filter { $0.plate == nil }.map(\.id)).subtracting([id]) }
         guard let clip = overlays.first(where: { $0.id == id }) else { return [] }
         let name = media[clip.mediaID]?.title
         return Set(overlays.filter { clip.isInsert ? $0.isInsert : $0.mediaID == clip.mediaID || media[$0.mediaID]?.title == name }.map(\.id)).subtracting([id])
@@ -162,7 +175,7 @@ extension ProjectDocument {
 
     var usedTitles: [UsedElement] {
         var found: [(model: TitleClip, element: UsedElement)] = []
-        for title in titles.reversed() {
+        for title in titles.reversed() where title.plate == nil {
             let model = title.bare
             if let index = found.firstIndex(where: { $0.model == model }) {
                 found[index].element.count += 1
@@ -225,6 +238,8 @@ extension ProjectDocument {
 private extension OverlayClip {
     mutating func takeLook(of model: OverlayClip) {
         (tint, animation, color) = (model.tint, model.animation, model.color)
+        // Another drawing has other colours.
+        if model.mediaID == mediaID || model.colors?.from == colors?.from { colors = model.colors }
         let size = frame.scale
         frame = model.frame
         frame.scale = size

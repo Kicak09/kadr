@@ -91,6 +91,48 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertEqual(without, before, accuracy: 0.02, "A drawing does not measure itself")
     }
 
+    /// One colour of a drawing changes in the film and in the lists; the other one stays.
+    func testOneColourOfADrawingChangesInTheFilm() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let drawing = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 400), format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 400, height: 400))
+            UIColor(red: 0.84, green: 0.23, blue: 0.18, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 200, height: 400))
+        }
+        let name = "two-\(UUID().uuidString).png"
+        try XCTUnwrap(drawing.pngData()).write(to: AppFolders.media.appendingPathComponent(name))
+        let item = MediaItem(kind: .image, fileName: name, title: "two", duration: 0, width: 400, height: 400)
+        var document = try await Self.sampleProject()
+        document.media[item.id] = item
+        var clip = OverlayClip(mediaID: item.id, start: 0, duration: 3, layout: .fullscreen)
+        clip.animation = .off
+        let picture = try XCTUnwrap(drawing.cgImage)
+        let found = ElementColors.main(of: Tinting.opaque(picture))
+        XCTAssertEqual(found.count, 2)
+        var colors = ElementColors(found)
+        let red = try XCTUnwrap(found.firstIndex { $0.red > $0.blue + 0.3 })
+        colors.to[red] = RGBAColor(hex: 0x2050D0)
+        func share(_ image: CGImage, _ test: (SIMD3<Float>) -> Bool) -> Double {
+            let pixels = AutoLookAnalyzer.linearPixels(of: image)
+            return Double(pixels.count(where: test)) / Double(max(pixels.count, 1))
+        }
+        func film(_ colors: ElementColors?) async throws -> CGImage {
+            clip.colors = colors
+            document.overlays = [clip]
+            return try await FilmSampler.picture(FilmSampler.generator(document, lut: nil), at: 1).value
+        }
+        let (before, after) = (try await film(nil), try await film(colors))
+        let small = try XCTUnwrap(Tinting.apply(colors, to: picture))
+        XCTAssertGreaterThan(share(before) { $0.x > $0.z * 3 }, 0.4)
+        for image in [after, small] {
+            XCTAssertLessThan(share(image) { $0.x > $0.z * 3 }, 0.03)
+            XCTAssertGreaterThan(share(image) { $0.z > $0.x * 3 }, 0.4)
+            XCTAssertGreaterThan(share(image) { min($0.x, $0.y, $0.z) > 0.7 }, 0.4, "white stays")
+        }
+    }
+
     /// The battery of a pack runs down in the film, charges backwards and stands still when it is switched off.
     func testAnObjectMovesInTheFilm() async throws {
         let archive = try ZipArchive(Data(contentsOf: XCTUnwrap(Bundle.main.url(forResource: "technologia", withExtension: "kadrpack"))))
@@ -406,7 +448,7 @@ final class ExportPipelineTests: XCTestCase {
     func testAllPacksComeWithTheApp() throws {
         let files = Bundle.main.urls(forResourcesWithExtension: AssetPack.fileExtension, subdirectory: nil)?.map { $0 as URL } ?? []
         XCTAssertEqual(try Set(files.map { try PackLibrary.manifest(of: $0).id }),
-                       ["analog", "miniatury", "nauka", "podroze", "retro", "rozmowa", "swiatlo", "technologia", "warsztat", "zima"])
+                       ["analog", "miniatury", "nauka", "notatki", "podroze", "retro", "rozmowa", "swiatlo", "technologia", "warsztat", "zima"])
     }
 
     /// The isolated track keeps the length and the start of the original.
@@ -689,6 +731,7 @@ final class ExportPipelineTests: XCTestCase {
                 state.selection = nil
                 try await Task.sleep(for: .seconds(6))
                 try await Self.capture(window, to: "\(folder)/19-graphics.png")
+                state.panels.graphicShelf = .pictures
                 state.panels.graphicCategory = .objects
                 state.edit { $0.overlays.removeAll() }
                 state.addGraphic(try XCTUnwrap(theme.graphics.first { $0.object != nil }), of: theme)
@@ -712,11 +755,55 @@ final class ExportPipelineTests: XCTestCase {
                 XCTAssertEqual(state.selection, .overlay(copy.id))
                 state.stretchSelection(.film)
                 XCTAssertEqual(state.document.overlays.last?.end ?? 0, state.edl.duration, accuracy: 0.01)
-                state.panels.showsUsed = true
+                state.panels.graphicShelf = .used
                 try await Task.sleep(for: .seconds(7))
                 try await Self.capture(window, to: "\(folder)/25-used.png")
                 state.edit { $0.overlays.removeLast() }
-                state.panels.showsUsed = false
+                state.panels.graphicShelf = .everyday
+            }
+            if number == 0 {
+                // Ready grounds for words: the text fits, follows its card, and survives another look.
+                let notes = try PackLibrary.install(source.deletingLastPathComponent().appendingPathComponent("notatki.kadrpack"))
+                state.reloadPacks()
+                FontLibraryManager.shared.reload()
+                state.edit { $0.overlays.removeAll(); $0.titles.removeAll() }
+                state.preview.seek(to: 0.2)
+                state.addGraphic(try XCTUnwrap(notes.graphics.first { $0.id == "sticky_card" }), of: notes)
+                try await Self.wait { !state.document.titles.isEmpty }
+                let words = try XCTUnwrap(state.document.titles.first)
+                XCTAssertEqual(state.selection, .title(words.id))
+                let largest = words.style.size
+                state.edit { $0.titles[0].text = "Znacznie dłuższy tekst, który musi się zmieścić na tej samej małej karteczce, choćby drobniejszymi literami" }
+                XCTAssertLessThan(state.document.titles[0].style.size, largest)
+                state.placeSelection("test") { ($0.x, $0.rotation) = (-0.12, 6) }
+                XCTAssertEqual(state.document.overlays[0].transform.base.rotation, 6)
+                XCTAssertEqual(state.document.titles[0].transform.base.rotation, 6)
+                state.replaceGraphic(state.document.overlays[0].id, with: try XCTUnwrap(notes.graphics.first { $0.id == "doodle_card" }), of: notes)
+                XCTAssertEqual(state.document.titles.count, 1)
+                XCTAssertTrue(state.document.titles[0].text.hasPrefix("Znacznie"))
+                XCTAssertEqual(state.document.titles[0].style.fontID, "Patrick Hand")
+                // Every colour by itself, taken from the film; the letters stay readable.
+                let card = state.document.overlays[0].id
+                await state.match(.overlay(card))
+                let colors = try XCTUnwrap(state.document.overlays[0].colors)
+                XCTAssertGreaterThan(colors.from.count, 1)
+                XCTAssertFalse(colors.isPlain)
+                state.addGraphic(try XCTUnwrap(notes.graphics.first { $0.id == "clean_list" }), of: notes)
+                try await Self.wait { state.document.titles.count == 2 }
+                await state.matchEverything()
+                XCTAssertTrue(state.document.overlays.allSatisfy { $0.colors != nil })
+                state.browserTab = .graphics
+                state.panels.graphicPack = notes.id
+                state.panels.graphicCategory = .cards
+                try await Task.sleep(for: .seconds(7))
+                state.preview.pause()
+                state.preview.seek(to: 2.6)
+                try await Task.sleep(for: .seconds(2))
+                try await Self.capture(window, to: "\(folder)/26-cards.png")
+                (state.panels.graphicPack, state.panels.graphicCategory) = (nil, nil)
+                state.edit { $0.overlays.removeAll() }
+                XCTAssertTrue(state.document.titles.isEmpty, "words go with their cards")
+                PackLibrary.remove(notes.id)
             }
             PackLibrary.remove(theme.id)
         }

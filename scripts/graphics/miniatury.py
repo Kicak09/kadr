@@ -626,3 +626,322 @@ def torn_paper_edge(t):
     upper = edge(338, 6, 15)
     lower = [(x, y + 15 + 7 * sin(x / 37) + noise.uniform(-3, 3)) for x, y in upper]
     return svg(960, 540, shade(poly([*upper, (980, 560), (-20, 560)], "#D3D0C8"), -5, 9, .5) + poly([*lower, (980, 560), (-20, 560)], WHITE))
+
+
+# MARK: More
+
+BLUSH, ROSE, DEEP_ROSE = "#FF9DB0", "#E8607C", "#B83A58"
+HAIR, HAIR_LIGHT = "#33251F", "#6B4A38"
+
+
+def joint(a, b, first, second, side=1):
+    """Elbow or knee between a and b."""
+    d = min(math.dist(a, b), first + second - .01) or 1
+    turn = math.atan2(b[1] - a[1], b[0] - a[0]) + side * math.acos(clamp((first ** 2 + d ** 2 - second ** 2) / (2 * first * d), -1, 1))
+    return a[0] + first * cos(turn), a[1] + first * sin(turn)
+
+
+def limb(points, color, width): return path("M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in points), None, color, width)
+
+
+def coin(x, y, r, wide=1.0) -> str:
+    """A coin of no country; wide = how much of its face is seen."""
+    wide = max(.16, abs(wide))
+    return ellipse(x + r * .12, y + r * .1, r * wide, r, "#A87400") + ellipse(x, y, r * wide, r, OCHRE) + ellipse(x, y, r * .8 * wide, r * .8, YELLOW) + (group(star(0, 0, r * .42, OCHRE, soft=3), x, y, stretch=(wide, 1)) if wide > .3 else "")
+
+
+@graphic("piggy_bank_break", "Rozbita skarbonka", "objects", "once", 1.4, tags="skarbonka oszczędności monety pęka rozbić wydatki", scale=.32, x=.27)
+def piggy_bank_break(t):
+    q = seg(t, .32, .78); apart = out(q)
+    shake = 6 * sin(70 * t) * bump(t, .04, .34)
+    body = path("M196 398V470Q196 484 212 484H250Q264 484 264 470V410ZM396 410V470Q396 484 412 484H450Q464 484 464 470V398Z", ROSE) + path("M520 250q46 -8 40 -40q-8 -26 -32 -12q-16 14 6 26q26 8 40 -10", None, ROSE, 13)
+    body += path("M236 170L222 96Q222 84 236 88L312 142Z", ROSE) + path("M150 262L96 270Q80 274 80 292V330Q80 346 96 348L160 366Z", BLUSH) + ellipse(332, 296, 206, 152, BLUSH)
+    body += clip(ellipse(332, 296, 206, 152, "#000"), dark(path("M100 380Q340 440 540 210V500H100Z"), .14)) + path("M212 220Q258 164 334 160", None, WHITE, 16, opacity=".65") + path("M292 178L276 92Q276 78 292 84L372 152Z", ROSE) + path("M306 164L296 110L346 150Z", DEEP_ROSE)
+    body += rect(76, 272, 30, 78, 14, ROSE) + ellipse(91, 296, 5, 9, DEEP_ROSE) + ellipse(91, 326, 5, 9, DEEP_ROSE) + (circle(196, 258, 13, BLACK) + circle(191, 253, 4.5, WHITE) if q <= 0 else path("M184 246L208 270M208 246L184 270", None, BLACK, 9)) + path("M132 352Q152 372 184 358" if q <= 0 else "M134 366Q154 346 184 364", None, DEEP_ROSE, 9) + circle(218, 312, 19, ROSE, opacity=".6") + rect(350, 148, 84, 15, 7, DEEP_ROSE, transform="rotate(5 390 154)")
+    edge = [(362, 100), (346, 190), (386, 232), (342, 282), (384, 330), (340, 376), (368, 500)]
+    crack = seg(t, .08, .3)
+    if q <= 0:
+        count = 1 + int(crack * 5.99)
+        body = sticker(body + (path("M" + "L".join(f"{x} {y}" for x, y in edge[1:1 + count]), None, DEEP_ROSE, 9) if count > 1 else ""), 8)
+        if crack > .5: body += path("M386 232L430 246M342 282L296 270L280 284" if crack > .75 else "M386 232L430 246", None, DEEP_ROSE, 7)
+        return svg(740, 540, group(body, 40 + shake, 14, shake * .3, (330, 484)))
+    left, right = clip(poly([(0, 0), *edge, (0, 600)], "#000"), body), clip(poly([(700, 0), *edge, (700, 600)], "#000"), body)
+    rim = path("M" + "L".join(f"{x} {y}" for x, y in edge[1:-1]), None, DEEP_ROSE, 12)
+    halves = sticker(group(left + rim, -62 * apart, 14, -14 * apart, (230, 484)), 8) + sticker(group(right + rim, 52 * apart, 14, 13 * apart, (430, 484)), 8)
+    pile, noise = "", random.Random(4)
+    spots = [(238, 484), (300, 488), (362, 488), (424, 484), (270, 446), (332, 450), (394, 446), (302, 410), (364, 410), (334, 374), (178, 496), (486, 496)]
+    for i, (x, y) in enumerate(spots):
+        k = seg(q, .02 * i, .5 + .04 * i)
+        px, py = lerp(340, x, k), lerp(300, y, k) - (190 + noise.uniform(-40, 50)) * sin(pi * k) * (1 - .3 * k)
+        pile += coin(px, py, 31, 1 if k >= 1 else cos(2 * pi * k * noise.choice((1, 2))))
+    return svg(740, 540, group(halves + sticker(pile, 6), 40))
+
+
+@graphic("chart_falling", "Wykres w dół", "time", "once", 1.4, ways=("Spada", "Odrabia"), tags="spadek wykres strata kryzys krach statystyka", scale=.3, x=.28)
+def chart_falling(t):
+    points = [(70, 132), (152, 104), (222, 214), (290, 172), (366, 318), (430, 278), (536, 516)]
+    spans = [math.dist(a, b) for a, b in zip(points, points[1:])]
+    p = seg(t, .06, .72); left = (p * .6 + .4 * p * p) * sum(spans)
+    shown, tip, turn = [points[0]], points[0], 0
+    for a, b, long in zip(points, points[1:], spans):
+        if left <= 0: break
+        k = min(1, left / long); tip = (lerp(a[0], b[0], k), lerp(a[1], b[1], k)); turn = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])); shown.append(tip); left -= long
+    broken = seg(t, .6, .7); jolt = 7 * sin(26 * t) * bump(t, .6, .9)
+    panel = rect(24, 34, 560, 440, 34, BLACK) + rect(24, 34, 560, 440, 34, None, STEEL, 12) + "".join(line(64, 114 + i * 76, 544, 114 + i * 76, "#3A4148", 5) for i in range(5)) + "".join(line(96 + i * 84, 70, 96 + i * 84, 440, STEEL, 5) for i in range(6))
+    low = [(x, min(y, 440)) for x, y in shown]
+    fill = ramp(poly([*low, (min(tip[0], 503), 440), (70, 440)], "@"), 0, 100, 0, 440, (0, RED, .75), (1, RED, .12)) if len(shown) > 1 else ""
+    if broken: panel = clip(poly([(0, 0), (620, 0), (620, 520), (566, 520), (560, 462), (574, 430), (546, 436), (538, 398), (514, 426), (484, 402), (482, 436), (446, 440), (462, 476), (450, 520), (0, 520)], "#000"), panel) + path("M446 440L408 424L396 396M484 402L478 370M574 430L556 380L560 350", None, "#8A929A", 6)
+    arrow = path("M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in shown), None, RED, 28) + group(poly([(-20, -46), (40, 0), (-20, 46)], RED, RED, 12), *tip, turn)
+    bits, q = "", seg(t, .62, .98)
+    if 0 < q < 1: bits = "".join(group(poly([(-13, -10), (14, -4), (-2, 13)], (STEEL, "#59636D", BLACK)[i % 3], WHITE, 5), 510 + dx * out(q), 470 - up * sin(pi * min(1, q * 1.15)) + 70 * q * q, 260 * q * (1 if dx > 0 else -1), opacity=min(1, 3 * (1 - q))) for i, (dx, up) in enumerate(((-96, 60), (-52, 110), (44, 120), (84, 70), (-20, 150))))
+    return svg(620, 590, group(sticker(panel, 7) + clip(rect(0, 0, 452 if broken else 620, 600, 0, "#000"), fill), jolt * .6, 0) + sticker(arrow, 7) + bits)
+
+
+@graphic("wallet_cash", "Portfel z gotówką", "objects", "once", 1.4, ways=("Napełnia się", "Pustoszeje"), tags="portfel pieniądze gotówka wypłata pusty pełny", scale=.3, x=.28)
+def wallet_cash(t):
+    LEATHER, DEEP, SEAM = "#B0632A", "#7E4218", "#E9A766"
+    fat = back(seg(t, .3, .84), 1) if t > .3 else 0
+    back_ = path("M64 214Q64 184 96 184H508Q540 184 540 214V330H64Z", DEEP) + rect(88, 200, 428, 100, 14, "#4A240C")
+    notes = ""
+    for i, (x, dy, turn) in enumerate(((76, -124, -7), (150, -140, 3), (110, -96, -2), (182, -86, 8))):
+        k = seg(t, .04 + i * .12, .32 + i * .12)
+        if k > 0: notes += group(banknote(0, 0, 340, 172, (GREEN, "#168043")[i % 2]) + path("M0 150V16A16 16 0 0 1 16 0H324A16 16 0 0 1 340 16V150", None, "#0F6E36", 6), x, 216 + dy + 10 - 190 * (1 - back(k, .9)), turn, (170, 86), opacity=seg(k, 0, .25))
+    coins = ""
+    for i, (x, y) in enumerate(((452, 178), (496, 196), (414, 192))):
+        k = seg(t, .52 + i * .1, .74 + i * .1)
+        if k > 0: coins += coin(x, y - 170 * (1 - k * k) - 14 * bump(k, .8, 1), 34, 1 if k > .9 else cos(9 * k))
+    belly = 16 * fat
+    front_d = f"M52 {262 - belly * .3:.1f}Q52 236 78 236H526Q552 236 552 {262 - belly * .3:.1f}V466Q552 {496 + belly:.1f} 518 {498 + belly:.1f}Q302 {500 + 1.8 * belly:.1f} 86 {498 + belly:.1f}Q52 {496 + belly:.1f} 52 466Z"
+    front = path(front_d, LEATHER) + clip(path(front_d, "#000"), dark(path("M40 440Q300 500 470 440T540 220H580V560H40Z"), .2) + path(f"M80 264H528", None, WHITE, 12, opacity=".3")) + path("M78 282V462Q78 476 92 476H512Q526 476 526 462V282", None, SEAM, 7, stroke_dasharray="20 15")
+    clasp = path("M448 326H566Q584 326 584 344V396Q584 414 566 414H448Q410 410 410 370T448 326Z", DEEP) + light(path("M446 338H560"), 0) + circle(456, 370, 21, OCHRE) + circle(456, 370, 14, YELLOW) + circle(451, 365, 5, WHITE)
+    fly = ""
+    if t < .2: fly = group("".join(ellipse(302 + s * 13, 150, 11, 15 + 5 * sin(90 * t), "#A9B3BB", transform=f"rotate({s * 38} 302 150)") for s in (-1, 1)) + ellipse(302, 158, 10, 15, BLACK), 130 * t + 14 * sin(40 * t), -240 * t, opacity=1 - seg(t, .1, .2))
+    return svg(620, 588, group(sticker(back_ + clip(path("M-50 -60H700V300H-50Z", "#000"), notes + coins) + front + clasp, 8) + (sticker(fly, 4) if fly else ""), y=48))
+
+
+def face_side(x, y, k, hair, talk=0.0) -> str:
+    """Head from the side, looking right; talk = open mouth 0…1."""
+    b = path("M150 92C196 72 242 92 246 128C247 144 244 150 248 160L268 192Q272 202 254 206L252 214" + f"Q262 220 250 226L{246 - 14 * talk:.1f} {229 + 2 * talk:.1f}L{252 - 2 * talk:.1f} {233 + 12 * talk:.1f}Q258 {238 + 10 * talk:.1f} 250 {242 + 12 * talk:.1f}" + "C250 272 232 280 210 274Q170 262 156 226Z", SKIN)
+    b += path("M64 160C58 66 214 26 252 112C216 104 190 124 184 158Q184 184 160 206Q170 246 122 238C84 230 66 200 64 160Z", hair) + path("M104 112Q130 76 176 68", None, HAIR_LIGHT, 12) + ellipse(168, 186, 17, 22, SKIN) + path("M164 177q12 10 2 19", None, FOLD, 7)
+    b += ellipse(222, 158, 8, 11, BLACK) + path("M206 134q16 -10 30 0", None, hair, 9) + circle(206, 216, 16, "#FF9A5C", opacity=".55")
+    return group(b, x, y, 0, (160, 160), scale=k)
+
+
+@graphic("whisper_secret", "Szept do ucha", "people", "once", 1.4, tags="szept sekret plotka tajemnica ucho cicho", scale=.36, x=.22)
+def whisper_secret(t):
+    near = inout(seg(t, .02, .3))
+    wide = back(seg(t, .56, .78), 1.4) if t > .56 else 0
+    talk = abs(sin(5 * pi * seg(t, .3, .95))) if t < .95 else 0
+    lean = -16 + 16 * near
+    # The listener looks at us, with one ear to the whisper
+    nod = 3 * sin(pi * seg(t, .5, 1))
+    ear = path("M396 218Q360 196 356 232T396 274Z", SKIN) + path("M388 232Q370 224 372 242T388 256", None, FOLD, 8)
+    head = rect(448, 304, 64, 80, 20, FOLD) + path("M376 210C362 96 440 62 484 62S606 96 588 214Q604 290 574 330H392Q366 290 376 210Z", "#8A3B1E") + ear + ellipse(482, 224, 94, 112, SKIN) + path("M384 214C384 130 432 104 482 104S586 130 582 218Q566 176 520 150Q470 190 402 184Q388 194 384 214Z", "#8A3B1E") + path("M424 104Q452 82 494 80", None, "#C2643C", 12)
+    for s in (-1, 1): head += ellipse(486 + s * 40, 230, 20 + 6 * wide, 20 + 9 * wide, WHITE, BLACK, 6) + circle(486 + s * 40 - 9, 230, 9, BLACK) + path(f"M{486 + s * 40 - 20} {190 - 14 * wide:.1f}q20 {-12 - 6 * wide:.1f} 40 0", None, "#8A3B1E", 9)
+    head += circle(424, 270, 16, "#FF9A5C", opacity=".55") + circle(544, 270, 16, "#FF9A5C", opacity=".55") + path("M480 250q12 10 0 14", None, FOLD, 7)
+    head += path("M462 292q22 14 46 0", None, "#7A2B12", 9) if wide < .05 else ellipse(486, 298, 15 + 5 * wide, 6 + 15 * wide, "#5A1710")
+    listener = path("M352 500C352 410 394 372 446 364H516C580 372 616 412 618 500Z", GREEN) + dark(path("M516 364C580 372 616 412 618 500H560C560 430 550 390 500 364Z")) + path("M438 366Q482 410 526 366", None, WHITE, 18) + group(head, 0, 0, nod, (480, 370))
+    speaker = path("M14 560C20 396 60 340 128 322H214C268 338 296 400 306 560Z", RED) + dark(path("M214 322C268 338 296 400 306 560H246C246 420 230 360 184 322Z")) + path("M126 250H206L214 334Q172 360 128 334Z", FOLD) + path("M112 326Q168 372 222 330", None, WHITE, 18) + face_side(6, 0, 1.0, HAIR, talk)
+    hand = (286, 262)
+    elbow = joint((236, 398), hand, 96, 96, 1)
+    arm = limb([(120, 400), (196, 482), (270, 420), (300, 312)], WINE, 54) + line(300, 318, 303, 306, WHITE, 52) + path("M286 296C272 262 280 214 300 190Q318 178 322 196V292Q312 312 286 296Z", SKIN) + path("M298 196Q288 240 298 286M322 206Q308 240 318 288", None, FOLD, 7) + finger(290, 284, 268, 256, 24, 6)
+    waves = "".join(path(f"M{334 + i * 15} {238 - i * 13}q{10 + i * 4} {13 + i * 13} 0 {26 + i * 26}", None, WHITE, 9, opacity=f"{max(0, sin(2 * pi * (2.5 * seg(t, .3, .95) - .16 * i))):.2f}") for i in range(2)) if .3 < t < .95 else ""
+    return svg(660, 500, sticker(listener, 7) + group(sticker(speaker + arm, 7), 12 * near + 2, 0, lean * .5, (150, 500)) + waves)
+
+
+@graphic("running_person", "Biegnąca osoba", "people", "loop", .9, rest=.06, tags="bieg biegnie osoba pośpiech sport ucieczka", scale=.3, x=.26)
+def running_person(t):
+    hip, ground = (262, 352 - 15 * cos(4 * pi * t + .5)), 590
+    neck = (hip[0] + 42, hip[1] - 142)
+    def leg(phase, color, shoe, sole):
+        f = 2 * pi * (t + phase)
+        a = (14 + 47 * sin(f)) * pi / 180
+        flex = (16 + 98 * ((1 + cos(f + .55)) / 2) ** 1.7) * pi / 180
+        knee = (hip[0] + 108 * sin(a), hip[1] + 108 * cos(a))
+        b = a - flex
+        foot = (knee[0] + 104 * sin(b), knee[1] + 104 * cos(b))
+        toe = -math.degrees(b) * .8 + (14 if sin(f) < 0 else -8)
+        return limb([hip, knee], color, 54) + limb([knee, foot], SKIN if color == STEEL else FOLD, 32) + limb([hip, (lerp(hip[0], knee[0], .9), lerp(hip[1], knee[1], .9))], color, 56) + group(limb([(0, -24), (0, -8)], RED, 33) + path("M-20 -12H16Q24 0 48 6Q58 12 54 24H-22Q-28 4 -20 -12Z", shoe) + path("M-22 22H54", None, sole, 9), *foot, toe)
+    def arm(phase, sleeve, skin):
+        a = (8 + 50 * sin(2 * pi * (t + phase))) * pi / 180
+        s = (neck[0] - 8, neck[1] + 26)
+        elbow = (s[0] + 72 * sin(a), s[1] + 72 * cos(a)); b = a + 1.62
+        hand = (elbow[0] + 70 * sin(b), elbow[1] + 70 * cos(b))
+        return limb([elbow, hand], skin, 26) + limb([s, elbow], skin, 30) + limb([s, (lerp(s[0], elbow[0], .55), lerp(s[1], elbow[1], .55))], sleeve, 42) + circle(*hand, 19, skin)
+    x, y = neck
+    trunk = path(f"M{x - 42} {y + 12}Q{x - 6} {y - 10} {x + 26} {y + 16}Q{x + 34} {y + 70} {hip[0] + 34} {hip[1] + 6}Q{hip[0]} {hip[1] + 22} {hip[0] - 34} {hip[1] + 2}Q{x - 62} {y + 70} {x - 42} {y + 12}Z", RED)
+    trunk += clip(trunk, dark(path(f"M{x - 70} {y}L{x - 26} {y}Q{x - 34} {y + 80} {hip[0] - 4} {hip[1] + 30}H{hip[0] - 60}Z")) + path(f"M{x - 60} {y + 92}L{x + 60} {y + 74}", None, WHITE, 16))
+    bounce = 9 * sin(4 * pi * t + 1.4)
+    head = limb([(x - 2, y + 12), (x + 8, y - 20)], FOLD, 32) + path(f"M{x - 30} {y - 74}C{x - 70} {y - 78 + bounce:.1f} {x - 92} {y - 50 + bounce:.1f} {x - 104} {y - 26 + 2 * bounce:.1f}C{x - 78} {y - 26 + bounce:.1f} {x - 52} {y - 28} {x - 30} {y - 46}Z", HAIR)
+    head += circle(x + 18, y - 62, 48, SKIN) + path(f"M{x + 62} {y - 66}l14 14q2 8 -12 8Z", SKIN) + path(f"M{x - 32} {y - 56}C{x - 40} {y - 124} {x + 50} {y - 130} {x + 62} {y - 84}Q{x + 20} {y - 92} {x + 6} {y - 66}Q{x - 2} {y - 34} {x - 20} {y - 34}Z", HAIR) + path(f"M{x - 32} {y - 74}Q{x + 14} {y - 104} {x + 64} {y - 82}", None, YELLOW, 13)
+    head += ellipse(x + 46, y - 64, 6, 9, BLACK) + path(f"M{x + 38} {y - 38}q12 8 20 -2", None, "#7A2B12", 7) + ellipse(x + 4, y - 56, 9, 12, SKIN) + path(f"M{x + 2} {y - 60}q7 5 1 10", None, FOLD, 5)
+    wind = "".join(line(20 + 90 * q, yy, 20 + 90 * q + 70, yy, WHITE, 13, opacity=f"{sin(pi * q) * .95:.2f}") for yy, q in ((236, t), (330, (t + .55) % 1), (430, (t + .3) % 1)))
+    shadow = ellipse(272, ground + 4, 92 + 14 * cos(4 * pi * t + .5), 11, "#000", opacity=".28")
+    return svg(520, 640, shadow + back_plate(wind, 6, .45) + sticker(arm(0, WINE, FOLD) + leg(.5, BLACK, "#A98A00", WHITE) + trunk + leg(0, STEEL, YELLOW, WHITE) + head + arm(.5, "#FF5A4E", SKIN), 7))
+
+
+@graphic("head_in_hands", "Złapanie się za głowę", "people", "once", 1.2, tags="głowa rozpacz porażka błąd panika zaskoczenie", scale=.32, x=.27)
+def head_in_hands(t):
+    k = back(seg(t, .08, .42), .9) + antic(t) * 1.5
+    open_ = back(seg(t, .3, .54), 1.5) if t > .3 else 0
+    shake = 7 * sin(9 * pi * seg(t, .5, 1)) * (1 - seg(t, .5, 1)) ** .7
+    body = path("M96 560C98 462 150 420 224 404H336C410 420 462 462 464 560Z", RED) + dark(path("M336 404C410 420 462 462 464 560H404C404 480 376 430 316 404Z")) + path("M222 406Q280 462 338 406", None, WHITE, 20) + rect(242, 340, 76, 88, 30, FOLD)
+    head = path("M168 236C158 120 220 78 280 78S402 120 392 236Q402 268 386 292H174Q158 268 168 236Z", HAIR) + "".join(ellipse(280 + s * 104, 256, 18, 26, SKIN) for s in (-1, 1)) + ellipse(280, 246, 102, 122, SKIN) + path("M176 236C170 140 224 112 280 112S390 140 384 236Q370 186 336 164Q318 196 268 178Q206 174 176 236Z", HAIR) + path("M216 128Q240 104 284 100", None, HAIR_LIGHT, 13)
+    head += "".join(ellipse(280 + s * 44, 250, 22 + 7 * open_, 22 + 11 * open_, WHITE, BLACK, 7) + circle(280 + s * 44, 252, 11 - 2 * open_, BLACK) + path(f"M{280 + s * 24} {208 - 10 * open_:.1f}L{280 + s * 66} {206 + 8 * open_:.1f}", None, HAIR, 11) for s in (-1, 1))
+    head += path("M252 318H308", None, "#7A2B12", 10) if open_ < .08 else ellipse(280, 322, 20 + 9 * open_, 5 + 23 * open_, "#5A1710") + clip(ellipse(280, 322, 20 + 9 * open_, 5 + 23 * open_, "#000"), rect(250, 288, 60, 15, 0, WHITE) + ellipse(280, 352, 22, 15, RED))
+    head += path("M280 270q-12 14 2 18", None, FOLD, 8)
+    arms = ""
+    for s in (-1, 1):
+        shoulder, hand = (280 + s * 142, 470), (280 + s * lerp(170, 118, k), lerp(520, 176, k))
+        elbow = (280 + s * lerp(196, 216, k), lerp(560, 336, k))
+        wrist = (lerp(elbow[0], hand[0], .8), lerp(elbow[1], hand[1], .8))
+        arms += limb([shoulder, elbow, wrist], WINE if s > 0 else "#E02E24", 62) + limb([wrist, (lerp(wrist[0], hand[0], .3), lerp(wrist[1], hand[1], .3))], WHITE, 50)
+        fingers = "".join(finger(-s * (6 + .5 * d), .86 * d - 4, -s * (6 + .5 * d + .86 * long), .86 * d - 4 - .5 * long, 25, 6) for d, long in ((30, 54), (10, 70), (-10, 72), (-30, 58)))
+        arms += group(finger(-s * 2, 26, -s * 26, 58, 26, 6) + fingers + ellipse(s * 4, 4, 30, 38, SKIN), *hand, s * 10 * (1 - k))
+    q = seg(t, .42, .8)
+    marks = "".join(line(*polar(280, 230, 178 + 12 * q, a), *polar(280, 230, 196 + 18 * q, a), YELLOW, 15, opacity=f"{min(1, 2.5 * sin(pi * q)):.2f}") for a in (-114, -90, -66)) if 0 < q < 1 else ""
+    return svg(560, 560, back_plate(marks, 6, .5) * bool(marks) + sticker(group(body, 0, 0) + group(head + arms, shake, 0, shake * .35, (280, 430)), 7))
+
+
+@graphic("views_counter", "Rosnące wyświetlenia", "screens", "once", 1.4, ways=("Rosną", "Maleją"), tags="wyświetlenia film oglądalność licznik widzowie popularność", scale=.38, x=.2)
+def views_counter(t):
+    p = seg(t, .06, .88); value = round(1000000 * (p ** 2.2 if p < 1 else 1))
+    words = f"{value:,}".replace(",", "\u00a0")
+    pulse = 1 + .1 * bump(t, .84, 1)
+    screen = rect(28, 28, 664, 502, 36, BLACK) + clip(rect(52, 52, 616, 330, 20, "#000"), rect(52, 52, 616, 330, 0, "#2F6FDB") + circle(540, 130, 46, YELLOW) + path("M52 330L210 170L330 300L430 220L620 382H52Z", "#1D3F8F") + path("M210 170L168 213L200 204L222 226L246 209Z", WHITE) + path("M52 350Q260 290 420 340T668 320V390H52Z", GREEN))
+    screen += rect(52, 352, 616, 30, 0, BLACK, opacity=".55") + rect(72, 362, 576, 11, 5, "#8A929A") + rect(72, 362, 40 + 536 * p, 11, 5, RED) + circle(112 + 536 * p, 367, 13, RED)
+    play = circle(360, 206, 68, BLACK, opacity=".72") + path("M338 168V244L402 206Z", WHITE, WHITE, 10)
+    wink = 1 - .9 * bump(t, .4, .5)
+    eye = group(path("M66 456Q112 400 158 456Q112 512 66 456Z", WHITE, WHITE, 8) + circle(112, 456, 25, RED) + circle(112, 456, 11, BLACK) + circle(104, 447, 5, WHITE), about=(112, 456), stretch=(1, wink))
+    number_ = group(label(186, 484, words, 84, mix(WHITE, YELLOW, p)), about=(186, 456), scale=pulse).replace('text-anchor="middle"', 'text-anchor="start"')
+    q = seg(t, .82, 1)
+    sparks = "".join(twinkle(x, y, r * sin(pi * min(1, q * 1.4) / 2 if q < 1 else pi / 2), YELLOW) for x, y, r in ((650, 420, 20), (672, 508, 14))) if q > 0 else ""
+    return svg(720, 560, sticker(screen, 7) + play + eye + number_ + sparks)
+
+
+@graphic("follow_button", "Przycisk Obserwuj", "screens", "once", 1.4, rest=.4, tags="obserwuj przycisk kliknij kanał subskrypcja kursor", scale=.4, y=.24)
+def follow_button(t):
+    come, press = inout(seg(t, .02, .34)), bump(t, .38, .58)
+    done = seg(t, .49, .505)
+    face = mix(RED, "#3A4148", done)
+    size = 1 - .07 * press + .05 * bump(t, .56, .74)
+    drop = 14 * press
+    base = rect(44, 74, 672, 170, 85, mix(WINE, BLACK, done)) + rect(44, 54 + drop, 672, 170, 85, face) + light(path(f"M130 {76 + drop:.1f}H630Q650 {76 + drop:.1f} 664 {90 + drop:.1f}H96Q110 {76 + drop:.1f} 130 {76 + drop:.1f}Z"), .28)
+    def words(text, x): return label(x, 170 + drop, text, 84, WHITE)
+    if done < .5: base += group(line(112, 139 + drop, 172, 139 + drop, WHITE, 20) + line(142, 109 + drop, 142, 169 + drop, WHITE, 20)) + words("Obserwuj", 428)
+    else: base += drawn(f"M100 {142 + drop:.1f}L122 {164 + drop:.1f}L162 {116 + drop:.1f}", seg(t, .5, .66), LIME, 20) + label(434, 166 + drop, "Obserwujesz", 68, WHITE)
+    x, y = lerp(660, 560, come), lerp(244, 176, come)
+    arrow = group(path("M0 0V112L27 88L45 130L68 120L50 79H86Z", BLACK, WHITE, 9), x, y + drop, 0, (0, 0), scale=1.35 - .14 * press, opacity=seg(t, 0, .1))
+    q = seg(t, .46, .78)
+    ring = circle(560, 176, 24 + 70 * out(q), None, YELLOW, 13 * (1 - q) + 1, opacity=f"{1 - q:.2f}") if 0 < q < 1 else ""
+    return svg(790, 440, sticker(group(base, about=(380, 150), scale=size), 7) + ring + arrow)
+
+
+@graphic("rocket_launch", "Start rakiety", "travel", "once", 1.4, rest=.8, tags="rakieta start kosmos premiera rozwój odlot", scale=.34, x=.28)
+def rocket_launch(t):
+    fire = seg(t, .06, .22); rise = seg(t, .24, 1) ** 1.9
+    y = 250 - 226 * rise
+    shake = 3.5 * sin(95 * t) * fire * (1 - rise)
+    hull = path("M250 18C318 78 336 170 328 262L310 326H190L172 262C164 170 182 78 250 18Z", WHITE) + clip(path("M250 18C318 78 336 170 328 262L310 326H190L172 262C164 170 182 78 250 18Z", "#000"), rect(150, 0, 200, 98, 0, RED) + rect(150, 262, 200, 26, 0, RED) + dark(path("M268 0H360V340H276Q304 180 268 0Z"), .16))
+    fin = lambda s: path(f"M{250 + s * 70} 208Q{250 + s * 136} 262 {250 + s * 126} 372L{250 + s * 58} 318Z", RED if s < 0 else WINE)
+    rocket = fin(-1) + fin(1) + rect(206, 318, 88, 34, 8, STEEL) + hull + circle(250, 170, 41, STEEL) + circle(250, 170, 29, "#3B9DE8") + path("M232 164Q236 150 250 148", None, WHITE, 9) + path("M240 262L250 236L260 262V360L250 380L240 360Z", WINE)
+    blaze = ""
+    if fire > 0:
+        long = min((120 + 90 * rise + 16 * sin(60 * t)) * fire, 672 - y - 346)
+        for color, w, k in ((RED, 96, 1), (AMBER, 70, .76), (YELLOW, 42, .5)): blaze += path(f"M{250 - w / 2} 346Q{250 - w * .72} {346 + long * k * .5:.1f} {250 + 6 * sin(50 * t) * k:.1f} {346 + long * k:.1f}Q{250 + w * .72} {346 + long * k * .5:.1f} {250 + w / 2} 346Z", color)
+    ground = 672
+    smoke, noise = "", random.Random(6)
+    for layer, color in enumerate(("#B9C0C6", "#E3E7EA")):
+        for i in range(9):
+            s = i - 4 + noise.uniform(-.25, .25)
+            born = .1 + .05 * abs(s) * .6 + noise.uniform(0, .05)
+            k = out(seg(t, born, born + .5))
+            r = (noise.uniform(40, 58) - 5 * abs(s) - 10 * layer) * k
+            if r > 2: smoke += circle(250 + s * (18 + 34 * k), ground - 12 - r * .55 - layer * 8, r, color)
+        if rise > .02:
+            for i in range(5):
+                top = y + 430
+                yy = lerp(ground - 40, min(ground - 40, top), i / 4)
+                smoke += circle(250 + (12, -14, 10, -8, 0)[i] * (1 - layer * .4), yy, (46 - 5 * i - 9 * layer) * min(1, rise * 4), color)
+    pad = rect(112, ground - 4, 276, 26, 10, STEEL) + "".join(line(x, ground + 2, x + 16, ground + 14, YELLOW, 7) for x in range(136, 370, 34))
+    return svg(500, 710, sticker(pad, 6) + (sticker(smoke, 5) if smoke else "") + group(sticker(blaze + rocket, 7), shake, y))
+
+
+@graphic("falling_crown", "Spadająca korona", "objects", "once", 1.4, ways=("Spada", "Wraca na miejsce"), tags="korona król upadek utrata władza porażka", scale=.32, x=.26)
+def falling_crown(t):
+    slip, fall = inout(seg(t, .06, .3)), seg(t, .26, .62)
+    hop, roll = seg(t, .62, .8), seg(t, .8, .92)
+    gold = "M-104 60L-122 -52Q-122 -62 -112 -56L-62 -8L-8 -92Q0 -102 8 -92L62 -8L112 -56Q122 -62 122 -52L104 60Z"
+    crown = path(gold, YELLOW) + clip(path(gold, "#000"), dark(path("M30 -110H140V80H52Q70 0 30 -110Z")) + path("M-100 -34L-86 30", None, WHITE, 11, opacity=".7")) + rect(-108, 48, 216, 40, 12, OCHRE) + rect(-100, 54, 200, 9, 4, YELLOW) + circle(-118, -58, 15, RED) + circle(0, -98, 17, RED) + circle(118, -58, 15, RED) + "".join(circle(x, 69, 11, c) for x, c in ((-60, "#3B9DE8"), (60, "#3B9DE8")))
+    gone = seg(t, .62, .9)
+    crown += rect(-13, 57, 26, 24, 5, RED if gone <= 0 else "#8A5E00")
+    if fall <= 0: x, y, turn = 176 + 42 * slip, 160 + 12 * slip, 26 * slip
+    else: x, y, turn = lerp(218, 452, min(1, fall)), 172 + 268 * fall ** 2, 26 + 172 * fall
+    if hop > 0: x, y, turn = 452 + 26 * out(hop), 440 - 62 * sin(pi * hop), 198 - 40 * hop
+    if hop >= 1: y, turn = 440 - 12 * sin(pi * roll), 158 - 6 * sin(pi * roll)
+    column = path("M62 254H290V292H62Z", "#DDE1E4") + rect(48, 280, 256, 26, 6, "#B4BBC1") + path("M92 306H260L270 530H82Z", "#E9ECEE") + "".join(rect(108 + i * 36, 318, 15, 204, 6, "#B4BBC1") for i in range(4)) + dark(path("M222 306H260L270 530H226Z")) + rect(54, 526, 244, 30, 6, "#B4BBC1")
+    sag = 8 * (1 - slip)
+    cushion = path(f"M62 246Q46 226 64 206Q120 {212 + sag:.1f} 176 {210 + sag:.1f}T288 206Q306 226 290 246Q176 268 62 246Z", RED) + path("M66 244Q176 266 286 244Q300 252 176 262Q60 254 66 244Z", WINE) + "".join(circle(px, py, 11, YELLOW) for px, py in ((58, 226), (294, 226))) + path("M92 220Q130 226 156 224", None, WHITE, 9, opacity=".5")
+    body = sticker(column + cushion, 7)
+    gem = ""
+    if gone > 0:
+        gx, gy = 440 - 88 * out(gone), 538 - 110 * abs(sin(pi * gone * 1.5)) * (1 - gone)
+        gem = group(poly([(-20, -10), (-10, -22), (10, -22), (20, -10), (0, 16)], RED, RED, 5) + poly([(-10, -22), (10, -22), (0, -8)], "#FF9A8F"), gx, gy, 300 * (1 - gone) * -1)
+    dust = "".join(ellipse(452 + s * (90 + 50 * q), 546 - 14 * q, 26 * (1 - q) + 6, 16 * (1 - q) + 4, "#C9CED2", opacity=f"{1 - q:.2f}") for q in [seg(t, .62, .84)] for s in (-1, 1)) if .62 < t < .84 else ""
+    return svg(650, 580, group(body + dust + sticker(group(crown, x, y, turn) + gem, 7), -14))
+
+
+@graphic("lightning_strike", "Uderzenie pioruna", "nature", "once", 1.2, tags="piorun błyskawica uderzenie moc nagle energia", scale=.32, x=.27)
+def lightning_strike(t):
+    hit = seg(t, .06, .2)
+    ragged = lambda dx=0: [(300 + dx, 14), (150 + dx, 278), (246 + dx, 262), (168 + dx, 470), (400 + dx, 196), (296 + dx, 216), (404 + dx, 14)]
+    flick = 1 if t > .5 or t < .26 else (.25 if .3 < t < .36 or .42 < t < .46 else 1)
+    wide = 1 + .22 * bump(t, .18, .4)
+    bolt = poly(ragged(), YELLOW, YELLOW, 14) + clip(poly(ragged(), "#000"), path("M404 14L296 216L400 196L168 470L150 470L262 240L300 14Z", AMBER, opacity=".55") + path("M322 30L192 256L276 244", None, WHITE, 20))
+    bolt = group(sticker(sticker(bolt, 7, BLACK), 7), about=(168, 470), stretch=(wide, 1), opacity=flick)
+    if hit < 1: bolt = clip(rect(0, -40, 560, 40 + 480 * hit, 0, "#000"), bolt) if hit > .02 else ""
+    q, burst_ = seg(t, .18, .6), back(seg(t, .18, .4), 1.4) if t > .18 else 0
+    earth = path("M36 508Q60 478 120 482L168 474L226 482Q300 474 380 484T520 510Q520 548 480 552H76Q36 548 36 508Z", STEEL) + dark(path("M36 512Q200 540 520 512Q520 548 480 552H76Q36 548 36 512Z"), .25)
+    scar = "".join(drawn(d, out(seg(t, .18, .42)), AMBER, 11) for d in ("M168 486L130 506L96 500L66 520", "M168 486L196 512L186 536", "M168 486L232 500L270 494L326 518", "M168 486L150 520")) if t > .18 else ""
+    flash = group(star(0, 0, 104, WHITE, .5, 11, -90, 8) + star(0, 0, 78, YELLOW, .5, 11, -78, 8), 168, 474, scale=burst_ * (1 - .45 * seg(t, .4, .9)), stretch=None) if burst_ > .02 else ""
+    flash = clip(rect(0, 0, 560, 492, 0, "#000"), flash) if flash else ""
+    bits, noise = "", random.Random(12)
+    for i in range(10):
+        a, far = -170 + i * 17.8, noise.uniform(130, 220)
+        k = seg(t, .18, .74 + .02 * i)
+        if 0 < k < 1:
+            px, py = 168 + far * cos(a * pi / 180) * out(k), 474 + far * sin(a * pi / 180) * sin(pi * k) * 1.1
+            bits += group(poly([(-14, -10), (12, -13), (15, 9), (-6, 14)], ("#59636D", STEEL, "#77828C")[i % 3], WHITE, 5), clamp(px, 22, 530), py, 400 * k, opacity=min(1, 4 * (1 - k)))
+    return svg(560, 594, group(sticker(earth, 7) + scar + flash + bolt + bits, 0, 24 + 8 * bump(t, .18, .3)))
+
+
+@graphic("treasure_chest", "Skrzynia skarbów", "objects", "once", 1.4, ways=("Otwiera się", "Zamyka się"), tags="skarb skrzynia złoto nagroda odkrycie bogactwo", scale=.32, x=.27)
+def treasure_chest(t):
+    WOOD, BARK = "#A85A24", "#74380F"
+    p = back(seg(t, .16, .6), .7) if t > .16 else 0
+    shake = 4 * sin(80 * t) * bump(t, 0, .2)
+    c = cos(clamp(p, 0, 1.1) * 1.95)
+    def straps(y, h): return "".join(rect(x, y, 46, h, 6, OCHRE) + rect(x, y, 14, h, 4, YELLOW) + "".join(circle(x + 23, yy, 7, "#8A5E00") for yy in (y + 18, y + h - 18) if h > 60) for x in (104, 450))
+    def lid(inside):
+        shape = "M70 0V-70Q74 -166 176 -170H424Q526 -166 530 -70V0Z"
+        b = path(shape, BARK if inside else WOOD)
+        inner = "".join(line(70, y, 530, y, BARK if not inside else "#552708", 8) for y in (-48, -96, -140)) + ("" if inside else light(rect(60, -164, 480, 22, 0), .22)) + straps(-172, 172)
+        return b + clip(path(shape, "#000"), inner) + path(shape, None, OCHRE, 13)
+    top = group(lid(c < 0), 0, 300, 0, (300, 0), stretch=(1, (c if c > 0 else -c * 2.0) if abs(c) > .03 else .03))
+    rise = back(seg(t, .34, .72), 1.1) if t > .34 else 0
+    rays = ""
+    if rise > 0:
+        rays = "".join(ramp(poly([(300 + i * 60 - 20, 300), (300 + i * 60 + 20, 300), (300 + i * 118 + 34, 300 - 276 * rise), (300 + i * 118 - 34, 300 - 276 * rise)], "@"), 0, 300, 0, 300 - 276 * rise, (0, "#FFF3B0", .95), (.5, YELLOW, .6), (1, YELLOW, 0)) for i in (-2, -1, 0, 1, 2))
+    heap = ""
+    if p > .2:
+        spots = [(130, 262), (184, 236), (240, 212), (300, 200), (360, 210), (416, 236), (470, 262), (158, 286), (214, 262), (270, 244), (330, 242), (386, 262), (442, 286), (242, 290), (300, 280), (358, 292)]
+        heap = ellipse(300, 304, 214, 88, "#A87400") + "".join(coin(x, y, 34) for x, y in spots)
+        heap += group(poly([(-34, -12), (-18, -34), (18, -34), (34, -12), (0, 30)], RED, RED, 7) + poly([(-18, -34), (18, -34), (0, -12)], "#FF9A8F") + poly([(-34, -12), (0, -12), (0, 30)], "#FF6A5C"), 224, 206, -14) + group(poly([(-30, -10), (-15, -28), (15, -28), (30, -10), (0, 26)], "#3B9DE8", "#3B9DE8", 7) + poly([(-15, -28), (15, -28), (0, -10)], "#BFE3FF"), 392, 216, 12)
+        heap += "".join(circle(276 + 13.4 * i, 226 + 46 * sin(pi * i / 9) - 8, 9, WHITE) for i in range(10))
+        heap = clip(rect(-20, -100, 660, 420, 0, "#000"), group(heap, 0, 120 * (1 - rise)))
+    base = rect(70, 300, 460, 220, 20, WOOD) + "".join(line(76, y, 524, y, BARK, 8) for y in (370, 440)) + dark(path("M470 300H530V500Q530 520 510 520H470Z")) + straps(300, 220) + rect(62, 292, 476, 34, 10, OCHRE) + rect(62, 292, 476, 11, 5, YELLOW) + rect(256, 296, 88, 98, 14, OCHRE) + rect(264, 302, 72, 84, 10, YELLOW) + circle(300, 336, 13, BLACK) + path("M294 340H306L311 368H289Z", BLACK) + rect(82, 516, 60, 22, 6, BARK) + rect(458, 516, 60, 22, 6, BARK)
+    back_, front = (top, "") if c < 0 else ("", top)
+    b = sticker(back_, 7) * bool(back_) + rays + sticker(heap + base + front, 7)
+    s = seg(t, .66, 1)
+    if s > 0: b += "".join(twinkle(x, y, r * max(0, sin(pi * clamp(s * 1.3 - d) * .72)), WHITE) for x, y, r, d in ((300, 178, 34, 0), (150, 236, 24, .15), (462, 230, 28, .3)))
+    return svg(600, 560, group(b, 0, 8, shake * .4, (300, 530)))
