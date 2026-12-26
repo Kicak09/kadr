@@ -15,6 +15,7 @@ extension ProjectDocument {
             right.id = UUID()
             (right.start, right.duration) = (time, right.duration - head)
             right.sourceStart += head * right.speed.rate
+            (right.isFromTemplate, right.templatePlace) = (nil, nil)  // the template knows one element per place, the other half belongs to the user
             right.transform.shiftKeys(by: -head)
             // One element on the screen: only its real ends move in and out.
             var motion = overlays[index].motion
@@ -32,6 +33,7 @@ extension ProjectDocument {
             right.id = UUID()
             (right.start, right.duration) = (time, right.duration - head)
             right.transform.shiftKeys(by: -head)
+            (right.isFromTemplate, right.templatePlace) = (nil, nil)
             titles[index].duration = head
             titles.insert(right, at: index + 1)
         case .audio(let id):
@@ -41,6 +43,7 @@ extension ProjectDocument {
             var right = audioClips[index]
             right.id = UUID()
             right.moveStart(by: head)
+            (right.isFromTemplate, right.templatePlace) = (nil, nil)
             (right.fadeIn, right.isAutomatic) = (0, false)
             audioClips[index].duration = head
             (audioClips[index].fadeOut, audioClips[index].isAutomatic) = (0, false)

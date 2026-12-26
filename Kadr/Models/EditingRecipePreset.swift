@@ -60,6 +60,17 @@ struct AutoSFXSettings: Codable, Sendable, Equatable {
     var titleSound: String?
     var transitionSound: String?
     var volume: Double = 0.25
+    /// Takes turns with related sounds; `nil` = yes
+    var isVaried: Bool?
+
+    /// Sounds of one kind that may stand for each other
+    static let relatives: [String: [String]] = {
+        let families = [["soft_pop", "bubble_pop", "low_pop"], ["click", "tick", "light_switch"], ["soft_whoosh", "air_whoosh", "swipe"], ["fast_whoosh", "whip", "swipe"],
+                        ["soft_hit", "drum_hit", "low_pop"], ["paper_rustle", "page_turn"], ["shutter", "film_advance"], ["pencil", "paper_rustle"], ["keyboard", "typewriter"]]
+        var result: [String: [String]] = [:]
+        for family in families { for sound in family where result[sound] == nil { result[sound] = family.filter { $0 != sound } } }
+        return result
+    }()
 }
 
 struct ReelSlot: Codable, Sendable, Equatable, Identifiable {

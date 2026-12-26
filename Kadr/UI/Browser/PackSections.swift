@@ -21,14 +21,9 @@ struct PackBrowser: View {
                     ForEach(state.packs) { pack in
                         let isOpen = pack.id == state.openPack?.id
                         Button { state.openPackID = pack.id } label: {
-                            Text(pack.name).font(StudioTheme.ui(12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
-                                .padding(.horizontal, 6)
-                                .frame(maxWidth: .infinity, minHeight: 34)
-                                .foregroundStyle(isOpen ? StudioTheme.text : StudioTheme.secondary)
-                                .background(isOpen ? StudioTheme.raised : StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
-                                .contentShape(Rectangle())
+                            Text(pack.name).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.studio(active: isOpen))
                         .accessibilityAddTraits(isOpen ? .isSelected : [])
                     }
                 }
@@ -96,10 +91,11 @@ struct PackSections: View {
         }
         if !pack.looks.isEmpty {
             header(L.Packs.looks)
+            if case .clip = state.selection { LookTarget() }
             CardGrid {
                 ForEach(pack.looks) { look in
-                    Button { state.edit { $0.look = look.look; $0.lookIntensity = 1 } } label: {
-                        BrowserCard(image: gallery.pictures[Self.pictureID(look, pack)], title: look.name, isActive: state.document.look == look.look) { EmptyView() }
+                    Button { state.choose(look: look.look) } label: {
+                        BrowserCard(image: gallery.pictures[Self.pictureID(look, pack)], title: look.name, isActive: state.chosenLook == look.look) { EmptyView() }
                     }
                     .buttonStyle(.plain)
                     .ownActions(pack.id == PackLibrary.ownID) { ownMenu(.look(look.id), look.name) }

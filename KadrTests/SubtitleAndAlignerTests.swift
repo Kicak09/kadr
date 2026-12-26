@@ -679,6 +679,35 @@ final class SubtitleAndAlignerTests: XCTestCase {
         XCTAssertEqual(document.audioClips[0].start, 2)
     }
 
+    func testAutoSFXTakeTurnsAndSkipWholeFilmGraphics() {
+        var (document, mediaID) = makeProject()
+        document.overlays = (0..<3).map { OverlayClip(mediaID: mediaID, start: Double($0) + 0.5, duration: 0.5) }
+        document.sfx = AutoSFXSettings(isEnabled: true, overlaySound: "soft_pop", volume: 0.2)
+        let sounds = ["soft_pop", "bubble_pop"].map { AudioAssetRef(origin: .bundled, path: "SFX/\($0).wav", title: $0) }
+        let catalog = Dictionary(uniqueKeysWithValues: sounds.map { ($0.id, $0) })
+        document.refreshAutoSFX(catalog: catalog)
+        XCTAssertEqual(document.audioClips.map(\.asset.id), ["soft_pop", "bubble_pop", "soft_pop"])
+        document.sfx.isVaried = false
+        document.overlays[1].fillsFilm = true
+        document.refreshAutoSFX(catalog: catalog)
+        XCTAssertEqual(document.audioClips.map(\.asset.id), ["soft_pop", "soft_pop"], "a progress bar does not appear, so it makes no sound")
+    }
+
+    func testChapterSurvivesItsSentence() {
+        var (document, _) = makeProject()
+        let first = document.clips[0]
+        var chapter = TitleClip(text: "Rozdział", start: 0.2, duration: 0.5, style: CaptionStyle())
+        chapter.isChapter = true
+        var plain = chapter
+        (plain.id, plain.isChapter) = (UUID(), nil)
+        document.titles = [chapter, plain]
+        document.editTimeline { $0.clips[0].sourceStart = first.sourceStart + 1.5 }
+        XCTAssertEqual(document.titles.map(\.id), [chapter.id], "the chapter goes on with the film, the plain title waits for its scene")
+        XCTAssertEqual(document.parked?.map(\.id), [plain.id])
+        document.editTimeline { $0.clips[0].sourceStart = first.sourceStart }
+        XCTAssertEqual(Set(document.titles.map { ($0.start * 100).rounded() }), [20], "both are back at their place")
+    }
+
     private func assertOrdered(_ words: [TranscriptWord], file: StaticString = #filePath, line: UInt = #line) {
         for (a, b) in zip(words, words.dropFirst()) { XCTAssertLessThanOrEqual(a.end, b.start + 1e-6, file: file, line: line) }
         XCTAssertTrue(words.allSatisfy { $0.end > $0.start }, file: file, line: line)

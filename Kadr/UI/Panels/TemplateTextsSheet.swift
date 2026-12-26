@@ -13,19 +13,19 @@ struct TemplateTextsSheet: View {
     var body: some View {
         StudioSheet(title: L.Project.new, cancel: (L.Templates.later, { dismiss() }), done: (L.Common.done, { apply() })) {
             StudioForm {
-                Section(L.Project.name) { TextField(L.Project.name, text: state.binding(\.name, key: "name")) }
+                StudioSection(L.Project.name) { TextField(L.Project.name, text: state.binding(\.name, key: "name")).studioField() }
                 shots
                 if !photos.isEmpty {
-                    Section(L.Templates.photos) { ForEach(photos) { TemplatePhotoRow(clip: $0) } }
+                    StudioSection(L.Templates.photos) { ForEach(photos) { TemplatePhotoRow(clip: $0) } }
                 }
                 if !titles.isEmpty { Section {
                     ForEach(titles) { title in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Text(TimeFormat.short(title.start)).font(StudioTheme.number(12)).foregroundStyle(StudioTheme.secondary).frame(width: 48, alignment: .leading)
-                            TextField(title.text, text: Binding(get: { texts[title.id] ?? title.text }, set: { texts[title.id] = $0 }), axis: .vertical)
+                            TextField(title.text, text: Binding(get: { texts[title.id] ?? title.text }, set: { texts[title.id] = $0 }), axis: .vertical).studioField()
                         }
                     }
-                } header: { Text(L.Templates.texts) } footer: { Text(L.Templates.textsHint) } }
+                } header: { StudioSectionHeader(title: L.Templates.texts) } footer: { Text(L.Templates.textsHint) } }
                 Section {
                     if needsCaptions { ToggleRow(title: L.Templates.captions, isOn: $wantsCaptions) }
                     if !state.speechSources.isEmpty { ToggleRow(title: L.Templates.pauses, isOn: $wantsShortPauses) }
@@ -51,7 +51,7 @@ struct TemplateTextsSheet: View {
         if let template = state.usedTemplate {
             let clips = state.document.clips
             let shots = template.shots(in: clips)
-            Section(L.Templates.shotsTitle) {
+            StudioSection(L.Templates.shotsTitle) {
                 ForEach(Array(shots.enumerated()), id: \.element.pieces.lowerBound) { index, shot in
                     let scene = shot.place.flatMap { template.scenes.indices.contains($0) ? template.scenes[$0] : nil }
                     let isRepeated = index > 0 && shot.place != nil && shots[index - 1].place == shot.place

@@ -15,7 +15,8 @@ final class RenderPipeline {
     private let segmenter = PersonSegmenter()
     private let identityLUT: any MTLTexture
     private let hasNonUniformGroups: Bool
-    private var lutTexture: (lut: CubeLUT, texture: any MTLTexture)?
+    /// The newest ones last; film and shots may use different tables.
+    private var lutTextures: [(lut: CubeLUT, texture: any MTLTexture)] = []
     /// Small LRU cache of still images.
     private var images: [(url: URL, texture: any MTLTexture, tone: Float)] = []
     /// Last frame per track: covers the rare moment when the decoder delivers nothing at a cut.
@@ -90,6 +91,8 @@ final class RenderPipeline {
         var layers: [any MTLTexture] = []
         var incomingUV = Affine2D.identity
         var incomingFrame: CVPixelBuffer?
+        // A shot with a look of its own is finished before it meets its neighbour.
+        let gradesShots = !snapshot.showsOriginal && active.contains { $0.look != nil }
         for segment in active {
             let target = try makeTexture(width, height)
             guard let frame = sourceFrame(segment.trackID) ?? lastFrames[segment.trackID] else {
@@ -113,6 +116,7 @@ final class RenderPipeline {
                     layer = try placed(layer, over: segment, frame: frame, uv: uv, aspect: aspect, encoder: encoder, retained: &retained)
                 }
             }
+            if gradesShots { layer = try grade(layer, snapshot: snapshot, own: segment, frameIndex: frameIndex, encoder: encoder, split: snapshot.compareSplit) }
             layers.append(layer)
             incomingUV = uv
             incomingFrame = frame
@@ -131,7 +135,7 @@ final class RenderPipeline {
         }
 
         // 3. Film look
-        if !snapshot.showsOriginal {
+        if !snapshot.showsOriginal, !gradesShots {
             image = try grade(image, snapshot: snapshot, frameIndex: frameIndex, encoder: encoder,
                               split: snapshot.compareSplit)
         }
@@ -271,12 +275,14 @@ final class RenderPipeline {
 
     // MARK: Look
 
-    private func grade(_ image: any MTLTexture, snapshot: RenderSnapshot, frameIndex: UInt32,
+    /// - Parameter own: its look counts instead of that of the film, if it has one
+    private func grade(_ image: any MTLTexture, snapshot: RenderSnapshot, own: RenderSnapshot.Segment? = nil, frameIndex: UInt32,
                        encoder: any MTLComputeCommandEncoder, split: Double?) throws -> any MTLTexture {
-        let look = snapshot.look
-        let lut = snapshot.lut.flatMap { lutTexture(for: $0) }
-        let low = snapshot.lut?.domainMin ?? SIMD3(0, 0, 0)
-        let high = snapshot.lut?.domainMax ?? SIMD3(1, 1, 1)
+        let look = own?.look ?? snapshot.look
+        let table = own?.look == nil ? snapshot.lut : own?.lut
+        let lut = table.flatMap { lutTexture(for: $0) }
+        let low = table?.domainMin ?? SIMD3(0, 0, 0)
+        let high = table?.domainMax ?? SIMD3(1, 1, 1)
         var uniforms = KadrLookUniforms()
         uniforms.exposureEV = Float(look.exposureEV)
         uniforms.temperature = Float(look.temperature)
@@ -342,9 +348,10 @@ final class RenderPipeline {
     }
 
     private func lutTexture(for lut: CubeLUT) -> (any MTLTexture)? {
-        if let cached = lutTexture, cached.lut == lut { return cached.texture }
+        if let cached = lutTextures.last(where: { $0.lut == lut }) { return cached.texture }
         guard let texture = Self.makeLUT(size: lut.size, values: lut.values, device: context.device) else { return nil }
-        lutTexture = (lut, texture)
+        lutTextures.append((lut, texture))
+        if lutTextures.count > 4 { lutTextures.removeFirst() }
         return texture
     }
 

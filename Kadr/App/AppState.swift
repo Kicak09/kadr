@@ -7,6 +7,8 @@ import UIKit
 
 enum TimelineSelection: Hashable, Sendable {
     case clip(UUID), overlay(UUID), title(UUID), audio(UUID), captions
+
+    var isShot: Bool { if case .clip = self { true } else { false } }
 }
 
 enum BottomMode: String, CaseIterable, Identifiable {
@@ -51,6 +53,8 @@ private final class BackgroundTime {
 
 struct PanelState {
     var libraryQuery = ""
+    /// Looks go to the chosen shot instead of the film.
+    var looksOnShot = false
     var textQuery = ""
     var textTool = TranscriptCutEditorView.Tool.fix
     var rangeStart: UUID?
@@ -103,6 +107,9 @@ final class AppState {
     var wantsGraphics = false
     /// Name of the settings somebody searched for
     var wantedSection: String?
+    /// Which elements the last change has hidden
+    @ObservationIgnored private var hiddenNote: String?
+    @ObservationIgnored private var dragNote: String?
     /// Colours found in the film, the strongest first
     var filmColors: [RGBAColor] = []
     @ObservationIgnored var loadedColorsKey = ""
@@ -218,6 +225,7 @@ final class AppState {
         reloadRecipes()
         loadLUT()
         rebuildPreview()
+        rememberTexts()
     }
 
     /// Read many times per second while the film runs, so it is computed once per change.
@@ -279,15 +287,18 @@ final class AppState {
         }
         switch page {
         case .edit: break
-        case .text: inspectorTab = .captions
+        case .text: (inspectorTab, browserTab) = (.captions, .media)
         case .color: (inspectorTab, browserTab) = (.color, .looks)
         case .sound: (inspectorTab, browserTab) = (.audio, .sounds)
-        case .reel: browserTab = .styles
+        case .reel: (inspectorTab, browserTab) = (.captions, .styles)
         }
+        // Otherwise the results of an old search would lie over the panel.
+        panels.libraryQuery = ""
         showsBrowser = false
     }
 
     func showBrowser(_ tab: BrowserTab) {
+        panels.libraryQuery = ""
         browserTab = tab
         showsBrowser = true
     }
@@ -340,7 +351,14 @@ final class AppState {
         }
         commit(after, from: before)
         let hidden = (after.parked?.count ?? 0) - (before.parked?.count ?? 0)
-        if hidden > 0, key == nil { message = L.Timeline.parked(hidden) }
+        hiddenNote = hidden > 0 ? L.Timeline.parked(hidden) : nil
+        if hidden > 0, key == nil { message = hiddenNote }
+        // A drag hides and brings back on its way: what counts is the difference to its beginning.
+        if key != nil, let start = undoStack.last {
+            let sum = (after.parked?.count ?? 0) - (start.parked?.count ?? 0)
+            hiddenNote = sum > 0 ? L.Timeline.parked(sum) : nil
+            if sum > 0 { (message, dragNote) = (hiddenNote, hiddenNote) } else if dragNote != nil, message == dragNote { (message, dragNote) = (nil, nil) }
+        }
     }
 
     /// Two-way binding into the document for controls.
@@ -348,6 +366,9 @@ final class AppState {
         let name = key ?? String(describing: path)
         return Binding(get: { self.document[keyPath: path] }, set: { value in self.edit(name) { $0[keyPath: path] = value } })
     }
+
+    /// Added to what a tool reports about itself
+    func report(_ text: String) { message = [text, hiddenNote].compactMap { $0 }.joined(separator: "\n") }
 
     func undo() {
         guard let previous = undoStack.popLast() else { return }
@@ -401,7 +422,7 @@ final class AppState {
 
     private static func structure(_ document: ProjectDocument) -> Structure {
         Structure(
-            clips: document.clips.map { var clip = $0; clip.transform = TransformTrack(); clip.fitsWholeFrame = false; clip.crop = nil; clip.isMirrored = nil; clip.cutout = Cutout(); clip.backdrop = Backdrop(); clip.stabilization = Stabilization(); clip.color = nil; return clip },
+            clips: document.clips.map { var clip = $0; clip.transform = TransformTrack(); clip.fitsWholeFrame = false; clip.crop = nil; clip.isMirrored = nil; clip.cutout = Cutout(); clip.backdrop = Backdrop(); clip.stabilization = Stabilization(); clip.color = nil; clip.look = nil; clip.lookIntensity = nil; return clip },
             media: document.media.mapValues { item in
                 var item = item
                 item.pauseCuts = item.effectiveCuts
@@ -913,6 +934,14 @@ final class AppState {
         if let target = direction > 0 ? joints.first(where: { $0 > now + 0.02 }) : joints.last(where: { $0 < now - 0.02 }) { preview.seek(to: target) }
     }
 
+    /// Named places of the film for the way there: chapters, or all titles while none is marked, and markers
+    var places: [(id: UUID, name: String, time: Double)] {
+        let marked = document.titles.contains { $0.isChapter == true }
+        let titles = document.titles.filter { !marked || $0.isChapter == true }.map { (id: $0.id, name: $0.text.replacingOccurrences(of: "\n", with: " "), time: $0.start) }
+        let markers = document.markers.filter { $0.isBeat != true }.map { (id: $0.id, name: $0.title.isEmpty ? L.Tool.marker : $0.title, time: $0.time) }
+        return Array((titles + markers).sorted { $0.time < $1.time }.prefix(60))
+    }
+
     // MARK: Transcript
 
     /// The commentary whose words are on the text page: the chosen one, or the first one when the recordings say nothing.
@@ -1059,7 +1088,7 @@ final class AppState {
         guard let item = transcriptItem else { return }
         let ids = FillerDetector.matches(in: item.transcript, fillers: document.fillerWords)
         setWordsCut(true, ids, in: item.id, keepsSilence: true)
-        message = L.Transcript.fillersCut(ids.count)
+        report(L.Transcript.fillersCut(ids.count))
     }
 
     /// Finds pauses in every clip on the main track and shortens those over the limit.
@@ -1110,15 +1139,23 @@ final class AppState {
         let widest = document.aspect.ratio * 1.2
         var items: [MediaItem] = [current]
         for clip in document.clips where seen.insert(clip.mediaID).inserted {
-            guard let item = document.media[clip.mediaID], item.kind == .video, !item.isMissing, item.reframePath.isEmpty else { continue }
+            guard let item = document.media[clip.mediaID], item.kind == .video, !item.isMissing, item.reframePath.isEmpty,
+                  !document.clips.contains(where: { $0.mediaID == item.id && $0.crop != nil }) else { continue }
             let shape: Double = item.width / max(item.height, 1)
             if shape > widest { items.append(item) }
         }
-        run(L.Jobs.reframing) { report in
+        // A few seconds more on both sides, for a shot that is made longer later.
+        var heard: [UUID: TimeSpan] = [:]
+        for item in items {
+            let shots = document.clips.filter { $0.mediaID == item.id }
+            guard let from = shots.map(\.sourceStart).min(), let to = shots.map(\.sourceEnd).max() else { continue }
+            heard[item.id] = TimeSpan(start: max(0, from - 10), end: min(to + 10, max(0.1, item.duration - 0.05)))
+        }
+        run(L.Jobs.reframing) { [heard] report in
             var paths: [UUID: [ReframeKey]] = [:]
             for (index, item) in items.enumerated() {
                 let (before, count) = (Double(index), Double(items.count))
-                paths[item.id] = try await AutoReframer().analyze(url: AppFolders.media.appendingPathComponent(item.fileName), duration: item.duration) { part in report((before + part) / count, item.title) }
+                paths[item.id] = try await AutoReframer().analyze(url: AppFolders.media.appendingPathComponent(item.fileName), range: heard[item.id] ?? TimeSpan(start: 0, end: item.duration)) { part in report((before + part) / count, item.title) }
             }
             let found = paths.filter { !$0.value.isEmpty }
             self.edit { document in
@@ -1181,6 +1218,8 @@ final class AppState {
         }
     }
 
+    static let strongBeatsKey = "beats.onlyStrong"
+
     /// - Parameter isQuiet: part of a style, so nothing is reported
     ///   - reports: says how many cuts were moved, although it waited its turn
     func detectBeats(snapCuts: Bool, isQuiet: Bool = false, reports: Bool = false) {
@@ -1208,6 +1247,10 @@ final class AppState {
             beats += passes.flatMap { pass in source.filter { $0.time - clip.sourceStart < min(pass.duration, length) }.map { Beat(time: pass.start + $0.time - clip.sourceStart, strength: $0.strength) } }.filter { $0.time < end }
             }
             beats.sort { $0.time < $1.time }
+            if UserDefaults.standard.bool(forKey: Self.strongBeatsKey) {
+                let levels = beats.map(\.strength).sorted()
+                if let middle = levels.isEmpty ? nil : levels[levels.count / 2] { beats.removeAll { $0.strength < middle } }
+            }
             let found = beats
             // Somebody speaks, with or without a text: then no cut may touch a word.
             if snapCuts { await self.listen(for: self.unheardMedia) }
@@ -1407,10 +1450,15 @@ final class AppState {
     }
 
     /// The last steps back, for tomorrow. Written when the film is put away, because every step holds the whole project.
+    private struct SavedUndo: Codable, Sendable {
+        var modifiedAt: Date
+        var steps: [ProjectDocument]
+    }
+
     func saveUndo() {
         let file = AppFolders.undo.appendingPathComponent(document.id.uuidString).appendingPathExtension("json")
-        let steps = Array(undoStack.suffix(10))
-        guard !steps.isEmpty else { try? FileManager.default.removeItem(at: file); return }
+        let steps = SavedUndo(modifiedAt: document.modifiedAt, steps: Array(undoStack.suffix(10)))
+        guard !steps.steps.isEmpty else { try? FileManager.default.removeItem(at: file); return }
         let background = BackgroundTime()
         Task.detached(priority: .utility) {
             if let data = try? JSONEncoder().encode(steps) { try? data.write(to: file, options: .atomic) }
@@ -1421,8 +1469,10 @@ final class AppState {
     /// Steps whose recordings are all still there
     private static func savedUndo(_ film: ProjectDocument) -> [ProjectDocument] {
         let file = AppFolders.undo.appendingPathComponent(film.id.uuidString).appendingPathExtension("json")
-        guard let data = try? Data(contentsOf: file), let steps = try? JSONDecoder().decode([ProjectDocument].self, from: data) else { return [] }
-        return steps.filter { step in step.id == film.id && step.missingMedia.count <= film.missingMedia.count }
+        guard let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(SavedUndo.self, from: data),
+              // After a crash the film is newer than its steps: going back would jump over work.
+              abs(saved.modifiedAt.timeIntervalSince(film.modifiedAt)) < 0.01 else { return [] }
+        return saved.steps.filter { step in step.id == film.id && step.missingMedia.count <= film.missingMedia.count }
     }
 
     func save() {

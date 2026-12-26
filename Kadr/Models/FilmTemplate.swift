@@ -171,6 +171,8 @@ extension FilmTemplate {
         var result = clip
         result.transform.shiftKeys(by: -clip.sourceStart)
         (result.sourceStart, result.sourceEnd, result.stabilization, result.color, result.backdrop.pictureID, result.templatePlace) = (0, clip.sourceEnd - clip.sourceStart, Stabilization(), nil, nil, nil)
+        // A colour table stays with the pack it came with.
+        if result.look?.lutFileName != nil { (result.look, result.lookIntensity) = (nil, nil) }
         return result
     }
 
@@ -415,7 +417,7 @@ extension FilmTemplate {
 extension OverlayClip {
     /// A small drawing does not stand below the buttons and the name that a phone app shows over the film.
     mutating func keepClear(of aspect: AspectPreset, _ item: MediaItem) {
-        guard aspect.isPhoneScreen, layout == .framed, fillsFilm != true, frame.scale < 0.9, item.width > 0, item.height > 0 else { return }
+        guard aspect.isPhoneScreen, layout == .framed, frame.scale < 0.9, item.width > 0, item.height > 0 else { return }
         // The same place as the picture draws it, in parts of the frame
         let shape = item.width / item.height / aspect.ratio
         let width = min(frame.scale, min(frame.scale, 0.62) * shape)

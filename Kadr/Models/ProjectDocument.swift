@@ -387,7 +387,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         }
         var list = parked ?? []
         for clip in overlays { if let at = place(clip.start, clip.duration) ?? used(clip) { list.append(ParkedElement(place: at, lead: clip.duration / 2, overlay: clip, original: original(clip.id, clip.start, clip.duration))) } }
-        for title in titles { if let at = place(title.start, title.duration) { list.append(ParkedElement(place: at, lead: title.duration / 2, title: title, original: original(title.id, title.start, title.duration))) } }
+        // A chapter belongs to the film, not to one sentence: it moves to where the film goes on.
+        for title in titles where title.isChapter != true || before.source(at: title.start).flatMap(later).map({ $0 > after.duration - 1 }) ?? true { if let at = place(title.start, title.duration) { list.append(ParkedElement(place: at, lead: title.duration / 2, title: title, original: original(title.id, title.start, title.duration))) } }
         for clip in audioClips where clip.lane == .sfx && !clip.isAutomatic {
             if let at = place(clip.start, clip.duration ?? 0.5) { list.append(ParkedElement(place: at, lead: (clip.duration ?? 0.5) / 2, audio: clip, original: original(clip.id, clip.start, clip.duration ?? 1))) }
         }
@@ -416,7 +417,9 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
                     let start = clip.id == old.from.clipID ? old.from.time : clip.sourceStart
                     let end = clip.id == to.clipID ? to.time : clip.sourceEnd
                     guard end > start + 0.05 else { return false }
-                    return (0...8).contains { after.keptTime(of: SourcePosition(mediaID: clip.mediaID, clipID: clip.id, time: start + (end - start) * (Double($0) + 0.5) / 9), before: before) != nil }
+                    // Dense enough for a single short word
+                    let steps = min(max(9, Int((end - start) / 0.12)), 400)
+                    return (0..<steps).contains { after.keptTime(of: SourcePosition(mediaID: clip.mediaID, clipID: clip.id, time: start + (end - start) * (Double($0) + 0.5) / Double(steps)), before: before) != nil }
                 }
             } ?? false
             // The same test as for hiding: a sliver at its very beginning does not bring it back as a flash.
@@ -575,7 +578,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         guard sfx.isEnabled else { return }
         let edl = self.edl
         var planned: [(time: Double, sound: String)] = []
-        if let sound = sfx.overlaySound { planned += overlays.filter { $0.needsFilm != true }.map { ($0.start, sound) } }
+        if let sound = sfx.overlaySound { planned += overlays.filter { $0.needsFilm != true && $0.fillsFilm != true }.map { ($0.start, sound) } }
         if let sound = sfx.titleSound { planned += titles.map { ($0.start, sound) } }
         if let sound = sfx.transitionSound {
             planned += edl.segments.filter { $0.transition.kind != .cut }.map { ($0.start, sound) }
@@ -584,8 +587,13 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             planned += edl.captionWords(media: media).filter(\.isEmphasized).map { ($0.start, sound) }
         }
         var lastTime = -Double.infinity
+        var used: [String: Int] = [:]
         for event in planned.sorted(by: { $0.time < $1.time }) where event.time < edl.duration {
-            guard event.time - lastTime >= 0.35, let asset = catalog[event.sound] else { continue }
+            guard event.time - lastTime >= 0.35, let first = catalog[event.sound] else { continue }
+            // The same click ten times in a row sounds like a machine.
+            let turns = sfx.isVaried == false ? [first] : [first] + (AutoSFXSettings.relatives[event.sound] ?? []).compactMap { catalog[$0] }
+            let asset = turns[used[event.sound, default: 0] % turns.count]
+            used[event.sound, default: 0] += 1
             audioClips.append(AudioClip(lane: .sfx, asset: asset, start: event.time, volume: sfx.volume, isAutomatic: true))
             lastTime = event.time
         }

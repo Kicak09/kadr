@@ -84,6 +84,19 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertEqual(counts.reduce(0, +), 64)
     }
 
+    func testHalfOfATemplateElementBelongsToTheUser() {
+        let item = MediaItem(kind: .video, fileName: "a.mov", title: "A", duration: 10)
+        var document = ProjectDocument(name: "Test")
+        document.media[item.id] = item
+        document.clips = [VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: 10)]
+        var graphic = OverlayClip(mediaID: item.id, start: 0.5, duration: 3)
+        (graphic.isFromTemplate, graphic.templatePlace) = (true, 0)
+        document.overlays = [graphic]
+        XCTAssertTrue(document.split(.overlay(graphic.id), at: 2))
+        XCTAssertEqual(document.overlays.map(\.templatePlace), [0, nil])
+        XCTAssertNil(document.overlays[1].isFromTemplate)
+    }
+
     /// Speed changes reach the tracks: the file has the planned length and its picture runs at the planned speed.
     func testSpeedAndKeyframesReachTheFile() async throws {
         var document = try await Self.sampleProject()

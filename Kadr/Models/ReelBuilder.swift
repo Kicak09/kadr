@@ -44,6 +44,7 @@ extension ProjectDocument {
             var copy = graphic
             (copy.id, copy.start, copy.duration, copy.isFromTemplate, copy.templatePlace) = (UUID(), 0, new.duration, nil, nil)
             reel.media[graphic.mediaID] = media[graphic.mediaID]
+            if let item = media[graphic.mediaID] { copy.keepClear(of: reel.aspect, item) }
             return copy
         }
         for index in reel.clips.indices { reel.clips[index].templatePlace = nil }

@@ -14,22 +14,22 @@ struct ScanView: View {
     var body: some View {
         StudioForm {
             Section { Text(L.Scan.intro).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) }
-            Section(L.Scan.steps(finished.count, GuideStep.allCases.count)) {
+            StudioSection(L.Scan.steps(finished.count, GuideStep.allCases.count)) {
                 ForEach(GuideStep.allCases) { step in
                     let isDone = finished.contains(step)
                     row(isDone ? "checkmark.circle.fill" : "circle", isDone ? StudioTheme.accent : StudioTheme.secondary, L.Scan.step(step), L.Scan.how(step))
                 }
             }
-            Section(L.Scan.notes) {
-                TextField(L.Scan.notesHint, text: $notes, axis: .vertical).lineLimit(3...10)
+            StudioSection(L.Scan.notes) {
+                TextField(L.Scan.notesHint, text: $notes, axis: .vertical).lineLimit(3...10).studioField()
             }
-            Section(L.Scan.scan) {
+            StudioSection(L.Scan.scan) {
                 Button { start() } label: { Label(task == nil ? L.Scan.start : L.Check.running, systemImage: "waveform.path.ecg") }.buttonStyle(.studio).disabled(task != nil || state.job != nil)
                 Button { file = state.writeScan(results) } label: { Label(L.Scan.journalOnly, systemImage: "doc.text") }.buttonStyle(.studio).disabled(task != nil)
                 Text(L.Check.hint).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
             }
             if task == nil, let file {
-                Section(L.Scan.ready) {
+                StudioSection(L.Scan.ready) {
                     ShareLink(item: file) { Label(L.Scan.send, systemImage: "square.and.arrow.up") }.buttonStyle(.studio)
                     Button {
                         UIPasteboard.general.string = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
@@ -39,7 +39,7 @@ struct ScanView: View {
                 }
             }
             if !results.isEmpty {
-                Section(L.Scan.results) {
+                StudioSection(L.Scan.results) {
                     ForEach(results) { result in row(symbol(result.state), result.state == .failed ? StudioTheme.danger : StudioTheme.secondary, result.title, result.detail) }
                 }
             }

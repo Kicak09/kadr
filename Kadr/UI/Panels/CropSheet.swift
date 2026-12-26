@@ -30,11 +30,11 @@ struct CropSheet: View {
                 .padding(20)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
+                        Button { shape = .free; area = .full } label: { Label(L.Crop.whole, systemImage: "arrow.up.left.and.arrow.down.right") }.buttonStyle(.studio)
+                        StudioTheme.hairline.frame(width: 1, height: 22).padding(.horizontal, 4)
                         chip(L.Crop.film(state.document.aspect.ratioName), .film)
                         chip(L.Crop.free, .free)
                         ForEach(AspectPreset.shapes) { chip($0.ratioName, .preset($0)) }
-                        StudioTheme.hairline.frame(width: 1, height: 22).padding(.horizontal, 4)
-                        Button { shape = .free; area = .full } label: { Label(L.Crop.whole, systemImage: "arrow.up.left.and.arrow.down.right") }.buttonStyle(.studio)
                     }
                     .padding(.horizontal, 20)
                 }

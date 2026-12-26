@@ -115,7 +115,7 @@ extension AppState {
     private var textPlaces: [(element: TimelineSelection, state: Int)] {
         func state(_ parts: AnyHashable...) -> Int { parts.hashValue }
         let film = "\(document.look)\(document.lookIntensity)\(document.aspect)"
-        let shots = document.clips.map { "\($0.mediaID)\(String(describing: $0.color))" }.joined()
+        let shots = document.clips.map { "\($0.mediaID)\(String(describing: $0.color))\(String(describing: $0.look))" }.joined()
         var result: [(element: TimelineSelection, state: Int)] = []
         for title in document.titles where Self.isBare(title.style) && title.style.animation != .behindSpeakerChapter {
             result.append((.title(title.id), state(film, shots, title.text, "\(title.style)", "\(title.transform.base)", title.start, title.duration)))
@@ -190,4 +190,25 @@ extension AppState {
         guard !preview.isPlaying else { return }
         preview.seek(to: min(start + min(1, duration * 0.5), edl.duration))
     }
+}
+
+// MARK: - Looks
+
+extension AppState {
+    /// The shot that gets the look instead of the whole film
+    var lookShot: VideoClip? {
+        guard panels.looksOnShot, case .clip(let id) = selection else { return nil }
+        return document.clips.first { $0.id == id }
+    }
+
+    /// What is marked among the cards
+    var chosenLook: LookParameters { lookShot?.look ?? document.look }
+
+    func choose(look: LookParameters) {
+        guard let shot = lookShot else { edit { $0.look = look; $0.lookIntensity = 1 }; return }
+        edit { $0.clips.update(shot.id) { ($0.look, $0.lookIntensity) = (look, nil) } }
+    }
+
+    /// The shot looks like the film again.
+    func removeShotLook(_ id: UUID) { edit { $0.clips.update(id) { ($0.look, $0.lookIntensity) = (nil, nil) } } }
 }

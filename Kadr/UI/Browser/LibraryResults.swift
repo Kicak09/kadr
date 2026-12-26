@@ -41,9 +41,9 @@ struct LibraryResults: View {
                 section(L.Packs.titles, titles.isEmpty) { ForEach(titles) { TitleCard(title: $0.value) } }
                 section(L.Packs.graphics, graphics.isEmpty) { ForEach(graphics) { GraphicCard(graphic: $0.value, pack: $0.pack) } }
                 section(L.Packs.looks, looks.isEmpty && builtIn.isEmpty) {
-                    ForEach(builtIn) { look in card(L.Color.lookName(look), gallery.pictures[look.rawValue]) { state.edit { $0.look = look.parameters; $0.lookIntensity = 1 } } }
+                    ForEach(builtIn) { look in card(L.Color.lookName(look), gallery.pictures[look.rawValue]) { state.choose(look: look.parameters) } }
                     ForEach(looks) { item in
-                        card(item.value.name, gallery.pictures[PackSections.pictureID(item.value, item.pack)]) { state.edit { $0.look = item.value.look; $0.lookIntensity = 1 } }
+                        card(item.value.name, gallery.pictures[PackSections.pictureID(item.value, item.pack)]) { state.choose(look: item.value.look) }
                     }
                 }
                 section(L.Packs.effects, effects.isEmpty) { ForEach(effects) { EffectCard(effect: $0.value, pack: $0.pack) } }
@@ -112,7 +112,7 @@ private struct AppFunction {
 
     static var all: [AppFunction] {
         /// Settings of the shot under the playhead, opened at the ones that were asked for
-        func shot(_ section: String) -> (AppState) -> Void {
+        func shot(_ section: String?) -> (AppState) -> Void {
             { state in
                 state.page = .edit
                 guard let id = state.edl.source(at: state.preview.currentTime)?.clipID else { state.message = L.Errors.emptyTimeline; return }
@@ -127,16 +127,21 @@ private struct AppFunction {
             AppFunction(name: L.Speed.title, words: L.Search.speedWords, symbol: "speedometer", open: shot(L.Speed.title)),
             AppFunction(name: L.Tracking.stabilization, words: L.Search.steadyWords, symbol: "gyroscope", open: shot(L.Tracking.stabilization)),
             AppFunction(name: L.Cutout.title, words: L.Search.cutoutWords, symbol: "person.crop.rectangle", open: shot(L.Cutout.title)),
-            AppFunction(name: L.Timeline.transition, words: L.Search.transitionWords, symbol: "arrow.right.arrow.left", open: film(.edit, .motion, L.Timeline.transition)),
+            AppFunction(name: L.Timeline.transition, words: L.Search.transitionWords, symbol: "arrow.right.arrow.left", open: film(.edit, .motion, L.Motion.transitions)),
             AppFunction(name: L.Crop.title, words: L.Search.cropWords, symbol: "crop") { $0.beginCrop() },
             AppFunction(name: L.Captions.title, words: L.Search.captionWords, symbol: "captions.bubble", open: film(.text, .captions, L.Captions.title)),
-            AppFunction(name: L.Transcript.pauses, words: L.Search.pauseWords, symbol: "scissors", open: film(.text, .captions, L.Transcript.pauses)),
+            AppFunction(name: L.Transcript.pauses, words: L.Search.pauseWords, symbol: "scissors", open: { $0.page = .text }),
             AppFunction(name: L.Audio.ducking, words: L.Search.duckingWords, symbol: "speaker.wave.1", open: film(.sound, .audio, L.Audio.ducking)),
             AppFunction(name: L.Audio.voice, words: L.Search.voiceWords, symbol: "waveform", open: film(.sound, .audio, L.Audio.voice)),
             AppFunction(name: L.Audio.narration, words: L.Search.narrationWords, symbol: "mic", open: film(.sound, .audio, L.Audio.narration)),
             AppFunction(name: L.Audio.external, words: L.Search.externalWords, symbol: "mic.badge.plus", open: film(.sound, .audio, L.Audio.external)),
             AppFunction(name: L.Audio.beats, words: L.Search.beatWords, symbol: "metronome", open: film(.sound, .audio, L.Audio.beats)),
             AppFunction(name: L.Motion.reframe, words: L.Search.reframeWords, symbol: "person.fill.viewfinder", open: film(.edit, .motion, L.Motion.reframe)),
+            AppFunction(name: L.Color.shotLook, words: L.Search.shotColorWords, symbol: "camera.filters") { state in
+                shot(nil)(state)
+                state.panels.looksOnShot = true
+                state.showBrowser(.looks)
+            },
             AppFunction(name: L.Color.basic, words: L.Search.colorWords, symbol: "slider.horizontal.3", open: film(.color, .color, L.Color.basic)),
             AppFunction(name: L.Highlights.title, words: L.Search.reelWords, symbol: "rectangle.portrait", open: { $0.page = .reel }),
             AppFunction(name: L.Timeline.music, words: L.Search.musicWords, symbol: "music.note", open: { $0.panels.soundLane = .music; $0.showBrowser(.sounds) }),

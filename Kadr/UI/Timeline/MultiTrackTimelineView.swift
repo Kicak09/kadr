@@ -485,8 +485,11 @@ private struct TimelineCanvas: View {
         let name = inner.resolve(Text(bar.title).font(StudioTheme.ui(10.5, weight: .medium)).foregroundStyle(StudioTheme.text))
         // The handle of the chosen neighbour stands on the beginning of this one.
         let handle = bars.first { $0.selection == selection && $0.lane == bar.lane && $0.id != bar.id }.map { layout.rect($0).maxX + 8 } ?? 0
+        // Nor does the name stand below the bow tie of a transition.
+        var lead = 0.0
+        if case .clip(let id) = bar.selection, let segment = edl.segments.first(where: { $0.clipID == id && $0.isClipStart }), segment.start > 0.01, segment.transition.kind != .cut { lead = segment.transition.duration * layout.pointsPerSecond }
         let isBehindHandle = handle > rect.minX && handle < rect.minX + 70
-        let place = CGPoint(x: max(isBehindHandle ? handle : rect.minX, layout.headerWidth) + 5, y: isPicture ? rect.minY + 7 : rect.midY)
+        let place = CGPoint(x: max(isBehindHandle ? handle : rect.minX, rect.minX + CGFloat(lead), layout.headerWidth) + 5, y: isPicture ? rect.minY + 7 : rect.midY)
         if case .audio = bar.selection {
             // The wave does not run through the letters.
             let size = name.measure(in: CGSize(width: 1000, height: rect.height))

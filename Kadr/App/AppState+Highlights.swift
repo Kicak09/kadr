@@ -71,6 +71,15 @@ extension AppState {
         if let target = edl.timelineTime(of: SourcePosition(mediaID: mediaID, clipID: clip ?? UUID(), time: time)) { preview.seek(to: target) }
     }
 
+    /// The last four seconds of a moment, and nothing after them
+    func playEnd(of span: TimeSpan, in mediaID: UUID) {
+        seek(toSource: max(span.start, span.end - 4), of: mediaID)
+        let start = preview.currentTime
+        let clip = document.clips.first { $0.mediaID == mediaID && span.end - 0.05 >= $0.sourceStart && span.end - 0.05 < $0.sourceEnd }?.id
+        let end = edl.timelineTime(of: SourcePosition(mediaID: mediaID, clipID: clip ?? UUID(), time: span.end - 0.05)) ?? start + 4
+        preview.play(from: start, to: max(start + 0.5, end))
+    }
+
     // MARK: Takes
 
     func repeatedTakes() -> [TakeGroup] {
@@ -93,6 +102,6 @@ extension AppState {
                 for (media, words) in rejected { document.setCut(true, words: words, in: media) }
             }
         }
-        message = L.Takes.done(groups.reduce(0) { $0 + $1.takes.count - 1 })
+        report(L.Takes.done(groups.reduce(0) { $0 + $1.takes.count - 1 }))
     }
 }

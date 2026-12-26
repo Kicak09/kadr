@@ -106,11 +106,7 @@ struct LookBrowser: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L.Color.wholeFilm).font(StudioTheme.ui(13, weight: .semibold)).foregroundStyle(StudioTheme.text)
-                if case .clip = state.selection { Text(L.Color.wholeFilmHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.top, 10)
+            LookTarget().padding(.horizontal, 10).padding(.top, 10)
             CardGrid {
                 card(Self.neutralID, L.Color.noLook, .neutral)
                 ForEach(LookPreset.allCases) { card($0.rawValue, L.Color.lookName($0), $0.parameters) }
@@ -126,10 +122,34 @@ struct LookBrowser: View {
     }
 
     private func card(_ id: String, _ name: String, _ look: LookParameters) -> some View {
-        Button { state.edit { $0.look = look; $0.lookIntensity = 1 } } label: {
-            BrowserCard(image: gallery.pictures[id], title: name, isActive: state.document.look == look) { EmptyView() }
+        Button { state.choose(look: look) } label: {
+            BrowserCard(image: gallery.pictures[id], title: name, isActive: state.chosenLook == look) { EmptyView() }
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Whether a card changes the whole film or the chosen shot.
+struct LookTarget: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        @Bindable var state = state
+        VStack(alignment: .leading, spacing: 6) {
+            if case .clip(let id) = state.selection, let shot = state.document.clips.first(where: { $0.id == id }) {
+                Segments(selection: $state.panels.looksOnShot, options: [false, true]) { $0 ? L.Color.thisShot : L.Color.wholeFilm }
+                if state.panels.looksOnShot, shot.look != nil {
+                    ParameterSlider(title: L.Color.intensity, value: Binding(get: { shot.lookIntensity ?? 1 }, set: { value in
+                        state.edit("shot-look-\(id)") { $0.clips.update(id) { $0.lookIntensity = value } }
+                    }), range: 0...1, neutral: 1, format: ParameterSlider.percent)
+                    Button { state.removeShotLook(id) } label: { Text(L.Color.likeFilm).frame(maxWidth: .infinity) }.buttonStyle(.studio)
+                }
+            } else {
+                Text(L.Color.wholeFilm).font(StudioTheme.ui(13, weight: .semibold)).foregroundStyle(StudioTheme.text)
+                Text(L.Color.wholeFilmHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

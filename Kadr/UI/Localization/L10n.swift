@@ -233,6 +233,7 @@ enum L {
         static var title: String { tr("highlights.title", "Z długiego nagrania") }
         static var find: String { tr("highlights.find", "Znajdź najlepsze fragmenty") }
         static var select: String { tr("highlights.select", "Wybierz") }
+        static var playEnd: String { tr("highlights.playEnd", "Odtwórz końcówkę") }
         static var edges: String { tr("highlights.edges", "Początek i koniec") }
         static var startEarlier: String { tr("highlights.startEarlier", "Zacznij zdanie wcześniej") }
         static var startLater: String { tr("highlights.startLater", "Zacznij zdanie później") }
@@ -428,6 +429,7 @@ enum L {
         static var textsHint: String { tr("templates.textsHint", "Wpisz własne słowa. Puste pole usuwa tytuł.") }
         static var captions: String { tr("templates.captions", "Dodaj też napisy z tego, co mówisz") }
         static var title: String { tr("templates.title", "Szablony filmów") }
+        static var startFromTemplate: String { tr("templates.startFromTemplate", "Nowy film z szablonu") }
         static var newFilm: String { tr("templates.newFilm", "Nowy film z moich nagrań") }
         static var apply: String { tr("templates.apply", "Nałóż na otwarty film") }
         static var speaking: String { tr("templates.speaking", "Mówienie do kamery") }
@@ -525,6 +527,7 @@ enum L {
         static var matchChosen: String { tr("timeline.matchChosen", "Dopasuj do wybranego ujęcia") }
         static func parked(_ count: Int) -> String { tr("timeline.parked", "Schowane razem z wyciętą sceną: %ld (nakładki, tytuły lub dźwięki). Wrócą, gdy ją przywrócisz.", count) }
         static var layoutForAll: String { tr("timeline.layoutForAll", "Taki układ dla wszystkich nakładek") }
+        static func chapterAt(_ name: String, _ time: String) -> String { "\(time)  \(name)" }
         static var dragHint: String { tr("timeline.dragHint", "Przytrzymaj ujęcie na osi czasu i przesuń je na nowe miejsce.") }
         static var isChapter: String { tr("timeline.isChapter", "Początek rozdziału na YouTube") }
         static var shapes: String { tr("timeline.shapes", "Strzałki, grafiki i efekty") }
@@ -582,6 +585,7 @@ enum L {
         static var shadow: String { tr("timeline.shadow", "Cień") }
         static var border: String { tr("timeline.border", "Cienka ramka 1 px") }
         static var size: String { tr("timeline.size", "Rozmiar") }
+        static var wholeFilm: String { tr("timeline.wholeFilm", "Przez cały film") }
         static var lightOnly: String { tr("timeline.lightOnly", "Tylko światło (czarne znika)") }
         static var appliesLook: String { tr("timeline.appliesLook", "Kolor jak w głównym filmie") }
         static var duration: String { tr("timeline.duration", "Czas trwania") }
@@ -708,7 +712,10 @@ enum L {
 
     enum Color {
         static var wholeFilm: String { tr("color.wholeFilm", "Cały film") }
-        static var wholeFilmHint: String { tr("color.wholeFilmHint", "Filtr zmienia cały film. Samo ujęcie poprawisz po prawej, w kolorze ujęcia.") }
+        static var wholeFilmHint: String { tr("color.wholeFilmHint", "Zaznacz ujęcie na osi czasu, żeby dać filtr tylko jemu.") }
+        static var thisShot: String { tr("color.thisShot", "To ujęcie") }
+        static var shotLook: String { tr("color.shotLook", "Filtr jednego ujęcia") }
+        static var likeFilm: String { tr("color.likeFilm", "Jak w całym filmie") }
         static var title: String { tr("color.title", "Kolor") }
         static var auto: String { tr("color.auto", "Przeanalizuj kadry i zaproponuj filtr") }
         static var intensity: String { tr("color.intensity", "Siła filtra") }
@@ -850,7 +857,7 @@ enum L {
         static var applyToAll: String { tr("motion.applyToAll", "Ustaw między wszystkimi ujęciami") }
         static var optional: String { tr("motion.optional", "dynamiczne") }
         static var reframe: String { tr("motion.reframe", "Śledź mówcę w kadrze") }
-        static var reframeHint: String { tr("motion.reframeHint", "Dla poziomych nagrań w formacie 9:16.") }
+        static var reframeHint: String { tr("motion.reframeHint", "Dla poziomych nagrań w formacie 9:16. Obejmuje wszystkie takie nagrania w filmie, a własne kadry zostawia.") }
         static var reframed: String { tr("motion.reframed", "Kadr podąża za mówcą.") }
         static var noSubject: String { tr("motion.noSubject", "Nie znalazłem osoby w tym nagraniu.") }
 
@@ -932,6 +939,8 @@ enum L {
         static var onTransition: String { tr("audio.onTransition", "Przejście") }
         static var beats: String { tr("audio.beats", "Rytm muzyki") }
         static var beatMarkers: String { tr("audio.beatMarkers", "Znaczniki na uderzeniach") }
+        static var varied: String { tr("audio.varied", "Zmieniaj podobne dźwięki") }
+        static var strongBeats: String { tr("audio.strongBeats", "Tylko mocne uderzenia") }
         static var beatSnap: String { tr("audio.beatSnap", "Dopasuj cięcia do rytmu") }
         static var empty: String { tr("audio.empty", "Tu jeszcze nic nie ma. Zaimportuj własne pliki.") }
 

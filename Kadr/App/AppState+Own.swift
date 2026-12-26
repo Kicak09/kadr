@@ -29,7 +29,7 @@ extension AppState {
             try FileManager.default.copyItem(at: source, to: PackLibrary.effectURL(file, of: pack))
             for old in pack.graphics where old.name == name { try? FileManager.default.removeItem(at: PackLibrary.effectURL(old.file, of: pack)) }
             pack.graphics.removeAll { $0.name == name }
-            pack.graphics.insert(AssetPack.Graphic(id: UUID().uuidString.lowercased(), name: name, file: file, template: clip), at: 0)
+            pack.graphics.insert(AssetPack.Graphic(id: UUID().uuidString.lowercased(), name: name, file: file, isWholeFilm: clip.fillsFilm, template: clip), at: 0)
         }
     }
 

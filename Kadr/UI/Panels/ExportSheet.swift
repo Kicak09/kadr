@@ -21,14 +21,14 @@ struct ExportSheet: View {
                     }
                 }
                 if let job = state.importJob {
-                    Section(L.Jobs.importFirst) {
+                    StudioSection(L.Jobs.importFirst) {
                         ProgressView(value: job.progress ?? 0)
                         Text("\(job.title) \(job.detail)").font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                     }
                 }
                 if let message = state.message { Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(StudioTheme.danger); if message == L.Export.photosDenied { OpenSettingsButton() } } }
                 files(state.finished.filter { !older.contains($0.id) }, L.Export.ready)
-                Section(L.Export.video) {
+                StudioSection(L.Export.video) {
                     MenuRow(title: L.Export.codec, selection: $settings.codec, options: [ExportSettings.Codec.hevc, .h264] + (VideoExporter.canWriteMaster || settings.codec == .master ? [.master] : [])) { codec in
                         switch codec {
                         case .hevc: L.Export.hevc
@@ -50,7 +50,7 @@ struct ExportSheet: View {
                 }
                 files(state.finished.filter { older.contains($0.id) }, L.Export.earlier)
                 if state.projectList.count > 1 {
-                    Section(L.Export.several) {
+                    StudioSection(L.Export.several) {
                         ForEach(state.projectList.prefix(12)) { film in
                             ToggleRow(title: "\(film.name)  \(TimeFormat.ruler(film.duration))", isOn: Binding(get: { chosen.contains(film.id) }, set: { isOn in if isOn { chosen.insert(film.id) } else { chosen.remove(film.id) } }))
                         }
@@ -62,7 +62,7 @@ struct ExportSheet: View {
                         .disabled(chosen.isEmpty || state.isWorking)
                     }
                 }
-                Section(L.Export.files) {
+                StudioSection(L.Export.files) {
                     textRow(L.Export.srt, "srt")
                     textRow(L.Export.vtt, "vtt")
                     textRow(L.Export.fcpxml, "fcpxml")
@@ -93,8 +93,8 @@ struct ExportSheet: View {
 
     @ViewBuilder private func files(_ files: [FinishedFile], _ title: String) -> some View {
         if !files.isEmpty {
-            Section(title) {
-                ForEach(files) { FinishedFileRow(file: $0) }
+            StudioSection(title) {
+                ForEach(files) { FinishedFileRow(file: $0, isNew: title == L.Export.ready) }
                 let waiting = files.filter { $0.isFilm && !$0.isSaved }
                 if waiting.count > 1 {
                     Button(L.Export.saveAll(waiting.count)) { state.storeAllInPhotos() }.buttonStyle(.studio)
@@ -117,6 +117,8 @@ struct ExportSheet: View {
 /// One finished file: stays in the list until it is put away, and says whether it is in Photos.
 private struct FinishedFileRow: View {
     let file: FinishedFile
+    /// Finished while this sheet was open: saving it is the next step.
+    let isNew: Bool
     @Environment(AppState.self) private var state
     @State private var asks = false
 
@@ -131,7 +133,7 @@ private struct FinishedFileRow: View {
             HStack(spacing: 10) {
                 if file.isFilm {
                     if file.isSaved { Label(L.Export.savedToPhotos, systemImage: "checkmark.circle.fill").font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) } else {
-                        Button { Task { await state.storeInPhotos(file.id) } } label: { Label(L.Export.saveToPhotos, systemImage: "photo.badge.arrow.down") }.buttonStyle(.studioPrimary)
+                        Button { Task { await state.storeInPhotos(file.id) } } label: { Label(L.Export.saveToPhotos, systemImage: "photo.badge.arrow.down") }.buttonStyle(isNew ? .studioPrimary : .studio)
                     }
                 }
                 ShareLink(item: file.url) { Label(L.Common.share, systemImage: "square.and.arrow.up") }.buttonStyle(.studio)

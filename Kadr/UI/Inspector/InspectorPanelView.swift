@@ -196,6 +196,12 @@ private struct SelectionInspector: View {
                 ParameterSlider(title: L.Timeline.shadow, value: bind(\.overlays, overlay, \.frame.shadow), range: 0...1, neutral: 0.45, format: ParameterSlider.percent)
                 ToggleRow(title: L.Timeline.border, isOn: bind(\.overlays, overlay, \.frame.hasBorder))
             }
+            if isImage {
+                ToggleRow(title: L.Timeline.wholeFilm, isOn: Binding(get: { overlay.fillsFilm == true }, set: { isOn in
+                    let length = state.edl.duration
+                    state.edit { $0.overlays.update(overlay.id) { if isOn { ($0.start, $0.duration) = (0, length) }; $0.fillsFilm = isOn ? true : nil } }
+                }))
+            }
             ToggleRow(title: L.Timeline.lightOnly, isOn: Binding(get: { overlay.blend == .screen }, set: { isOn in state.edit { $0.overlays.update(overlay.id) { $0.blend = isOn ? .screen : nil } } }))
             ToggleRow(title: L.Timeline.appliesLook, isOn: bind(\.overlays, overlay, \.frame.appliesLook))
             if state.document.media[overlay.mediaID]?.kind == .video {

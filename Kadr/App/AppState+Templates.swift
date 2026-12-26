@@ -109,6 +109,15 @@ extension AppState {
         usedTemplate = template
         templateSource = (pack, pictures)
         isTemplateFresh = false
+        // Where somebody speaks is measured, not saved.
+        let film = document
+        Task {
+            var speech: [UUID: [TimeSpan]] = [:]
+            for item in film.media.values where item.hasAudio && item.isVoice && !item.isMissing && film.clips.contains(where: { $0.mediaID == item.id }) {
+                speech[item.id] = try? await AudioAnalyzer.shared.speech(in: AppFolders.media.appendingPathComponent(item.fileName))
+            }
+            if document.id == film.id { templateSpeech = speech }
+        }
     }
 
     /// The whole recording in its place, or as long as the template wants it.
@@ -144,6 +153,8 @@ extension AppState {
 
     private func save(_ film: ProjectDocument, as name: String, speech: [UUID: [TimeSpan]]) {
         save { pack in
+            // Films made from it before still find it.
+            let knownID = pack.templates.first { $0.name == name }?.id
             pack.templates.removeAll { $0.name == name }
             // Pictures that only older versions of the template used are not needed any more.
             let used = Set(pack.templates.flatMap { $0.graphics.map(\.graphicID) })
@@ -167,7 +178,9 @@ extension AppState {
                 pack.graphics.append(AssetPack.Graphic(id: id, name: item.title, file: file, isHidden: true))
                 known[item.id] = id
             }
-            pack.templates.insert(FilmTemplate(from: film, name: name, about: L.Templates.own, speech: speech) { known[$0.mediaID] }, at: 0)
+            var template = FilmTemplate(from: film, name: name, about: L.Templates.own, speech: speech) { known[$0.mediaID] }
+            if let knownID { template.id = knownID }
+            pack.templates.insert(template, at: 0)
         }
     }
 

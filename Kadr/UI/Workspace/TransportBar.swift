@@ -70,16 +70,26 @@ private struct ZoomTools: View {
 private struct Playback: View {
     @Environment(AppState.self) private var state
 
+    /// A tap goes to the next cut, a longer press shows the chapters and markers.
+    private func jump(_ symbol: String, _ direction: Int) -> some View {
+        Menu {
+            ForEach(state.places, id: \.id) { place in
+                Button(L.Timeline.chapterAt(place.name, TimeFormat.short(place.time))) { state.preview.seek(to: place.time) }
+            }
+        } label: { Image(systemName: symbol) } primaryAction: { state.jumpToCut(direction) }
+            .menuStyle(.button).buttonStyle(.tool)
+    }
+
     var body: some View {
         let preview = state.preview
         let rate = state.document.frameRate
         HStack(spacing: 2) {
-            Button { state.jumpToCut(-1) } label: { Image(systemName: "backward.end") }.buttonStyle(.tool).accessibilityLabel(L.Preview.previousCut)
+            jump("backward.end", -1).accessibilityLabel(L.Preview.previousCut)
             step("backward.frame", L.Preview.previousFrame, -1)
             Button { preview.togglePlayback() } label: { Image(systemName: preview.isPlaying ? "pause.fill" : "play.fill").font(StudioTheme.ui(19)).frame(width: 46) }
                 .buttonStyle(.tool).accessibilityLabel(L.Preview.play)
             step("forward.frame", L.Preview.nextFrame, 1)
-            Button { state.jumpToCut(1) } label: { Image(systemName: "forward.end") }.buttonStyle(.tool).accessibilityLabel(L.Preview.nextCut)
+            jump("forward.end", 1).accessibilityLabel(L.Preview.nextCut)
             Text(TimeFormat.timecode(preview.currentTime, frameRate: rate)).font(StudioTheme.number(17)).foregroundStyle(StudioTheme.text).padding(.leading, 8)
             // Large type needs the room for the tools.
             if StudioTheme.scaled(10) < 12 { Text(TimeFormat.timecode(preview.duration, frameRate: rate)).font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary).padding(.leading, 8) }

@@ -119,3 +119,21 @@ enum PackLibrary {
         try? CubeLUTParser.parse(SubtitleParser.decodeText(Data(contentsOf: AppFolders.luts.appendingPathComponent(name))))
     }
 }
+
+/// Colour tables of single shots. Read once, not at every change of the film.
+final class LUTCache: @unchecked Sendable {
+    static let shared = LUTCache()
+    private let lock = NSLock()
+    private var tables: [String: (date: Date?, lut: CubeLUT?)] = [:]
+
+    func table(_ name: String) -> CubeLUT? {
+        let path = AppFolders.luts.appendingPathComponent(name).path
+        let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+        lock.lock()
+        defer { lock.unlock() }
+        if let known = tables[name], known.date == date { return known.lut }
+        let lut = PackLibrary.lut(named: name)
+        tables[name] = (date, lut)
+        return lut
+    }
+}

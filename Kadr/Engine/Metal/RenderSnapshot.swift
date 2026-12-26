@@ -14,6 +14,9 @@ struct RenderSnapshot: Sendable {
         var backdropURL: URL?
         var stabilizer: StabilizedPath?
         var color: ClipColor?
+        /// Instead of the look of the film
+        var look: LookParameters?
+        var lut: CubeLUT?
         var isLog = false
 
         /// Canvas position to texture position: once for the visible area, and once with the steadied sampling.

@@ -8,7 +8,7 @@ struct TransformSection: View {
         if let track = state.selectedTransform {
             let time = state.transformTime
             let isOnKey = track.key(near: time) != nil
-            InspectorSection(title: L.Transform.title) {
+            InspectorSection(title: L.Transform.title, startsClosed: state.selection?.isShot == true) {
                 if case .clip = state.selection { ToggleRow(title: L.Transform.byFinger, isOn: Binding(get: { state.dragsShots }, set: { state.dragsShots = $0 })) }
                 if state.selection != .captions {
                     HStack(spacing: 4) {

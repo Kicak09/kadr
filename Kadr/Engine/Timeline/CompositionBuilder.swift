@@ -281,6 +281,8 @@ enum CompositionBuilder {
                 segment.cutout = live.cutout
                 segment.backdrop = live.backdrop
                 segment.color = live.color
+                segment.look = live.look?.scaled(live.lookIntensity ?? 1)
+                segment.lut = live.look?.lutFileName.flatMap { LUTCache.shared.table($0) }
                 segment.stabilizer = StabilizerCache.shared.path(for: live.stabilization)
                 segment.backdropURL = live.backdrop.pictureID.flatMap { document.media[$0] }.map { AppFolders.media.appendingPathComponent($0.fileName) }
             }

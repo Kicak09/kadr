@@ -110,6 +110,11 @@ struct HighlightsView: View {
         }
     }
 
+    /// The last words, because a short is won or lost there as well
+    private func ending(of highlight: Highlight, _ item: MediaItem) -> String {
+        item.transcript.filter { !$0.isCut && $0.start < highlight.span.end && $0.end > highlight.span.start }.suffix(6).map(\.text).joined(separator: " ")
+    }
+
     private func card(_ highlight: Highlight, _ item: MediaItem?) -> some View {
         let isSelected = selected.contains(highlight.id)
         return VStack(alignment: .leading, spacing: 6) {
@@ -123,22 +128,24 @@ struct HighlightsView: View {
                     .font(StudioTheme.ui(14, weight: .medium)).lineLimit(1...3).padding(6).writesBelow()
                     .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: 2))
             } else {
-                Text(highlight.title).font(StudioTheme.ui(14, weight: .medium)).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
+                Text(highlight.title).font(StudioTheme.ui(14, weight: .medium)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
             }
-            if isSelected, let item {
-                Menu {
-                    edge(L.Highlights.startEarlier, highlight, item, atStart: true, by: -1)
-                    edge(L.Highlights.startLater, highlight, item, atStart: true, by: 1)
-                    edge(L.Highlights.endEarlier, highlight, item, atStart: false, by: -1)
-                    edge(L.Highlights.endLater, highlight, item, atStart: false, by: 1)
-                } label: { Label(L.Highlights.edges, systemImage: "arrow.left.and.right").frame(maxWidth: .infinity) }
-                .buttonStyle(.studio)
-            }
-            Text(highlight.reasons.map(L.Highlights.reason).joined(separator: ", ")).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(2)
+            if let item { Text("… " + ending(of: highlight, item)).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).lineLimit(1).truncationMode(.head).frame(maxWidth: .infinity, alignment: .leading) }
+            Text(highlight.reasons.map(L.Highlights.reason).joined(separator: ", ")).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(1)
             Spacer(minLength: 0)
             HStack(spacing: 6) {
                 Button { if let item { state.seek(toSource: highlight.span.start, of: item.id); state.preview.play() } } label: { Image(systemName: "play.fill").frame(width: 20) }
                     .accessibilityLabel(L.Preview.play)
+                if let item {
+                    Menu {
+                        Button(L.Highlights.playEnd, systemImage: "play.fill") { state.playEnd(of: highlight.span, in: item.id) }
+                        edge(L.Highlights.startEarlier, highlight, item, atStart: true, by: -1)
+                        edge(L.Highlights.startLater, highlight, item, atStart: true, by: 1)
+                        edge(L.Highlights.endEarlier, highlight, item, atStart: false, by: -1)
+                        edge(L.Highlights.endLater, highlight, item, atStart: false, by: 1)
+                    } label: { Image(systemName: "arrow.left.and.right").frame(width: 20) }
+                    .menuStyle(.button).accessibilityLabel(L.Highlights.edges)
+                }
                 Button { if isSelected { selected.remove(highlight.id) } else { selected.insert(highlight.id) } } label: {
                     Label(L.Highlights.select, systemImage: isSelected ? "checkmark.square.fill" : "square").frame(maxWidth: .infinity)
                 }

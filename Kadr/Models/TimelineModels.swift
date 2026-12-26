@@ -231,6 +231,10 @@ struct VideoClip: Codable, Sendable, Equatable, Identifiable {
     var stabilization = Stabilization()
     /// Correction of this shot alone, below the look of the film
     var color: ClipColor?
+    /// Look of this shot instead of the look of the film
+    var look: LookParameters?
+    /// 0...1; `nil` = 1
+    var lookIntensity: Double?
     /// Which place of the film template it fills; both halves of a split shot keep it
     var templatePlace: Int?
 }

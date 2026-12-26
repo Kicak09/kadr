@@ -50,10 +50,13 @@ struct SettingsSheet: View {
 
     var body: some View {
         @Bindable var state = state
-        StudioSheet(title: L.Settings.title, done: (L.Common.done, { dismiss() })) {
+        StudioSheet(title: L.Settings.title, done: (L.Common.done, { dismiss() }), onlyCloses: true) {
             StudioForm {
-                Section(L.Project.list) {
+                StudioSection(L.Project.list) {
                     Button { state.newProject(); dismiss() } label: { Label(L.Project.new, systemImage: "plus") }.buttonStyle(.studio)
+                    if state.packs.contains(where: { !$0.templates.isEmpty }) {
+                        Button { state.page = .edit; state.openTemplates(); dismiss() } label: { Label(L.Templates.startFromTemplate, systemImage: "rectangle.stack") }.buttonStyle(.studio)
+                    }
                     ForEach(state.projectList) { project in
                         HStack(spacing: 4) {
                             Button { state.openProject(project.id); dismiss() } label: {
@@ -75,7 +78,7 @@ struct SettingsSheet: View {
                         .contextMenu { actions(project) }
                     }
                 }
-                Section(L.Project.storage) {
+                StudioSection(L.Project.storage) {
                     if !damaged.isEmpty {
                         Text(L.Project.damaged(damaged.count)).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.danger)
                         ForEach(damaged, id: \.self) { id in if !AppState.versions(of: id).isEmpty { versions(id, L.Project.olderOfDamaged) } }
@@ -102,7 +105,7 @@ struct SettingsSheet: View {
                     if ofVersions > 0 { Button(L.Project.versionsSize(Self.size(ofVersions)), role: .destructive) { asksAboutVersions = true }.buttonStyle(.studio).disabled(state.isWorking) }
                 }
                 PackSettings()
-                Section(L.Settings.transcription) {
+                StudioSection(L.Settings.transcription) {
                     MenuRow(title: L.Transcript.model, selection: $state.whisperModel, options: [WhisperModel.accurate, .turbo, .quick]) { model in
                         switch model {
                         case .accurate: L.Transcript.modelAccurate
@@ -118,11 +121,11 @@ struct SettingsSheet: View {
                     }
                     VStack(alignment: .leading) {
                         Text(L.Transcript.fillerList).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
-                        TextField(L.Transcript.fillerList, text: $fillers, axis: .vertical).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField(L.Transcript.fillerList, text: $fillers, axis: .vertical).studioField().textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                 }
                 Section { Button { state.sheet = .scan } label: { Label(L.Scan.title, systemImage: "waveform.path.ecg") }.buttonStyle(.studio) }
-                Section(L.Settings.shortcuts) { Text(L.Settings.shortcutsList).font(StudioTheme.ui(13)) }
+                StudioSection(L.Settings.shortcuts) { Text(L.Settings.shortcutsList).font(StudioTheme.ui(13)) }
                 Section { Text(L.Settings.privacy).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) }
             }
         }

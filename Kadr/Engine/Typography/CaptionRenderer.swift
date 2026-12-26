@@ -311,7 +311,8 @@ final class CaptionRenderer {
         let count = layout.words.count
         let characters = max(1, cue.words.reduce(0) { $0 + $1.text.count })
 
-        drawBacking(layout, style: style, fontSize: fontSize, in: context) { entrance(timing.local(line: $0, at: now)) * exit }
+        // The shade follows the letters, it does not announce them.
+        drawBacking(layout, style: style, fontSize: fontSize, in: context) { CubicBezierCurve.easeInOut.value(at: timing.local(line: $0, at: now) / 0.6) * exit }
         drawBoxes(layout, style: style, fontSize: fontSize, in: context) { entrance(timing.local(line: $0, at: now)) * exit }
 
         // Marker strokes lie under all letters, including those of neighbouring words.

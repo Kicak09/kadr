@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AudioTabView: View {
     @Environment(AppState.self) private var state
+    @AppStorage(AppState.strongBeatsKey) private var strongBeats = false
     /// Whose settings are open
     @State private var showsRecorder = false
     @State private var isPickingMic = false
@@ -25,6 +26,7 @@ struct AudioTabView: View {
         }
         autoSFX
         InspectorSection(title: L.Audio.beats) {
+            ToggleRow(title: L.Audio.strongBeats, isOn: $strongBeats)
             Button { state.detectBeats(snapCuts: false) } label: { Text(L.Audio.beatMarkers).frame(maxWidth: .infinity) }.buttonStyle(.studio)
             Button { state.detectBeats(snapCuts: true) } label: { Text(L.Audio.beatSnap).frame(maxWidth: .infinity) }.buttonStyle(.studio)
         }
@@ -106,6 +108,7 @@ struct AudioTabView: View {
                 soundMenu(L.Audio.onTitle, state.binding(\.sfx.titleSound))
                 soundMenu(L.Audio.onKeyword, state.binding(\.sfx.emphasisSound))
                 soundMenu(L.Audio.onTransition, state.binding(\.sfx.transitionSound))
+                ToggleRow(title: L.Audio.varied, isOn: Binding(get: { state.document.sfx.isVaried != false }, set: { isOn in state.edit { $0.sfx.isVaried = isOn ? nil : false } }))
                 ParameterSlider(title: L.Common.volume, value: state.binding(\.sfx.volume), range: 0...1, neutral: 0.25, format: ParameterSlider.percent)
             }
         }

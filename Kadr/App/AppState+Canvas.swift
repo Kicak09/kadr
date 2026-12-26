@@ -105,19 +105,21 @@ extension AppState {
                 guard var clip = document.overlays.first(where: { $0.id == id }) else { return }
                 clip.id = UUID()
                 clip.start = clip.end
+                (clip.isFromTemplate, clip.templatePlace) = (nil, nil)
                 document.overlays.append(clip)
                 copy = .overlay(clip.id)
             case .title(let id):
                 guard var title = document.titles.first(where: { $0.id == id }) else { return }
                 title.id = UUID()
                 title.start += title.duration
+                (title.isFromTemplate, title.templatePlace) = (nil, nil)
                 document.titles.append(title)
                 copy = .title(title.id)
             case .audio(let id):
                 guard var clip = document.audioClips.first(where: { $0.id == id }) else { return }
                 clip.id = UUID()
                 clip.start += clip.duration ?? 1
-                clip.isAutomatic = false
+                (clip.isAutomatic, clip.isFromTemplate, clip.templatePlace) = (false, nil, nil)
                 document.audioClips.append(clip)
                 copy = .audio(clip.id)
             case .captions: break

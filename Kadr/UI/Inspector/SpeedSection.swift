@@ -9,7 +9,7 @@ struct SpeedSection: View {
     var body: some View {
         let item = state.document.media[clip.mediaID]
         let map = clip.map
-        InspectorSection(title: L.Speed.title) {
+        InspectorSection(title: L.Speed.title, startsClosed: true) {
             SpeedSlider(rate: Binding(get: { clip.speed.rate }, set: { rate in set { $0.rate = rate } }))
             Segments(selection: Binding(get: { clip.speed.curve.isEmpty ? clip.speed.rate : 0 }, set: { rate in set { $0 = ClipSpeed(rate: rate) } }),
                      options: [0.5, 1, 1.5, 2]) { SpeedSlider.text($0) }

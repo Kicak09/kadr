@@ -23,6 +23,8 @@ enum StudioTheme {
     static let playhead = Color(hex: 0xFF4F34)
     static let cream = Color(hex: 0xF0E6D2)
     static let danger = Color(hex: 0xE5675B)
+    /// Red letters on the lighter ground of a button
+    static let dangerText = Color(hex: 0xF28C82)
 
     static let radius: CGFloat = 3
     static let spring = Animation.spring(response: 0.35, dampingFraction: 0.88)
@@ -71,7 +73,7 @@ struct StudioButtonStyle: ButtonStyle {
             .lineLimit(1)
             .padding(.horizontal, kind == .tool ? 0 : 11)
             .frame(minWidth: kind == .tool ? 38 : 0, minHeight: kind == .tool ? 44 : 36)
-            .foregroundStyle(configuration.role == .destructive ? StudioTheme.danger : foreground)
+            .foregroundStyle(configuration.role == .destructive ? StudioTheme.dangerText : foreground)
             .background(fill, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
             // A choice that stands has an edge; a button that does something has none.
             .overlay { if kind == .choice, isActive { RoundedRectangle(cornerRadius: StudioTheme.radius).strokeBorder(StudioTheme.text.opacity(0.7)) } }
@@ -334,14 +336,35 @@ struct StudioForm<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        List { Group { content }.listRowBackground(StudioTheme.bar).listRowSeparatorTint(StudioTheme.hairline) }
+        List { Group { content }.listRowInsets(EdgeInsets(top: 5, leading: 18, bottom: 5, trailing: 18)).listRowBackground(StudioTheme.bar).listRowSeparatorTint(StudioTheme.hairline) }
             .listStyle(.grouped)
+            .environment(\.defaultMinListRowHeight, 40)
             .scrollContentBackground(.hidden)
             .background(StudioTheme.panel)
             .font(StudioTheme.ui(13))
             .labelStyle(.compact)
             .tint(StudioTheme.text)
     }
+}
+
+/// Part of a sheet under the same kind of heading as in the inspector
+struct StudioSection<Content: View>: View {
+    let title: String
+    let content: Content
+
+    init(_ title: String, @ViewBuilder content: () -> Content) { (self.title, self.content) = (title, content()) }
+
+    var body: some View { Section { content } header: { StudioSectionHeader(title: title) } }
+}
+
+struct StudioSectionHeader: View {
+    let title: String
+    var body: some View { Text(title).font(StudioTheme.ui(13, weight: .semibold)).foregroundStyle(StudioTheme.text).textCase(nil) }
+}
+
+extension View {
+    /// Dark well: here something can be typed.
+    func studioField() -> some View { padding(8).background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius)) }
 }
 
 /// Menu picker over a full row.
