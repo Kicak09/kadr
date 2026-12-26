@@ -4,6 +4,12 @@ name: Build Unsigned IPA
 on:
   workflow_dispatch:
     inputs:
+      tasks:
+        description: What to run, as a JSON list
+        default: '["app", "tests", "selfcheck", "speech", "speech-all"]'
+      only:
+        description: Tests of ExportPipelineTests to run alone, with spaces between
+        default: ''
       runner:
         description: Build machine (another one when no macos-26 machine is free)
         type: choice
@@ -36,7 +42,7 @@ jobs:
       matrix:
         # selfcheck: the slowest test on its own; speech: real transcription with the real models
         # speech-all needs a fast processor, which is not always free, so the small model is tried on the other one as well
-        task: [app, tests, selfcheck, speech, speech-all]
+        task: ${{ fromJSON(inputs.tasks || '["app", "tests", "selfcheck", "speech", "speech-all"]') }}
     runs-on: ${{ matrix.task == 'speech-all' && 'macos-26' || inputs.runner || 'macos-26' }}
     timeout-minutes: 80
     steps:
@@ -66,7 +72,7 @@ jobs:
 
       - name: Tests
         if: matrix.task == 'tests' || matrix.task == 'selfcheck'
-        timeout-minutes: 60
+        timeout-minutes: ${{ inputs.only && 28 || 60 }}
         env:
           TEST_RUNNER_KADR_SCREENSHOTS: ${{ runner.temp }}/screenshots
         run: |
@@ -91,9 +97,10 @@ jobs:
               done
             done ) &
           trap 'kill %1' EXIT
-          ONLY=${{ matrix.task == 'selfcheck' && '-only-testing' || '-skip-testing' }}
+          CHOSEN=(${{ matrix.task == 'selfcheck' && '-only-testing' || '-skip-testing' }}:KadrTests/ExportPipelineTests/testSelfCheck)
+          for name in ${{ matrix.task == 'tests' && inputs.only || '' }}; do CHOSEN+=("-only-testing:KadrTests/ExportPipelineTests/$name"); done
           xcodebuild test -project Kadr.xcodeproj -scheme Kadr -destination "platform=iOS Simulator,id=$DEVICE" \
-            "$ONLY:KadrTests/ExportPipelineTests/testSelfCheck" -derivedDataPath build/DerivedData -skipMacroValidation -skipPackagePluginValidation \
+            "${CHOSEN[@]}" -derivedDataPath build/DerivedData -skipMacroValidation -skipPackagePluginValidation \
             -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee "$RUNNER_TEMP/test.log" | grep --line-buffered -E "error:|warning: .*Kadr/|Test Case.*(started|passed|failed|skipped)|^CHECK|Executed|\*\* " || {
               echo "::group::End of the log"; tail -80 "$RUNNER_TEMP/test.log"; echo "::endgroup::"; exit 1; }
@@ -118,7 +125,10 @@ jobs:
       - name: Where it stopped
         if: (failure() || cancelled()) && matrix.task != 'app'
         run: |
-          pid=$(pgrep -x Kadr | head -1); [ -z "$pid" ] || sample "$pid" 3 2>/dev/null | sed -n '/Call graph/,/Total number/p' | cut -c1-200 | head -n 120
+          pid=$(pgrep -x Kadr | head -1); [ -z "$pid" ] || sample "$pid" 3 -file "$RUNNER_TEMP/sample.txt" > /dev/null 2>&1 || true
+          # The name of every thread and the calls that say what it does
+          [ ! -f "$RUNNER_TEMP/sample.txt" ] || sed -n '/Call graph/,/Total number/p' "$RUNNER_TEMP/sample.txt" | grep -v "XCT" | grep -E "Thread_|Kadr|VT|FigA|FigV|AVF|AudioToolbox|libdispatch|_wait|semaphore|swift_task" | sed -E 's/^ *//; s/  +/ /g' | cut -c1-170 | head -n 400
+          ps -Ao pcpu,comm -r | head -12
           tail -n 60 "$RUNNER_TEMP/test.log"
 
       - name: Screenshots in the log
