@@ -504,7 +504,7 @@ def build(name: str, fonts: Path, known: dict) -> str:
                     "author": known[number]["username"], "source": f"https://freesound.org/s/{number}/"}
 
         graphics = chosen["graphics"]()
-        pack = {"id": name, "name": chosen["name"], "version": 4, "about": chosen["about"],
+        pack = {"id": name, "name": chosen["name"], "version": 5, "about": chosen["about"],
                 "looks": [{"id": n, "name": t, "look": {**v, "lutFileName": f"luts/{n}.cube", "lutMix": 1}} for n, t, _, v in chosen["looks"]],
                 "styles": [{**style, "captionStyle": {**style["captionStyle"], **({"animation": LIVELY[name, style["id"]]} if (name, style["id"]) in LIVELY else {})}} for style in chosen["styles"]], "fonts": [{"file": f"fonts/{f}.ttf", "name": n, "category": c} for f, n, c in chosen["fonts"]],
                 "titles": [{"id": t[0], "name": t[1], "text": t[2], "style": moving(t), **({"rotation": t[4]} if len(t) > 4 and t[4] else {}), **({"loop": t[5]} if len(t) > 5 and t[5] else {"loop": LOOPS[t[0]]} if t[0] in LOOPS else {}), **({"countsUp": True} if len(t) > 6 else {})} for t in [*additions(name), *chosen["titles"]]],

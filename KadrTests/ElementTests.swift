@@ -44,6 +44,23 @@ final class ElementTests: XCTestCase {
         XCTAssertEqual(cue.counting(0).words.map(\.text), ["0", "mm", "i", "0,0%"])
         XCTAssertEqual(cue.counting(1), cue)
         XCTAssertNotEqual(cue.counting(0.3), cue)
+        // Thousands with a space, as they are written in Polish
+        let large = TitleClip(text: "Koszt 10 000 zł", start: 0, style: CaptionStyle()).cue
+        XCTAssertEqual(large.counting(0).words.map(\.text), ["Koszt", "", "0", "zł"])
+        XCTAssertEqual(large.counting(1), large)
+        var last = -1
+        for step in 0...40 {
+            let words = large.counting(Double(step) / 40).words.map(\.text)
+            let value = Int(words[1] + words[2])
+            XCTAssertNotNil(value)
+            XCTAssertTrue(words[1].isEmpty || words[2].count == 3, "\(words)")
+            XCTAssertGreaterThanOrEqual(value ?? -1, last)
+            last = value ?? last
+        }
+        XCTAssertEqual(last, 10_000)
+        let hard = TitleClip(text: "1\u{A0}250 km w 2024 roku", start: 0, style: CaptionStyle()).cue
+        XCTAssertEqual(hard.counting(0).words.map(\.text), ["0", "km", "w", "0", "roku"])
+        XCTAssertTrue(hard.counting(0.9).words[0].text.hasPrefix("1\u{A0}2"))
     }
 
     func testPaletteFindsTheColoursAndKeepsThemReadable() {

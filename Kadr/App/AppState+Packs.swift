@@ -75,8 +75,7 @@ extension AppState {
         var title = TitleClip(text: template.text, start: preview.currentTime, style: template.style)
         title.transform.base.rotation = template.rotation ?? 0
         (title.loop, title.countsUp, title.motionLength) = (template.loop, template.countsUp, template.motionLength)
-        // In a narrow film the line to the point would fall straight down.
-        if document.aspect.isVertical, let leader = title.style.leader, abs(leader.x - 0.36) < 0.01 { title.style.leader?.x = 0.2 }
+        title.style.leader?.fit(document.aspect)
         edit { $0.titles.append(title) }
         selection = .title(title.id)
         showElement(startingAt: title.start, duration: title.duration)

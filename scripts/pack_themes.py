@@ -256,8 +256,8 @@ THEMES = {
             ("term", "Pojęcie", "Definicja", text("Poppins SemiBold", 0.055, BLACK, y=0.66, box=WHITE)),
         ],
         "graphics": lambda: common_marks(YELLOW, "#E8362D") + [
-            ("double_underline", "Podwójne podkreślenie", underline("#E8362D", True)), ("check", "Dobrze", strokes("#35C46A", [(70, 270), (190, 400), (440, 90)], width=62)),
-            ("cross", "Źle", strokes("#E8362D", [(90, 90), (250, 250), (415, 415)], [(415, 85), (250, 245), (85, 415)], width=62)), ("strip", "Pasek pod tekst", strip(YELLOW)),
+            ("double_underline", "Podwójne podkreślenie", underline("#E8362D", True)),
+            ("strip", "Pasek pod tekst", strip(YELLOW)),
             ("bubble", "Dymek", bubble(WHITE, BLACK)), ("corners", "Ramka na szczegół", corners(YELLOW)), ("sheet_grid", "Kartka w kratkę", sheet("grid", "#FBFAF5", "#5B7DB8")),
             ("sheet_lines", "Kartka w linie", sheet("lines", "#FFFDF3", "#5B7DB8")), ("sticky", "Żółta karteczka", sheet("plain", "#FFE66B", BLACK))] + [(f"number_{i}", f"Numer {i}", number(i, YELLOW)) for i in range(1, 6)],
         "effects": ["flash", "soft_light"],

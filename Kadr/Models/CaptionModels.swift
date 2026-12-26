@@ -72,6 +72,11 @@ struct SecondLineStyle: Codable, Sendable, Equatable {
 struct CalloutLeader: Codable, Sendable, Equatable {
     var x: Double = 0.36
     var y: Double = 0.62
+
+    /// In a narrow film the line to the point would fall straight down.
+    mutating func fit(_ aspect: AspectPreset) {
+        if aspect.isVertical, abs(x - 0.36) < 0.01 { x = 0.2 }
+    }
 }
 
 /// What stands before the points of a list
@@ -170,8 +175,26 @@ extension CaptionCue {
         let part = CubicBezierCurve.easeOut.value(at: min(max(progress, 0), 1))
         guard part < 1 else { return self }
         var cue = self
-        for index in cue.words.indices {
+        var index = 0
+        while index < cue.words.count {
+            defer { index += 1 }
             let text = cue.words[index].text
+            if let groups = thousands(from: index) {
+                // "10 000" is one number, also when its parts are two words.
+                let digits = groups.map { String(cue.words[$0.word].text[$0.range]).filter(\.isNumber) }
+                guard let value = Double(digits.joined()) else { continue }
+                var left = String(format: "%.0f", (value * part).rounded(.down))
+                for (group, whole) in zip(groups, digits).reversed() {
+                    let isFirst = group.word == groups[0].word
+                    let shown = isFirst ? left : String(left.suffix(whole.count))
+                    left = isFirst ? "" : String(left.dropLast(whole.count))
+                    let old = cue.words[group.word].text
+                    cue.words[group.word].text = old.replacingCharacters(in: group.range, with: isFirst ? Self.spaced(shown, like: String(old[group.range])) : shown)
+                    cue.words[group.word].room = old
+                }
+                index = groups[groups.count - 1].word
+                continue
+            }
             guard let range = text.range(of: #"\d+([.,]\d+)?"#, options: .regularExpression) else { continue }
             let number = String(text[range])
             let decimals = number.firstIndex(where: { $0 == "." || $0 == "," }).map { number.distance(from: $0, to: number.endIndex) - 1 } ?? 0
@@ -182,6 +205,32 @@ extension CaptionCue {
             cue.words[index].room = text
         }
         return cue
+    }
+
+    /// The parts of a number written in groups of three digits, beginning in this word
+    private func thousands(from index: Int) -> [(word: Int, range: Range<String.Index>)]? {
+        let text = words[index].text
+        guard let first = text.range(of: "(?<![\\d.,])\\d{1,3}([\u{A0}\u{202F}]\\d{3})*(?![\\d.,])", options: .regularExpression) else { return nil }
+        var groups = [(word: index, range: first)]
+        if first.upperBound == text.endIndex {
+            for next in words.indices.dropFirst(index + 1) {
+                let other = words[next].text
+                guard words[next].line == words[index].line, let range = other.range(of: #"^\d{3}(?!\d)"#, options: .regularExpression) else { break }
+                groups.append((next, range))
+                if range.upperBound != other.endIndex { break }
+            }
+        }
+        return groups.count > 1 || text[first].contains(where: \.isWhitespace) ? groups : nil
+    }
+
+    private static func spaced(_ digits: String, like pattern: String) -> String {
+        guard let space = pattern.first(where: \.isWhitespace) else { return digits }
+        var result = ""
+        for (index, digit) in digits.enumerated() {
+            if index > 0, (digits.count - index) % 3 == 0 { result.append(space) }
+            result.append(digit)
+        }
+        return result
     }
 }
 

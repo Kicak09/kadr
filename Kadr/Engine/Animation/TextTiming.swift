@@ -92,7 +92,7 @@ enum TextRules {
     /// How far a caption moves so that it does not cover a title: above it, or below when there is no room.
     /// - Parameters: rectangles as parts of the picture, y down
     static func evasion(of caption: CGRect, from titles: [CGRect], top: Double, bottom: Double) -> Double {
-        let gap = 0.012
+        let gap = 0.03
         var box = caption
         // Moving away from one title may lead onto the next one.
         for _ in 0..<3 {

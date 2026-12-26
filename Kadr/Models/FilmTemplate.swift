@@ -43,6 +43,8 @@ struct FilmTemplate: Codable, Sendable, Equatable, Identifiable {
         var x: Double?
         var y: Double?
         var scale: Double?
+        /// It stands at the edge of a title: `x` is a part of the shorter side, as the size of the letters is
+        var isBesideTitle: Bool?
     }
 
     var id: String
@@ -311,6 +313,7 @@ extension FilmTemplate {
                 guard let ready = pack.titles.first(where: { $0.id == place.titleID }) else { continue }
                 title = TitleClip(text: ready.text, start: 0, style: ready.style, loop: ready.loop, countsUp: ready.countsUp, motionLength: ready.motionLength)
                 title.transform.base.rotation = ready.rotation ?? 0
+                title.style.leader?.fit(document.aspect)
             }
             (title.id, title.isFromTemplate, title.templatePlace) = (UUID(), true, number)
             title.text = place.text ?? title.text
@@ -324,7 +327,8 @@ extension FilmTemplate {
             var clip = place.clip ?? graphic.clip(of: item.id)
             if place.clip == nil { clip.isGraphic = true }
             clip.fillsFilm = place.duration == 0 ? true : nil
-            if let x = place.x { clip.transform.base.x = x }
+            if let x = place.x { clip.transform.base.x = place.isBesideTitle == true ? x / max(1, document.aspect.ratio) : x }
+            clip.isBesideTitle = clip.isBesideTitle ?? place.isBesideTitle
             if let y = place.y { clip.transform.base.y = y }
             if let scale = place.scale { clip.frame.scale = scale }
             (clip.id, clip.mediaID, clip.isFromTemplate, clip.templatePlace) = (UUID(), item.id, true, number)

@@ -55,6 +55,7 @@ def scene(archive, pack, template, graphic, size):
     draw = ImageDraw.Draw(picture)
     item = {g["id"]: g for g in pack["graphics"]}[graphic["graphicID"]]
     scale, x, y = (graphic.get(key, item.get(key, usual)) for key, usual in (("scale", 0.4), ("x", 0), ("y", 0)))
+    if graphic.get("isBesideTitle"): x /= max(1, width / height)
     drawing = Image.open(io.BytesIO(archive.read(item["file"]))).convert("RGBA")
     if item.get("isFullscreen"):
         box = (0, 0, width, height)

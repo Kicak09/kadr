@@ -4,7 +4,8 @@ import Foundation
 extension AppState {
     /// Everything that changes the colours of the film.
     var filmColorsKey: String {
-        document.clips.isEmpty ? "" : document.clips.map(\.mediaID.uuidString).joined() + "\(document.look)-\(document.lookIntensity)"
+        let shots = document.clips.map { "\($0.mediaID)\(String(describing: $0.look))\($0.lookIntensity ?? 1)\(String(describing: $0.color))" }
+        return shots.isEmpty ? "" : shots.joined() + "\(document.look)-\(document.lookIntensity)"
     }
 
     func loadFilmColors() async {
@@ -145,9 +146,7 @@ extension AppState {
             }
         }
         if open.contains(where: { $0.element == .captions }) {
-            let cues = captionCues
-            for part in [0.1, 0.3, 0.5, 0.7, 0.9] where !lost.contains(.captions) && !cues.isEmpty {
-                let cue = cues[min(Int(Double(cues.count) * part), cues.count - 1)]
+            for cue in sampleCues where !lost.contains(.captions) {
                 guard var box = textBox(cue, document.captionStyle) else { continue }
                 // Where the caption really is while a title pushes it aside
                 let (middle, titles, aspect) = ((cue.start + cue.end) / 2, document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform) }, document.aspect)
@@ -166,6 +165,14 @@ extension AppState {
             for index in document.titles.indices where seen.contains(.title(document.titles[index].id)) { Self.protect(&document.titles[index].style, isLost: lost.contains(.title(document.titles[index].id))) }
             if seen.contains(.captions) { Self.protect(&document.captionStyle, isLost: lost.contains(.captions)) }
         }
+    }
+
+    /// One caption of every shot, so that a single bright scene is noticed; in a long film a dozen spread over it
+    private var sampleCues: [CaptionCue] {
+        var seen: Set<UUID> = []
+        let cues = captionCues.filter { cue in edl.source(at: (cue.start + cue.end) / 2).map { seen.insert($0.clipID).inserted } ?? false }
+        guard cues.count > 12 else { return cues }
+        return (0..<12).map { cues[$0 * cues.count / 12] }
     }
 
     /// Without a label or a contour that already does the work

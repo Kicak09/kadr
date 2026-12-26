@@ -334,12 +334,12 @@ MORE = {
             ("boring", "Spokojna ironia", "nudne, ale działa", text("Montserrat", 0.085, BLACK, y=0.16, weight=700, box=WHITE)), ("story", "Tytuł historii", "Dzień, w którym wszystko się zmieniło", text("Bebas Neue", 0.13, y=0.42, animation="trackingCollapse"))],
         "graphics": lambda: [("arrow_red", "Czerwona strzałka", big_arrow(RECORD)), ("arrow_yellow", "Żółta strzałka", big_arrow(YELLOW, BLACK)), ("arrow", "Strzałka rysowana", arrow(RECORD)), ("arrow_left", "Strzałka rysowana w lewo", arrow(RECORD, flip=True)), ("ring", "Czerwone kółko", ring(RECORD)), ("circle", "Zakreślenie", scribble_circle(YELLOW)),
             ("versus", "VS", versus()), ("split", "Linia przed i po", split_line(WHITE)), ("split_yellow", "Linia przed i po, żółta", split_line(YELLOW)), ("burst_red", "Pieczęć czerwona", burst(RECORD)), ("burst_yellow", "Pieczęć żółta", burst(YELLOW)), ("spotlight", "Skupienie na środku", spotlight()),
-            ("cross", "Źle", strokes(RECORD, [(90, 90), (250, 250), (415, 415)], [(415, 85), (250, 245), (85, 415)], width=62)), ("check", "Dobrze", strokes("#35C46A", [(70, 270), (190, 400), (440, 90)], width=62)), ("underline", "Podkreślenie", underline(RECORD, True)), ("strip", "Pasek pod tekst", strip(YELLOW)), ("progress", "Pasek postępu filmu", progress(None, RECORD))]
+            ("underline", "Podkreślenie", underline(RECORD, True)), ("strip", "Pasek pod tekst", strip(YELLOW)), ("progress", "Pasek postępu filmu", progress(None, RECORD))]
             + [(f"number_{i}", f"Numer {i}", number(i, RECORD)) for i in range(1, 4)],
         "effects": ["flash", "light_sweep", "smoke"],
         "templates": [
             {"id": "before_after", "name": "Przed i po", "about": "Stan na początku, praca w skrócie, efekt.", "styleID": "loud", "scenes": [("Efekt na zachętę", 3), ("Przed", 6), ("Praca 1", 5), ("Praca 2", 5), ("Praca 3", 5), ("Po", 8)],
-             "titles": [("shout", "Zobacz to!", 0, 0.1, 2.6), ("before", "Przed", 1, 0.2, 5), ("speed", "W 24 godziny", 2, 0.3, 4), ("after", "Po", 5, 0.2, 7)], "graphics": [("progress", 0, 0, 0), ("arrow_red", 5, 1, 3)]},
+             "titles": [("shout", "Zobacz to!", 0, 0.1, 2.6), ("before", "Przed", 1, 0.2, 5), ("speed", "W 24 godziny", 2, 0.3, 4), ("after", "Po", 5, 0.2, 7)], "graphics": [("progress", 0, 0, 0), ("fine_arrow", 5, 1, 3)]},
             {"id": "three", "name": "Trzy powody", "about": "Zaczepka i trzy krótkie punkty z numerami.", "aspect": "reels", "styleID": "loud", "scenes": [("Zaczepka", 4), ("Powód 1", 8), ("Powód 2", 8), ("Powód 3", 8), ("Co dalej", 5)],
              "titles": [("white_shout", "Trzy powody", 0, 0.1, 3.5), ("boring", "powód pierwszy", 1, 0.3, 4), ("boring", "powód drugi", 2, 0.3, 4), ("boring", "powód trzeci", 3, 0.3, 4), ("shout", "Spróbuj!", 4, 0.3, 4)], "graphics": [("number_1", 1, 0.2, 3, -0.4, -0.32, 0.12), ("number_2", 2, 0.2, 3, -0.4, -0.32, 0.12), ("number_3", 3, 0.2, 3, -0.4, -0.32, 0.12), ("progress", 0, 0, 0)]}],
     },
@@ -379,7 +379,7 @@ FIRST_TEMPLATES = {
     "nauka": [{"id": "lesson", "name": "Lekcja w trzech krokach", "about": "Pytanie, trzy kroki, podsumowanie.", "styleID": "explain", "scenes": [("Pytanie", 7), ("Krok 1", 0), ("Krok 2", 0), ("Krok 3", 0), ("Podsumowanie", 10)],
                "titles": [("question", "Czy to ma sens?", 0, 0.4, 5), ("step", "Krok 1", 1, 0.3, 4), ("step", "Krok 2", 2, 0.3, 4), ("step", "Krok 3", 3, 0.3, 4), ("list", "Pierwsza rzecz\nDruga rzecz\nTrzecia rzecz", 4, 0.5, 8)], "graphics": [("number_1", 1, 0.2, 3, -0.2, -0.255, 0.12), ("number_2", 2, 0.2, 3, -0.2, -0.255, 0.12), ("number_3", 3, 0.2, 3, -0.2, -0.255, 0.12)]},
               {"id": "myth", "name": "Mit i prawda", "about": "Pionowy film: co się mówi, a jak jest.", "aspect": "reels", "styleID": "label", "scenes": [("Mit", 7), ("Dlaczego nie", 0), ("Prawda", 8)],
-               "titles": [("headline", "Mit", 0, 0.2, 5), ("lime", "Prawda", 2, 0.2, 6)], "graphics": [("cross", 0, 1, 4), ("check", 2, 1, 4)]}],
+               "titles": [("headline", "Mit", 0, 0.2, 5), ("lime", "Prawda", 2, 0.2, 6)], "graphics": [("fine_cross", 0, 1, 4), ("fine_check", 2, 1, 4, 0.33, -0.225, 0.2)]}],
     "warsztat": [{"id": "build", "name": "Budowa krok po kroku", "about": "Gotowy projekt, części, etapy pracy, próba.", "styleID": "build", "scenes": [("Gotowy projekt", 5), ("Części na stole", 8), ("Etap 1", 0), ("Etap 2", 0), ("Etap 3", 0), ("Próba", 12)],
                   "titles": [("stencil", "Projekt", 0, 0.3, 4), ("part", "Części", 1, 0.5, 5), *[("part", f"Etap {i}", i + 1, 0.3, 3) for i in (1, 2, 3)], ("tilt", "Zrobione ręcznie", 5, 1, 5)], "graphics": [("gear", 0, 0.3, 4), ("number_1", 2, 0.2, 3, -0.13, 0.19, 0.1), ("number_2", 3, 0.2, 3, -0.13, 0.19, 0.1), ("number_3", 4, 0.2, 3, -0.13, 0.19, 0.1), ("stamp", 5, 5, 4)]},
                  {"id": "gear_test", "name": "Test sprzętu", "about": "Pierwsze wrażenie, wymiary, próba, ocena.", "styleID": "service", "scenes": [("Sprzęt z bliska", 6), ("Wymiary i szczegóły", 10), ("Próba w terenie", 0), ("Ocena", 12)],
@@ -447,4 +447,4 @@ def template(item: dict) -> dict:
     return {"id": item["id"], "name": item["name"], "about": item["about"], **({"aspect": item["aspect"]} if "aspect" in item else {}), "styleID": item["styleID"],
             "scenes": [{"hint": hint, "duration": seconds} for hint, seconds in item["scenes"]],
             "titles": [{"titleID": i, "text": t, "scene": s, "offset": o, "duration": d} for i, t, s, o, d in item["titles"]],
-            "graphics": [{"graphicID": i, "scene": s, "offset": o, "duration": d, **({"x": place[0], "y": place[1], "scale": place[2]} if place else {})} for i, s, o, d, *place in item["graphics"]]}
+            "graphics": [{"graphicID": i, "scene": s, "offset": o, "duration": d, **({"x": place[0], "y": place[1], "scale": place[2]} if place else {}), **({"isBesideTitle": True} if place and i.startswith("number") else {})} for i, s, o, d, *place in item["graphics"]]}

@@ -312,7 +312,7 @@ final class CaptionRenderer {
         let characters = max(1, cue.words.reduce(0) { $0 + $1.text.count })
 
         // The shade follows the letters, it does not announce them.
-        drawBacking(layout, style: style, fontSize: fontSize, in: context) { CubicBezierCurve.easeInOut.value(at: timing.local(line: $0, at: now) / 0.6) * exit }
+        drawBacking(layout, shown: shares(of: layout, style: style, time: time, cue: cue, timing: timing, moment: moment), style: style, fontSize: fontSize, in: context) { CubicBezierCurve.easeInOut.value(at: timing.local(line: $0, at: now) / 0.6) * exit }
         drawBoxes(layout, style: style, fontSize: fontSize, in: context) { entrance(timing.local(line: $0, at: now)) * exit }
 
         // Marker strokes lie under all letters, including those of neighbouring words.
@@ -414,21 +414,49 @@ final class CaptionRenderer {
         }
     }
 
+    /// How much of each word is there already, when the words come one after another
+    private func shares(of layout: Layout, style: CaptionStyle, time: Double, cue: CaptionCue, timing: TextTiming, moment: (Word) -> Double) -> [CGFloat]? {
+        switch style.animation {
+        case .popWord:
+            return layout.words.enumerated().map { index, word in
+                let lead: Double = cue.isTitle == true ? -0.06 * Double(index) : 0.03
+                return CGFloat(min(max((moment(word) - word.word.start + lead) / 0.2, 0), 1))
+            }
+        case .typewriterSoft:
+            let characters = max(1, cue.words.reduce(0) { $0 + $1.text.count })
+            let pace = max(Double(characters) / max((cue.end - cue.start) * 0.6, 0.2), 22)
+            var written = 0
+            return layout.words.enumerated().map { index, word in
+                if timing.writesLineByLine, index > 0, layout.words[index - 1].line != word.line { written = 0 }
+                let visible = (moment(word) - cue.start) * pace - Double(written)
+                written += word.word.text.count
+                return CGFloat(min(max(visible / Double(max(1, word.word.text.count)), 0), 1))
+            }
+        default: return nil
+        }
+    }
+
     /// A soft patch below lines without a label: light letters stay readable on a bright place without a hard contour.
-    private func drawBacking(_ layout: Layout, style: CaptionStyle, fontSize: CGFloat, in context: CGContext, alpha: (Int) -> Double) {
+    private func drawBacking(_ layout: Layout, shown shares: [CGFloat]?, style: CaptionStyle, fontSize: CGFloat, in context: CGContext, alpha: (Int) -> Double) {
         guard let strength = style.backing, strength > 0.01 else { return }
         context.saveGState()
         defer { context.restoreGState() }
         // Only the shadow of a shape far outside of the picture is seen: it has no edges.
         let away: CGFloat = 20000
-        for (baseline, words) in Dictionary(grouping: layout.words, by: \.baseline).sorted(by: { $0.key > $1.key }) {
-            guard let first = words.first, (first.isSecond ? style.secondLine?.boxColor : style.boxColor) == nil else { continue }
-            let (size, shown) = (first.size, alpha(first.line) * min(strength * 1.25, 1))
+        for (baseline, places) in Dictionary(grouping: layout.words.indices, by: { layout.words[$0].baseline }).sorted(by: { $0.key > $1.key }) {
+            let words = places.map { layout.words[$0] }
+            guard let first = words.first, let start = places.first, (first.isSecond ? style.secondLine?.boxColor : style.boxColor) == nil else { continue }
+            let (size, shown) = (first.size, alpha(first.line) * min(strength * 1.25, 1) * Double(shares?[start] ?? 1))
             guard shown > 0.002 else { continue }
             let ink = first.isSecond ? style.secondLine?.textColor ?? style.textColor : style.textColor
             let isLight = ink.red * 0.3 + ink.green * 0.6 + ink.blue * 0.1 > 0.45
             let left = words.map(\.x).min() ?? 0
-            let right = words.map { $0.x + $0.width }.max() ?? 0
+            var right = words.map { $0.x + $0.width }.max() ?? 0
+            if let shares {
+                // It grows with the words that are there; the others are not announced.
+                right = left
+                for place in places { right += max(0, layout.words[place].x + layout.words[place].width - right) * shares[place] }
+            }
             let patch = CGRect(x: left - size * 0.05 - away, y: baseline - size * 0.12, width: right - left + size * 0.1, height: size * 0.8)
             context.setShadow(offset: CGSize(width: away, height: 0), blur: size * 1.1, color: CGColor(gray: isLight ? 0.02 : 1, alpha: CGFloat(shown)))
             context.setFillColor(CGColor(gray: 0, alpha: 1))

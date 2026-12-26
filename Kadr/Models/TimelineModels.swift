@@ -319,6 +319,8 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var templatePlace: Int?
     /// Reserves the place of a film that has to be chosen; not in the picture until then
     var needsFilm: Bool?
+    /// Stands at the edge of a title and keeps that distance in every format
+    var isBesideTitle: Bool?
     /// Stands until the end of the film
     var fillsFilm: Bool?
     /// Correction of this insert alone

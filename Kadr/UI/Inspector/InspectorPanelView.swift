@@ -237,7 +237,11 @@ private struct SelectionInspector: View {
             ToggleRow(title: L.Timeline.titleBehind, isOn: Binding(
                 get: { title.style.animation == .behindSpeakerChapter },
                 set: { isBehind in state.edit { $0.titles.update(title.id) { $0.style.animation = isBehind ? .behindSpeakerChapter : .fadeLift } } }))
-            ToggleRow(title: L.Captions.leader, isOn: Binding(get: { title.style.leader != nil }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.style.leader = isOn ? CalloutLeader() : nil } }; state.playElement(from: title.start) }))
+            ToggleRow(title: L.Captions.leader, isOn: Binding(get: { title.style.leader != nil }, set: { isOn in state.edit { document in
+                var leader = CalloutLeader()
+                leader.fit(document.aspect)
+                document.titles.update(title.id) { $0.style.leader = isOn ? leader : nil }
+            }; state.playElement(from: title.start) }))
             if title.style.leader != nil { Text(L.Captions.leaderHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
         }
         InspectorSection(title: L.Animation.title) {

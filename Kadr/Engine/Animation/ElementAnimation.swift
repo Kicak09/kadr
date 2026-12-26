@@ -76,7 +76,7 @@ extension ElementMove {
             pose.scale *= seconds == nil ? eased : (progress >= 1.6 ? 1 : max(0, Self.bounce.value(at: progress)))
         case .grow:
             pose.opacity *= fade
-            pose.scale *= eased
+            pose.scale *= 1 - away
         case .drop:
             pose.opacity *= fade
             pose.y -= 0.28 * (seconds == nil ? away : (progress >= 1.6 ? 0 : 1 - Self.bounce.value(at: progress)))
@@ -91,8 +91,8 @@ extension ElementMove {
             pose.y += 0.24 * away
         case .spin:
             pose.opacity *= fade
-            pose.scale *= eased
-            pose.rotation -= 200 * (1 - eased)
+            pose.scale *= 1 - away
+            pose.rotation -= 200 * away
         case .drawRight, .drawLeft, .drawUp, .drawAround:
             // Entrance and exit may both draw; the one in progress decides the direction.
             guard p < 1 else { return }
