@@ -84,6 +84,7 @@ typedef struct {
     KadrUInt reveal;            // 1 = to the right, 2 = to the left, 3 = upwards, 4 = clockwise
     simd_float4 tint;           // linear colour, w = display brightness that becomes exactly this colour, 0 = off
     float drawn;                // uncovered part, 0...1
+    simd_float2 smear;          // way of the element while the shutter is open, in pixels
 } KadrOverlayUniforms;
 
 typedef struct {

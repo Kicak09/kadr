@@ -81,6 +81,10 @@ kernel void compositeOverlay(texture2d<float, access::read> base [[texture(0)]],
     }
 
     float coverage = saturate(0.5 - distance);
+    // A drawing that flies in is drawn out along its way, as a camera would see it.
+    float2 way = turn * u.smear;
+    bool isFast = dot(u.smear, u.smear) > 2.25;
+    if (isFast) { coverage = distance < length(u.smear) ? 1.0 : 0.0; }
     if (u.reveal != 0) {
         // Drawn little by little, with a soft edge.
         float2 at = local / u.rect.zw + 0.5;
@@ -92,7 +96,14 @@ kernel void compositeOverlay(texture2d<float, access::read> base [[texture(0)]],
     }
     if (coverage > 0.0) {
         float2 uv = local / u.rect.zw + 0.5;
-        float4 texel = content.sample(linearSampler, uv);
+        float4 texel = 0.0;
+        if (isFast) {
+            for (int i = 0; i < 12; i++) {
+                float2 spot = local + way * ((float(i) + 0.5) / 12.0 - 0.5);
+                texel += content.sample(linearSampler, spot / u.rect.zw + 0.5) * saturate(0.5 - roundedBox(spot, halfSize, u.cornerRadius));
+            }
+            texel /= 12.0;
+        } else { texel = content.sample(linearSampler, uv); }
         if (u.tint.w > 0.0 && texel.a > 0.001) {
             // The main tone of the drawing becomes the colour; darker parts go to black, lighter ones to white.
             float light = dot(linearToSrgb(saturate(texel.rgb / texel.a)), float3(0.30, 0.59, 0.11));
@@ -109,7 +120,7 @@ kernel void compositeOverlay(texture2d<float, access::read> base [[texture(0)]],
             color = color * (1.0 - alpha) + texel.rgb * coverage * u.opacity;
         }
         if (u.borderWidth > 0.0) {
-            float line = saturate(distance + u.borderWidth + 0.5) * coverage;
+            float line = saturate(distance + u.borderWidth + 0.5) * saturate(0.5 - distance);
             color = mix(color, float3(0.92, 0.88, 0.80), line * 0.55 * u.opacity);
         }
     }

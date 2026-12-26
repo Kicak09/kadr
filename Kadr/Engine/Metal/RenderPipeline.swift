@@ -551,6 +551,16 @@ final class RenderPipeline {
         let scaled = rect.insetBy(dx: rect.width * (1 - scale) / 2, dy: rect.height * (1 - scale) / 2)
             .offsetBy(dx: (placement.x + pose.x) * canvas.width, dy: (placement.y + pose.y) * canvas.height)
         let angle = (placement.rotation + pose.rotation) * .pi / 180
+        // Half of a frame of 1/30 s, like the streaks of the shots. An element that waits or loops stays sharp.
+        func spot(_ moment: Double) -> CGPoint {
+            let (place, step) = (clip.transform.value(at: moment - clip.start), clip.motion.pose(local: moment - clip.start, duration: clip.duration, spring: snapshot.motion.settings.spring.solver))
+            return CGPoint(x: (place.x + step.x) * canvas.width, y: (place.y + step.y) * canvas.height)
+        }
+        var smear = SIMD2<Float>.zero
+        if clip.layout == .framed, pose.reveal == .none {
+            let (before, after) = (spot(max(time - 1.0 / 120, clip.start)), spot(min(time + 1.0 / 120, clip.end)))
+            smear = SIMD2(Float(after.x - before.x), Float(after.y - before.y))
+        }
         // A cut-out figure has no rectangle to round or to throw a shadow.
         let isFramed = !isSplit && !isFullscreen && !(clip.cutout.mode == .screen || mask != nil)
         var uniforms = KadrOverlayUniforms(
@@ -559,7 +569,7 @@ final class RenderPipeline {
             shadow: isFramed ? Float(clip.frame.shadow) : 0,
             borderWidth: isFramed && clip.frame.hasBorder ? max(1, Float(min(canvas.width, canvas.height)) / 1080) : 0,
             opacity: Float(pose.opacity * placement.opacity), axis: SIMD2(Float(cos(angle)), Float(sin(angle))),
-            isScreen: clip.blend == .screen ? 1 : 0, reveal: pose.reveal.rawValue, tint: tint(of: overlay), drawn: Float(pose.drawn))
+            isScreen: clip.blend == .screen ? 1 : 0, reveal: pose.reveal.rawValue, tint: tint(of: overlay), drawn: Float(pose.drawn), smear: smear)
         encoder.setBytes(&uniforms, length: MemoryLayout<KadrOverlayUniforms>.stride, index: 0)
         let result = try makeTexture(image.width, image.height)
         dispatch(.compositeOverlay, [image, graded, result], size: result, encoder: encoder)
