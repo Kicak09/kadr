@@ -14,18 +14,20 @@ extension AppState {
     // MARK: Clipboard
 
     func copySelection() {
+        if isPicking { copyPicked(); return }
         guard let id = selectedElementID else { return }
         remember(document.elements([id]))
     }
 
     /// Frame, text and sound that stand together at the playhead
     func copyEverythingHere() {
+        if isPicking { copyPicked(); return }
         let set = document.elements(at: preview.currentTime)
         guard !set.isEmpty else { say(L.Again.nothingHere); return }
         remember(set)
     }
 
-    private func remember(_ set: ElementSet) {
+    func remember(_ set: ElementSet) {
         clipboard = set
         UserDefaults.standard.set(try? JSONEncoder().encode(set), forKey: Self.clipboardKey)
         UISelectionFeedbackGenerator().selectionChanged()

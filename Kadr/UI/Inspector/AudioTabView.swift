@@ -76,6 +76,8 @@ struct AudioTabView: View {
 
     private var narration: some View {
         InspectorSection(title: L.Audio.narration, hint: L.Audio.narrationHint) {
+            TextField(L.Prompter.placeholder, text: Binding(get: { state.document.script ?? "" }, set: { text in state.edit("script") { $0.script = text.isEmpty ? nil : text } }), axis: .vertical)
+                .lineLimit(2...8).studioField().accessibilityLabel(L.Prompter.title)
             Button { state.toggleRecording() } label: { Label(state.recorder == nil ? L.Audio.record : L.Audio.stopRecording, systemImage: state.recorder == nil ? "mic.circle" : "stop.circle").frame(maxWidth: .infinity) }
                 .buttonStyle(.studio).disabled(state.document.clips.isEmpty)
             Button { isPickingNarration = true } label: { Label(L.Audio.narrationFile, systemImage: "folder").frame(maxWidth: .infinity) }

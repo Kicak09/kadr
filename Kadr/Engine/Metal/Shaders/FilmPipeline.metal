@@ -63,12 +63,51 @@ kernel void extractGlow(texture2d<float, access::sample> input [[texture(0)]],
 
 // MARK: Grade
 
+/// Every range of colour by itself. The hue is turned around the grey axis, so grey stays grey and nothing jumps at the borders.
+static float3 singleColours(float3 c, constant float4 *ranges) {
+    float top = max(c.r, max(c.g, c.b));
+    float low = min(c.r, min(c.g, c.b));
+    float chroma = top - low;
+    if (chroma < 1e-5 || top < 1e-5) { return c; }
+    float sector = top == c.r ? (c.g - c.b) / chroma : top == c.g ? (c.b - c.r) / chroma + 2.0 : (c.r - c.g) / chroma + 4.0;
+    // In light the steps between the colours are uneven; the eye sees them as on a display.
+    float3 seen = linearToSrgb(saturate(c / max(top, 1.0)));
+    float seenTop = max(seen.r, max(seen.g, seen.b));
+    float seenChroma = seenTop - min(seen.r, min(seen.g, seen.b));
+    if (seenChroma > 1e-5) {
+        sector = seenTop == seen.r ? (seen.g - seen.b) / seenChroma : seenTop == seen.g ? (seen.b - seen.r) / seenChroma + 2.0 : (seen.r - seen.g) / seenChroma + 4.0;
+    }
+    float hue = fmod(sector * 60.0 + 360.0, 360.0);
+    // Between two middles both ranges take part.
+    float3 change = float3(0.0);
+    for (int i = 0; i < 8; i++) {
+        float from = ranges[i].x;
+        float to = i < 7 ? ranges[i + 1].x : 360.0;
+        if (hue >= from && hue < to) {
+            float t = smoothstep(0.0, 1.0, (hue - from) / (to - from));
+            change = mix(ranges[i].yzw, ranges[(i + 1) % 8].yzw, t);
+            break;
+        }
+    }
+    // Almost grey: noise must not get coloured patches.
+    float weight = smoothstep(0.04, 0.20, seenChroma / max(seenTop, 1e-4));
+    float angle = change.x * weight * M_PI_F / 180.0;
+    float3 axis = float3(0.57735);
+    float before = luminance(c);
+    c = c * cos(angle) + cross(axis, c) * sin(angle) + axis * dot(axis, c) * (1.0 - cos(angle));
+    c *= before / max(luminance(max(c, 0.0)), 1e-5);
+    float grey = luminance(c);
+    c = mix(float3(grey), c, 1.0 + change.y * weight);
+    return max(c * pow(2.0, change.z * weight * 1.2), 0.0);
+}
+
 kernel void filmGrade(texture2d<float, access::read> input [[texture(0)]],
                       texture2d<float, access::sample> bloom [[texture(1)]],
                       texture2d<float, access::sample> halation [[texture(2)]],
                       texture3d<float, access::sample> lut [[texture(3)]],
                       texture2d<float, access::write> output [[texture(4)]],
                       constant KadrLookUniforms &u [[buffer(0)]],
+                      constant float4 *hues [[buffer(1)]],
                       uint2 gid [[thread_position_in_grid]]) {
     float2 uv = (float2(gid) + 0.5) / float2(output.get_width(), output.get_height());
     float4 pixel = input.read(gid);
@@ -88,6 +127,7 @@ kernel void filmGrade(texture2d<float, access::read> input [[texture(0)]],
     c = contrastAroundGrey(c, u.contrast);
     c = splitTone(c, u.shadowWarmth, u.highlightWarmth);
     c = max(mix(float3(luminance(c)), c, u.saturation), 0.0);
+    if (u.usesHues > 0) { c = singleColours(c, hues); }
     if (u.usesWheels > 0) { c = colorWheels(c, u); }
 
     // Unused glow buffers are uninitialised, so they must not be read. Black and white keeps a neutral glow.

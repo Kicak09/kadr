@@ -69,6 +69,7 @@ typedef struct {
     simd_float3 gamma;
     simd_float3 gain;
     KadrUInt usesWheels;
+    KadrUInt usesHues;          // 1 = buffer 1 holds eight ranges of colour
     KadrUInt frameIndex;  
     float compareSplit;         // left of this x the original is shown, < 0 = off
     float aspect;

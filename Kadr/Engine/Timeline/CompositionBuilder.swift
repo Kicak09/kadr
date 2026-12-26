@@ -137,6 +137,7 @@ extension FilmSampler {
 enum CompositionBuilder {
     /// - Parameter requiresMastering: the export waits for the mastered voice; the preview uses the raw one until it is ready
     static func build(_ document: ProjectDocument, requiresMastering: Bool) async throws -> TimelineBuild {
+        let document = document.shown
         let edl = document.edl
         guard !edl.segments.isEmpty else { throw KadrError.emptyTimeline }
         let composition = AVMutableComposition()
@@ -337,6 +338,7 @@ enum CompositionBuilder {
     // MARK: Rendering description
 
     static func snapshot(_ document: ProjectDocument, build: TimelineBuild, lut: CubeLUT?, options: RenderOptions) -> RenderSnapshot {
+        let document = document.shown
         var snapshot = RenderSnapshot()
         let clips = Dictionary(document.clips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         snapshot.segments = build.segments.map { segment in

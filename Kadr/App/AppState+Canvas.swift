@@ -39,9 +39,11 @@ extension AppState {
     var canvasElements: [CanvasElement] {
         let now = preview.currentTime
         let aspect = document.aspect.ratio
+        // What is hidden or locked cannot be touched.
+        let film = document.shown
         var front: [CanvasElement] = []
         var back: [CanvasElement] = []
-        if let cue = captionCues.first(where: { now >= $0.start && now < $0.end }),
+        if let cue = captionCues.first(where: { now >= $0.start && now < $0.end }), film.captionsVisible,
            var box = textBox(cue, document.captionStyle) {
             if document.captionTransform == nil || document.captionTransform == .identity {
                 let titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform) }
@@ -49,7 +51,7 @@ extension AppState {
             }
             front.append(CanvasElement(selection: .captions, box: box, transform: document.captionTransform ?? .identity, pivot: document.captionStyle.pivot(in: document.aspect), aspect: aspect))
         }
-        for title in document.titles.reversed() where now >= title.start && now < title.start + title.duration {
+        for title in film.titles.reversed() where !isLocked(title.id) && now >= title.start && now < title.start + title.duration {
             if let card = document.card(below: title.id), let item = document.media[card.mediaID], item.width > 0, item.height > 0 {
                 // Card and words are one thing.
                 let box = Self.restingBox(card, item, document.aspect)
@@ -60,7 +62,7 @@ extension AppState {
             let element = CanvasElement(selection: .title(title.id), box: box, transform: title.transform.value(at: now - title.start), pivot: title.style.pivot(in: document.aspect), aspect: aspect)
             if title.style.animation == .behindSpeakerChapter { back.append(element) } else { front.append(element) }
         }
-        for clip in document.overlaysInOrder.reversed() where now >= clip.start && now < clip.end && clip.needsFilm != true {
+        for clip in film.overlaysInOrder.reversed() where !isLocked(clip.id) && now >= clip.start && now < clip.end && clip.needsFilm != true {
             if let effect = clip.effect {
                 // One over the whole picture is picked on the timeline.
                 guard effect.area != .whole else { continue }

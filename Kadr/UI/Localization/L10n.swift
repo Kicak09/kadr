@@ -448,6 +448,70 @@ enum L {
         static var compare: String { tr("tool.compare", "Porównaj") }
     }
 
+    enum Desk {
+        static var pickMore: String { tr("desk.pickMore", "Zaznacz też inne") }
+        static var pickSeveral: String { tr("desk.pickSeveral", "Zaznacz kilka elementów") }
+        static var pickFromHere: String { tr("desk.pickFromHere", "Zaznacz wszystko od tego miejsca") }
+        static var fromHere: String { tr("desk.fromHere", "Wszystko od kursora") }
+        static var tapToPick: String { tr("desk.tapToPick", "Dotykaj elementów na osi czasu") }
+        static func picked(_ count: Int) -> String { tr("desk.picked", "Zaznaczone: %ld", count) }
+        static func track(_ name: String) -> String { tr("desk.track", "Ścieżka: %@", name) }
+        static var mute: String { tr("desk.mute", "Wycisz ścieżkę") }
+        static var unmute: String { tr("desk.unmute", "Włącz dźwięk ścieżki") }
+        static var hide: String { tr("desk.hide", "Ukryj ścieżkę") }
+        static var show: String { tr("desk.show", "Pokaż ścieżkę") }
+        static var solo: String { tr("desk.solo", "Słychać tylko tę ścieżkę") }
+        static var lock: String { tr("desk.lock", "Zablokuj ścieżkę") }
+        static var unlock: String { tr("desk.unlock", "Odblokuj ścieżkę") }
+    }
+
+    enum Cameras {
+        static var title: String { tr("cameras.title", "Druga kamera") }
+        static var fromPhotos: String { tr("cameras.fromPhotos", "Dodaj kamerę ze Zdjęć") }
+        static var fromFiles: String { tr("cameras.fromFiles", "Dodaj kamerę z Plików") }
+        static var hint: String { tr("cameras.hint", "Dotknij, żeby od tego miejsca pokazać inną kamerę. Działa też podczas odtwarzania.") }
+        static var ready: String { tr("cameras.ready", "Kamera jest zrównana z dźwiękiem. Ustaw film w wybranym miejscu i przełącz kamerę nad osią czasu.") }
+        static var noSound: String { tr("cameras.noSound", "To ujęcie nie ma dźwięku, a kamery zrównuje się po dźwięku.") }
+        static func number(_ number: Int) -> String { tr("cameras.number", "Kamera %ld", number) }
+    }
+
+    enum Travel {
+        static var title: String { tr("travel.title", "Kopia projektu") }
+        static var save: String { tr("travel.save", "Zapisz cały projekt do pliku") }
+        static var open: String { tr("travel.open", "Otwórz projekt z pliku") }
+        static var hint: String { tr("travel.hint", "Jeden plik .kadrfilm z cięciami, napisami, nagraniami i dźwiękami. Trzymaj go w iCloud albo na dysku: otworzysz go na innym iPadzie lub po ponownej instalacji. Grafiki i czcionki z paczek działają razem z nim.") }
+        static var saving: String { tr("travel.saving", "Zapisuję projekt do pliku") }
+        static var opening: String { tr("travel.opening", "Otwieram projekt z pliku") }
+        static var notAFilm: String { tr("travel.notAFilm", "To nie jest plik projektu .kadrfilm.") }
+        static var damaged: String { tr("travel.damaged", "Ten plik jest uszkodzony albo niepełny. Skopiuj go jeszcze raz.") }
+        static func opened(_ name: String) -> String { tr("travel.opened", "Projekt „%@” jest otwarty.", name) }
+    }
+
+    enum Prompter {
+        static var title: String { tr("prompter.title", "Tekst do czytania") }
+        static var placeholder: String { tr("prompter.placeholder", "Tekst do czytania podczas nagrywania") }
+        static var slower: String { tr("prompter.slower", "Wolniej") }
+        static var faster: String { tr("prompter.faster", "Szybciej") }
+        static func pace(_ words: Int) -> String { tr("prompter.pace", "%ld słów na minutę", words) }
+    }
+
+    enum Hues {
+        static var title: String { tr("hues.title", "Pojedyncze kolory") }
+        static var hint: String { tr("hues.hint", "Zmienia tylko wybrany kolor, na przykład drewno, skórę, zieleń albo niebo. Reszta obrazu zostaje.") }
+        static var hue: String { tr("hues.hue", "Odcień") }
+        static var brightness: String { tr("hues.brightness", "Jasność") }
+        static func name(_ index: Int) -> String { [tr("hues.red", "Czerwony"), tr("hues.orange", "Pomarańczowy: skóra i drewno"), tr("hues.yellow", "Żółty"), tr("hues.green", "Zielony"), tr("hues.turquoise", "Turkusowy"), tr("hues.blue", "Niebieski"), tr("hues.violet", "Fioletowy"), tr("hues.pink", "Różowy")][min(max(index, 0), 7)] }
+    }
+
+    enum Languages {
+        static var all: [(code: String, name: String)] {
+            [("en", tr("languages.en", "Angielski")), ("de", tr("languages.de", "Niemiecki")), ("es", tr("languages.es", "Hiszpański")), ("fr", tr("languages.fr", "Francuski")), ("it", tr("languages.it", "Włoski")), ("uk", tr("languages.uk", "Ukraiński"))]
+        }
+        static var title: String { tr("languages.title", "Napisy .srt w innym języku") }
+        static var hint: String { tr("languages.hint", "Tłumaczy iPadOS, na urządzeniu. Za pierwszym razem system zapyta o pobranie języka. Przejrzyj wynik przed publikacją.") }
+        static var failed: String { tr("languages.failed", "Tłumaczenie się nie udało. Sprawdź, czy język jest pobrany w Ustawieniach iPada → Aplikacje → Przetłumacz.") }
+    }
+
     enum Effects {
         static var title: String { tr("effects.title", "Efekty na chwilę") }
         static var element: String { tr("effects.element", "Efekt") }
@@ -624,6 +688,12 @@ enum L {
     }
 
     enum Search {
+        static var cameraWords: String { tr("search.cameraWords", "multicam dwie kamery przełącz ujęcie synchronizacja") }
+        static var cameraPlace: String { tr("search.cameraPlace", "Druga kamera: przycisk Dodaj pod podglądem") }
+        static var pickWords: String { tr("search.pickWords", "zaznacz wiele kilka naraz przesuń razem grupa") }
+        static var hueWords: String { tr("search.hueWords", "hsl odcień skóra drewno zieleń niebo pojedynczy kolor") }
+        static var languageWords: String { tr("search.languageWords", "tłumaczenie angielski srt napisy język") }
+        static var travelWords: String { tr("search.travelWords", "kopia zapasowa backup przenieś projekt plik icloud") }
         static var functions: String { tr("search.functions", "Funkcje") }
         static var speedWords: String { tr("search.speedWords", "tempo szybciej wolniej zwolnione slow motion przyspiesz") }
         static var steadyWords: String { tr("search.steadyWords", "drgania trzęsie stabilizator wygładź") }
@@ -1085,6 +1155,9 @@ enum L {
             case .whipPan: tr("transition.whipPan", "Szybki obrót kamery")
             case .throughBlack: tr("transition.throughBlack", "Przez czerń")
             case .throughBlur: tr("transition.throughBlur", "Przez rozmycie")
+            case .pushLeft: tr("transition.pushLeft", "Przesunięcie w bok")
+            case .pushUp: tr("transition.pushUp", "Przesunięcie w górę")
+            case .softWipe: tr("transition.softWipe", "Miękkie odsłonięcie")
             }
         }
     }
@@ -1244,7 +1317,7 @@ enum L {
         static var title: String { tr("settings.title", "Projekty i ustawienia") }
         static var privacy: String { tr("settings.privacy", "Kadr działa w 100% na iPadzie. Sieć służy tylko do jednorazowego pobrania modelu mowy.") }
         static var shortcuts: String { tr("settings.shortcuts", "Skróty klawiszowe") }
-        static var shortcutsList: String { tr("settings.shortcutsList", "Spacja: odtwórz · S: podziel · X lub Backspace: usuń · M: znacznik · ⌘Z / ⇧⌘Z: cofnij i ponów · ← / →: klatka · ↑ / ↓: poprzednie i następne cięcie") }
+        static var shortcutsList: String { tr("settings.shortcutsList", "Spacja: odtwórz · S: podziel · X lub Backspace: usuń · M: znacznik · ⌘Z / ⇧⌘Z: cofnij i ponów · ← / →: klatka · ↑ / ↓: poprzednie i następne cięcie · ⌘A: zaznacz wszystkie elementy · Esc: zakończ zaznaczanie") }
         static var transcription: String { tr("settings.transcription", "Napisy z mowy") }
     }
 

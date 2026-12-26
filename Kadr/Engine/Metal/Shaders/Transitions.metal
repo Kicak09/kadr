@@ -1,7 +1,7 @@
 #include "ShaderFunctions.h"
 
 // Same order as TransitionKind in TimelineModels.swift.
-enum TransitionIndex : uint { cutKind = 0, filmDissolve = 1, lumaFade = 2, softFilmFlash = 3, gentleZoom = 4, whipPan = 5, throughBlack = 6, throughBlur = 7 };
+enum TransitionIndex : uint { cutKind = 0, filmDissolve = 1, lumaFade = 2, softFilmFlash = 3, gentleZoom = 4, whipPan = 5, throughBlack = 6, throughBlur = 7, pushLeft = 8, pushUp = 9, softWipe = 10 };
 
 /// All transitions mix light, not gamma-encoded values: a dissolve never dips into muddy grey.
 kernel void transitionBlend(texture2d<float, access::sample> outgoing [[texture(0)]],
@@ -26,6 +26,14 @@ kernel void transitionBlend(texture2d<float, access::sample> outgoing [[texture(
                            : incoming.sample(linearSampler, float2(x - 1.0, uv.y)).rgb;
         }
         result = sum / float(taps);
+    } else if (u.kind == pushLeft || u.kind == pushUp) {
+        // The new shot pushes the old one out; a thin shadow lies on the one that leaves.
+        float2 way = u.kind == pushLeft ? float2(p, 0.0) : float2(0.0, p);
+        float2 place = uv + way;
+        float along = u.kind == pushLeft ? place.x : place.y;
+        float2 other = u.kind == pushLeft ? float2(place.x - 1.0, place.y) : float2(place.x, place.y - 1.0);
+        result = along < 1.0 ? outgoing.sample(linearSampler, place).rgb * (1.0 - 0.35 * p * smoothstep(0.9, 1.0, along))
+                             : incoming.sample(linearSampler, other).rgb;
     } else {
         float3 a = outgoing.sample(linearSampler, uv).rgb;
         float3 b = incoming.sample(linearSampler, uv).rgb;
@@ -54,6 +62,12 @@ kernel void transitionBlend(texture2d<float, access::sample> outgoing [[texture(
                 // Down and up as the eye sees it, with a short rest in the dark.
                 float light = saturate(abs(p - 0.5) * 2.0 * 1.12 - 0.12);
                 result = (p < 0.5 ? a : b) * pow(light, 2.2);
+                break;
+            }
+            case softWipe: {
+                // A wide soft edge travels from left to right.
+                float edge = p * 1.36 - 0.18;
+                result = mix(b, a, smoothstep(edge - 0.18, edge + 0.18, uv.x));
                 break;
             }
             default:  // cut and gentleZoom and throughBlur, whose scale and blur are applied before this pass

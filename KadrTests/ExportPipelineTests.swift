@@ -149,6 +149,77 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertLessThan(ink.light, plain.light, "white disappears")
     }
 
+    /// One range of colour changes, the others and grey stay.
+    func testSingleColoursInTheFilm() async throws {
+        var document = try await Self.sampleProject()
+        let name = "colours-\(UUID().uuidString).png"
+        let colours = [UIColor(red: 0.75, green: 0.45, blue: 0.2, alpha: 1), UIColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1), UIColor(white: 0.5, alpha: 1)]
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1200)).image { context in
+            for (index, colour) in colours.enumerated() {
+                colour.setFill()
+                context.fill(CGRect(x: 0, y: index * 400, width: 1200, height: 400))
+            }
+        }
+        try XCTUnwrap(picture.pngData()).write(to: AppFolders.media.appendingPathComponent(name))
+        let item = MediaItem(kind: .image, fileName: name, title: "colours", duration: 0, width: 1200, height: 1200)
+        document.media[item.id] = item
+        document.aspect = .square
+        (document.titles, document.captionsVisible, document.look) = ([], false, .neutral)
+        var insert = OverlayClip(mediaID: item.id, start: 0, duration: 3, layout: .fullscreen)
+        insert.animation = .off
+        insert.frame.appliesLook = true
+        document.overlays = [insert]
+        func colours(_ document: ProjectDocument) async throws -> [SIMD3<Float>] {
+            let still = try await FilmSampler.still(document, lut: nil, at: 1.5, withWords: true).value
+            return try [0.17, 0.5, 0.83].map { y in
+                let cut = try XCTUnwrap(still.cropping(to: CGRect(x: 0.45 * Double(still.width), y: (y - 0.05) * Double(still.height), width: 0.1 * Double(still.width), height: 0.1 * Double(still.height))))
+                let pixels = AutoLookAnalyzer.linearPixels(of: cut)
+                let sum = pixels.reduce(SIMD3<Float>()) { $0 + SIMD3($1.x, $1.y, $1.z) }
+                return sum / Float(max(pixels.count, 1))
+            }
+        }
+        let plain = try await colours(document)
+        var hues = [HueShift](repeating: HueShift(), count: 8)
+        hues[1].saturation = -1
+        document.look.hues = hues
+        let changed = try await colours(document)
+        func spread(_ colour: SIMD3<Float>) -> Float { colour.max() - colour.min() }
+        XCTAssertLessThan(spread(changed[0]), spread(plain[0]) * 0.35, "wood loses its colour")
+        XCTAssertEqual(spread(changed[1]), spread(plain[1]), accuracy: 0.03, "blue stays")
+        XCTAssertEqual(changed[2].y, plain[2].y, accuracy: 0.02, "grey stays")
+    }
+
+    /// A second camera finds its place by the sound, and the film shows it only where it was chosen. A hidden track is not in the film.
+    func testCamerasAndTracks() async throws {
+        let state = AppState()
+        let document = try await Self.sampleProject()
+        state.edit { $0 = document; $0.overlays = []; $0.titles = [] }
+        let copy = AppFolders.media.appendingPathComponent("second-\(UUID().uuidString).mov")
+        try FileManager.default.copyItem(at: AppFolders.media.appendingPathComponent("test-clip.mov"), to: copy)
+        let main = document.clips[0].mediaID
+        var second = try await MediaImporter.inspect(copy)
+        second.camera = CameraLink(main: main, offset: 0)
+        let added = second
+        state.edit { $0.media[added.id] = added }
+        state.preview.seek(to: 1)
+        XCTAssertEqual(state.camerasHere.map(\.id), [second.id])
+        state.showCamera(second.id)
+        XCTAssertEqual(state.document.cameraShown(at: 1.5), second.id)
+        let build = try await CompositionBuilder.build(state.document, requiresMastering: false)
+        XCTAssertEqual(build.overlays.count, state.document.overlays.count)
+        state.toggleLane(.overlays)
+        let hidden = try await CompositionBuilder.build(state.document, requiresMastering: false)
+        XCTAssertTrue(hidden.overlays.isEmpty)
+        state.toggleLane(.overlays)
+        state.pickEverything()
+        XCTAssertFalse(state.picked.isEmpty)
+        state.deletePicked()
+        XCTAssertTrue(state.document.overlays.isEmpty)
+        XCTAssertFalse(state.isPicking)
+        state.undo()
+        XCTAssertFalse(state.document.overlays.isEmpty)
+    }
+
     /// One colour of a drawing changes in the film and in the lists; the other one stays.
     func testOneColourOfADrawingChangesInTheFilm() async throws {
         let format = UIGraphicsImageRendererFormat()
@@ -651,6 +722,24 @@ final class ExportPipelineTests: XCTestCase {
             state.selection = index == 0 ? nil : state.document.overlays.first.map { .overlay($0.id) }
             try await Task.sleep(for: .seconds(1.5))
             try await Self.capture(window, to: "\(folder)/\(index + 6)-\(tabs.0.rawValue).png")
+        }
+        // Several elements, a silent track and a second camera
+        if let main = state.document.clips.first?.mediaID, var second = state.document.media[main] {
+            second.id = UUID()
+            second.camera = CameraLink(main: main, offset: 0)
+            let added = second
+            state.edit { $0.media[added.id] = added; $0.script = "Dzień dobry. Dziś pokażę, jak złożyć prosty stół z trzech desek. Zaczynamy od wymiarów." }
+            state.toggleLane(.ambient)
+            (state.browserTab, state.inspectorTab, state.selection) = (.looks, .color, nil)
+            try await Task.sleep(for: .seconds(4))
+            try await Self.capture(window, to: "\(folder)/28-cameras.png")
+            state.pickEverything()
+            state.inspectorTab = .audio
+            try await Task.sleep(for: .seconds(2))
+            try await Self.capture(window, to: "\(folder)/29-several.png")
+            state.endPicking()
+            state.toggleLane(.ambient)
+            state.edit { $0.media[added.id] = nil; $0.script = nil }
         }
         // A selected clip with a speed curve and keyframes.
         if let clip = state.document.clips.first {

@@ -34,6 +34,30 @@ extension KeyedDecodingContainer {
 }
 
 /// Every colour and film parameter of the Metal pipeline. Neutral values leave the image untouched.
+/// One range of colour, changed without touching the others: wood, skin, plants, sky
+struct HueShift: Codable, Sendable, Equatable {
+    /// Red, orange, yellow, green, turquoise, blue, violet, pink: middle of each range in degrees
+    static let centers: [Double] = [0, 30, 60, 120, 180, 220, 275, 320]
+
+    /// -1...1, towards the neighbours
+    var hue = 0.0
+    var saturation = 0.0
+    var brightness = 0.0
+
+    var isNeutral: Bool { hue == 0 && saturation == 0 && brightness == 0 }
+
+    static func mixed(_ a: [HueShift]?, _ b: [HueShift]?, _ t: Double) -> [HueShift]? {
+        guard a != nil || b != nil else { return nil }
+        let none = [HueShift](repeating: HueShift(), count: centers.count)
+        func between(_ x: Double, _ y: Double) -> Double { x + (y - x) * t }
+        let pairs = zip(a ?? none, b ?? none)
+        let result: [HueShift] = pairs.map { x, y in
+            HueShift(hue: between(x.hue, y.hue), saturation: between(x.saturation, y.saturation), brightness: between(x.brightness, y.brightness))
+        }
+        return result.allSatisfy { $0.isNeutral } ? nil : result
+    }
+}
+
 struct LookParameters: Codable, Sendable, Equatable {
     /// Stops, applied in linear light as `pow(2, ev)`.
     var exposureEV: Double = 0
@@ -62,6 +86,8 @@ struct LookParameters: Codable, Sendable, Equatable {
     var shadowWheel = ColorWheel()
     var midtoneWheel = ColorWheel()
     var highlightWheel = ColorWheel()
+    /// Eight ranges of colour, each one by itself; `nil` = untouched
+    var hues: [HueShift]?
 
     static let neutral = LookParameters()
 
@@ -88,7 +114,7 @@ struct LookParameters: Codable, Sendable, Equatable {
             lutFileName: other.lutFileName ?? lutFileName, lutMix: lerp(\.lutMix),
             shadowWheel: shadowWheel.mixed(with: other.shadowWheel, t),
             midtoneWheel: midtoneWheel.mixed(with: other.midtoneWheel, t),
-            highlightWheel: highlightWheel.mixed(with: other.highlightWheel, t))
+            highlightWheel: highlightWheel.mixed(with: other.highlightWheel, t), hues: HueShift.mixed(hues, other.hues, t))
     }
 }
 

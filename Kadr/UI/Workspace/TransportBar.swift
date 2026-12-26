@@ -131,6 +131,9 @@ private struct EditTools: View {
     @State private var isPickingPhotos = false
     @State private var isPickingFiles = false
     @State private var isAddingTitle = false
+    @State private var isPickingCamera = false
+    @State private var isPickingCameraFile = false
+    @State private var camera: PhotosPickerItem?
     @State private var titleText = ""
 
     var body: some View {
@@ -145,6 +148,10 @@ private struct EditTools: View {
                     Section(L.Timeline.overlaysLong) {
                         Button(L.Common.fromPhotos, systemImage: "photo.on.rectangle") { target = .overlay; isPickingPhotos = true }
                         Button(L.Common.fromFiles, systemImage: "folder") { target = .overlay; isPickingFiles = true }
+                    }
+                    Section(L.Cameras.title) {
+                        Button(L.Cameras.fromPhotos, systemImage: "video.badge.plus") { isPickingCamera = true }
+                        Button(L.Cameras.fromFiles, systemImage: "folder") { isPickingCameraFile = true }
                     }
                     Section(L.Effects.title) {
                         Button(L.Effects.blurFilm, systemImage: "drop") { state.addEffect(.blur) }
@@ -184,6 +191,19 @@ private struct EditTools: View {
         }
         .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: isOverlay ? [.movie, .image] : [.movie], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { state.importFiles(urls, to: target) }
+        }
+        .background {
+            // A view has room for one picker of each kind.
+            Color.clear
+                .photosPicker(isPresented: $isPickingCamera, selection: $camera, matching: .videos, preferredItemEncoding: .current)
+                .fileImporter(isPresented: $isPickingCameraFile, allowedContentTypes: [.movie]) { result in
+                    if case .success(let url) = result { state.addCamera { try await MediaImporter.load(url) } }
+                }
+                .onChange(of: camera) { _, item in
+                    guard let item else { return }
+                    state.addCamera { try await MediaImporter.load(item) }
+                    camera = nil
+                }
         }
         .alert(L.Timeline.addTitle, isPresented: $isAddingTitle) {
             TextField(L.Timeline.titleText, text: $titleText)

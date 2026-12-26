@@ -350,6 +350,7 @@ final class RenderPipeline {
         uniforms.gamma = stops(push(look.midtoneWheel, color: 0.40, level: 0.70))
         uniforms.gain = stops(push(look.highlightWheel, color: 0.28, level: 0.45))
         uniforms.usesWheels = look.shadowWheel.isNeutral && look.midtoneWheel.isNeutral && look.highlightWheel.isNeutral ? 0 : 1
+        uniforms.usesHues = look.hues == nil ? 0 : 1
         uniforms.frameIndex = frameIndex
         uniforms.compareSplit = Float(split ?? -1)
         uniforms.aspect = Float(image.width) / Float(image.height)
@@ -370,6 +371,12 @@ final class RenderPipeline {
         }
         let result = try makeTexture(image.width, image.height)
         encoder.setBytes(&uniforms, length: MemoryLayout<KadrLookUniforms>.stride, index: 0)
+        // Middle of the range, then hue in degrees, saturation and brightness
+        var hues = HueShift.centers.enumerated().map { index, center -> SIMD4<Float> in
+            let shift = look.hues.flatMap { index < $0.count ? $0[index] : nil } ?? HueShift()
+            return SIMD4(Float(center), Float(shift.hue * 25), Float(shift.saturation), Float(shift.brightness))
+        }
+        encoder.setBytes(&hues, length: MemoryLayout<SIMD4<Float>>.stride * hues.count, index: 1)
         dispatch(.filmGrade, [image, bloom, halation, lut ?? identityLUT, result], size: result, encoder: encoder)
         return result
     }

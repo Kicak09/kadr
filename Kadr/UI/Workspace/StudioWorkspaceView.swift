@@ -253,6 +253,7 @@ private struct RecordingCapsule: View {
                 Button(L.Audio.stopRecording) { state.toggleRecording() }.buttonStyle(.studioPrimary)
             }
             .capsulePanel()
+            if let script = state.document.script, !script.isEmpty { PrompterView(script: script, time: max(0, state.preview.currentTime - recorder.start)) }
         }
     }
 }
@@ -288,6 +289,8 @@ private struct KeyboardShortcuts: View {
             Button("") { if state.selectedElementID == nil { state.copyEverythingHere() } else { state.copySelection() } }.keyboardShortcut("c", modifiers: .command)
             Button("") { state.paste() }.keyboardShortcut("v", modifiers: .command)
             Button("") { state.pasteLook() }.keyboardShortcut("v", modifiers: [.command, .shift])
+            Button("") { state.pickEverything() }.keyboardShortcut("a", modifiers: .command)
+            Button("") { state.endPicking() }.keyboardShortcut(.escape, modifiers: [])
             Button("") { state.addMarker() }.keyboardShortcut("m", modifiers: [])
             Button("") { state.undo() }.keyboardShortcut("z", modifiers: .command)
             Button("") { state.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])

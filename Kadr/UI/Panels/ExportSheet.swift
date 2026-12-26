@@ -67,6 +67,7 @@ struct ExportSheet: View {
                 StudioSection(L.Export.files) {
                     textRow(L.Export.srt, "srt")
                     textRow(L.Export.vtt, "vtt")
+                    TranslationRow()
                     textRow(L.Export.fcpxml, "fcpxml")
                     Text(L.Export.fcpxmlHint).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                     if state.document.titles.count > 1 {
@@ -74,6 +75,10 @@ struct ExportSheet: View {
                         Text(state.document.chapters).font(.footnote.monospacedDigit()).foregroundStyle(StudioTheme.secondary).lineLimit(8)
                         if let chapterNote { Text(chapterNote).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) }
                     }
+                }
+                StudioSection(L.Travel.title) {
+                    Button(L.Travel.save) { state.saveAsFile() }.buttonStyle(.studio).disabled(state.isWorking || state.document.clips.isEmpty)
+                    Text(L.Travel.hint).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                 }
                 Section {
                     Button(L.Export.passthrough) {

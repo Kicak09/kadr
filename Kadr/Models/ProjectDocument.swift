@@ -56,6 +56,10 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var captionStyle: CaptionStyle
     var titleStyle: CaptionStyle
     var captionsVisible = true
+    /// Tracks that are switched off or locked
+    var lanes: LaneStates?
+    /// What is read while a commentary is recorded
+    var script: String?
     /// From black and to black
     var ends: FilmEnds?
     /// The app has already looked whether its texts can be read.

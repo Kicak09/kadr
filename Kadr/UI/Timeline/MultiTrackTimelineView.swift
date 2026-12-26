@@ -50,6 +50,7 @@ struct MultiTrackTimelineView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if state.isPicking { PickBar() } else { CameraBar() }
             GeometryReader { proxy in
                 let edl = state.edl
                 let cues = state.captionCues
@@ -58,7 +59,7 @@ struct MultiTrackTimelineView: View {
                                             currentTime: lift != nil ? edl.duration / 2 : drag.flatMap { $0.bar == nil ? nil : $0.startTime + $0.scroll } ?? state.preview.currentTime,
                                             used: state.document.timelineLanes(bars, hasCaptions: !cues.isEmpty))
                 ZStack(alignment: .topLeading) {
-                    TimelineCanvas(document: state.document, edl: edl, bars: bars, cues: cues, layout: layout, selection: state.selection, cache: cache, revision: cache.revision)
+                    TimelineCanvas(document: state.document, edl: edl, bars: bars, cues: cues, layout: layout, selection: state.selection, picked: state.picked, cache: cache, revision: cache.revision)
                     TimelineGestureSurface(
                         onTap: { tap($0, layout, bars) },
                         onPan: { phase, isPencil in pan(phase, isPencil, layout, bars) },
@@ -133,8 +134,9 @@ struct MultiTrackTimelineView: View {
         switch phase {
         case .began(let point):
             guard point.x > layout.headerWidth, point.y > TimelineLayout.rulerHeight else { return }
+            if state.isPicking, bar(at: point, layout, bars) == nil { return }
             guard let bar = bars.first(where: { $0.lane == .video && layout.rect($0).contains(point) }) else { return hold(point, layout, bars) }
-            guard state.document.clips.count > 1, let index = state.document.clips.firstIndex(where: { $0.id == bar.id }) else { return }
+            guard !state.isPicking, !state.document.isLocked(bar.lane.code), state.document.clips.count > 1, let index = state.document.clips.firstIndex(where: { $0.id == bar.id }) else { return }
             state.preview.pause()
             state.selection = bar.selection
             lift = Lifted(id: bar.id, from: index, to: index, point: point)
@@ -158,7 +160,7 @@ struct MultiTrackTimelineView: View {
             lift = current
         case .ended:
             if let drag, let bar = drag.bar {
-                if drag.isHeld { popup = Popup(kind: .element, place: layout.rect(bar).intersection(CGRect(origin: .zero, size: layout.size))) }
+                if drag.isHeld, !state.isPicking { popup = Popup(kind: .element, place: layout.rect(bar).intersection(CGRect(origin: .zero, size: layout.size))) }
                 finishDrag()
             }
             if let lift, lift.to != lift.from { state.moveClip(lift.id, to: lift.to) }
@@ -180,7 +182,7 @@ struct MultiTrackTimelineView: View {
         }
         if case .clip = bar.selection { return }
         state.preview.pause()
-        state.selection = bar.selection
+        if state.isPicking { if !state.picked.contains(bar.id) { state.togglePick(bar.id) } } else { state.selection = bar.selection }
         state.isDragging = true
         var held = DragState(kind: .move(bar), startTime: state.preview.currentTime, base: state.document)
         (held.last, held.place, held.width, held.isHeld) = (point.x, point.x, layout.size.width, true)
@@ -230,6 +232,7 @@ struct MultiTrackTimelineView: View {
     }
 
     private func bars(at point: CGPoint, _ layout: TimelineLayout, _ bars: [TimelineBar]) -> [TimelineBar] {
+        let bars = bars.filter { !state.document.isLocked($0.lane.code) }
         func hits(_ height: CGFloat) -> [TimelineBar] {
             bars.filter { bar in
                 let rect = layout.rect(bar)
@@ -245,6 +248,10 @@ struct MultiTrackTimelineView: View {
         guard point.x > layout.headerWidth else { return }
         if point.y < TimelineLayout.rulerHeight {
             state.preview.seek(to: layout.time(at: point.x))
+            return
+        }
+        if state.isPicking {
+            if let bar = self.bars(at: point, layout, bars).last { state.togglePick(bar.id) }
             return
         }
         let captions = layout.row(.captions)
@@ -380,6 +387,11 @@ struct MultiTrackTimelineView: View {
     }
 
     private func dragKind(at point: CGPoint, _ layout: TimelineLayout, _ bars: [TimelineBar]) -> DragState.Kind {
+        if state.isPicking {
+            // Every chosen element takes the others along. Shots stay where they are.
+            guard let bar = self.bars(at: point, layout, bars).last(where: { state.picked.contains($0.id) && $0.lane != .video }) else { return .scrub }
+            return .move(bar)
+        }
         guard let selected = bars.first(where: { $0.selection == state.selection }) else { return .scrub }
         let rect = layout.rect(selected)
         guard point.y >= rect.minY - 6, point.y <= rect.maxY + 6 else { return .scrub }
@@ -412,6 +424,14 @@ struct MultiTrackTimelineView: View {
 
     private func move(_ bar: TimelineBar, by seconds: Double, _ drag: DragState) {
         let start = max(0, snapped(bar.start + seconds, drag))
+        if state.isPicking {
+            let ids = state.picked
+            state.edit(drag.key) { document in
+                document = drag.base
+                document.shift(ids, by: start - bar.start)
+            }
+            return
+        }
         state.edit(drag.key) { document in
             switch bar.selection {
             case .overlay(let id): document.overlays.update(id) { $0.start = start }
@@ -536,30 +556,6 @@ struct FilmStrip: View {
 
 // MARK: - Drawing
 
-private struct TimelineHeaders: View {
-    let layout: TimelineLayout
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            StudioTheme.panel.frame(width: layout.headerWidth, height: layout.size.height)
-            ForEach(layout.rows(), id: \.lane) { row in
-                let lane = row.lane
-                HStack(spacing: 6) {
-                    Text(lane.code).font(StudioTheme.number(11)).foregroundStyle(StudioTheme.text)
-                    Spacer(minLength: 0)
-                    Text(lane.title).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(1).minimumScaleFactor(0.8)
-                }
-                .padding(.horizontal, 8)
-                .frame(width: layout.headerWidth, height: row.height)
-                .background(StudioTheme.bar)
-                .offset(y: row.y)
-            }
-        }
-        .overlay(alignment: .trailing) { StudioTheme.separator.frame(width: 1) }
-        .frame(width: layout.headerWidth)
-    }
-}
-
 private struct TimelineCanvas: View {
     let document: ProjectDocument
     let edl: EditDecisionList
@@ -567,6 +563,7 @@ private struct TimelineCanvas: View {
     let cues: [CaptionCue]
     let layout: TimelineLayout
     let selection: TimelineSelection?
+    let picked: Set<UUID>
     let cache: TimelineMediaCache
     let revision: Int
 
@@ -577,6 +574,7 @@ private struct TimelineCanvas: View {
             drawVoice(context)
             drawCues(context)
             for bar in bars { draw(bar, context) }
+            drawSwitchedOff(context)
             drawCuts(context)
             drawMarkers(context)
             drawKeys(context)
@@ -612,6 +610,13 @@ private struct TimelineCanvas: View {
             let label = step < 1 ? TimeFormat.short(time) : TimeFormat.ruler(time)
             context.draw(Text(label).font(StudioTheme.number(10)).foregroundStyle(StudioTheme.secondary), at: CGPoint(x: x + 5, y: 9), anchor: .leading)
             time += step
+        }
+    }
+
+    /// Tracks that are not in the film now
+    private func drawSwitchedOff(_ context: GraphicsContext) {
+        for row in layout.rows() where document.isOff(row.lane.code) {
+            context.fill(Path(CGRect(x: layout.headerWidth, y: row.y, width: layout.size.width, height: row.height)), with: .color(StudioTheme.background.opacity(0.72)))
         }
     }
 
@@ -683,7 +688,7 @@ private struct TimelineCanvas: View {
             inner.fill(Path(CGRect(x: place.x - 5, y: rect.minY, width: size.width + 10, height: rect.height)), with: .color(colors.fill.opacity(0.9)))
         }
         inner.draw(name, at: place, anchor: .leading)
-        if bar.selection == selection { context.stroke(shape, with: .color(StudioTheme.accent), lineWidth: 2) }
+        if bar.selection == selection || picked.contains(bar.id) { context.stroke(shape, with: .color(StudioTheme.accent), lineWidth: 2) }
     }
 
     private func drawPictures(_ mediaID: UUID, map: TimeMap, start: Double, end: Double, _ rect: CGRect, _ context: GraphicsContext) {

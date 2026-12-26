@@ -1,9 +1,11 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsSheet: View {
     @Environment(AppState.self) private var state
     @Environment(\.dismiss) private var dismiss
     @State private var fillers = ""
+    @State private var isOpeningFile = false
     @State private var projectToDelete: AppState.ProjectSummary?
     @State private var modelRevision = 0
     @State private var damaged: [UUID] = []
@@ -35,6 +37,7 @@ struct SettingsSheet: View {
     @ViewBuilder private func actions(_ project: AppState.ProjectSummary) -> some View {
         Button(L.Project.duplicate, systemImage: "plus.square.on.square") { state.duplicateProject(project.id); dismiss() }
         if project.id == state.document.id, !state.document.clips.isEmpty { Button(L.Templates.save, systemImage: "rectangle.stack") { state.saveFilmTemplate(named: String(project.name.prefix(28))); dismiss() } }
+        if project.id == state.document.id, !state.document.clips.isEmpty { Button(L.Travel.save, systemImage: "square.and.arrow.up") { state.saveAsFile(); dismiss() } }
         versions(project.id, L.Project.versions)
         Button(L.Common.delete, systemImage: "trash", role: .destructive) { projectToDelete = project }
     }
@@ -57,6 +60,7 @@ struct SettingsSheet: View {
                     if state.packs.contains(where: { !$0.templates.isEmpty }) {
                         Button { state.page = .edit; state.openTemplates(); dismiss() } label: { Label(L.Templates.startFromTemplate, systemImage: "rectangle.stack") }.buttonStyle(.studio)
                     }
+                    Button { isOpeningFile = true } label: { Label(L.Travel.open, systemImage: "folder") }.buttonStyle(.studio)
                     ForEach(state.projectList) { project in
                         HStack(spacing: 4) {
                             Button { state.openProject(project.id); dismiss() } label: {
@@ -128,6 +132,9 @@ struct SettingsSheet: View {
                 StudioSection(L.Settings.shortcuts) { Text(L.Settings.shortcutsList).font(StudioTheme.ui(13)) }
                 Section { Text(L.Settings.privacy).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) }
             }
+        }
+        .fileImporter(isPresented: $isOpeningFile, allowedContentTypes: [UTType(filenameExtension: FilmArchive.fileExtension) ?? .data, .data]) { result in
+            if case .success(let url) = result { state.openFile(url); dismiss() }
         }
         .onAppear {
             state.save()

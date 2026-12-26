@@ -7,15 +7,19 @@ enum SubtitleExporter {
         let visible = cues.filter { $0.end > $0.start && !$0.words.isEmpty }
         switch format {
         case .srt:
-            return visible.enumerated().map { index, cue in
-                "\(index + 1)\n\(timestamp(cue.start, ",")) --> \(timestamp(cue.end, ","))\n\(cue.text)\n"
-            }.joined(separator: "\n")
+            return srt(visible.map { ($0.start, $0.end, $0.text) })
         case .vtt:
             return "WEBVTT\n\n" + visible.map { cue in
                 let text = cue.text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
                 return "\(timestamp(cue.start, ".")) --> \(timestamp(cue.end, "."))\n\(text)\n"
             }.joined(separator: "\n")
         }
+    }
+
+    static func srt(_ lines: [(start: Double, end: Double, text: String)]) -> String {
+        lines.enumerated().map { index, line in
+            "\(index + 1)\n\(timestamp(line.start, ",")) --> \(timestamp(line.end, ","))\n\(line.text)\n"
+        }.joined(separator: "\n")
     }
 
     static func timestamp(_ seconds: Double, _ separator: String) -> String {

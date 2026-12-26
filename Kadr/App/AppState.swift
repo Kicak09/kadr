@@ -96,6 +96,9 @@ final class AppState {
             }
         }
     }
+    /// Several elements are being chosen on the timeline.
+    var isPicking = false
+    var picked: Set<UUID> = []
     /// Only the picture, without the panels
     var isPreviewLarge = false
     /// Set while the user draws a box around an object in the preview.
@@ -480,6 +483,7 @@ final class AppState {
         var voice: VoiceSettings
         var ducking: DuckingSettings
         var ends: FilmEnds?
+        var off: Set<String>?
     }
 
     private static func structure(_ document: ProjectDocument) -> Structure {
@@ -493,7 +497,7 @@ final class AppState {
                 return item
             },
             overlays: document.overlays.map { var clip = $0; clip.layout = .framed; clip.frame = OverlayFrameStyle(); clip.transform = TransformTrack(); clip.crop = nil; clip.isMirrored = nil; clip.cutout = Cutout(); clip.color = nil; clip.tint = nil; clip.colors = nil; clip.effect = clip.effect.map { FilmEffect($0.kind) }; return clip },
-            audio: document.audioClips.map(stripped), voice: document.voice, ducking: document.ducking, ends: document.ends)
+            audio: document.audioClips.map(stripped), voice: document.voice, ducking: document.ducking, ends: document.ends, off: document.lanes?.off)
     }
 
     private static func stripped(_ clip: AudioClip) -> AudioClip {
@@ -771,6 +775,7 @@ final class AppState {
     }
 
     func deleteSelection() {
+        if isPicking { deletePicked(); return }
         guard let selection else { return }
         if selection == .captions {
             // The tapped phrase, never all captions at once.
@@ -1444,7 +1449,7 @@ final class AppState {
         finished.removeAll { $0.id == id }
     }
 
-    private func add(finished url: URL, loudness: Double? = nil) {
+    func add(finished url: URL, loudness: Double? = nil) {
         // A new film under an old name is not in Photos yet.
         let saved = (UserDefaults.standard.stringArray(forKey: "exports.saved") ?? []).filter { $0 != url.lastPathComponent }
         UserDefaults.standard.set(saved, forKey: "exports.saved")
@@ -1650,6 +1655,7 @@ final class AppState {
         canUndo = !undoStack.isEmpty
         canRedo = false
         selection = nil
+        endPicking()
         keepDailyCopy(of: project)
         transcriptMediaID = nil
         transcriptProblem = nil

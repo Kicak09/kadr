@@ -124,6 +124,8 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
     /// Long silences between two removed words that were not chosen themselves: work in front of the camera stays
     var keptSilences: [TimeSpan]?
     var externalAudio: ExternalAudioLink?
+    /// It filmed the same moment as another recording
+    var camera: CameraLink?
     var reframePath: [ReframeKey] = []
 
     /// A span of the sound that belongs to this recording, in the time of the picture.
@@ -212,7 +214,7 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
 }
 
 enum TransitionKind: String, Codable, CaseIterable, Sendable, Identifiable {
-    case cut, filmDissolve, lumaFade, softFilmFlash, gentleZoom, whipPan, throughBlack, throughBlur
+    case cut, filmDissolve, lumaFade, softFilmFlash, gentleZoom, whipPan, throughBlack, throughBlur, pushLeft, pushUp, softWipe
     var id: String { rawValue }
     var shaderIndex: UInt32 { UInt32(Self.allCases.firstIndex(of: self) ?? 0) }
 }
@@ -338,6 +340,8 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var level: Int?
     /// The form with dark lines, for a bright film
     var isInk: Bool?
+    /// The picture of a second camera, put there by switching cameras
+    var isAngle: Bool?
     /// A drawing from a pack, not a photo or film of the user
     var isGraphic: Bool? = false
     /// Placed by a film template; the next one replaces it.

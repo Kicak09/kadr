@@ -33,7 +33,10 @@ struct ElementActions: View {
                 let alike = state.document.alike(id).count
                 if alike > 0 { button(L.Again.toAlike(alike), "paintbrush.pointed") { state.giveLookToAlike() } }
             }
-            if done != nil { button(L.Tool.delete, "trash") { state.deleteSelection() } }
+            if done != nil {
+                button(L.Desk.pickMore, "checklist") { state.beginPicking() }
+                button(L.Tool.delete, "trash") { state.deleteSelection() }
+            }
         }
         .buttonStyle(.studio)
     }
@@ -55,6 +58,8 @@ struct PlaceActions: View {
                 if !state.pastePlaces.isEmpty { button(L.Again.atMarkers(state.pastePlaces.count), "bookmark") { state.pasteAtMarkers() } }
             }
             button(L.Again.everythingHere, "square.on.square.dashed") { state.copyEverythingHere() }
+            button(L.Desk.pickSeveral, "checklist") { state.beginPicking() }
+            button(L.Desk.pickFromHere, "arrow.right.to.line") { state.pickFromHere() }
             button(L.Timeline.marker, "bookmark") { state.addMarker() }
         }
         .buttonStyle(.studio)

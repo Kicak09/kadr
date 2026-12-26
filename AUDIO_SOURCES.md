@@ -179,6 +179,54 @@ Pobrał je i przygotował `scripts/fetch_cc0_audio.py` (wybór fragmentu, wyrów
 | Poranna bryza | noel.wav | [lofi_morning_breeze](https://freesound.org/people/noel.wav/sounds/678119/) |
 | Falująca gitara | smallclone | [lofi_wavy_acoustic](https://freesound.org/people/smallclone/sounds/699651/) |
 | Gitara neo soul | Billyguiro | [lofi_neo_soul_guitar](https://freesound.org/people/Billyguiro/sounds/717363/) |
+| Spokojne akordy | kvgarlic | [serene_guitar](https://freesound.org/people/kvgarlic/sounds/209334/) |
+| Prosta gitara | uEffects | [simple_guitar](https://freesound.org/people/uEffects/sounds/322078/) |
+| Cicha gitara nylonowa | brylie | [nylon_quiet](https://freesound.org/people/brylie/sounds/437387/) |
+| Pochmurne popołudnie | Elmatute | [cloudy_guitar](https://freesound.org/people/Elmatute/sounds/652034/) |
+| Gitara nad wodą | AndreyPsyche | [water_guitar](https://freesound.org/people/AndreyPsyche/sounds/555722/) |
+| Gitara na polu | Destructo20 | [field_guitar](https://freesound.org/people/Destructo20/sounds/759862/) |
+| Po południu | mochadaddy | [after_afternoon](https://freesound.org/people/mochadaddy/sounds/718119/) |
+| Lekka gitara i syntezator | smallclone | [airy_guitar](https://freesound.org/people/smallclone/sounds/844527/) |
+| Riff pod rozmowę | smallclone | [podcast_guitar](https://freesound.org/people/smallclone/sounds/699650/) |
+| Gitara przy ognisku | ImmergoMedia | [campfire_guitar](https://freesound.org/people/ImmergoMedia/sounds/699371/) |
+| Hiszpańska gitara | NearTheAtmoshphere | [spanish_guitar](https://freesound.org/people/NearTheAtmoshphere/sounds/449846/) |
+| Dmuchawce | intandelion | [dandelions](https://freesound.org/people/intandelion/sounds/849741/) |
+| Pogodna gitara country | BaDoink | [country_bliss](https://freesound.org/people/BaDoink/sounds/544916/) |
+| Radosna gitara | edtijo | [happy_guitar](https://freesound.org/people/edtijo/sounds/207558/) |
+| Samotna planeta | Antenalosmusic | [lonely_planet](https://freesound.org/people/Antenalosmusic/sounds/714933/) |
+| Domowa gitara | Destructo20 | [indie_guitar](https://freesound.org/people/Destructo20/sounds/656016/) |
+| Gitara pełna emocji | smallclone | [emotional_guitar](https://freesound.org/people/smallclone/sounds/844528/) |
+| Mandolina na ganku | Jackie-makes-noiz | [porch_mandolin](https://freesound.org/people/Jackie-makes-noiz/sounds/545744/) |
+| Domek na wsi | lindseysewell | [cottage](https://freesound.org/people/lindseysewell/sounds/512929/) |
+| Akordy na ukulele | el_boss | [ukulele_chords](https://freesound.org/people/el_boss/sounds/643566/) |
+| Improwizacja | betabeats. | [piano_improvisation](https://freesound.org/people/betabeats./sounds/704877/) |
+| Pianino w pogłosie | beatsbrah | [reverb_piano](https://freesound.org/people/beatsbrah/sounds/818362/) |
+| Czas na myślenie | LogicMoon | [time_to_think](https://freesound.org/people/LogicMoon/sounds/617295/) |
+| Pianino i deszcz | szegvari | [cottage_piano](https://freesound.org/people/szegvari/sounds/583528/) |
+| Ciche pianino pod prezentację | Bertsz | [quiet_company](https://freesound.org/people/Bertsz/sounds/524308/) |
+| Rytmiczne pianino | zPianodude | [upbeat_piano](https://freesound.org/people/zPianodude/sounds/712610/) |
+| Nowy początek | Bigvegie | [new_growth](https://freesound.org/people/Bigvegie/sounds/572449/) |
+| Późna wiosna | Serkor09 | [late_spring](https://freesound.org/people/Serkor09/sounds/654840/) |
+| Smutne akordy | michael_grinnell | [sad_chords](https://freesound.org/people/michael_grinnell/sounds/530977/) |
+| Jazzowe pianino w dworku | Hakren | [mansion_piano](https://freesound.org/people/Hakren/sounds/414557/) |
+| Wibrafon | Bigvegie | [sweet_vibes](https://freesound.org/people/Bigvegie/sounds/574524/) |
+| Spokojny blues | ironreaper1832 | [relaxing_blues](https://freesound.org/people/ironreaper1832/sounds/710963/) |
+| Powolne kroki | Drumartist | [smooth_steps](https://freesound.org/people/Drumartist/sounds/512674/) |
+| Soul z lat 70. | BaDoink | [soul_loop](https://freesound.org/people/BaDoink/sounds/532828/) |
+| Wzór | SondreDrakensson | [pattern](https://freesound.org/people/SondreDrakensson/sounds/529291/) |
+| Czy roboty się nudzą | SondreDrakensson | [robots](https://freesound.org/people/SondreDrakensson/sounds/530217/) |
+| Bez pośpiechu, bez perkusji | SondreDrakensson | [unpretentious](https://freesound.org/people/SondreDrakensson/sounds/529381/) |
+| Miękkie dźwięki syntezatora | deadrobotmusic | [pluck_loop](https://freesound.org/people/deadrobotmusic/sounds/838527/) |
+| Poranek bez perkusji | SondreDrakensson | [heaven_soft](https://freesound.org/people/SondreDrakensson/sounds/529601/) |
+| Lekkie arpeggio | BuytheField | [space_arp](https://freesound.org/people/BuytheField/sounds/473996/) |
+| Gitara z echem i pianino | JapanYoshiTheGamer | [echo_guitar](https://freesound.org/people/JapanYoshiTheGamer/sounds/713517/) |
+| Lekko i pogodnie | katarina.bubalo | [light_pitch](https://freesound.org/people/katarina.bubalo/sounds/760784/) |
+| Powrót do domu | habibieamrullah | [coming_home](https://freesound.org/people/habibieamrullah/sounds/740655/) |
+| Jesień | Serkor09 | [autumn_strings](https://freesound.org/people/Serkor09/sounds/700349/) |
+| Pizzicato | younoise | [pizzicato](https://freesound.org/people/younoise/sounds/686391/) |
+| Melancholijne skrzypce | Ixwolf | [melancholy_strings](https://freesound.org/people/Ixwolf/sounds/547076/) |
+| Konstelacja | younoise | [constellation](https://freesound.org/people/younoise/sounds/540625/) |
+| Podróż w kosmos | Antenalosmusic | [space_travel](https://freesound.org/people/Antenalosmusic/sounds/712797/) |
 | Miękki whoosh | Sclolex | [soft_whoosh](https://freesound.org/people/Sclolex/sounds/179779/) |
 | Powietrzny whoosh | xkeril | [air_whoosh](https://freesound.org/people/xkeril/sounds/701104/) |
 | Przesunięcie | mrickey13 | [swipe](https://freesound.org/people/mrickey13/sounds/515625/) |

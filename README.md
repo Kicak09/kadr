@@ -47,12 +47,20 @@ Na Macu: `brew install xcodegen && xcodegen generate && open Kadr.xcodeproj`.
 - **Dźwięk → Lektor**: nagrywa komentarz mikrofonem, gdy film gra bez dźwięku, albo dodaje gotowy plik.
 - **Tekst → Nakładka**: wskaż pierwsze i ostatnie słowo, a wybrane zdjęcie lub film pokaże się dokładnie nad nimi.
 - **Zaznaczone ujęcie lub nakładka**: inny fragment tego samego nagrania, zamiana, krawędzie co do klatki, osobna korekta koloru.
+- **Kilka elementów naraz**: przytrzymaj element albo puste miejsce na osi czasu i wybierz zaznaczanie. Przesuwasz, kopiujesz i usuwasz wszystko razem.
+- **Ścieżki**: dotknij nazwy ścieżki, żeby ją wyciszyć, ukryć, zablokować albo słyszeć tylko ją.
+- **Druga kamera**: Kadr zrównuje nagrania po dźwięku, a kamerę przełączasz nad osią czasu, także podczas odtwarzania.
+- **Efekty na chwilę**: rozmycie filmu pod napisem, zakrycie twarzy, lupa, przyciemnienie, stopklatka, początek i koniec z czerni.
+- **Pojedyncze kolory**: zmiana samego drewna, skóry, zieleni albo nieba.
+- **Tekst do czytania** podczas nagrywania lektora.
+- **Napisy `.srt` w innym języku** (iPadOS 18, tłumaczenie na urządzeniu).
+- **Kopia projektu**: cały film w jednym pliku `.kadrfilm`, na przykład do iCloud.
 - **Pasek całego filmu** pod osią czasu: przeskakuje w dowolne miejsce długiego nagrania.
 - **Apple Log**: Kadr sam zamienia go na zwykłe kolory.
 - **Wersje z poprzednich dni**: przytrzymaj projekt na liście. Kadr trzyma siedem ostatnich dni pracy.
 - **Dźwięk → Izolacja głosu**: oddziela mowę od ulicy, wentylatora i pogłosu.
 
-W aplikacji jest 39 krótkich efektów dźwiękowych: przejścia, uderzenia, narastania i dźwięki interfejsu.
+W aplikacji jest 60 krótkich efektów dźwiękowych: przejścia, uderzenia, narastania i dźwięki interfejsu.
 
 Skróty: Spacja odtwarza, `S` dzieli, `X` lub Backspace usuwa, `M` stawia znacznik, `⌘Z` / `⇧⌘Z` cofa i ponawia.
 Na osi czasu palec przewija 1:1, a Apple Pencil cztery razy wolniej, klatka po klatce.

@@ -4,6 +4,7 @@ import Foundation
 extension AppState {
     /// Files opened from Safari, Files or AirDrop.
     func open(_ url: URL) {
+        if url.pathExtension.lowercased() == FilmArchive.fileExtension { openFile(url); return }
         if url.pathExtension.lowercased() == AssetPack.fileExtension { importPacks([url]) } else { importRecipe(url) }
     }
 
