@@ -147,8 +147,11 @@ extension AppState {
             let cues = captionCues
             for part in [0.1, 0.3, 0.5, 0.7, 0.9] where !lost.contains(.captions) && !cues.isEmpty {
                 let cue = cues[min(Int(Double(cues.count) * part), cues.count - 1)]
-                guard let box = textBox(cue, document.captionStyle) else { continue }
-                let pixels = await filmPixels(at: (cue.start + cue.end) / 2, under: box)
+                guard var box = textBox(cue, document.captionStyle) else { continue }
+                // Where the caption really is while a title pushes it aside
+                let (middle, titles, aspect) = ((cue.start + cue.end) / 2, document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform) }, document.aspect)
+                if document.captionTransform ?? .identity == .identity { box.origin.y += CGFloat(CaptionRenderer.measuring.evasion(of: cue, style: document.captionStyle, titles: titles, at: middle, canvasWidth: aspect.canvasWidth, canvasHeight: aspect.canvasHeight, aspect: aspect)) }
+                let pixels = await filmPixels(at: middle, under: box)
                 guard !Task.isCancelled else { return }
                 let colors = [document.captionStyle.textColor] + (document.captionStyle.animation.decoratesWord ? Self.brightAccent(document.captionStyle) : [])
                 if colors.contains(where: { FilmPalette.isLost($0, on: pixels) }) { lost.insert(.captions) }

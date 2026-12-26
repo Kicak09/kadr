@@ -422,14 +422,14 @@ final class CaptionRenderer {
         let away: CGFloat = 20000
         for (baseline, words) in Dictionary(grouping: layout.words, by: \.baseline).sorted(by: { $0.key > $1.key }) {
             guard let first = words.first, (first.isSecond ? style.secondLine?.boxColor : style.boxColor) == nil else { continue }
-            let (size, shown) = (first.size, alpha(first.line) * min(strength, 1))
+            let (size, shown) = (first.size, alpha(first.line) * min(strength * 1.25, 1))
             guard shown > 0.002 else { continue }
             let ink = first.isSecond ? style.secondLine?.textColor ?? style.textColor : style.textColor
             let isLight = ink.red * 0.3 + ink.green * 0.6 + ink.blue * 0.1 > 0.45
             let left = words.map(\.x).min() ?? 0
             let right = words.map { $0.x + $0.width }.max() ?? 0
-            let patch = CGRect(x: left - size * 0.12 - away, y: baseline - size * 0.24, width: right - left + size * 0.24, height: size * 1.02)
-            context.setShadow(offset: CGSize(width: away, height: 0), blur: size * 0.75, color: CGColor(gray: isLight ? 0.02 : 1, alpha: CGFloat(shown)))
+            let patch = CGRect(x: left - size * 0.05 - away, y: baseline - size * 0.12, width: right - left + size * 0.1, height: size * 0.8)
+            context.setShadow(offset: CGSize(width: away, height: 0), blur: size * 1.1, color: CGColor(gray: isLight ? 0.02 : 1, alpha: CGFloat(shown)))
             context.setFillColor(CGColor(gray: 0, alpha: 1))
             context.addPath(CGPath(roundedRect: patch, cornerWidth: size * 0.3, cornerHeight: size * 0.3, transform: nil))
             context.fillPath()
@@ -544,7 +544,7 @@ final class CaptionRenderer {
         if glow > 0.05 {
             context.setShadow(offset: .zero, blur: fontSize * 0.30, color: cgColor(style.accentColor, 0.45 * glow))
         } else {
-            context.setShadow(offset: CGSize(width: 0, height: -fontSize * 0.03), blur: fontSize * 0.22, color: CGColor(gray: 0, alpha: CGFloat(style.shadowOpacity)))
+            context.setShadow(offset: CGSize(width: 0, height: -fontSize * 0.03), blur: fontSize * 0.22, color: CGColor(gray: 0, alpha: CGFloat(max(style.shadowOpacity, FilmPalette.luminance(color) > 0.3 ? min((style.backing ?? 0) * 1.3, 0.9) : 0))))
         }
         let text = NSAttributedString(string: word.word.text, attributes: attributes(word.font, tracking, cgColor(color)))
         drawContour(text, at: CGPoint(x: word.x, y: word.baseline), style: style, in: context)

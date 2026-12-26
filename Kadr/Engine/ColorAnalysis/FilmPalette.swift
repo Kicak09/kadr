@@ -63,7 +63,7 @@ enum FilmPalette {
         guard pixels.count >= 8 else { return false }
         let levels = pixels.map { Double($0.x) * 0.2126 + Double($0.y) * 0.7152 + Double($0.z) * 0.0722 }.sorted()
         let own = luminance(text)
-        return min(contrast(own, levels[levels.count * 85 / 100]), contrast(own, levels[levels.count * 15 / 100])) < 2.6
+        return min(contrast(own, levels[levels.count * 92 / 100]), contrast(own, levels[levels.count * 8 / 100])) < 2.6
     }
 
     /// Black or white, whichever can be read on the colour.
