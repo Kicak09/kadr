@@ -28,8 +28,9 @@ extension AppState {
     private func filmPixels(at time: Double, under area: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) async -> [SIMD3<Float>] {
         guard let position = edl.source(at: time), let item = document.media[position.mediaID],
               let picture = try? await FrameGrabber.picture(of: item, at: position.time, maximumSize: 240) else { return [] }
-        let look = document.look.scaled(document.lookIntensity)
-        let color = document.clips.first { $0.id == position.clipID }?.color
+        let shot = document.clips.first { $0.id == position.clipID }
+        let look = shot?.look?.scaled(shot?.lookIntensity ?? 1) ?? document.look.scaled(document.lookIntensity)
+        let color = shot?.color
         // The grabbed picture is already in ordinary colours, a log recording too.
         // In the shape of the film, so a place in the frame is a place in this picture.
         let height = Int((144 / document.aspect.ratio / 2).rounded()) * 2
