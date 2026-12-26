@@ -727,8 +727,9 @@ extension ProjectDocument {
         // One recording cut into many pieces is still one picture. Pieces with something of their own belong together when they have the same.
         var groups: [String: UUID] = [:]
         var owners: [UUID: UUID] = [:]
-        for clip in clips where clip.look != nil || clip.color != nil || clip.crop != nil || clip.backdrop != Backdrop() || clip.cutout != Cutout() || clip.transform != TransformTrack() {
-            let place = "\(clip.mediaID)\(String(describing: clip.crop))\(clip.transform)\(clip.backdrop)\(clip.cutout)"
+        for clip in clips where clip.look != nil || clip.color != nil || clip.crop != nil || clip.backdrop != Backdrop() || clip.cutout != Cutout() || clip.transform != TransformTrack() || clip.fitsWholeFrame || clip.isMirrored == true {
+            let shape = "\(clip.fitsWholeFrame)\(clip.isMirrored == true)"
+            let place = shape + "\(clip.mediaID)\(String(describing: clip.crop))\(clip.transform)\(clip.backdrop)\(clip.cutout)"
             let colour = "\(String(describing: clip.look))\(String(describing: clip.lookIntensity))\(String(describing: clip.color))"
             let group = groups[place + colour] ?? clip.id
             groups[place + colour] = group

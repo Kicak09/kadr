@@ -25,9 +25,9 @@ extension AppState {
         let film = document
         let places = Self.textPlaces(film)
         // Another style and back: the answer is known, only the patch went away with the style.
-        let bare = Set(places.filter { checkedTexts[$0.element]?.state == $0.state && checkedTexts[$0.element]?.isLost == true && Self.backing(of: $0.element, in: film) == nil }.map(\.element))
+        let bare = Set(places.filter { !isOpen($0.element, $0.state, in: film) && checkedTexts[$0.element]?.isLost == true && Self.backing(of: $0.element, in: film) == nil }.map(\.element))
         if !bare.isEmpty { amend { Verdict(seen: bare, lost: bare, tries: film.shadeTries ?? []).apply(to: &$0) } }
-        let open = places.filter { checkedTexts[$0.element]?.state != $0.state }
+        let open = places.filter { isOpen($0.element, $0.state, in: film) }
         guard !open.isEmpty else { return }
         // Looking at dozens of moments would make a running film stutter.
         let verdict = await Self.examine(film, lut?.value, Set(open.map(\.element))) { [weak self] in
@@ -40,7 +40,13 @@ extension AppState {
     }
 
     /// Texts that changed since somebody looked at them. A film saved now is looked at again when it is opened or exported.
-    var hasOpenTexts: Bool { Self.textPlaces(document).contains { checkedTexts[$0.element]?.state != $0.state } }
+    var hasOpenTexts: Bool { Self.textPlaces(document).contains { isOpen($0.element, $0.state, in: document) } }
+
+    private func isOpen(_ element: TimelineSelection, _ state: Int, in film: ProjectDocument) -> Bool {
+        guard let known = checkedTexts[element], known.state == state else { return true }
+        // A shade without its tries would lie below every caption.
+        return element == .captions && known.isLost && film.shadeTries == nil
+    }
 
     struct CheckedText {
         var state: Int
@@ -148,12 +154,17 @@ extension AppState {
         let places = document.surfaces(at: cues.map { ($0.start + $0.end) / 2 }, edl: edl)
         let titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform) }
         let colors = [style.textColor] + (style.animation.decoratesWord ? brightAccent(style) : [])
-        for index in CaptionTry.choice(surfaces: places.map { $0?.id }) {
-            let cue = cues[index]
-            guard let place = places[index], var box = textBox(cue, style, aspect) else { continue }
+        var looks = CaptionTry.choice(surfaces: places.map { $0?.id }).map { (cue: cues[$0], moment: (cues[$0].start + cues[$0].end) / 2, place: places[$0]) }
+        // A short insert may lie between the middles of two captions.
+        var known = Set(places.compactMap { $0?.id })
+        let edges = cues.flatMap { cue in [(cue: cue, moment: min(cue.start + 0.05, cue.end)), (cue: cue, moment: max(cue.end - 0.05, cue.start))] }
+        for (edge, place) in zip(edges, document.surfaces(at: edges.map(\.moment), edl: edl)) {
+            if let place, looks.count < 90, known.insert(place.id).inserted { looks.append((cue: edge.cue, moment: edge.moment, place: place)) }
+        }
+        for (cue, middle, place) in looks {
+            guard let place, var box = textBox(cue, style, aspect) else { continue }
             await pause()
             guard !Task.isCancelled else { return nil }
-            let middle = (cue.start + cue.end) / 2
             // Where the caption really is while a title pushes it aside
             if document.captionTransform ?? .identity == .identity {
                 box.origin.y += CGFloat(CaptionRenderer.measuring.evasion(of: cue, style: style, titles: titles, at: middle, canvasWidth: aspect.canvasWidth, canvasHeight: aspect.canvasHeight, aspect: aspect))

@@ -23,7 +23,7 @@ from PIL import Image, ImageDraw
 
 import fetch_cc0_audio as audio
 from pack_themes import GOLD, ORANGE, THEMES, YELLOW, rgba, text
-from pack_themes_more import FIRST_TEMPLATES, MORE, details, fine_marks, template
+from pack_themes_more import FIRST_TEMPLATES, MORE, details, fine_marks, line_arrow, template
 
 ALL = {**THEMES, **MORE}
 
@@ -474,7 +474,12 @@ def theme(name: str) -> dict:
     drawings = chosen["graphics"]
     accent = ADDED[name][3]
     known = {"technologia": ("fine_arrow", "fine_arrow_left", "fine_ring")}.get(name, ())  # it has them under names of its own
-    chosen["graphics"] = lambda: [mark for mark in fine_marks(accent) if mark[0] not in known] + drawings()
+    def marks() -> list:
+        """One generation of arrows: the thin ones take the place of those drawn with a thick brush."""
+        own = drawings()
+        if not known: own = [("arrow_straight", mark[1], line_arrow(accent, straight=True), *mark[3:]) if mark[0] == "arrow_straight" else mark for mark in own if mark[0] not in ("arrow", "arrow_left")]
+        return [mark for mark in fine_marks(accent) if mark[0] not in known] + own
+    chosen["graphics"] = marks
     return {**chosen, "sounds": []}
 
 
@@ -504,7 +509,7 @@ def build(name: str, fonts: Path, known: dict) -> str:
                     "author": known[number]["username"], "source": f"https://freesound.org/s/{number}/"}
 
         graphics = chosen["graphics"]()
-        pack = {"id": name, "name": chosen["name"], "version": 5, "about": chosen["about"],
+        pack = {"id": name, "name": chosen["name"], "version": 6, "about": chosen["about"],
                 "looks": [{"id": n, "name": t, "look": {**v, "lutFileName": f"luts/{n}.cube", "lutMix": 1}} for n, t, _, v in chosen["looks"]],
                 "styles": [{**style, "captionStyle": {**style["captionStyle"], **({"animation": LIVELY[name, style["id"]]} if (name, style["id"]) in LIVELY else {})}} for style in chosen["styles"]], "fonts": [{"file": f"fonts/{f}.ttf", "name": n, "category": c} for f, n, c in chosen["fonts"]],
                 "titles": [{"id": t[0], "name": t[1], "text": t[2], "style": moving(t), **({"rotation": t[4]} if len(t) > 4 and t[4] else {}), **({"loop": t[5]} if len(t) > 5 and t[5] else {"loop": LOOPS[t[0]]} if t[0] in LOOPS else {}), **({"countsUp": True} if len(t) > 6 else {})} for t in [*additions(name), *chosen["titles"]]],
