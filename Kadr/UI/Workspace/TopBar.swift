@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TopBar: View {
     let isWide: Bool
+    var isUpright = false
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -28,7 +29,7 @@ struct TopBar: View {
             HStack(spacing: 0) { ForEach(WorkspacePage.allCases) { page in tab(page) } }
 
             HStack(spacing: 2) {
-                if !isWide {
+                if !isWide, !isUpright {
                     Button { state.showsBrowser.toggle() } label: { Image(systemName: "sidebar.left") }
                         .buttonStyle(.tool(active: state.showsBrowser)).accessibilityLabel(L.Bar.browser)
                 }

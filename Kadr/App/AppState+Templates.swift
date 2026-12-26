@@ -97,12 +97,13 @@ extension AppState {
         run(L.Jobs.importing) { _ in
             let pictures = try await self.pictures(for: template, of: pack)
             let recipe = self.recipe(of: template, pack)
-            self.edit { document in
+            self.edit("colors") { document in
                 if let recipe { document.editTimeline { $0.apply(recipe, catalog: self.audioLibrary.catalog) } }
                 if let aspect = template.aspect { document.aspect = aspect }
                 template.decorate(&document, pack: pack, media: pictures) { Self.hasSound($0) }
             }
             self.usedTemplate = nil
+            await self.protectTexts(key: "colors")
             if !template.titles.isEmpty { self.sheet = .templateTexts }
         }
     }

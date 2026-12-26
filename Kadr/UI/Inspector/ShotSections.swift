@@ -121,7 +121,7 @@ private struct ClipColorSection: View {
                 Button { match() } label: { Label(matchTitle, systemImage: "eyedropper.halffull").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             }
             if others.count > 1 {
-                Menu(L.Timeline.matchChosen) { ForEach(others, id: \.id) { other in Button(other.name) { matchOther(other.id) } } }
+                Menu { ForEach(others, id: \.id) { other in Button(other.name) { matchOther(other.id) } } } label: { Text(L.Timeline.matchChosen).frame(maxWidth: .infinity) }
                     .menuStyle(.button).buttonStyle(.studio)
             }
             ParameterSlider(title: L.Color.exposure, value: bind(\.exposure), range: -2...2, neutral: 0) { String(format: "%+.2f", $0) }

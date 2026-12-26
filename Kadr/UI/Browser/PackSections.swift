@@ -10,6 +10,9 @@ struct PackBrowser: View {
         @Bindable var state = state
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
+                if !state.document.clips.isEmpty {
+                    SaveTemplateButton(suggestion: state.document.name, title: L.Templates.save) { state.saveFilmTemplate(named: $0) }
+                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 6)], spacing: 6) {
                     ForEach(state.packs) { pack in
                         let isOpen = pack.id == state.openPack?.id
@@ -29,7 +32,6 @@ struct PackBrowser: View {
                 if let pack = state.openPack { PackSections(pack: pack, gallery: gallery).id(pack.id) }
                 PackImportButton().buttonStyle(.studio).padding(.top, 8)
                 PackListLink().buttonStyle(.studio)
-                SaveTemplateButton(suggestion: state.document.name, title: L.Templates.save) { state.saveFilmTemplate(named: $0) }.disabled(state.document.clips.isEmpty)
                 Button { state.exportOwnPack() } label: { Label(L.Packs.prepare, systemImage: "shippingbox").frame(maxWidth: .infinity) }.buttonStyle(.studio)
                 if let file = state.ownPackFile {
                     ShareLink(item: file) { Label(L.Packs.share, systemImage: "square.and.arrow.up").frame(maxWidth: .infinity) }.buttonStyle(.studio)

@@ -4,31 +4,63 @@ import SwiftUI
 /// Between picture and timeline: adding and cutting on the left, playback in the middle, view on the right.
 struct TransportBar: View {
     let isWide: Bool
-    @Environment(AppState.self) private var state
+    var isUpright = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            EditTools(isWide: isWide).frame(maxWidth: .infinity, alignment: .leading)
-            Playback()
-            HStack(spacing: 0) {
-                Button { state.isPreviewLarge.toggle() } label: { Image(systemName: state.isPreviewLarge ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }
-                    .buttonStyle(.tool(active: state.isPreviewLarge)).accessibilityLabel(L.Preview.large).help(L.Preview.large)
-                BeforeAfterCompareView()
-                Button { state.showsSafeZones.toggle() } label: { Image(systemName: "rectangle.dashed") }
-                    .buttonStyle(.tool(active: state.showsSafeZones)).accessibilityLabel(L.Bar.safeZones)
-                if isWide {
-                    Button { state.showWholeTimeline() } label: { Image(systemName: "arrow.left.and.right.square") }.buttonStyle(.tool).accessibilityLabel(L.Timeline.fitAll).help(L.Timeline.fitAll)
-                    Button { state.zoomTimeline(0.7) } label: { Image(systemName: "minus.magnifyingglass") }.buttonStyle(.tool).accessibilityLabel(L.Timeline.zoomOut)
-                    Button { state.zoomTimeline(1.4) } label: { Image(systemName: "plus.magnifyingglass") }.buttonStyle(.tool).accessibilityLabel(L.Timeline.zoomIn)
+        VStack(spacing: 0) {
+            if isUpright {
+                HStack(spacing: 0) {
+                    EditTools(isWide: true)
+                    Spacer(minLength: 0)
+                    ZoomTools()
                 }
+                .frame(height: 50)
+                StudioTheme.separator.frame(height: 1)
+                HStack(spacing: 0) {
+                    Playback()
+                    Spacer(minLength: 0)
+                    ViewTools()
+                }
+                .frame(height: 50)
+            } else {
+                HStack(spacing: 0) {
+                    EditTools(isWide: isWide).frame(maxWidth: .infinity, alignment: .leading)
+                    Playback()
+                    HStack(spacing: 0) {
+                        ViewTools()
+                        if isWide { ZoomTools() }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .frame(height: 50)
             }
-            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 8)
-        .frame(height: 50)
         .background(StudioTheme.bar)
         .overlay(alignment: .top) { StudioTheme.separator.frame(height: 1) }
         .overlay(alignment: .bottom) { StudioTheme.separator.frame(height: 1) }
+    }
+}
+
+private struct ViewTools: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        Button { state.isPreviewLarge.toggle() } label: { Image(systemName: state.isPreviewLarge ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }
+            .buttonStyle(.tool(active: state.isPreviewLarge)).accessibilityLabel(L.Preview.large).help(L.Preview.large)
+        BeforeAfterCompareView()
+        Button { state.showsSafeZones.toggle() } label: { Image(systemName: "rectangle.dashed") }
+            .buttonStyle(.tool(active: state.showsSafeZones)).accessibilityLabel(L.Bar.safeZones)
+    }
+}
+
+private struct ZoomTools: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        Button { state.showWholeTimeline() } label: { Image(systemName: "arrow.left.and.right.square") }.buttonStyle(.tool).accessibilityLabel(L.Timeline.fitAll).help(L.Timeline.fitAll)
+        Button { state.zoomTimeline(0.7) } label: { Image(systemName: "minus.magnifyingglass") }.buttonStyle(.tool).accessibilityLabel(L.Timeline.zoomOut)
+        Button { state.zoomTimeline(1.4) } label: { Image(systemName: "plus.magnifyingglass") }.buttonStyle(.tool).accessibilityLabel(L.Timeline.zoomIn)
     }
 }
 
@@ -47,7 +79,8 @@ private struct Playback: View {
             step("forward.frame", L.Preview.nextFrame, 1)
             Button { state.jumpToCut(1) } label: { Image(systemName: "forward.end") }.buttonStyle(.tool).accessibilityLabel(L.Preview.nextCut)
             Text(TimeFormat.timecode(preview.currentTime, frameRate: rate)).font(StudioTheme.number(17)).foregroundStyle(StudioTheme.text).padding(.leading, 8)
-            Text(TimeFormat.timecode(preview.duration, frameRate: rate)).font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary).padding(.leading, 8)
+            // Large type needs the room for the tools.
+            if StudioTheme.scaled(10) < 12 { Text(TimeFormat.timecode(preview.duration, frameRate: rate)).font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary).padding(.leading, 8) }
         }
         .fixedSize()
         .disabled(state.document.clips.isEmpty)

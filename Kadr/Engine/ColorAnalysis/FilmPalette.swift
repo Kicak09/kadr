@@ -58,6 +58,14 @@ enum FilmPalette {
         return best
     }
 
+    /// Whether a text gets lost on what lies behind it. The brightest part counts for light letters, the darkest one for dark letters.
+    static func isLost(_ text: RGBAColor, on pixels: [SIMD3<Float>]) -> Bool {
+        guard pixels.count >= 8 else { return false }
+        let levels = pixels.map { Double($0.x) * 0.2126 + Double($0.y) * 0.7152 + Double($0.z) * 0.0722 }.sorted()
+        let own = luminance(text)
+        return min(contrast(own, levels[levels.count * 85 / 100]), contrast(own, levels[levels.count * 15 / 100])) < 2.6
+    }
+
     /// Black or white, whichever can be read on the colour.
     static func ink(on color: RGBAColor) -> RGBAColor {
         contrast(luminance(color), 0.005) > contrast(luminance(color), 0.93) ? RGBAColor(hex: 0x111111) : .white

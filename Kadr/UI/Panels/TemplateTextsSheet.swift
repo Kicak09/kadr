@@ -12,7 +12,7 @@ struct TemplateTextsSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            StudioForm {
                 Section(L.Project.name) { TextField(L.Project.name, text: state.binding(\.name, key: "name")) }
                 shots
                 if !photos.isEmpty {
@@ -27,13 +27,11 @@ struct TemplateTextsSheet: View {
                     }
                 } header: { Text(L.Templates.texts) } footer: { Text(L.Templates.textsHint) } }
                 Section {
-                    if needsCaptions { Toggle(L.Templates.captions, isOn: $wantsCaptions) }
-                    if !state.speechSources.isEmpty { Toggle(L.Templates.pauses, isOn: $wantsShortPauses) }
-                    if state.document.clips.count > 1, state.document.audioClips.contains(where: { $0.lane == .music }) { Toggle(L.Templates.beat, isOn: $wantsBeat) }
+                    if needsCaptions { ToggleRow(title: L.Templates.captions, isOn: $wantsCaptions) }
+                    if !state.speechSources.isEmpty { ToggleRow(title: L.Templates.pauses, isOn: $wantsShortPauses) }
+                    if state.document.clips.count > 1, state.document.audioClips.contains(where: { $0.lane == .music }) { ToggleRow(title: L.Templates.beat, isOn: $wantsBeat) }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(StudioTheme.panel)
             .navigationTitle(L.Project.new)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -131,7 +129,7 @@ private struct TemplateShotRow: View {
             // Somebody is still talking where the shot ends.
             Spacer(minLength: 4)
             if wanted > 0 ? !isWhole || clip.map.duration > wanted + 0.05 : usual > 0 && length > usual + 0.5 {
-                Toggle(L.Templates.whole, isOn: Binding(get: { isWhole }, set: { state.setWhole($0, clip.id) })).fixedSize().font(StudioTheme.ui(12))
+                ToggleRow(title: L.Templates.whole, isOn: Binding(get: { isWhole }, set: { state.setWhole($0, clip.id) })).fixedSize()
             }
             if count > 1 {
                 Button { move(-1) } label: { Image(systemName: "arrow.up") }.disabled(number == 1).accessibilityLabel(L.Templates.earlier)

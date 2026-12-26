@@ -128,7 +128,7 @@ jobs:
         run: |
           for image in "$RUNNER_TEMP"/screenshots/*.png; do
             [ -f "$image" ] || continue
-            turn=0; [ "$(sips -g pixelHeight "$image" | awk 'END{print $2}')" -gt "$(sips -g pixelWidth "$image" | awk 'END{print $2}')" ] && case "$(basename "$image")" in [0-9]*) turn=270;; esac
+            turn=0; [ "$(sips -g pixelHeight "$image" | awk 'END{print $2}')" -gt "$(sips -g pixelWidth "$image" | awk 'END{print $2}')" ] && case "$(basename "$image")" in *upright*) ;; [0-9]*) turn=270;; esac
             sips -r $turn -Z 1700 -s format jpeg -s formatOptions 72 "$image" --out "$RUNNER_TEMP/small.jpg" > /dev/null
             echo "IMAGE-BEGIN $(basename "$image" .png)"
             base64 -b 4000 -i "$RUNNER_TEMP/small.jpg" | sed 's/^/IMAGE-DATA /'

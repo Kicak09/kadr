@@ -5,7 +5,7 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-enum TimelineSelection: Equatable, Sendable {
+enum TimelineSelection: Hashable, Sendable {
     case clip(UUID), overlay(UUID), title(UUID), audio(UUID), captions
 }
 
@@ -250,6 +250,12 @@ final class AppState {
     func showBrowser(_ tab: BrowserTab) {
         browserTab = tab
         showsBrowser = true
+    }
+
+    /// Film templates, whichever pack is open
+    func openTemplates() {
+        if openPack?.templates.isEmpty != false, let pack = packs.first(where: { !$0.templates.isEmpty }) { openPackID = pack.id }
+        showBrowser(.packs)
     }
 
     func zoomTimeline(_ factor: Double) { setTimelineZoom(pointsPerSecond * factor) }
@@ -665,9 +671,10 @@ final class AppState {
             title.style.animation = .behindSpeakerChapter
             title.style.size = max(title.style.size, 0.16)
         }
-        edit { $0.titles.append(title) }
+        edit("colors") { $0.titles.append(title) }
         selection = .title(title.id)
         showElement(startingAt: time, duration: title.duration)
+        Task { await protectTexts(key: "colors") }
     }
 
     /// A chapter for YouTube where a sentence begins, named with its first words

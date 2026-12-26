@@ -106,7 +106,7 @@ struct BezierCurveEditor: View {
                 }
                 .onEnded { _ in active = nil })
         }
-        .background(StudioTheme.background, in: RoundedRectangle(cornerRadius: 8))
+        .background(StudioTheme.background, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
     }
 
     private func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }

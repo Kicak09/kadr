@@ -19,6 +19,9 @@ final class CaptionRenderer {
         var font: CTFont
         var width: CGFloat
         var isDecorated: Bool
+        var size: CGFloat
+        var line: Int
+        var isSecond: Bool
         var x: CGFloat = 0
         /// Baseline, y up, relative to the block.
         var baseline: CGFloat = 0
@@ -29,6 +32,7 @@ final class CaptionRenderer {
         var lineCount: Int
         var width: CGFloat
         var height: CGFloat
+        var tracking: CGFloat
     }
 
     /// For finding text in the picture; rendering uses its own instance.
@@ -44,21 +48,25 @@ final class CaptionRenderer {
         let canvas = CGSize(width: canvasWidth, height: canvasHeight)
         let fontSize = CGFloat(style.size) * min(canvas.width, canvas.height)
         let maximumWidth = Self.maximumWidth(style, canvas, aspect)
-        let local = time - cue.start
+        let timing = TextTiming(cue, style)
         let spring = motion.spring.solver
 
         // Tracking animates, but line breaks always come from the resting layout.
         var tracking = CGFloat(style.tracking) * fontSize
         if style.animation == .trackingCollapse {
-            tracking += fontSize * 0.32 * CGFloat(max(0, 1 - spring.value(at: local * 0.8)))
+            tracking += fontSize * 0.32 * CGFloat(max(0, 1 - spring.value(at: timing.local(line: 0, at: time) * 0.8)))
         }
-        let layout = makeLayout(cue: cue, style: style, fontSize: fontSize, tracking: tracking, maximumWidth: maximumWidth)
+        let layout = makeLayout(cue: cue, style: style, fontSize: fontSize, tracking: tracking, maximumWidth: maximumWidth, widest: canvas.width * 0.94)
         guard layout.width > 0 else { return nil }
 
         let top = Self.top(of: layout, style, canvas, aspect)
         let margin = (fontSize * 0.9).rounded(.up)
-        let regionTop = max(0, Int((top - margin).rounded(.down)))
-        let regionHeight = min(canvasHeight - regionTop, Int((layout.height + margin * 2).rounded(.up) / 32 + 1) * 32)
+        // The point of a leader may lie far below or above the text.
+        let point = style.leader.map { layout.height + CGFloat($0.y) * fontSize } ?? 0
+        let upper = min(0, style.leader == nil ? 0 : point) - margin
+        let lower = max(layout.height, point) + margin
+        let regionTop = max(0, Int((top + upper).rounded(.down)))
+        let regionHeight = min(canvasHeight - regionTop, Int((lower - upper).rounded(.up) / 32 + 1) * 32)
         guard regionHeight > 0 else { return nil }
 
         let bytesPerRow = canvasWidth * 4
@@ -69,8 +77,9 @@ final class CaptionRenderer {
                                           bytesPerRow: bytesPerRow, space: space, bitmapInfo: info) else { return false }
             // Block origin: bottom left corner of the layout in the y-up bitmap.
             let originY = CGFloat(regionHeight) - (top - CGFloat(regionTop)) - layout.height
-            context.translateBy(x: canvas.width / 2, y: originY)
-            draw(layout, cue: cue, style: style, time: time, fontSize: fontSize, tracking: tracking, spring: spring, in: context)
+            context.translateBy(x: Self.middle(of: layout, style, canvas, aspect), y: originY)
+            if let leader = style.leader { draw(leader, layout, style: style, local: timing.leader(at: time), alpha: timing.fade(at: time), fontSize: fontSize, in: context) }
+            draw(layout, cue: cue, style: style, time: time, timing: timing, fontSize: fontSize, spring: spring, in: context)
             return true
         }
         guard isDrawn else { return nil }
@@ -83,9 +92,9 @@ final class CaptionRenderer {
         let cue = style.cased(cue)
         let canvas = CGSize(width: canvasWidth, height: canvasHeight)
         let fontSize = CGFloat(style.size) * min(canvas.width, canvas.height)
-        let layout = makeLayout(cue: cue, style: style, fontSize: fontSize, tracking: CGFloat(style.tracking) * fontSize, maximumWidth: Self.maximumWidth(style, canvas, aspect))
+        let layout = makeLayout(cue: cue, style: style, fontSize: fontSize, tracking: CGFloat(style.tracking) * fontSize, maximumWidth: Self.maximumWidth(style, canvas, aspect), widest: canvas.width * 0.94)
         guard layout.width > 0 else { return nil }
-        return CGRect(x: (canvas.width - layout.width) / 2, y: Self.top(of: layout, style, canvas, aspect), width: layout.width, height: layout.height)
+        return CGRect(x: Self.middle(of: layout, style, canvas, aspect) - layout.width / 2, y: Self.top(of: layout, style, canvas, aspect), width: layout.width, height: layout.height)
     }
 
     private static func maximumWidth(_ style: CaptionStyle, _ canvas: CGSize, _ aspect: AspectPreset) -> CGFloat {
@@ -94,17 +103,48 @@ final class CaptionRenderer {
         return (style.animation == .behindSpeakerChapter ? canvas.width * 0.96 : safeWidth) * CGFloat(style.wrapWidth)
     }
 
+    /// Texts at an edge keep that edge, however long they are.
+    private static func middle(of layout: Layout, _ style: CaptionStyle, _ canvas: CGSize, _ aspect: AspectPreset) -> CGFloat {
+        let insets = aspect.safeInsets
+        let padding = style.boxColor == nil ? 0 : CGFloat(style.size) * min(canvas.width, canvas.height) * 0.24
+        return switch style.side {
+        case .leading: canvas.width * CGFloat(insets.leading) + padding + layout.width / 2
+        case .trailing: canvas.width * CGFloat(1 - insets.trailing) - padding - layout.width / 2
+        case nil: canvas.width / 2
+        }
+    }
+
+    /// How far the caption makes room for titles, as a part of the height. It glides, so nothing jumps.
+    func evasion(of cue: CaptionCue, style: CaptionStyle, titles: [RenderSnapshot.Text], at time: Double, canvasWidth: Int, canvasHeight: Int, aspect: AspectPreset) -> Double {
+        let glide = 0.3
+        let near = titles.filter { $0.style.animation != .behindSpeakerChapter && time > $0.cue.start - glide && time < $0.cue.end + glide && cue.end > $0.cue.start && cue.start < $0.cue.end }
+        guard !near.isEmpty, let box = bounds(cue: cue, style: style, canvasWidth: canvasWidth, canvasHeight: canvasHeight, aspect: aspect) else { return 0 }
+        let size = CGSize(width: canvasWidth, height: canvasHeight)
+        func share(_ box: CGRect) -> CGRect { CGRect(x: box.minX / size.width, y: box.minY / size.height, width: box.width / size.width, height: box.height / size.height) }
+        var places: [CGRect] = []
+        var amount = 0.0
+        for title in near {
+            guard let place = bounds(cue: title.cue, style: title.style, canvasWidth: canvasWidth, canvasHeight: canvasHeight, aspect: aspect) else { continue }
+            let moved = title.transform.value(at: min(max(time, title.cue.start), title.cue.end) - title.cue.start)
+            places.append(share(place).offsetBy(dx: CGFloat(moved.x), dy: CGFloat(moved.y)))
+            let presence = min((time - title.cue.start + glide) / glide, (title.cue.end + glide - time) / glide, 1)
+            if TextRules.evasion(of: share(box), from: places, top: 0, bottom: 1) != 0 { amount = max(amount, CubicBezierCurve.easeInOut.value(at: presence)) }
+        }
+        let insets = aspect.safeInsets
+        return TextRules.evasion(of: share(box), from: places, top: insets.top, bottom: 1 - (aspect.isVertical ? insets.bottom : 0.03)) * amount
+    }
+
     /// Kept between the safe areas.
     private static func top(of layout: Layout, _ style: CaptionStyle, _ canvas: CGSize, _ aspect: AspectPreset) -> CGFloat {
         let center = canvas.height * CGFloat(style.verticalPosition)
         let isSubtitle = style.verticalPosition > 0.9 && !aspect.isVertical
         let lowest = canvas.height * CGFloat(1 - (isSubtitle ? 0.04 : aspect.safeInsets.bottom))
-        return min(max(center - layout.height / 2, canvas.height * 0.03), lowest - layout.height)
+        return min(max(center - layout.height / 2, canvas.height * CGFloat(aspect.safeInsets.top)), max(lowest - layout.height, canvas.height * 0.02))
     }
 
     // MARK: Layout
 
-    private func makeLayout(cue: CaptionCue, style: CaptionStyle, fontSize: CGFloat, tracking: CGFloat, maximumWidth: CGFloat) -> Layout {
+    private func makeLayout(cue: CaptionCue, style: CaptionStyle, fontSize: CGFloat, tracking: CGFloat, maximumWidth: CGFloat, widest limit: CGFloat) -> Layout {
         let regular = library.font(style.fontID, weight: style.weight, italic: style.italic, size: fontSize)
         // Serif letters are smaller at the same size: a small optical correction.
         let accent = library.font(style.accentFontID, weight: min(style.weight, 500), italic: true, size: fontSize * 1.08)
@@ -115,33 +155,45 @@ final class CaptionRenderer {
 
         var words = cue.words.map { word -> Word in
             let isSwapped = style.animation == .editorialItalicSwap && (hasKeyword ? word.isEmphasized : word.id == longest)
+            let line = word.line ?? 0
+            if line > 0, let second = style.secondLine {
+                let size = fontSize * CGFloat(second.scale)
+                let font = library.font(second.fontID, weight: second.weight, italic: false, size: size)
+                return Word(word: word, font: font, width: measure(word.room ?? word.text, font, 0), isDecorated: false, size: size, line: line, isSecond: true)
+            }
             let isDecorated = isSwapped || (style.animation.decoratesWord && (style.emphasis == .activeWord || word.isEmphasized))
             let font = isSwapped ? accent : regular
-            return Word(word: word, font: font, width: measure(word.text, font, natural), isDecorated: isDecorated)
+            return Word(word: word, font: font, width: measure(word.room ?? word.text, font, natural), isDecorated: isDecorated, size: fontSize, line: line, isSecond: false)
         }
         // A single word cannot be wrapped, so a too long one makes the text smaller.
         if let widest = words.map(\.width).max(), widest > maximumWidth * 1.001, maximumWidth > 0 {
             let factor = maximumWidth / widest * 0.995
-            return makeLayout(cue: cue, style: style, fontSize: fontSize * factor, tracking: tracking * factor, maximumWidth: maximumWidth)
+            return makeLayout(cue: cue, style: style, fontSize: fontSize * factor, tracking: tracking * factor, maximumWidth: maximumWidth, widest: limit)
         }
         let spaceWidth = measure(" ", regular, natural)
+        let secondSpace = words.first(where: \.isSecond).map { measure(" ", $0.font, 0) } ?? spaceWidth
+        func space(_ word: Word) -> CGFloat { word.isSecond ? secondSpace : spaceWidth }
+        func width(_ range: Range<Int>) -> CGFloat { range.reduce(CGFloat(0)) { $0 + words[$1].width } + space(words[range.lowerBound]) * CGFloat(range.count - 1) }
 
+        // One-letter words belong to the next one.
+        var units: [Range<Int>] = []
+        for index in words.indices {
+            if let last = units.last, words[index].line == words[index - 1].line, TextRules.clings(words[index - 1].word.text), width(last.lowerBound..<index + 1) <= maximumWidth {
+                units[units.count - 1] = last.lowerBound..<index + 1
+            } else {
+                units.append(index..<index + 1)
+            }
+        }
         // Greedy wrap, then a narrower limit as long as the line count stays: gives balanced lines.
         func breaks(_ limit: CGFloat) -> [Range<Int>] {
             var lines: [Range<Int>] = []
-            var start = 0
-            var width: CGFloat = 0
-            for index in words.indices {
-                let added = words[index].width + (index > start ? spaceWidth : 0)
-                if index > start, width + added > limit {
-                    lines.append(start..<index)
-                    start = index
-                    width = words[index].width
+            for unit in units {
+                if let last = lines.last, words[last.lowerBound].line == words[unit.lowerBound].line, width(last.lowerBound..<unit.upperBound) <= limit {
+                    lines[lines.count - 1] = last.lowerBound..<unit.upperBound
                 } else {
-                    width += added
+                    lines.append(unit)
                 }
             }
-            lines.append(start..<words.count)
             return lines
         }
         var lines = breaks(maximumWidth)
@@ -155,24 +207,46 @@ final class CaptionRenderer {
             lines = breaks(high)
         }
 
-        let ascent = CTFontGetAscent(regular)
-        let descent = CTFontGetDescent(regular)
-        let lineHeight = (ascent + descent) * CGFloat(style.lineSpacing)
-        let height = lineHeight * CGFloat(lines.count - 1) + ascent + descent
-        let animatedSpace = measure(" ", regular, tracking)
-        var blockWidth: CGFloat = 0
-        for (lineIndex, line) in lines.enumerated() {
-            for index in line where tracking != natural { words[index].width = measure(words[index].word.text, words[index].font, tracking) }
-            let width = line.reduce(CGFloat(0)) { $0 + words[$1].width } + animatedSpace * CGFloat(line.count - 1)
-            blockWidth = max(blockWidth, width)
-            var x = -width / 2
-            for index in line {
-                words[index].x = x
-                words[index].baseline = height - ascent - lineHeight * CGFloat(lineIndex)
-                x += words[index].width + animatedSpace
+        // The spread letters of an entrance stay in the picture.
+        var extra = tracking - natural
+        if extra > 0 {
+            for line in lines where !words[line.lowerBound].isSecond {
+                let letters = CGFloat(line.reduce(line.count - 1) { $0 + words[$1].word.text.count })
+                extra = min(extra, max(0, (limit - width(line)) / max(letters, 1)))
             }
         }
-        return Layout(words: words, lineCount: lines.count, width: blockWidth, height: height)
+        let spread = natural + extra
+        func regularFont(_ line: Range<Int>) -> CTFont { words[line.lowerBound].isSecond ? words[line.lowerBound].font : regular }
+        // Distances of the baselines from the top
+        var depths: [CGFloat] = []
+        var depth: CGFloat = 0
+        for (index, line) in lines.enumerated() {
+            let ascent = CTFontGetAscent(regularFont(line))
+            depth += index == 0 ? ascent : (CTFontGetDescent(regularFont(lines[index - 1])) + ascent) * CGFloat(style.lineSpacing)
+            depths.append(depth)
+        }
+        let height = depth + (lines.last.map { CTFontGetDescent(regularFont($0)) } ?? 0)
+        let animatedSpace = extra == 0 ? spaceWidth : measure(" ", regular, spread)
+        if extra != 0 {
+            for index in words.indices where !words[index].isSecond { words[index].width = measure(words[index].word.text, words[index].font, spread) }
+        }
+        let widths = lines.map { line in line.reduce(CGFloat(0)) { $0 + words[$1].width } + (words[line.lowerBound].isSecond ? secondSpace : animatedSpace) * CGFloat(line.count - 1) }
+        let blockWidth = widths.max() ?? 0
+        for (lineIndex, line) in lines.enumerated() {
+            var x = switch style.side {
+            case .leading: -blockWidth / 2
+            case .trailing: blockWidth / 2 - widths[lineIndex]
+            case nil: -widths[lineIndex] / 2
+            }
+            for index in line {
+                words[index].x = x
+                words[index].baseline = height - depths[lineIndex]
+                x += words[index].width + (words[index].isSecond ? secondSpace : animatedSpace)
+                // A running number keeps its last digit in place.
+                if words[index].word.room != nil { words[index].x += max(0, words[index].width - measure(words[index].word.text, words[index].font, words[index].isSecond ? 0 : spread)) }
+            }
+        }
+        return Layout(words: words, lineCount: lines.count, width: blockWidth, height: height, tracking: spread)
     }
 
     private func attributes(_ font: CTFont, _ tracking: CGFloat, _ color: CGColor) -> [NSAttributedString.Key: Any] {
@@ -192,20 +266,24 @@ final class CaptionRenderer {
         CGColor(colorSpace: space, components: [color.red, color.green, color.blue, color.alpha * alpha]) ?? CGColor(gray: 1, alpha: 1)
     }
 
-    private func draw(_ layout: Layout, cue: CaptionCue, style: CaptionStyle, time: Double, fontSize: CGFloat,
-                      tracking: CGFloat, spring: SpringSolver, in context: CGContext) {
-        let local = time - cue.start
+    private func draw(_ layout: Layout, cue: CaptionCue, style: CaptionStyle, time: Double, timing: TextTiming, fontSize: CGFloat,
+                      spring: SpringSolver, in context: CGContext) {
+        let now = time
         let duration = cue.end - cue.start
-        // Every phrase leaves softly; short ones faster.
-        let exit = CubicBezierCurve.easeInOut.value(at: (cue.end - time) / min(0.18, duration * 0.3))
+        let isTitle = cue.isTitle == true
+        // Every caption leaves softly; a title takes its entrance back.
+        let exit = timing.fade(at: now)
+        // Words of a title have no spoken times: they follow the movement of their line.
+        func moment(_ word: Word) -> Double { isTitle ? cue.start + timing.local(line: word.line, at: now) : now }
         let count = layout.words.count
         let characters = max(1, cue.words.reduce(0) { $0 + $1.text.count })
 
-        drawBoxes(layout, style: style, alpha: entrance(local) * exit, fontSize: fontSize, in: context)
+        drawBoxes(layout, style: style, fontSize: fontSize, in: context) { entrance(timing.local(line: $0, at: now)) * exit }
 
         // Marker strokes lie under all letters, including those of neighbouring words.
         if style.animation == .markerHighlight {
             for word in layout.words where word.isDecorated {
+                let time = moment(word)
                 let grow = CubicBezierCurve.cinematic.value(at: (time - word.word.start + 0.05) / 0.38)
                 let fade = style.emphasis == .activeWord ? CubicBezierCurve.easeInOut.value(at: (word.word.end + 0.35 - time) / 0.25) : 1
                 EmphasisDecorator.marker(in: context, word: rect(word, fontSize), baseline: word.baseline, fontSize: fontSize,
@@ -215,10 +293,16 @@ final class CaptionRenderer {
 
         var written = 0
         for (index, word) in layout.words.enumerated() {
+            let time = moment(word)
+            let local = time - cue.start
+            let fontSize = word.size
+            let tracking = word.isSecond ? 0 : layout.tracking
+            if timing.writesLineByLine, index > 0, layout.words[index - 1].line != word.line { written = 0 }
             var alpha = exit
             var offset = CGPoint.zero
             var scale: CGFloat = 1
-            var color = style.textColor
+            var color = word.isSecond ? style.secondLine?.textColor ?? style.textColor : style.textColor
+            let plain = color
             var clip: CGRect?
             var glow: Double = 0
             let activity = self.activity(of: word.word, at: time)
@@ -231,21 +315,23 @@ final class CaptionRenderer {
             case .baselineReveal:
                 let start = local - Double(index) * min(0.06, 0.45 / Double(count))
                 let rise = CubicBezierCurve.easeOut.value(at: start / 0.7)
-                offset.y = -fontSize * 1.15 * CGFloat(1 - rise)
-                // Letters come out of an invisible line just below the baseline.
-                clip = CGRect(x: word.x - fontSize * 0.3, y: word.baseline - fontSize * 0.32, width: word.width + fontSize * 0.6, height: fontSize * 1.5)
+                // Letters come out of an invisible line below the longest tail of the font.
+                let tail = max(CTFontGetDescent(word.font), -CTFontGetBoundingBox(word.font).minY) + fontSize * 0.04
+                let height = tail + max(CTFontGetAscent(word.font), fontSize) + fontSize * 0.2
+                offset.y = -height * CGFloat(1 - rise)
+                clip = CGRect(x: word.x - fontSize * 0.3, y: word.baseline - tail, width: word.width + fontSize * 0.6, height: height)
             case .trackingCollapse:
                 alpha *= CubicBezierCurve.easeInOut.value(at: local / 0.55)
             case .typewriterSoft:
                 // The whole phrase is written within 60 % of its time, at most at 22 characters per second.
                 let pace = max(Double(characters) / max(duration * 0.6, 0.2), 22)
-                drawTyped(word, visible: local * pace - Double(written), style: style, tracking: tracking, alpha: alpha, fontSize: fontSize, in: context)
+                drawTyped(word, visible: local * pace - Double(written), style: style, color: color, tracking: tracking, alpha: alpha, fontSize: fontSize, in: context)
                 written += word.word.text.count
                 continue
             case .activeWordGlow:
                 alpha *= entrance(local)
                 let amount = word.isDecorated ? (style.emphasis == .activeWord ? activity : reached(word.word, time)) : 0
-                color = style.textColor.mixed(with: style.accentColor, amount)
+                color = plain.mixed(with: style.accentColor, amount)
                 alpha *= 0.74 + 0.26 * amount
                 scale = 1 + 0.06 * CGFloat(amount)
                 glow = amount
@@ -256,11 +342,10 @@ final class CaptionRenderer {
                     // Dark ink on a light marker.
                     let covered = CubicBezierCurve.cinematic.value(at: (time - word.word.start + 0.05) / 0.38)
                         * (style.emphasis == .activeWord ? CubicBezierCurve.easeInOut.value(at: (word.word.end + 0.35 - time) / 0.25) : 1)
-                    color = style.textColor.mixed(with: RGBAColor(hex: 0x1A1712), covered)
+                    color = plain.mixed(with: RGBAColor(hex: 0x1A1712), covered)
                 }
             case .popWord:
                 // Titles have no spoken times: their words follow each other quickly.
-                let isTitle = cue.isTitle == true
                 let lead: Double = isTitle ? -0.06 * Double(index) : 0.03
                 let step: Double = (time - word.word.start + lead) / 0.2
                 guard step > 0 else { continue }
@@ -272,7 +357,7 @@ final class CaptionRenderer {
                 alpha *= min(1, step * 3)
                 // A title keeps its own colour.
                 let amount = word.isDecorated && !isTitle ? (style.emphasis == .activeWord ? activity : 1) : 0
-                color = style.textColor.mixed(with: style.accentColor, amount)
+                color = plain.mixed(with: style.accentColor, amount)
             case .behindSpeakerChapter:
                 alpha *= CubicBezierCurve.easeInOut.value(at: local / 0.9) * 0.94
                 scale = 0.97 + 0.03 * CGFloat(spring.value(at: local * 0.6))
@@ -295,18 +380,54 @@ final class CaptionRenderer {
     }
 
     /// One label per line, like strips of tape.
-    private func drawBoxes(_ layout: Layout, style: CaptionStyle, alpha: Double, fontSize: CGFloat, in context: CGContext) {
-        guard let color = style.boxColor, alpha > 0.002 else { return }
+    private func drawBoxes(_ layout: Layout, style: CaptionStyle, fontSize: CGFloat, in context: CGContext, alpha: (Int) -> Double) {
         context.saveGState()
         defer { context.restoreGState() }
-        context.setFillColor(cgColor(color, alpha))
         for (baseline, words) in Dictionary(grouping: layout.words, by: \.baseline).sorted(by: { $0.key > $1.key }) {
+            guard let first = words.first, let color = first.isSecond ? style.secondLine?.boxColor : style.boxColor else { continue }
+            let (fontSize, shown) = (first.size, alpha(first.line))
+            guard shown > 0.002 else { continue }
+            context.setFillColor(cgColor(color, shown))
             let left = words.map(\.x).min() ?? 0
             let right = words.map { $0.x + $0.width }.max() ?? 0
             let box = CGRect(x: left - fontSize * 0.24, y: baseline - fontSize * 0.27, width: right - left + fontSize * 0.48, height: fontSize * 1.18)
             context.addPath(CGPath(roundedRect: box, cornerWidth: fontSize * 0.07, cornerHeight: fontSize * 0.07, transform: nil))
             context.fillPath()
         }
+    }
+
+    /// First the point, then the line to the text, then the line below it.
+    private func draw(_ leader: CalloutLeader, _ layout: Layout, style: CaptionStyle, local: Double, alpha: Double, fontSize: CGFloat, in context: CGContext) {
+        guard local > 0, alpha > 0.002 else { return }
+        let ink = cgColor(style.accentColor, alpha)
+        let point = CGPoint(x: -layout.width / 2 + CGFloat(leader.x) * fontSize, y: -CGFloat(leader.y) * fontSize)
+        let isLeft = point.x < 0
+        let near = CGPoint(x: isLeft ? -layout.width / 2 : layout.width / 2, y: -fontSize * 0.12)
+        let far = CGPoint(x: -near.x, y: near.y)
+        func between(_ a: CGPoint, _ b: CGPoint, _ share: Double) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * CGFloat(share), y: a.y + (b.y - a.y) * CGFloat(share)) }
+        let dot = CubicBezierCurve.easeOut.value(at: local / 0.3)
+        let first = CubicBezierCurve.cinematic.value(at: (local - 0.08) / 0.3)
+        let second = CubicBezierCurve.cinematic.value(at: (local - 0.32) / 0.35)
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.setShadow(offset: CGSize(width: 0, height: -fontSize * 0.02), blur: fontSize * 0.12, color: CGColor(gray: 0, alpha: 0.5))
+        context.setStrokeColor(ink)
+        context.setFillColor(ink)
+        context.setLineWidth(max(1.5, fontSize * 0.055))
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        let radius = fontSize * 0.13 * CGFloat(dot)
+        context.fillEllipse(in: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2))
+        let ring = radius * 2.1
+        context.strokeEllipse(in: CGRect(x: point.x - ring, y: point.y - ring, width: ring * 2, height: ring * 2))
+        guard first > 0 else { return }
+        // The line starts at the ring.
+        let length = max(hypot(near.x - point.x, near.y - point.y), 1)
+        let from = between(point, near, Double(min(1, ring / length)))
+        context.move(to: from)
+        context.addLine(to: between(from, near, first))
+        if second > 0 { context.addLine(to: between(near, far, second)) }
+        context.strokePath()
     }
 
     /// The contour goes below the letters, so it never makes them thinner.
@@ -371,7 +492,7 @@ final class CaptionRenderer {
         CTLineDraw(line, context)
     }
 
-    private func drawTyped(_ word: Word, visible: Double, style: CaptionStyle, tracking: CGFloat, alpha: Double, fontSize: CGFloat, in context: CGContext) {
+    private func drawTyped(_ word: Word, visible: Double, style: CaptionStyle, color: RGBAColor, tracking: CGFloat, alpha: Double, fontSize: CGFloat, in context: CGContext) {
         guard visible > 0, alpha > 0.002 else { return }
         let text = NSMutableAttributedString(string: "")
         var written = 0
@@ -379,7 +500,7 @@ final class CaptionRenderer {
             // Hidden letters are transparent, not absent, so nothing moves while typing.
             let shown = min(max((visible - Double(index)) / 1.6, 0), 1)
             if shown > 0.5 { written = index + 1 }
-            text.append(NSAttributedString(string: String(character), attributes: attributes(word.font, tracking, cgColor(style.textColor, shown))))
+            text.append(NSAttributedString(string: String(character), attributes: attributes(word.font, tracking, cgColor(color, shown))))
         }
         context.saveGState()
         defer { context.restoreGState() }

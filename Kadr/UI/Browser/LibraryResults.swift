@@ -83,7 +83,7 @@ struct LibrarySearchField: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
-            TextField(L.Search.prompt, text: $query).textFieldStyle(.plain).font(StudioTheme.ui(13)).submitLabel(.done).autocorrectionDisabled()
+            TextField(L.Search.prompt, text: $query, prompt: Text(L.Search.prompt).foregroundStyle(StudioTheme.secondary)).textFieldStyle(.plain).font(StudioTheme.ui(13)).submitLabel(.done).autocorrectionDisabled()
             if !query.isEmpty {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(StudioTheme.secondary).frame(width: 32, height: 32).contentShape(Rectangle()) }
                     .buttonStyle(.plain).accessibilityLabel(L.Common.delete)

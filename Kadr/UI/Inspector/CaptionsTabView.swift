@@ -34,7 +34,8 @@ struct CaptionsTabView: View {
     var body: some View {
         InspectorSection(title: titleID == nil ? L.Captions.title : L.Captions.editsTitle) {
             if titleID == nil {
-                CaptionGenerator()
+                // The text page has its own large button.
+                if state.bottomMode != .transcript { CaptionGenerator() }
                 CaptionTextField()
                 if self.state.document.hidesWords {
                     Button { self.state.edit { $0.hideWords(Set($0.allWords.map(\.id)), false) } } label: { Text(L.Captions.showHidden).frame(maxWidth: .infinity) }.buttonStyle(.studio)

@@ -20,7 +20,10 @@ struct TranscriptCutEditorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            toolbar
+            ViewThatFits(in: .horizontal) {
+                toolbar
+                ScrollView(.horizontal) { toolbar }.scrollIndicators(.hidden)
+            }
             searchRow
             if let clip = state.shownNarration {
                 NarrationText(clip: clip) { editedText = $0.text; editedWord = $0 }
@@ -71,7 +74,8 @@ struct TranscriptCutEditorView: View {
             FillerMenu()
             Button(L.Takes.title) { state.sheet = .takes }.disabled(state.transcriptItem?.transcript.isEmpty ?? true)
             Button { state.sheet = .transcriptImport } label: { Text(L.Transcript.importOrPaste) }
-            Button { state.transcribe() } label: { Label(L.Transcript.transcribe, systemImage: "waveform.badge.mic") }.disabled(state.captionsWaitFor != nil)
+            // Without words the large button in the middle does this.
+            if state.document.hasWords { Button { state.transcribe() } label: { Label(L.Transcript.transcribe, systemImage: "waveform.badge.mic") }.disabled(state.captionsWaitFor != nil) }
         }
         .buttonStyle(.studio)
         .disabled(state.document.clips.isEmpty)
@@ -192,9 +196,13 @@ struct TranscriptCutEditorView: View {
             Button(L.Transcript.putFirst, systemImage: "text.line.first.and.arrowtriangle.forward") { state.putFirst(ids, of: item.id) }
             Button(L.Transcript.restoreSentence, systemImage: "arrow.uturn.backward") { state.setWordsCut(false, ids, in: item.id) }
         } label: {
-            Text(TimeFormat.short(sentence.words[0].start)).font(.caption2).monospacedDigit().foregroundStyle(StudioTheme.secondary)
-                .frame(width: 48, height: 30, alignment: .leading).contentShape(Rectangle())
+            HStack(spacing: 6) {
+                Image(systemName: "ellipsis").font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.text).frame(width: 26, height: 26).background(StudioTheme.raised, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+                Text(TimeFormat.short(sentence.words[0].start)).font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary)
+            }
+            .frame(width: 84, height: 44, alignment: .leading).contentShape(Rectangle())
         }
+        .accessibilityLabel(L.Transcript.sentenceActions + " " + TimeFormat.short(sentence.words[0].start))
     }
 
     private func wordView(_ word: TranscriptWord, _ item: MediaItem, _ activeTime: Double?, isFound: Bool, isInFilm: Bool) -> some View {

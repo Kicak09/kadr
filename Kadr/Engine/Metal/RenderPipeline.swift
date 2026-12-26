@@ -244,16 +244,10 @@ final class RenderPipeline {
         var b = incoming
         switch segment.transition.kind {
         case .gentleZoom:
-            // Both frames move in the same direction, so the eye reads one continuous push.
+            // One push into the picture; the next one settles. Never smaller than the frame, so no edge shows.
             let blur = Float(sin(.pi * linear) * 0.05)
             a = try blurred(a, KadrBlurUniforms(direction: .zero, radial: blur, zoom: Float(1 + 0.10 * progress)), encoder: encoder)
-            b = try blurred(b, KadrBlurUniforms(direction: .zero, radial: blur, zoom: Float(0.92 + 0.08 * progress) * 1.0), encoder: encoder)
-        case .whipPan:
-            // 180 degree shutter: the streak covers half of the distance travelled during one 1/30 s frame.
-            let perSecond = curve.velocity(at: linear) / segment.transition.duration
-            let direction = SIMD2<Float>(Float(min(perSecond / 30 * 0.5, 0.35)), 0)
-            a = try blurred(a, KadrBlurUniforms(direction: direction, radial: 0, zoom: 1), encoder: encoder)
-            b = try blurred(b, KadrBlurUniforms(direction: direction, radial: 0, zoom: 1), encoder: encoder)
+            b = try blurred(b, KadrBlurUniforms(direction: .zero, radial: blur, zoom: Float(1.08 - 0.08 * progress)), encoder: encoder)
         default:
             break
         }
@@ -261,7 +255,11 @@ final class RenderPipeline {
         var uniforms = KadrTransitionUniforms(kind: segment.transition.kind.shaderIndex, progress: Float(progress), aspect: Float(aspect))
         encoder.setBytes(&uniforms, length: MemoryLayout<KadrTransitionUniforms>.stride, index: 0)
         dispatch(.transitionBlend, [a, b, result], size: result, encoder: encoder)
-        return result
+        guard segment.transition.kind == .whipPan else { return result }
+        // Blurred after joining, so the seam between the shots moves like everything else.
+        // 180 degree shutter: the streak covers half of the distance travelled during one 1/30 s frame.
+        let perSecond = curve.velocity(at: linear) / segment.transition.duration
+        return try blurred(result, KadrBlurUniforms(direction: SIMD2<Float>(Float(min(perSecond / 30 * 0.5, 0.35)), 0), radial: 0, zoom: 1), encoder: encoder)
     }
 
     private func blurred(_ texture: any MTLTexture, _ uniforms: KadrBlurUniforms, encoder: any MTLComputeCommandEncoder) throws -> any MTLTexture {
@@ -463,6 +461,10 @@ final class RenderPipeline {
         placement.scale *= pose.scale
         placement.rotation += pose.rotation
         placement.opacity *= pose.opacity
+        // Captions make room for a title at the same place, unless they were put somewhere by hand.
+        if text.cue.isTitle != true, !snapshot.titles.isEmpty, text.transform.base == .identity {
+            placement.y += captionRenderer.evasion(of: text.cue, style: text.style, titles: snapshot.titles, at: time, canvasWidth: image.width, canvasHeight: image.height, aspect: snapshot.aspect)
+        }
         let cue = text.countsUp ? text.cue.counting(local / min(1.6, (text.cue.end - text.cue.start) * 0.6)) : text.cue
         // Enlarged text is drawn larger instead of being stretched. One size for the whole movement.
         let detail = min(max(text.transform.largestScale, 1), 2)

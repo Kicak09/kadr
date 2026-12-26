@@ -9,7 +9,9 @@ struct StudioWorkspaceView: View {
         GeometryReader { proxy in
             let size = proxy.size
             let isWide = size.width >= 1000
-            VStack(spacing: 0) {
+            // Upright there is room below the timeline for both panels.
+            let isUpright = size.height > size.width * 1.1
+            if isUpright { upright(size) } else { VStack(spacing: 0) {
                 TopBar(isWide: isWide)
                 HStack(spacing: 0) {
                     if isWide, !state.isPreviewLarge {
@@ -27,7 +29,7 @@ struct StudioWorkspaceView: View {
                 }
                 TransportBar(isWide: isWide)
                 if !state.isPreviewLarge { BottomPanel().frame(height: state.bottomMode == .transcript ? max(size.height * 0.5, 300) : min(max(size.height * 0.36, 280), 390)) }
-            }
+            } }
         }
         .background(StudioTheme.background.ignoresSafeArea())
         .foregroundStyle(StudioTheme.text)
@@ -58,6 +60,25 @@ struct StudioWorkspaceView: View {
             Button(L.Transcript.againAll, role: .destructive) { state.transcribe(again: true, all: true) }
             if state.speechSources.count > 1, let item = state.transcriptItem { Button(L.Transcript.againOne(item.title), role: .destructive) { state.transcribe(again: true) } }
         } message: { if state.document.hasWords { Text(L.Transcript.againText) } }
+    }
+
+    /// Picture, timeline, and below them both panels side by side.
+    private func upright(_ size: CGSize) -> some View {
+        VStack(spacing: 0) {
+            TopBar(isWide: false, isUpright: true)
+            PreviewArea()
+            TransportBar(isWide: false, isUpright: true)
+            if !state.isPreviewLarge {
+                BottomPanel().frame(height: size.height * (state.bottomMode == .transcript ? 0.32 : 0.25))
+                StudioTheme.separator.frame(height: 1)
+                HStack(spacing: 0) {
+                    BrowserPanelView()
+                    StudioTheme.separator.frame(width: 1)
+                    InspectorPanelView()
+                }
+                .frame(height: size.height * 0.31)
+            }
+        }
     }
 }
 
@@ -105,7 +126,7 @@ private struct EmptyProjectView: View {
                 PhotosPicker(selection: $picked, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current) { Label(L.Preview.addVideo, systemImage: "plus") }
                     .buttonStyle(.studioPrimary)
                 Button { isImportingFiles = true } label: { Label(L.Common.fromFiles, systemImage: "folder") }.buttonStyle(.studio)
-                Button { state.bottomMode = .reel } label: { Label(L.Preview.useTemplate, systemImage: "rectangle.stack") }.buttonStyle(.studio)
+                Button { state.openTemplates() } label: { Label(L.Preview.useTemplate, systemImage: "rectangle.stack") }.buttonStyle(.studio)
             }
             .padding(.top, 6)
         }

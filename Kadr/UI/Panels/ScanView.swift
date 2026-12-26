@@ -12,7 +12,7 @@ struct ScanView: View {
     @State private var isCopied = false
 
     var body: some View {
-        List {
+        StudioForm {
             Section { Text(L.Scan.intro).font(.footnote).foregroundStyle(StudioTheme.secondary) }
             Section(L.Scan.steps(finished.count, GuideStep.allCases.count)) {
                 ForEach(GuideStep.allCases) { step in
@@ -44,8 +44,6 @@ struct ScanView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(StudioTheme.panel)
         .navigationTitle(L.Scan.title)
         .navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(task != nil)

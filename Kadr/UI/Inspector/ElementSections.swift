@@ -10,9 +10,8 @@ struct FilmSwatches: View {
             if !state.filmColors.isEmpty {
                 row(L.Colors.fromFilm, state.filmColors + [.white, RGBAColor(hex: 0x111111)])
             }
-            HStack(alignment: .bottom) {
+            HStack(alignment: .top) {
                 row(L.Colors.mine, state.ownColors)
-                Spacer(minLength: 0)
                 Button { state.toggleOwnColor(color) } label: { Image(systemName: state.ownColors.contains(color) ? "minus.circle" : "plus.circle") }
                     .buttonStyle(.tool).accessibilityLabel(L.Colors.keep)
             }
@@ -23,12 +22,13 @@ struct FilmSwatches: View {
     private func row(_ title: String, _ colors: [RGBAColor]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
-            HStack(spacing: 0) {
+            // As many rows as it takes: the panel does not grow with the colours.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 36), spacing: 0)], alignment: .leading, spacing: 0) {
                 ForEach(colors, id: \.self) { swatch in
                     Button { color = swatch } label: {
                         Circle().fill(Color(swatch)).frame(width: 28, height: 28)
                             .overlay { Circle().strokeBorder(swatch == color ? StudioTheme.accent : StudioTheme.separator, lineWidth: swatch == color ? 3 : 1) }
-                            .padding(.horizontal, 4).padding(.vertical, 8).contentShape(Rectangle())
+                            .frame(width: 36, height: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(title): \(L.Colors.name(swatch))")

@@ -318,6 +318,21 @@ final class ExportPipelineTests: XCTestCase {
         plain.titles = []
         plain.overlays = []
         plain.captionsVisible = false
+        // The texts that every pack has, with captions running below them, upright and wide.
+        let packs = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Packs/rozmowa.kadrpack")
+        let pack = try PackLibrary.install(packs)
+        FontLibraryManager.shared.reload()
+        for (id, time) in [("lower_box", 1.0), ("lower", 1.0), ("lower", 0.25), ("lower", 2.85), ("list", 1.6), ("pointer", 1.0), ("signed", 1.0)] {
+            let ready = try XCTUnwrap(pack.titles.first { $0.id == id })
+            for aspect in [AspectPreset.reels, .youtube] {
+                var film = base
+                film.aspect = aspect
+                film.overlays = []
+                film.titles = [TitleClip(text: ready.text, start: 0, duration: 3, style: ready.style)]
+                try await save(film, time, "text-\(id)-\(time)-\(aspect.rawValue)")
+            }
+        }
+        PackLibrary.remove(pack.id)
         for look in LookPreset.allCases {
             plain.look = look.parameters
             try await save(plain, 0.8, "look-\(look.rawValue)")
@@ -549,6 +564,22 @@ final class ExportPipelineTests: XCTestCase {
             try await Self.capture(window, to: "\(folder)/\(20 + index)-sheet-\(sheet.rawValue).png")
             state.sheet = nil
             try await Task.sleep(for: .seconds(2))
+        }
+        // Upright: both panels below the timeline
+        if scene.screen.bounds.height > scene.screen.bounds.width {
+            window.transform = .identity
+            window.frame = scene.screen.bounds
+            window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent).statusBarHidden())
+            for (index, page) in [WorkspacePage.edit, .text].enumerated() {
+                state.page = page
+                state.selection = index == 0 ? state.document.clips.first.map { .clip($0.id) } : nil
+                try await Task.sleep(for: .seconds(4))
+                try await Self.capture(window, to: "\(folder)/\(23 + index)-upright-\(page.rawValue).png")
+            }
+            state.page = .edit
+            window.bounds = CGRect(x: 0, y: 0, width: scene.screen.bounds.height, height: scene.screen.bounds.width)
+            window.center = CGPoint(x: scene.screen.bounds.midX, y: scene.screen.bounds.midY)
+            window.transform = CGAffineTransform(rotationAngle: .pi / 2)
         }
         PackLibrary.remove(pack.id)
         XCTAssertFalse(PackLibrary.installed().contains { $0.id == pack.id })

@@ -32,7 +32,9 @@ extension AppState {
 
     /// One pack comes with the app, so the first evening does not start with an empty tab.
     func installStarterPack() {
-        guard !UserDefaults.standard.bool(forKey: "starterPack"), packs.allSatisfy({ $0.id == PackLibrary.ownID }) else { return }
+        // A newer Kadr brings a newer pack; one that was deleted stays deleted.
+        let isFirst = !UserDefaults.standard.bool(forKey: "starterPack") && packs.allSatisfy { $0.id == PackLibrary.ownID }
+        guard isFirst || packs.contains(where: { $0.id == "nauka" && $0.version < 2 }) else { return }
         guard let file = Bundle.main.url(forResource: "nauka", withExtension: AssetPack.fileExtension) else { return }
         Task {
             guard (try? await Task.detached(priority: .utility, operation: { try PackLibrary.install(file) }).value) != nil else { return }
@@ -73,10 +75,10 @@ extension AppState {
         var title = TitleClip(text: template.text, start: preview.currentTime, style: template.style)
         title.transform.base.rotation = template.rotation ?? 0
         (title.loop, title.countsUp) = (template.loop, template.countsUp)
-        edit { $0.titles.append(title) }
+        edit("colors") { $0.titles.append(title) }
         selection = .title(title.id)
         showElement(startingAt: title.start, duration: title.duration)
-        if matchesFilm { Task { await match(.title(title.id)) } }
+        Task { if matchesFilm { await match(.title(title.id)) } else { await protectTexts(key: "colors") } }
     }
 
     func addGraphic(_ graphic: AssetPack.Graphic, of pack: AssetPack) {

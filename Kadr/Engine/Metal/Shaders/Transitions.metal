@@ -14,7 +14,7 @@ kernel void transitionBlend(texture2d<float, access::sample> outgoing [[texture(
     float3 result;
 
     if (u.kind == whipPan) {
-        // Both frames travel together; the blur along the velocity comes from motionBlur before this pass.
+        // Both frames travel together; the blur along the velocity comes from motionBlur after this pass.
         float x = uv.x + p;
         result = x < 1.0 ? outgoing.sample(linearSampler, float2(x, uv.y)).rgb
                          : incoming.sample(linearSampler, float2(x - 1.0, uv.y)).rgb;

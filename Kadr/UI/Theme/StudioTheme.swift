@@ -13,6 +13,8 @@ enum StudioTheme {
     static let hairline = Color.white.opacity(0.10)
     static let text = Color(hex: 0xE6E6E6)
     static let secondary = Color(hex: 0x9C9C9C)
+    /// Outline of an empty control: seen without looking for it
+    static let edge = Color(hex: 0x757575)
     /// Main action
     static let primary = Color(hex: 0xDADADA)
     /// Selected or switched on
@@ -34,7 +36,7 @@ enum StudioTheme {
     static func track(_ lane: TimelineLane) -> (fill: Color, detail: Color) {
         switch lane {
         case .titles: (Color(hex: 0x66558A), Color(hex: 0xCBBDEB))
-        case .captions: (Color(hex: 0x7A6839), Color(hex: 0xE6D49C))
+        case .captions: (Color(hex: 0x5E5029), Color(hex: 0xE6D49C))
         case .overlays, .video: (Color(hex: 0x3B3B3B), Color(hex: 0xD0D0D0))
         case .voice: (Color(hex: 0x2B4A39), Color(hex: 0x8FD0A6))
         case .music: (Color(hex: 0x3E3B57), Color(hex: 0xA9A2DA))
@@ -58,7 +60,7 @@ extension Color {
 // MARK: - Buttons
 
 struct StudioButtonStyle: ButtonStyle {
-    enum Kind { case primary, quiet, tool }
+    enum Kind { case primary, quiet, tool, choice }
     var kind = Kind.quiet
     var isActive = false
     @Environment(\.isEnabled) private var isEnabled
@@ -69,13 +71,30 @@ struct StudioButtonStyle: ButtonStyle {
             .lineLimit(1)
             .padding(.horizontal, kind == .tool ? 0 : 11)
             .frame(minWidth: kind == .tool ? 38 : 0, minHeight: kind == .tool ? 44 : 36)
-            .foregroundStyle(kind == .primary ? StudioTheme.background : isActive ? StudioTheme.accent : StudioTheme.text)
-            .background(kind == .primary ? StudioTheme.primary : kind == .tool ? .clear : StudioTheme.raised,
-                        in: RoundedRectangle(cornerRadius: StudioTheme.radius))
-            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
+            .foregroundStyle(foreground)
+            .background(fill, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : kind == .primary ? 0.8 : 0.35)
             // Reaches a little beyond what is drawn: 44 points for a finger.
             .contentShape(Rectangle().inset(by: kind == .tool ? 0 : -4))
             .hoverEffect(.highlight)
+    }
+
+    /// Grey fill: one of several choices. Amber: something is switched on.
+    private var foreground: Color {
+        switch kind {
+        case .primary: isEnabled ? StudioTheme.background : StudioTheme.secondary
+        case .choice: isActive ? StudioTheme.text : StudioTheme.secondary
+        case .quiet, .tool: isActive ? StudioTheme.accent : StudioTheme.text
+        }
+    }
+
+    private var fill: Color {
+        switch kind {
+        case .primary: isEnabled ? StudioTheme.primary : StudioTheme.raised
+        case .choice: isActive ? StudioTheme.raised : StudioTheme.well
+        case .quiet: StudioTheme.raised
+        case .tool: .clear
+        }
     }
 }
 
@@ -83,7 +102,7 @@ extension ButtonStyle where Self == StudioButtonStyle {
     static var studio: StudioButtonStyle { StudioButtonStyle() }
     static var studioPrimary: StudioButtonStyle { StudioButtonStyle(kind: .primary) }
     static var tool: StudioButtonStyle { StudioButtonStyle(kind: .tool) }
-    static func studio(active: Bool) -> StudioButtonStyle { StudioButtonStyle(isActive: active) }
+    static func studio(active: Bool) -> StudioButtonStyle { StudioButtonStyle(kind: .choice, isActive: active) }
     static func tool(active: Bool) -> StudioButtonStyle { StudioButtonStyle(kind: .tool, isActive: active) }
 }
 
@@ -234,10 +253,26 @@ struct SliderTrack: View {
         Canvas { context, size in
             let middle = size.height / 2
             func x(_ share: Double) -> CGFloat { 1.5 + CGFloat(share) * (size.width - 3) }
-            context.fill(Path(CGRect(x: 0, y: middle - 1, width: size.width, height: 2)), with: .color(StudioTheme.well))
-            context.fill(Path(CGRect(x: min(x(origin), x(position)), y: middle - 1, width: abs(x(position) - x(origin)), height: 2)), with: .color(StudioTheme.secondary))
+            context.fill(Path(CGRect(x: 0, y: middle - 1, width: size.width, height: 2)), with: .color(StudioTheme.edge))
+            context.fill(Path(CGRect(x: min(x(origin), x(position)), y: middle - 1, width: abs(x(position) - x(origin)), height: 2)), with: .color(StudioTheme.primary))
             context.fill(Path(CGRect(x: x(position) - 1.5, y: middle - 7, width: 3, height: 14)), with: .color(StudioTheme.text))
         }
+    }
+}
+
+/// Rows of a sheet in the colours and corners of the studio instead of those of the system settings.
+struct StudioForm<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        List { Group { content }.listRowBackground(StudioTheme.bar).listRowSeparatorTint(StudioTheme.hairline) }
+            .listStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .background(StudioTheme.panel)
+            .font(StudioTheme.ui(14))
+            .tint(StudioTheme.text)
+            .toolbarBackground(StudioTheme.bar, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
     }
 }
 
@@ -306,7 +341,7 @@ struct ToggleRow: View {
                     .foregroundStyle(isOn ? StudioTheme.background : .clear)
                     .frame(width: 18, height: 18)
                     .background(isOn ? StudioTheme.accent : StudioTheme.well, in: RoundedRectangle(cornerRadius: 2))
-                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(StudioTheme.hairline))
+                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(isOn ? StudioTheme.accent : StudioTheme.edge))
             }
             .frame(minHeight: 40)
             .contentShape(Rectangle())

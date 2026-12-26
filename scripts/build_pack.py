@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import fetch_cc0_audio as audio
-from pack_themes import THEMES
+from pack_themes import GOLD, ORANGE, THEMES, YELLOW, rgba, text
 from pack_themes_more import FIRST_TEMPLATES, MORE, details, template
 
 ALL = {**THEMES, **MORE}
@@ -35,7 +35,7 @@ WIDTH, HEIGHT = 960, 540  # light is soft; ffmpeg enlarges it to 1080p
 # MARK: Colour tables
 
 # Titles without a movement of their own get one that suits the kind of text.
-CALM = ("quote", "wish", "date", "source", "evening", "merry", "careful", "chapter", "wine")
+CALM = ("lower", "lower_box", "list", "pointer", "signed", "quote", "wish", "date", "source", "evening", "merry", "careful", "chapter", "wine")
 WRITTEN = ("note", "marker", "side", "command", "shortcut", "pencil")
 RISING = ("name", "role", "name_plate", "tag", "part", "term", "episode", "band", "song", "guide", "orange", "tape", "red_label", "green_label", "place", "diner", "postcard")
 LOOPS = {"comic": "wiggle", "free": "pulse", "tilt": "wiggle", "neon_sign": "blink", "neon": "pulse", "swing": "sway"}
@@ -435,6 +435,32 @@ def styles() -> list[dict]:
     ]
 
 
+# Fonts and colours of the texts that every theme has: name with role, list, pointer, quote with its author
+ADDED = {
+    "nauka": ("League Spartan", 700, "Poppins SemiBold", YELLOW), "warsztat": ("Barlow Condensed Bold", 400, "Oswald", ORANGE), "swiatlo": ("DM Serif Display", 400, "Cinzel", GOLD),
+    "zima": ("Cinzel", 700, "Righteous", "#F2C879"), "technologia": ("League Spartan", 700, "Poppins SemiBold", "#5BE7FF"), "rozmowa": ("League Spartan", 700, "Poppins SemiBold", "#FFC928"),
+    "retro": ("Abril Fatface", 400, "Righteous", "#E2A63B"), "miniatury": ("Montserrat", 800, "Montserrat", YELLOW), "podroze": ("Staatliches", 400, "Oswald", "#FFC24B"),
+}
+QUOTES = {"nauka": "League Spartan", "warsztat": "Oswald", "zima": "Great Vibes", "technologia": "League Spartan", "miniatury": "Oswald", "podroze": "League Spartan", "retro": "Limelight"}
+
+
+def additions(name: str) -> list:
+    if name not in ADDED: return []
+    font, weight, second, accent = ADDED[name]
+
+    def below(color, scale, box=None):
+        return {"fontID": second, "weight": 500, "scale": scale, "textColor": rgba(color), **({"boxColor": rgba(box)} if box else {})}
+
+    dark = "#16181C"
+    return [
+        ("lower", "Podpis osoby", "Imię i nazwisko\nrola albo miejsce", text(font, 0.062, y=0.80, weight=weight, animation="baselineReveal", side="leading", secondLine=below(accent, 0.58), shadowOpacity=0.5)),
+        ("lower_box", "Podpis na pasku", "Imię i nazwisko\nrola albo miejsce", text(font, 0.054, y=0.80, weight=weight, animation="baselineReveal", box=dark, side="leading", secondLine=below(dark, 0.62, accent), lineSpacing=1.2)),
+        ("list", "Lista po kolei", "Pierwsza rzecz\nDruga rzecz\nTrzecia rzecz", text(font, 0.075, y=0.45, weight=weight, side="leading", lineDelay=0.8, lineSpacing=1.45, accent_color=accent)),
+        ("pointer", "Opis z linią", "Nazwa części", text(font, 0.052, y=0.34, weight=weight, accent_color=accent, leader={"x": -2.4, "y": 3.2})),
+        ("signed", "Cytat z autorem", "Zdanie, które warto zapamiętać\nautor, tytuł", text(QUOTES.get(name, "DM Serif Display"), 0.085, y=0.44, weight=600, wrapWidth=0.8, secondLine=below(accent, 0.42), lineSpacing=1.2)),
+    ]
+
+
 def theme(name: str) -> dict:
     """The same description for every pack."""
     if name == "analog":
@@ -469,10 +495,10 @@ def build(name: str, fonts: Path, known: dict) -> str:
                     "author": known[number]["username"], "source": f"https://freesound.org/s/{number}/"}
 
         graphics = chosen["graphics"]()
-        pack = {"id": name, "name": chosen["name"], "version": 1, "about": chosen["about"],
+        pack = {"id": name, "name": chosen["name"], "version": 2, "about": chosen["about"],
                 "looks": [{"id": n, "name": t, "look": {**v, "lutFileName": f"luts/{n}.cube", "lutMix": 1}} for n, t, _, v in chosen["looks"]],
                 "styles": chosen["styles"], "fonts": [{"file": f"fonts/{f}.ttf", "name": n, "category": c} for f, n, c in chosen["fonts"]],
-                "titles": [{"id": t[0], "name": t[1], "text": t[2], "style": moving(t), **({"rotation": t[4]} if len(t) > 4 and t[4] else {}), **({"loop": t[5]} if len(t) > 5 and t[5] else {"loop": LOOPS[t[0]]} if t[0] in LOOPS else {}), **({"countsUp": True} if len(t) > 6 else {})} for t in chosen["titles"]],
+                "titles": [{"id": t[0], "name": t[1], "text": t[2], "style": moving(t), **({"rotation": t[4]} if len(t) > 4 and t[4] else {}), **({"loop": t[5]} if len(t) > 5 and t[5] else {"loop": LOOPS[t[0]]} if t[0] in LOOPS else {}), **({"countsUp": True} if len(t) > 6 else {})} for t in [*additions(name), *chosen["titles"]]],
                 "templates": chosen.get("templates", []),
                 "graphics": draw(graphics, folder / "graphics", fonts / "ArchivoBlack-Regular.ttf") if graphics else [],
                 "effects": [effect(item, folder / "effects") for item in chosen["effects"]], "sounds": [loop(row) for row in chosen["sounds"]]}

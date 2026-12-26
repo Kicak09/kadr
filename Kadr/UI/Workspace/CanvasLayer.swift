@@ -45,7 +45,9 @@ struct CanvasLayer: View {
             path.addLines(corners)
             path.closeSubpath()
         }
-        .stroke(StudioTheme.accent, lineWidth: 1.5)
+        .stroke(StudioTheme.accent, lineWidth: 2)
+        // A shot may be larger than the picture; its frame stays off the panels.
+        .clipped()
         .allowsHitTesting(false)
     }
 

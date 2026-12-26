@@ -7,26 +7,36 @@ struct InspectorPanelView: View {
     var body: some View {
         @Bindable var state = state
         VStack(spacing: 0) {
-            PanelTabs(selection: $state.inspectorTab, options: InspectorTab.allCases, label: Self.title)
+            if let element = state.selectedElement {
+                SelectionHeader(kind: element.kind, name: element.name)
+            } else {
+                PanelTabs(selection: $state.inspectorTab, options: InspectorTab.allCases, label: Self.title)
+            }
             ScrollView {
                 VStack(spacing: 0) {
-                    if state.selection != nil {
+                    if state.selectedElement != nil {
+                        // Only what belongs to the chosen element. The settings of the film are one tap away.
+                        TrimButtons()
                         SelectionInspector()
-                        if state.selection != .captions {
-                            Button { state.duplicateSelection() } label: { Label(L.Transform.duplicate, systemImage: "plus.square.on.square").frame(maxWidth: .infinity) }
-                                .buttonStyle(.studio).padding(.horizontal, 10).padding(.vertical, 6)
-                        }
+                        // Font, colours and movement of the chosen text
+                        if case .title = state.selection { CaptionsTabView() }
                         TransformSection()
-                    }
-                    switch state.inspectorTab {
-                    case .color: ColorFilmTabView()
-                    case .captions: CaptionsTabView()
-                    case .motion: MotionTabView()
-                    case .audio: AudioTabView()
+                        Button { state.duplicateSelection() } label: { Label(L.Transform.duplicate, systemImage: "plus.square.on.square").frame(maxWidth: .infinity) }
+                            .buttonStyle(.studio).padding(.horizontal, 12).padding(.vertical, 6)
+                    } else {
+                        if state.selection == .captions { TransformSection() }
+                        switch state.inspectorTab {
+                        case .color: ColorFilmTabView()
+                        case .captions: CaptionsTabView()
+                        case .motion: MotionTabView()
+                        case .audio: AudioTabView()
+                        }
                     }
                 }
                 .padding(.bottom, 24)
             }
+            // Another element starts at the top again.
+            .id(state.selection)
             .scrollDismissesKeyboard(.interactively)
         }
         .background(StudioTheme.panel)
@@ -42,6 +52,44 @@ struct InspectorPanelView: View {
     }
 }
 
+/// Says what is being changed and leads back to the settings of the whole film.
+private struct SelectionHeader: View {
+    let kind: String
+    let name: String
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(kind).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary)
+                Text(name).font(StudioTheme.ui(13, weight: .semibold)).foregroundStyle(StudioTheme.text).lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 4)
+            Button(L.Common.done) { state.selection = nil }.buttonStyle(.studioPrimary)
+        }
+        .padding(.leading, 12).padding(.trailing, 8)
+        .frame(height: 48)
+        .background(StudioTheme.bar)
+        .overlay(alignment: .bottom) { StudioTheme.separator.frame(height: 1) }
+    }
+}
+
+/// Stop where it should begin or end and tap: no handles, no aiming.
+private struct TrimButtons: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        if case .audio = state.selection { EmptyView() } else {
+            HStack(spacing: 6) {
+                Button { state.trimToPlayhead(isStart: true) } label: { Label(L.Timeline.trimBefore, systemImage: "arrow.right.to.line").frame(maxWidth: .infinity) }
+                Button { state.trimToPlayhead(isStart: false) } label: { Label(L.Timeline.trimAfter, systemImage: "arrow.left.to.line").frame(maxWidth: .infinity) }
+            }
+            .buttonStyle(.studio).padding(.horizontal, 12).padding(.vertical, 10)
+        }
+    }
+}
+
 /// Settings of the element selected on the timeline.
 private struct SelectionInspector: View {
     @Environment(AppState.self) private var state
@@ -50,8 +98,10 @@ private struct SelectionInspector: View {
         switch state.selection {
         case .clip(let id):
             if let index = state.document.clips.firstIndex(where: { $0.id == id }) {
+                // The page "Kolor" is about colour.
+                if state.page == .color { ShotColorSection(clip: state.document.clips[index]) }
                 clip(state.document.clips[index], index)
-                ShotColorSection(clip: state.document.clips[index])
+                if state.page != .color { ShotColorSection(clip: state.document.clips[index]) }
                 SpeedSection(clip: state.document.clips[index])
                 StabilizationSection(clip: state.document.clips[index], strength: bind(\.clips, state.document.clips[index], \.stabilization.strength))
                 CutoutSection(cutout: bind(\.clips, state.document.clips[index], \.cutout), backdrop: bind(\.clips, state.document.clips[index], \.backdrop), mediaID: state.document.clips[index].mediaID)
@@ -150,6 +200,21 @@ private struct SelectionInspector: View {
                 set: { isBehind in state.edit { $0.titles.update(title.id) { $0.style.animation = isBehind ? .behindSpeakerChapter : .fadeLift } } }))
             MenuRow(title: L.Animation.loop, selection: Binding(get: { title.loop ?? .none }, set: { loop in state.edit { $0.titles.update(title.id) { $0.loop = loop == .none ? nil : loop } }; state.playElement(from: title.start) }),
                     options: ElementLoop.allCases, label: L.Animation.loopName)
+            ParameterSlider(title: L.Animation.length, value: Binding(get: { title.motionLength ?? 0.6 }, set: { length in state.edit("motion-\(title.id)") { $0.titles.update(title.id) { $0.motionLength = length } } }), range: 0.15...2, neutral: 0.6, format: ParameterSlider.seconds)
+            Button { state.playElement(from: title.start) } label: { Label(L.Animation.play, systemImage: "play").frame(maxWidth: .infinity) }.buttonStyle(.studio)
+            Text(L.Captions.side).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
+            Segments(selection: bind(\.titles, title, \.style.side), options: [.leading, nil, .trailing]) { $0 == .leading ? L.Captions.sideLeft : $0 == .trailing ? L.Captions.sideRight : L.Captions.sideMiddle }
+            if title.text.contains(where: \.isNewline) {
+                ParameterSlider(title: L.Captions.lineDelay, value: Binding(get: { title.style.lineDelay ?? 0 }, set: { delay in state.edit("lines-\(title.id)") { $0.titles.update(title.id) { $0.style.lineDelay = delay > 0.04 ? delay : nil } } }), range: 0...3, neutral: 0, format: ParameterSlider.seconds)
+                ToggleRow(title: L.Captions.smallerSecond, isOn: Binding(get: { title.style.secondLine != nil }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.style.secondLine = isOn ? SecondLineStyle(fontID: title.style.fontID, weight: min(title.style.weight, 500), textColor: title.style.textColor) : nil } } }))
+            } else {
+                Text(L.Captions.returnHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
+            }
+            ToggleRow(title: L.Captions.leader, isOn: Binding(get: { title.style.leader != nil }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.style.leader = isOn ? CalloutLeader() : nil } }; state.playElement(from: title.start) }))
+            if let leader = title.style.leader {
+                ParameterSlider(title: L.Captions.leaderX, value: Binding(get: { leader.x }, set: { x in state.edit("leader-x") { $0.titles.update(title.id) { $0.style.leader?.x = x } } }), range: -10...16, neutral: -2.2) { String(format: "%+.1f", $0) }
+                ParameterSlider(title: L.Captions.leaderY, value: Binding(get: { leader.y }, set: { y in state.edit("leader-y") { $0.titles.update(title.id) { $0.style.leader?.y = y } } }), range: -8...10, neutral: 2.4) { String(format: "%+.1f", $0) }
+            }
             if title.text.contains(where: \.isNumber) {
                 ToggleRow(title: L.Animation.countsUp, isOn: Binding(get: { title.countsUp == true }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.countsUp = isOn ? true : nil } } }))
             }

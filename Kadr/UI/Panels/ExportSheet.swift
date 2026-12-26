@@ -10,7 +10,7 @@ struct ExportSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            StudioForm {
                 if let job = state.job {
                     Section(job.title) {
                         if let progress = job.progress { ProgressView(value: progress) } else { ProgressView() }
@@ -50,18 +50,18 @@ struct ExportSheet: View {
                     }
                     if settings.codec != .master { ParameterSlider(title: L.Export.quality, value: $settings.quality, range: 6...40, neutral: 16) { String(format: "%.0f", $0) } }
                     Text(L.Export.size(ByteCountFormatter.string(fromByteCount: settings.size(of: state.document), countStyle: .file))).font(.footnote).foregroundStyle(StudioTheme.secondary)
-                    Button(L.Export.start) {
+                    Button {
                         ExportSettings.remembered = settings
                         state.exportVideo(settings)
-                    }
-                    .disabled(state.isWorking)
+                    } label: { Text(L.Export.start).frame(maxWidth: .infinity) }
+                    .buttonStyle(.studioPrimary).disabled(state.isWorking)
                 }
                 if state.projectList.count > 1 {
                     Section(L.Export.several) {
                         ForEach(state.projectList.prefix(12)) { film in
                             Button { if chosen.remove(film.id) == nil { chosen.insert(film.id) } } label: {
                                 HStack {
-                                    Image(systemName: chosen.contains(film.id) ? "checkmark.square.fill" : "square").foregroundStyle(StudioTheme.accent)
+                                    Image(systemName: chosen.contains(film.id) ? "checkmark.square.fill" : "square").foregroundStyle(chosen.contains(film.id) ? StudioTheme.accent : StudioTheme.edge)
                                     Text(film.name).foregroundStyle(StudioTheme.text)
                                     Spacer()
                                     Text(TimeFormat.ruler(film.duration)).font(StudioTheme.number(12)).foregroundStyle(StudioTheme.secondary)
@@ -69,10 +69,11 @@ struct ExportSheet: View {
                             }
                             .accessibilityAddTraits(chosen.contains(film.id) ? .isSelected : [])
                         }
-                        Button(L.Export.startSeveral(chosen.count)) {
-                                ExportSettings.remembered = settings
+                        Button {
+                            ExportSettings.remembered = settings
                             state.exportProjects(state.projectList.map(\.id).filter(chosen.contains), settings)
-                        }
+                        } label: { Text(L.Export.startSeveral(chosen.count)).frame(maxWidth: .infinity) }
+                        .buttonStyle(.studio)
                         .disabled(chosen.isEmpty || state.isWorking)
                     }
                 }
@@ -94,8 +95,6 @@ struct ExportSheet: View {
                     .disabled(state.isWorking)
                 } footer: { Text(L.Export.passthroughHint) }
             }
-            .scrollContentBackground(.hidden)
-            .background(StudioTheme.panel)
             .navigationTitle(L.Export.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L.Common.done) { dismiss() } } }

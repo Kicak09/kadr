@@ -473,6 +473,53 @@ final class SubtitleAndAlignerTests: XCTestCase {
         XCTAssertEqual(ClipColor.matching(warm, to: model, adjusted: ClipColor()).saturation, 1, accuracy: 0.1)
     }
 
+    func testALineOfATitleStartsWithReturn() {
+        let title = TitleClip(text: "Jan Kowalski\nw studiu z\u{A0}gościem", start: 2, duration: 4, style: CaptionStyle())
+        XCTAssertEqual(title.cue.words.map(\.line), [0, 0, 1, 1, 1])
+        XCTAssertEqual(title.cue.words.last?.text, "z\u{A0}gościem")
+        XCTAssertTrue(TextRules.clings("w"))
+        XCTAssertFalse(TextRules.clings("we"))
+        XCTAssertFalse(TextRules.clings("5"))
+    }
+
+    func testATitleLeavesTheWayItCame() {
+        var style = CaptionStyle()
+        style.animation = .popWord
+        style.lineDelay = 1
+        let title = TitleClip(text: "Raz\nDwa", start: 10, duration: 5, style: style, motionLength: 1)
+        let timing = TextTiming(title.cue, style)
+        XCTAssertGreaterThan(timing.local(line: 0, at: 10.5), 0)
+        XCTAssertLessThan(timing.local(line: 1, at: 10.9), 0)
+        XCTAssertGreaterThan(timing.local(line: 1, at: 12.5), 0.3)
+        XCTAssertLessThan(timing.local(line: 0, at: 14.9), 0.06)
+        XCTAssertEqual(timing.local(line: 0, at: 15), 0, accuracy: 0.001)
+        XCTAssertEqual(timing.fade(at: 14.99), 1)
+        // A caption fades and is never delayed.
+        var caption = title.cue
+        caption.isTitle = nil
+        XCTAssertLessThan(TextTiming(caption, style).fade(at: 14.99), 0.2)
+    }
+
+    func testCaptionsMakeRoomForATitle() {
+        let caption = CGRect(x: 0.2, y: 0.76, width: 0.6, height: 0.06)
+        let name = CGRect(x: 0.05, y: 0.78, width: 0.5, height: 0.08)
+        let moved = TextRules.evasion(of: caption, from: [name], top: 0.1, bottom: 0.9)
+        XCTAssertFalse(caption.offsetBy(dx: 0, dy: CGFloat(moved)).intersects(name))
+        XCTAssertLessThan(moved, 0)
+        XCTAssertEqual(TextRules.evasion(of: caption, from: [CGRect(x: 0.1, y: 0.2, width: 0.8, height: 0.1)], top: 0.1, bottom: 0.9), 0)
+        // A title just above pushes it down when there is room.
+        XCTAssertGreaterThan(TextRules.evasion(of: caption, from: [CGRect(x: 0.1, y: 0.68, width: 0.8, height: 0.1)], top: 0.1, bottom: 0.9), 0)
+    }
+
+    func testALightTextIsLostOnABrightPlace() {
+        let bright = [SIMD3<Float>](repeating: SIMD3(0.8, 0.8, 0.75), count: 100)
+        let dark = [SIMD3<Float>](repeating: SIMD3(0.03, 0.03, 0.04), count: 100)
+        XCTAssertTrue(FilmPalette.isLost(.cream, on: bright))
+        XCTAssertFalse(FilmPalette.isLost(.cream, on: dark))
+        XCTAssertTrue(FilmPalette.isLost(.cream, on: dark + bright))
+        XCTAssertTrue(FilmPalette.isLost(RGBAColor(hex: 0x111111), on: dark))
+    }
+
     func testADeletedShotDoesNotSendItsInsertToTheHook() {
         var (document, mediaID) = makeProject()
         document.clips = [VideoClip(mediaID: mediaID, sourceStart: 8, sourceEnd: 10), VideoClip(mediaID: mediaID, sourceStart: 0, sourceEnd: 4), VideoClip(mediaID: mediaID, sourceStart: 4, sourceEnd: 7), VideoClip(mediaID: mediaID, sourceStart: 7, sourceEnd: 8)]

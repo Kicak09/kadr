@@ -107,6 +107,11 @@ struct LookBrowser: View {
 
     var body: some View {
         ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L.Color.wholeFilm).font(StudioTheme.ui(13, weight: .semibold)).foregroundStyle(StudioTheme.text)
+                if case .clip = state.selection { Text(L.Color.wholeFilmHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.top, 10)
             CardGrid {
                 card(Self.neutralID, L.Color.noLook, .neutral)
                 ForEach(LookPreset.allCases) { card($0.rawValue, L.Color.lookName($0), $0.parameters) }

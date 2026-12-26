@@ -141,8 +141,12 @@ struct MultiTrackTimelineView: View {
 
     private func bar(at point: CGPoint, _ layout: TimelineLayout, _ bars: [TimelineBar]) -> TimelineBar? {
         // The selected bar wins, then short bars get a wider target.
-        let hits = bars.filter { layout.rect($0).insetBy(dx: -max(0, (30 - layout.rect($0).width) / 2), dy: -1).contains(point) }
+        let hits = self.bars(at: point, layout, bars)
         return hits.first { $0.selection == state.selection } ?? hits.last
+    }
+
+    private func bars(at point: CGPoint, _ layout: TimelineLayout, _ bars: [TimelineBar]) -> [TimelineBar] {
+        bars.filter { layout.rect($0).insetBy(dx: -max(0, (30 - layout.rect($0).width) / 2), dy: -1).contains(point) }
     }
 
     private func tap(_ point: CGPoint, _ layout: TimelineLayout, _ bars: [TimelineBar]) {
@@ -160,8 +164,10 @@ struct MultiTrackTimelineView: View {
             }
             return
         }
-        let hit = bar(at: point, layout, bars)
-        state.selection = hit?.selection == state.selection ? nil : hit?.selection
+        // Bars can lie on each other: every further tap chooses the one below, the last one lets go.
+        let hits = self.bars(at: point, layout, bars)
+        guard let place = hits.lastIndex(where: { $0.selection == state.selection }) else { state.selection = hits.last?.selection; return }
+        state.selection = place > 0 ? hits[place - 1].selection : nil
     }
 
     private func pan(_ phase: TimelineGestureSurface.Phase, _ isPencil: Bool, _ layout: TimelineLayout, _ bars: [TimelineBar]) {
@@ -314,7 +320,7 @@ private struct TimelineOverview: View {
                 for marker in markers { context.fill(Path(CGRect(x: marker * scale, y: 3, width: 2, height: size.height - 6)), with: .color(StudioTheme.text)) }
                 let shown = CGRect(x: max(0, (time - window) * scale), y: 1, width: min(size.width, 2 * window * scale), height: size.height - 2)
                 context.stroke(Path(shown), with: .color(StudioTheme.text.opacity(0.35)), lineWidth: 1)
-                context.fill(Path(CGRect(x: min(time * scale, size.width - 2), y: 0, width: 2, height: size.height)), with: .color(StudioTheme.accent))
+                context.fill(Path(CGRect(x: min(time * scale, size.width - 2), y: 0, width: 2, height: size.height)), with: .color(StudioTheme.playhead))
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { value in
@@ -465,10 +471,14 @@ private struct TimelineCanvas: View {
         let isPicture = bar.lane == .video || bar.lane == .overlays
         // The name of a film sits on a dark strip, so it stays readable on every picture.
         if isPicture { inner.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 14)), with: .color(.black.opacity(0.55))) }
-        var label = inner
-        if !isPicture { label.addFilter(.shadow(color: .black.opacity(0.8), radius: 2)) }
-        label.draw(Text(bar.title).font(StudioTheme.ui(10.5, weight: .medium)).foregroundStyle(StudioTheme.text),
-                   at: CGPoint(x: max(rect.minX, layout.headerWidth) + 5, y: isPicture ? rect.minY + 7 : rect.midY), anchor: .leading)
+        let name = inner.resolve(Text(bar.title).font(StudioTheme.ui(10.5, weight: .medium)).foregroundStyle(StudioTheme.text))
+        let place = CGPoint(x: max(rect.minX, layout.headerWidth) + 5, y: isPicture ? rect.minY + 7 : rect.midY)
+        if case .audio = bar.selection {
+            // The wave does not run through the letters.
+            let size = name.measure(in: CGSize(width: 1000, height: rect.height))
+            inner.fill(Path(CGRect(x: place.x - 5, y: rect.minY, width: size.width + 10, height: rect.height)), with: .color(colors.fill.opacity(0.9)))
+        }
+        inner.draw(name, at: place, anchor: .leading)
         if bar.selection == selection { context.stroke(shape, with: .color(StudioTheme.accent), lineWidth: 2) }
     }
 

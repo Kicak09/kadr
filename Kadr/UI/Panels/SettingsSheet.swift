@@ -34,6 +34,7 @@ struct SettingsSheet: View {
 
     @ViewBuilder private func actions(_ project: AppState.ProjectSummary) -> some View {
         Button(L.Project.duplicate, systemImage: "plus.square.on.square") { state.duplicateProject(project.id); dismiss() }
+        if project.id == state.document.id, !state.document.clips.isEmpty { Button(L.Templates.save, systemImage: "rectangle.stack") { state.saveFilmTemplate(named: String(project.name.prefix(28))); dismiss() } }
         versions(project.id, L.Project.versions)
         Button(L.Common.delete, systemImage: "trash", role: .destructive) { projectToDelete = project }
     }
@@ -50,7 +51,7 @@ struct SettingsSheet: View {
     var body: some View {
         @Bindable var state = state
         NavigationStack {
-            Form {
+            StudioForm {
                 Section(L.Project.list) {
                     Button { state.newProject(); dismiss() } label: { Label(L.Project.new, systemImage: "plus") }
                     ForEach(state.projectList) { project in
@@ -122,8 +123,6 @@ struct SettingsSheet: View {
                 Section(L.Settings.shortcuts) { Text(L.Settings.shortcutsList).font(.footnote) }
                 Section { Text(L.Settings.privacy).font(.footnote).foregroundStyle(StudioTheme.secondary) }
             }
-            .scrollContentBackground(.hidden)
-            .background(StudioTheme.panel)
             .navigationTitle(L.Settings.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L.Common.done) { dismiss() } } }

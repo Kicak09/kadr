@@ -60,6 +60,20 @@ def battery(color, level) -> str:
     return svg(600, 300, f'<rect x="30" y="50" width="480" height="200" rx="40" fill="none" stroke="#fff" stroke-width="20"/><rect x="528" y="110" width="34" height="80" rx="12" fill="#fff"/><rect x="60" y="80" width="{int(420 * level)}" height="140" rx="20" fill="{color}"/>')
 
 
+def line_arrow(color, flip=False, straight=False) -> str:
+    """A drawn line instead of a brush: thin, even, its tail fades away."""
+    path, head = ("M60 250H700", "M600 150L712 250 600 350") if straight else ("M70 70C330 60 610 150 640 405", "M536 330L644 424 712 298")
+    turn = ' transform="translate(800 0) scale(-1 1)"' if flip else ""
+    return svg(800, 500, f'<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="{0 if straight else 0.6}" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="{color}" stop-opacity="0"/><stop offset=".45" stop-color="{color}"/></linearGradient>'
+               f'<linearGradient id="h" gradientUnits="userSpaceOnUse" x1="60" y1="0" x2="700" y2="0"><stop offset="0" stop-color="{color}" stop-opacity="0"/><stop offset=".45" stop-color="{color}"/></linearGradient></defs>'
+               f'<g{turn} fill="none" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"><path d="{path}" stroke="url(#h)"/><path d="{head}" stroke="{color}"/></g>')
+
+
+def focus_ring(color) -> str:
+    """Two open arcs around a detail."""
+    return svg(800, 500, f'<g fill="none" stroke="{color}" stroke-linecap="round"><ellipse cx="400" cy="250" rx="330" ry="196" stroke-width="13" stroke-dasharray="1180 520" transform="rotate(-8 400 250)"/><ellipse cx="400" cy="250" rx="362" ry="226" stroke-width="5" opacity=".7" stroke-dasharray="420 1500" stroke-dashoffset="-300"/></g>')
+
+
 # MARK: Conversation
 
 def microphone(color) -> str:
@@ -212,7 +226,7 @@ MORE = {
             ("neon", "Neon", "Nowa wersja", text("Audiowide", 0.09, CYAN, y=0.26)), ("guide", "Plakietka", "Pełny poradnik", text("Poppins SemiBold", 0.06, y=0.30, box=VIOLET)),
             ("result", "Wynik w procentach", "87%", text("Poppins ExtraBold", 0.20, GREEN, y=0.38), 0, None, True), ("shortcut", "Skrót", "Ctrl + K", text("JetBrains Mono", 0.06, BLACK, y=0.62, weight=700, box=WHITE)),
             ("free", "Za darmo", "Za darmo", text("Montserrat", 0.09, BLACK, y=0.30, weight=800, box=GREEN), -4), ("side", "Uwaga na marginesie", "to działa bez internetu", text("Poppins SemiBold", 0.046, CYAN, y=0.66))],
-        "graphics": lambda: [("arrow", "Strzałka", arrow(CYAN)), ("arrow_left", "Strzałka w lewo", arrow(CYAN, flip=True)), ("arrow_straight", "Strzałka prosta", arrow(WHITE, straight=True)), ("circle", "Zakreślenie", scribble_circle(CYAN)), ("underline", "Podkreślenie", underline(VIOLET)),
+        "graphics": lambda: [("arrow", "Strzałka", line_arrow(CYAN)), ("arrow_left", "Strzałka w lewo", line_arrow(CYAN, flip=True)), ("arrow_straight", "Strzałka prosta", line_arrow(WHITE, straight=True)), ("circle", "Zaznaczenie", focus_ring(CYAN)), ("underline", "Podkreślenie", underline(VIOLET)),
             ("tile_code", "Kafelek: kod", app_tile("#2563EB", GLYPHS["code"])), ("tile_spark", "Kafelek: iskra AI", app_tile("#D97745", GLYPHS["spark"])), ("tile_chat", "Kafelek: rozmowa", app_tile("#16A36F", GLYPHS["chat"])), ("tile_bolt", "Kafelek: szybkość", app_tile("#8B5CF6", GLYPHS["bolt"])), ("tile_chip", "Kafelek: procesor", app_tile("#1F2937", GLYPHS["chip"])),
             ("window_code", "Okno z kodem", window("#1B2233", INK, code_lines())), ("window_empty", "Puste okno", window("#E8E8EC", WHITE, "")), ("cursor", "Kursor", cursor(WHITE)), ("network", "Sieć połączeń", network(CYAN)), ("toggle", "Przełącznik", toggle("#34C759")), ("battery", "Bateria", battery("#34C759", 0.8)),
             ("corners", "Ramka na szczegół", corners(CYAN)), ("progress", "Pasek postępu filmu", progress(None, CYAN)), ("loading", "Ładowanie", progress(None, VIOLET, 800, 44))],
@@ -239,7 +253,7 @@ MORE = {
              "captionStyle": text("Montserrat", 0.050, BLACK, y=0.80, weight=800, box="#FFC928", maxWordsPerCue=5), "titleStyle": text("Montserrat", 0.085, BLACK, y=0.34, weight=800, box="#FFC928", upper=True, wrapWidth=0.6)},
         ],
         "titles": [
-            ("name", "Imię i nazwisko", "Imię i nazwisko", text("League Spartan", 0.055, y=0.80, weight=700, box=NAVY)), ("role", "Rola", "gość odcinka", text("Poppins SemiBold", 0.034, BLACK, y=0.87, box=WHITE)),
+            
             ("bands", "Tytuł na pasach", "Tytuł w trzech wersach", text("Montserrat", 0.085, BLACK, y=0.36, weight=800, box="#FFC928", upper=True, wrapWidth=0.6)), ("quote", "Cytat", "Zdanie, które warto zapamiętać", text("DM Serif Display", 0.085, CREAM, y=0.46)),
             ("source", "Źródło cytatu", "autor, tytuł", text("Poppins SemiBold", 0.034, GOLD, y=0.62)), ("episode", "Numer odcinka", "Odcinek 12", text("Barlow Condensed Bold", 0.06, y=0.14, box=RED, upper=True)),
             ("question", "Pytanie do gościa", "Od czego zacząć?", text("DM Serif Display", 0.095, y=0.30)), ("chapter", "Temat rozmowy", "Temat 1", text("Barlow Condensed Bold", 0.075, YELLOW, y=0.18, upper=True))],
@@ -249,9 +263,9 @@ MORE = {
         "effects": ["soft_light", "dust_gold"],
         "templates": [
             {"id": "talk", "name": "Rozmowa z gościem", "about": "Mocne zdanie na start, podpis, rozmowa, zakończenie.", "styleID": "interview", "scenes": [("Najmocniejsze zdanie", 12), ("Powitanie", 10), ("Rozmowa", 0), ("Zakończenie", 10)],
-             "titles": [("question", "Od czego zacząć?", 0, 0.5, 5), ("name", "Imię i nazwisko", 1, 1, 6), ("role", "gość odcinka", 1, 1.3, 5.7), ("quote", "Zdanie, które warto zapamiętać", 3, 0.5, 6)], "graphics": [("progress", 0, 0, 0)]},
+             "titles": [("question", "Od czego zacząć?", 0, 0.5, 5), ("lower_box", "Imię i nazwisko\ngość odcinka", 1, 1, 6), ("signed", "Zdanie, które warto zapamiętać\nimię gościa", 3, 0.5, 7)], "graphics": [("progress", 0, 0, 0)]},
             {"id": "short_word", "name": "Krótkie słowo", "about": "Pionowy film z jedną myślą: tytuł na pasach, treść, cytat.", "aspect": "reels", "styleID": "yellow_band", "scenes": [("Zdanie na początek", 6), ("Treść", 0), ("Zdanie na koniec", 8)],
-             "titles": [("bands", "Jedna myśl na dziś", 0, 0.3, 5), ("quote", "Zdanie na koniec", 2, 0.4, 6), ("source", "źródło", 2, 0.9, 5.5)], "graphics": [("progress", 0, 0, 0)]}],
+             "titles": [("bands", "Jedna myśl na dziś", 0, 0.3, 5), ("signed", "Zdanie na koniec\nźródło", 2, 0.4, 6)], "graphics": [("progress", 0, 0, 0)]}],
     },
     "retro": {
         "name": "Retro i muzyka", "about": "Plakaty z lat siedemdziesiątych, winyle, kasety, taśma filmowa i ciepłe kolory.",
@@ -347,17 +361,17 @@ MORE = {
 
 FIRST_TEMPLATES = {
     "nauka": [{"id": "lesson", "name": "Lekcja w trzech krokach", "about": "Pytanie, trzy kroki, podsumowanie.", "styleID": "explain", "scenes": [("Pytanie", 7), ("Krok 1", 0), ("Krok 2", 0), ("Krok 3", 0), ("Podsumowanie", 10)],
-               "titles": [("question", "Czy to ma sens?", 0, 0.4, 5), ("step", "Krok 1", 1, 0.3, 4), ("step", "Krok 2", 2, 0.3, 4), ("step", "Krok 3", 3, 0.3, 4), ("tape", "Najważniejsza myśl", 4, 0.5, 6)], "graphics": [("number_1", 1, 0.2, 3), ("number_2", 2, 0.2, 3), ("number_3", 3, 0.2, 3)]},
+               "titles": [("question", "Czy to ma sens?", 0, 0.4, 5), ("step", "Krok 1", 1, 0.3, 4), ("step", "Krok 2", 2, 0.3, 4), ("step", "Krok 3", 3, 0.3, 4), ("list", "Pierwsza rzecz\nDruga rzecz\nTrzecia rzecz", 4, 0.5, 8)], "graphics": [("number_1", 1, 0.2, 3), ("number_2", 2, 0.2, 3), ("number_3", 3, 0.2, 3)]},
               {"id": "myth", "name": "Mit i prawda", "about": "Pionowy film: co się mówi, a jak jest.", "aspect": "reels", "styleID": "label", "scenes": [("Mit", 7), ("Dlaczego nie", 0), ("Prawda", 8)],
                "titles": [("headline", "Mit", 0, 0.2, 5), ("lime", "Prawda", 2, 0.2, 6)], "graphics": [("cross", 0, 1, 4), ("check", 2, 1, 4)]}],
     "warsztat": [{"id": "build", "name": "Budowa krok po kroku", "about": "Gotowy projekt, części, etapy pracy, próba.", "styleID": "build", "scenes": [("Gotowy projekt", 5), ("Części na stole", 8), ("Etap 1", 0), ("Etap 2", 0), ("Etap 3", 0), ("Próba", 12)],
                   "titles": [("stencil", "Projekt", 0, 0.3, 4), ("part", "Części", 1, 0.5, 5), ("tilt", "Zrobione ręcznie", 5, 1, 5)], "graphics": [("gear", 0, 0.3, 4), ("number_1", 2, 0.2, 3), ("number_2", 3, 0.2, 3), ("number_3", 4, 0.2, 3), ("stamp", 5, 5, 4)]},
                  {"id": "gear_test", "name": "Test sprzętu", "about": "Pierwsze wrażenie, wymiary, próba, ocena.", "styleID": "service", "scenes": [("Sprzęt z bliska", 6), ("Wymiary i szczegóły", 10), ("Próba w terenie", 0), ("Ocena", 12)],
-                  "titles": [("ops", "Test sprzętu", 0, 0.3, 5), ("measure", "120 mm", 1, 1, 5), ("orange", "Ocena", 3, 0.4, 6)], "graphics": [("callout", 1, 3, 5), ("ruler", 1, 1, 5), ("hazard", 2, 0, 3)]}],
+                  "titles": [("ops", "Test sprzętu", 0, 0.3, 5), ("measure", "120 mm", 1, 1, 4), ("pointer", "Nazwa części", 1, 5.2, 4.5), ("orange", "Ocena", 3, 0.4, 6)], "graphics": [("ruler", 1, 1, 4), ("hazard", 2, 0, 3)]}],
     "swiatlo": [{"id": "reading", "name": "Czytanie z komentarzem", "about": "Tytuł, tekst, komentarz i zdanie na koniec.", "styleID": "reading", "scenes": [("Spokojne ujęcie", 7), ("Czytanie", 0), ("Komentarz", 0), ("Zakończenie", 9)],
-                 "titles": [("inscription", "Tytuł", 0, 0.6, 5.5), ("wine", "Myśl na dziś", 2, 0.5, 6), ("quote", "Zdanie na koniec", 3, 0.6, 7)], "graphics": [("divider", 0, 1.4, 4.7), ("candle", 3, 0.5, 8)]},
+                 "titles": [("inscription", "Tytuł", 0, 0.6, 5.5), ("wine", "Myśl na dziś", 2, 0.5, 6), ("signed", "Zdanie na koniec\nźródło", 3, 0.6, 7)], "graphics": [("divider", 0, 1.4, 4.7), ("candle", 3, 0.5, 8)]},
                 {"id": "wishes", "name": "Życzenia", "about": "Pionowy film z życzeniami od jednej osoby.", "aspect": "reels", "styleID": "talk", "scenes": [("Powitanie", 5), ("Życzenia", 0), ("Pożegnanie", 6)],
-                 "titles": [("name_plate", "Imię i nazwisko", 0, 0.6, 4), ("wish", "Wszystkiego dobrego", 2, 0.4, 5)], "graphics": [("star", 2, 0.4, 5)]}],
+                 "titles": [("lower", "Imię i nazwisko\npozdrowienia z domu", 0, 0.6, 4), ("wish", "Wszystkiego dobrego", 2, 0.4, 5)], "graphics": [("star", 2, 0.4, 5)]}],
     "zima": [{"id": "winter_day", "name": "Zimowy dzień", "about": "Śnieg, dom, stół i życzenia.", "styleID": "winter_vlog", "scenes": [("Śnieg za oknem", 5), ("Przygotowania", 6), ("Przy stole", 6), ("Światła", 5), ("Życzenia", 8)],
               "titles": [("snow_note", "pierwszy śnieg", 0, 0.4, 4), ("swing", "Zapraszam do stołu", 2, 0.4, 5), ("merry", "Wesołych Świąt", 4, 0.8, 6)], "graphics": [("garland", 3, 0, 5), ("snowflake", 0, 0.3, 4)]},
              {"id": "greeting", "name": "Kartka z życzeniami", "about": "Krótki pionowy film ze złotym pismem.", "aspect": "reels", "styleID": "wishes", "scenes": [("Choinka albo świeca", 6), ("Osoba z życzeniami", 0), ("Ostatnie ujęcie", 6)],

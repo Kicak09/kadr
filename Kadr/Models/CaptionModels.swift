@@ -56,6 +56,24 @@ enum CaptionEmphasisMode: String, Codable, CaseIterable, Sendable, Identifiable 
     var id: String { rawValue }
 }
 
+enum TextSide: String, Codable, CaseIterable, Sendable { case leading, trailing }
+
+/// Look of everything below the first line: the role under a name, the source under a quote.
+struct SecondLineStyle: Codable, Sendable, Equatable {
+    var fontID: String
+    var weight: Double = 500
+    /// Part of the size of the first line
+    var scale: Double = 0.6
+    var textColor: RGBAColor = .white
+    var boxColor: RGBAColor?
+}
+
+/// Thin line from the text to a point in the picture. In em from the lower corner of the text, down and to the right.
+struct CalloutLeader: Codable, Sendable, Equatable {
+    var x: Double = -2.2
+    var y: Double = 2.4
+}
+
 struct CaptionStyle: Codable, Sendable, Equatable {
     var fontID: String = "Inter"
     var accentFontID: String = "EB Garamond"
@@ -82,6 +100,12 @@ struct CaptionStyle: Codable, Sendable, Equatable {
     /// Dark (or light, for dark letters) contour in em; `nil` = none
     var outline: Double?
     var isUppercase: Bool?
+    /// Edge at which the text stands; `nil` = in the middle
+    var side: TextSide?
+    var secondLine: SecondLineStyle?
+    /// Seconds between the lines of a list that builds up
+    var lineDelay: Double?
+    var leader: CalloutLeader?
 
     /// The words as they are drawn.
     func cased(_ cue: CaptionCue) -> CaptionCue {
@@ -99,6 +123,10 @@ struct CaptionWord: Codable, Sendable, Equatable, Identifiable {
     var start: Double
     var end: Double
     var isEmphasized: Bool
+    /// Number of its line, where the author pressed Return
+    var line: Int?
+    /// The text whose room it takes: a running number does not push its neighbours
+    var room: String?
 }
 
 /// One phrase shown at a time.
@@ -109,6 +137,8 @@ struct CaptionCue: Codable, Sendable, Equatable, Identifiable {
     var end: Double
     /// Its words have no spoken times.
     var isTitle: Bool?
+    /// Seconds of the entrance and of the exit, chosen by hand
+    var motionLength: Double?
 
     var text: String { words.map(\.text).joined(separator: " ") }
 }
@@ -129,6 +159,7 @@ extension CaptionCue {
             var shown = String(format: "%.\(decimals)f", decimals == 0 ? (value * part).rounded(.down) : value * part)
             if number.contains(",") { shown = shown.replacingOccurrences(of: ".", with: ",") }
             cue.words[index].text = text.replacingCharacters(in: range, with: shown)
+            cue.words[index].room = text
         }
         return cue
     }
@@ -149,16 +180,20 @@ struct TitleClip: Codable, Sendable, Equatable, Identifiable {
     var isChapter: Bool?
     /// Placed by a film template; the next one replaces it.
     var isFromTemplate: Bool?
+    /// Seconds of the entrance and of the exit; `nil` = as designed
+    var motionLength: Double?
     /// Number of its place in that template
     var templatePlace: Int?
 
     /// A title behaves like a cue whose words appear at once.
     var cue: CaptionCue {
-        let words = text.split(whereSeparator: \.isWhitespace).enumerated().map { index, word in
-            CaptionWord(id: Self.wordID(id, index), text: String(word), start: start,
-                        end: start + duration, isEmphasized: false)
+        // Return begins a line, a hard space keeps two words together.
+        let lines = text.split(whereSeparator: \.isNewline).map { $0.split { $0.isWhitespace && $0 != "\u{A0}" && $0 != "\u{202F}" } }.filter { !$0.isEmpty }
+        var words: [CaptionWord] = []
+        for (line, parts) in lines.enumerated() {
+            for part in parts { words.append(CaptionWord(id: Self.wordID(id, words.count), text: String(part), start: start, end: start + duration, isEmphasized: false, line: line)) }
         }
-        return CaptionCue(id: id, words: words, start: start, end: start + duration, isTitle: true)
+        return CaptionCue(id: id, words: words, start: start, end: start + duration, isTitle: true, motionLength: motionLength)
     }
 
     private static func wordID(_ base: UUID, _ index: Int) -> UUID {

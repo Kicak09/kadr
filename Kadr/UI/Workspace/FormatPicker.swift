@@ -24,6 +24,10 @@ struct FormatPicker: View {
                     }
                 }
             }
+            if current.ratio < 1, let item = state.currentVideo, item.width > item.height, item.reframePath.isEmpty {
+                Button { state.autoReframe() } label: { Label(L.Motion.reframe, systemImage: "person.crop.rectangle").frame(maxWidth: .infinity) }
+                    .buttonStyle(.studio).disabled(state.job != nil)
+            }
             if isAutomatic { Text(L.Format.automatic).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
         }
     }

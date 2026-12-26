@@ -166,7 +166,7 @@ enum L {
         static var emptyHint: String { tr("preview.emptyHint", "Format dopasuje się do pierwszego nagrania. Możesz też wybrać go sam.") }
         static var large: String { tr("preview.large", "Duży podgląd") }
         static var addVideo: String { tr("preview.addVideo", "Dodaj film") }
-        static var useTemplate: String { tr("preview.useTemplate", "Szablon rolki") }
+        static var useTemplate: String { tr("preview.useTemplate", "Zacznij z szablonu") }
         static var before: String { tr("preview.before", "Przed") }
         static var after: String { tr("preview.after", "Po") }
         static var hold: String { tr("preview.hold", "Przytrzymaj: Przed") }
@@ -283,7 +283,7 @@ enum L {
         static func deleteQuestion(_ name: String) -> String { tr("packs.deleteQuestion", "Usunąć paczkę „%@”? Dźwięki, efekty i grafiki użyte w filmach mogą z nich zniknąć.", name) }
         static func deleteItem(_ name: String) -> String { tr("packs.deleteItem", "Usunąć „%@”? Tego nie można cofnąć.", name) }
         static var deleteOwn: String { tr("packs.deleteOwn", "Usunąć paczkę „Moje” ze wszystkimi Twoimi szablonami, tytułami i filtrami? Tego nie można cofnąć.") }
-        static var list: String { tr("packs.list", "Zobacz listę paczek do pobrania") }
+        static var list: String { tr("packs.list", "Lista paczek") }
         static var settingsHint: String { tr("packs.settingsHint", "Aby usunąć paczkę, przesuń ją w lewo.") }
         static var title: String { tr("packs.title", "Paczki") }
         static var effects: String { tr("packs.effects", "Efekty na film") }
@@ -296,7 +296,7 @@ enum L {
         static var saveTemplate: String { tr("packs.saveTemplate", "Zapisz do paczki „Moje”") }
         static var templateSaved: String { tr("packs.templateSaved", "Zapisane w zakładce Paczki → Moje.") }
         static var share: String { tr("packs.share", "Wyślij jako paczkę") }
-        static var prepare: String { tr("packs.prepare", "Przygotuj paczkę z moich elementów") }
+        static var prepare: String { tr("packs.prepare", "Przygotuj moją paczkę") }
         static var nothingToShare: String { tr("packs.nothingToShare", "Nie ma jeszcze nic do wysłania. Zapisz najpierw tytuł, kształt, filtr albo styl.") }
         static var rename: String { tr("packs.rename", "Zmień nazwę") }
         static var name: String { tr("packs.name", "Nazwa") }
@@ -356,7 +356,7 @@ enum L {
         static var exit: String { tr("animation.exit", "Wyjście") }
         static var length: String { tr("animation.length", "Czas wejścia i wyjścia") }
         static var strength: String { tr("animation.strength", "Siła ruchu") }
-        static var play: String { tr("animation.play", "Pokaż animację") }
+        static var play: String { tr("animation.play", "Odtwórz") }
         static var off: String { tr("animation.off", "Wyłącz") }
         static var countsUp: String { tr("animation.countsUp", "Liczby rosną od zera") }
         static func move(_ move: ElementMove) -> String {
@@ -492,7 +492,12 @@ enum L {
         static func rates(_ clip: Int, _ film: Int) -> String { tr("timeline.rates", "To nagranie ma %ld kl./s, a film %ld. Ruch może lekko szarpać. Klatki na sekundę zmienisz w Eksporcie.", clip, film) }
         static var place: String { tr("timeline.place", "Miejsce") }
         static func placeNumber(_ number: Int) -> String { tr("timeline.placeNumber", "Jako ujęcie %ld", number) }
-        static var slip: String { tr("timeline.slip", "Który fragment nagrania") }
+        static var trimBefore: String { tr("timeline.trimBefore", "Utnij przed") }
+        static var trimAfter: String { tr("timeline.trimAfter", "Utnij po") }
+        static var trimOutside: String { tr("timeline.trimOutside", "Ustaw czerwoną linię na zaznaczonym elemencie. Tam zostanie przycięty.") }
+        static var shotName: String { tr("timeline.shotName", "Ujęcie") }
+        static var overlayName: String { tr("timeline.overlayName", "Nakładka") }
+        static var slip: String { tr("timeline.slip", "Fragment") }
         static var slipHint: String { tr("timeline.slipHint", "Zmienia to, co widać w ujęciu. Jego długość i miejsce zostają.") }
         static var replace: String { tr("timeline.replace", "Zamień nagranie") }
         static var fitAll: String { tr("timeline.fitAll", "Pokaż cały film na osi") }
@@ -504,7 +509,7 @@ enum L {
         static var overlaysHint: String { tr("timeline.overlaysHint", "Obraz nad głównym filmem. Głos leci dalej.") }
         static var video: String { tr("timeline.video", "Film") }
         static var music: String { tr("timeline.music", "Muzyka") }
-        static var ambient: String { tr("timeline.ambient", "Otoczenie") }
+        static var ambient: String { tr("timeline.ambient", "Tło") }
         static var sfx: String { tr("timeline.sfx", "Efekty") }
         static var split: String { tr("timeline.split", "Podziel (S)") }
         static var cut: String { tr("timeline.cut", "Usuń (X)") }
@@ -554,6 +559,7 @@ enum L {
     }
 
     enum Transcript {
+        static var sentenceActions: String { tr("transcript.sentenceActions", "Zdanie: wytnij, przykryj, przenieś") }
         static var chapterHere: String { tr("transcript.chapterHere", "Rozdział od tego zdania") }
         static var narrationHint: String { tr("transcript.narrationHint", "To słowa lektora. Dotknij słowa, żeby je poprawić. Samo nagranie przytniesz na osi czasu.") }
         static func modelQuestion(_ megabytes: Int) -> String { tr("transcript.modelQuestion", "Usunąć model mowy? Nowe napisy będą wymagały internetu i ponownego pobrania %ld MB.", megabytes) }
@@ -651,6 +657,8 @@ enum L {
     }
 
     enum Color {
+        static var wholeFilm: String { tr("color.wholeFilm", "Cały film") }
+        static var wholeFilmHint: String { tr("color.wholeFilmHint", "Filtr zmienia cały film. Samo ujęcie poprawisz po prawej, w kolorze ujęcia.") }
         static var title: String { tr("color.title", "Kolor") }
         static var auto: String { tr("color.auto", "Przeanalizuj kadry i zaproponuj filtr") }
         static var intensity: String { tr("color.intensity", "Siła filtra") }
@@ -704,6 +712,16 @@ enum L {
     }
 
     enum Captions {
+        static var side: String { tr("captions.side", "Wyrównanie") }
+        static var sideLeft: String { tr("captions.sideLeft", "Do lewej") }
+        static var sideMiddle: String { tr("captions.sideMiddle", "Środek") }
+        static var sideRight: String { tr("captions.sideRight", "Do prawej") }
+        static var lineDelay: String { tr("captions.lineDelay", "Kolejny wiersz po") }
+        static var smallerSecond: String { tr("captions.smallerSecond", "Dalsze wiersze mniejsze") }
+        static var returnHint: String { tr("captions.returnHint", "Enter w tekście zaczyna nowy wiersz. Wiersze mogą pojawiać się po kolei.") }
+        static var leader: String { tr("captions.leader", "Linia do punktu w obrazie") }
+        static var leaderX: String { tr("captions.leaderX", "Punkt w bok") }
+        static var leaderY: String { tr("captions.leaderY", "Punkt w dół") }
         static var phraseHidden: String { tr("captions.phraseHidden", "Ten napis już się nie pokaże. Głos zostaje. Wszystkie ukryte napisy przywrócisz w zakładce Napisy.") }
         static var showHidden: String { tr("captions.showHidden", "Przywróć ukryte napisy") }
         static var pop: String { tr("captions.pop", "Wyskakujące słowa") }

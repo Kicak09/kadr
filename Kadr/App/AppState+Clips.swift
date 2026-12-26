@@ -202,6 +202,49 @@ extension AppState {
         if let first = pieces.first, let last = pieces.last { preview.showAfterBuild(isStart ? first.start + first.head : max(first.start, last.end - last.tail - 1 / Double(max(1, document.frameRate)))) }
     }
 
+    /// Begins or ends the chosen element where the playhead stands.
+    func trimToPlayhead(isStart: Bool) {
+        let time = preview.currentTime
+        switch selection {
+        case .clip(let id):
+            guard let shot = document.clips.first(where: { $0.id == id }), let place = edl.source(at: time), place.clipID == id else { message = L.Timeline.trimOutside; return }
+            let pieces = edl.segments.filter { $0.clipID == id }
+            guard let first = pieces.first, let last = pieces.last else { return }
+            let edge = isStart ? first.sourceStart : last.sourceEnd
+            edit { $0.moveEdge(of: id, isStart: isStart, by: shot.map.time(ofSource: place.time) - shot.map.time(ofSource: edge)) }
+            // A start moves everything behind it to the left.
+            if isStart, let start = edl.segments.first(where: { $0.clipID == id })?.start { preview.showAfterBuild(start + (edl.segments.first { $0.clipID == id }?.head ?? 0)) }
+        case .overlay(let id):
+            guard let clip = document.overlays.first(where: { $0.id == id }), time > clip.start, time < clip.end else { message = L.Timeline.trimOutside; return }
+            stepInsertEdge(of: id, isStart: isStart, frames: Int(((time - (isStart ? clip.start : clip.end)) * Double(document.frameRate)).rounded()))
+        case .title(let id):
+            guard let title = document.titles.first(where: { $0.id == id }), time > title.start, time < title.start + title.duration else { message = L.Timeline.trimOutside; return }
+            edit { document in
+                document.titles.update(id) { title in
+                    let end = title.start + title.duration
+                    if isStart { title.start = min(time, end - 0.3) }
+                    title.duration = isStart ? end - title.start : max(0.3, time - title.start)
+                }
+            }
+        case .audio, .captions, nil: break
+        }
+    }
+
+    /// Name of the chosen element for the panel. Captions belong to the film.
+    var selectedElement: (kind: String, name: String)? {
+        switch selection {
+        case .clip(let id):
+            document.clips.firstIndex { $0.id == id }.map { ("\(L.Timeline.shotName) \($0 + 1)", document.media[document.clips[$0].mediaID]?.title ?? "") }
+        case .overlay(let id):
+            document.overlays.first { $0.id == id }.map { (L.Timeline.overlayName, document.media[$0.mediaID]?.title ?? "") }
+        case .title(let id):
+            document.titles.first { $0.id == id }.map { (L.Tool.title, $0.text.split(whereSeparator: \.isNewline).joined(separator: " ")) }
+        case .audio(let id):
+            document.audioClips.first { $0.id == id }.map { (L.Tool.sound, $0.asset.title) }
+        case .captions, nil: nil
+        }
+    }
+
     // MARK: Inserts
 
     /// Moves one edge of an insert by whole frames; the rest of its picture stays where it is.

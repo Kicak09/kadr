@@ -42,7 +42,11 @@ extension AppState {
         var front: [CanvasElement] = []
         var back: [CanvasElement] = []
         if let cue = captionCues.first(where: { now >= $0.start && now < $0.end }),
-           let box = textBox(cue, document.captionStyle) {
+           var box = textBox(cue, document.captionStyle) {
+            if document.captionTransform == nil || document.captionTransform == .identity {
+                let titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform) }
+                box.origin.y += CGFloat(CaptionRenderer.measuring.evasion(of: cue, style: document.captionStyle, titles: titles, at: now, canvasWidth: document.aspect.canvasWidth, canvasHeight: document.aspect.canvasHeight, aspect: document.aspect))
+            }
             front.append(CanvasElement(selection: .captions, box: box, transform: document.captionTransform ?? .identity, pivot: (0.5, document.captionStyle.verticalPosition), aspect: aspect))
         }
         for title in document.titles.reversed() where now >= title.start && now < title.start + title.duration {
@@ -68,7 +72,7 @@ extension AppState {
         return front + back
     }
 
-    private func textBox(_ cue: CaptionCue, _ style: CaptionStyle) -> CGRect? {
+    func textBox(_ cue: CaptionCue, _ style: CaptionStyle) -> CGRect? {
         let (width, height) = (document.aspect.canvasWidth, document.aspect.canvasHeight)
         return CaptionRenderer.measuring.bounds(cue: cue, style: style, canvasWidth: width, canvasHeight: height, aspect: document.aspect).map {
             CGRect(x: $0.minX / Double(width), y: $0.minY / Double(height), width: $0.width / Double(width), height: $0.height / Double(height))

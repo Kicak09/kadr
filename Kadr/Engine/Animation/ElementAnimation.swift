@@ -56,13 +56,14 @@ struct ElementPose: Sendable, Equatable {
 
 extension ElementMove {
     /// Bounces over the target and settles within one unit of time.
-    private static let bounce = SpringSolver(mass: 1, stiffness: 110, damping: 10)
+    private static let bounce = SpringSolver(mass: 1, stiffness: 110, damping: 13.4)
 
     /// - Parameter seconds: real time of an entrance; `nil` for an exit, which never bounces
     fileprivate func apply(progress: Double, seconds: Double?, spring: SpringSolver, to pose: inout ElementPose) {
         let p = min(max(progress, 0), 1)
         let eased = CubicBezierCurve.easeOut.value(at: p)
-        let away = 1 - eased
+        // A slide starts from rest: no jump of a third of the picture in one frame.
+        let away = 1 - CubicBezierCurve.cinematic.value(at: p)
         let fade = min(1, p / 0.4)
         switch self {
         case .none: break
@@ -78,20 +79,20 @@ extension ElementMove {
             pose.scale *= eased
         case .drop:
             pose.opacity *= fade
-            pose.y -= 0.35 * (seconds == nil ? away : (progress >= 1.6 ? 0 : 1 - Self.bounce.value(at: progress)))
+            pose.y -= 0.28 * (seconds == nil ? away : (progress >= 1.6 ? 0 : 1 - Self.bounce.value(at: progress)))
         case .slideLeft:
             pose.opacity *= fade
-            pose.x -= 0.45 * away
+            pose.x -= 0.3 * away
         case .slideRight:
             pose.opacity *= fade
-            pose.x += 0.45 * away
+            pose.x += 0.3 * away
         case .slideUp:
             pose.opacity *= fade
-            pose.y += 0.35 * away
+            pose.y += 0.24 * away
         case .spin:
             pose.opacity *= fade
             pose.scale *= eased
-            pose.rotation -= 200 * away
+            pose.rotation -= 200 * (1 - eased)
         case .drawRight, .drawLeft, .drawUp, .drawAround:
             // Entrance and exit may both draw; the one in progress decides the direction.
             guard p < 1 else { return }
