@@ -91,7 +91,9 @@ extension AppState {
             let shift = title.transform.base
             for part in [0.2, 0.8] where !lost.contains(title.id) {
                 let pixels = await filmPixels(at: title.start + title.duration * part, under: box.offsetBy(dx: CGFloat(shift.x), dy: CGFloat(shift.y)))
-                if FilmPalette.isLost(title.style.textColor, on: pixels) { lost.insert(title.id) }
+                var colors = [title.style.textColor]
+                if let second = title.style.secondLine, second.boxColor == nil, title.text.contains(where: \.isNewline) { colors.append(second.textColor) }
+                if colors.contains(where: { FilmPalette.isLost($0, on: pixels) }) { lost.insert(title.id) }
             }
         }
         var losesCaptions = false

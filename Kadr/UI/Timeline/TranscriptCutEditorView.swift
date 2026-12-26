@@ -73,9 +73,6 @@ struct TranscriptCutEditorView: View {
             Spacer(minLength: 4)
             FillerMenu()
             Button(L.Takes.title) { state.sheet = .takes }.disabled(state.transcriptItem?.transcript.isEmpty ?? true)
-            Button { state.sheet = .transcriptImport } label: { Text(L.Transcript.importOrPaste) }
-            // Without words the large button in the middle does this.
-            if state.document.hasWords { Button { state.transcribe() } label: { Label(L.Transcript.transcribe, systemImage: "waveform.badge.mic") }.disabled(state.captionsWaitFor != nil) }
         }
         .buttonStyle(.studio)
         .disabled(state.document.clips.isEmpty)
@@ -99,6 +96,9 @@ struct TranscriptCutEditorView: View {
             }
             Spacer(minLength: 0)
             if tool == .range || tool == .cover { Text(rangeStart != nil ? L.Transcript.rangeEnd : tool == .cover ? L.Transcript.coverStart : L.Transcript.rangeStart).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.accent) }
+            Button { state.sheet = .transcriptImport } label: { Text(L.Transcript.importOrPaste) }.buttonStyle(.studio)
+            // Without words the large button in the middle does this.
+            if state.document.hasWords { Button { state.transcribe() } label: { Label(L.Transcript.transcribe, systemImage: "waveform.badge.mic") }.buttonStyle(.studio).disabled(state.captionsWaitFor != nil) }
         }
         .padding(.horizontal, 10).padding(.bottom, 6)
     }

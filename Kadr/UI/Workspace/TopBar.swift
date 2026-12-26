@@ -22,7 +22,7 @@ struct TopBar: View {
                     .textFieldStyle(.plain)
                     .submitLabel(.done)
                     .frame(minWidth: 60, maxWidth: 170)
-                FormatButton()
+                FormatButton(isShort: !isWide)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 

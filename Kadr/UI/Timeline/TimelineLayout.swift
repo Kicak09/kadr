@@ -114,7 +114,7 @@ extension ProjectDocument {
             return TimelineBar(id: clip.id, lane: .video, selection: .clip(clip.id), start: first.start, end: last.end, title: Self.label(media[clip.mediaID]?.title, clip.speed))
         }
         bars += overlays.map { TimelineBar(id: $0.id, lane: .overlays, selection: .overlay($0.id), start: $0.start, end: $0.end, title: Self.label(media[$0.mediaID]?.title, $0.speed)) }
-        bars += titles.map { TimelineBar(id: $0.id, lane: .titles, selection: .title($0.id), start: $0.start, end: $0.start + $0.duration, title: $0.text) }
+        bars += titles.map { TimelineBar(id: $0.id, lane: .titles, selection: .title($0.id), start: $0.start, end: $0.start + $0.duration, title: $0.text.replacingOccurrences(of: "\n", with: " / ")) }
         bars += audioClips.map { clip in
             let length = audioLength(clip)
             let end = clip.duration.map { clip.start + $0 } ?? (clip.loops ? edl.duration : min(clip.start + length, max(edl.duration, clip.start + 0.1)))

@@ -53,11 +53,12 @@ struct FormatPicker: View {
 struct FormatButton: View {
     @Environment(AppState.self) private var state
     @State private var isOpen = false
+    var isShort = false
 
     var body: some View {
         let isAutomatic = state.document.aspectIsAutomatic == true && state.document.clips.isEmpty
         Button { isOpen = true } label: {
-            Label(isAutomatic ? L.Format.title : "\(L.Format.title) \(state.document.aspect.ratioName)", systemImage: "aspectratio").lineLimit(1).fixedSize()
+            Label(isAutomatic ? L.Format.title : isShort ? state.document.aspect.ratioName : "\(L.Format.title) \(state.document.aspect.ratioName)", systemImage: "aspectratio").lineLimit(1).fixedSize()
         }
         .buttonStyle(.studio)
         .popover(isPresented: $isOpen) {

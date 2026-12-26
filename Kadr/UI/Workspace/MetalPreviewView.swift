@@ -32,6 +32,8 @@ struct MetalPreviewView: UIViewRepresentable {
 
         init(engine: PreviewEngine) {
             self.engine = engine
+            // Turning the iPad makes a new view; a film that stands still sends it nothing.
+            frame = engine.lastFrame
             super.init()
             guard let context = MetalContext.shared else { return }
             let descriptor = MTLRenderPipelineDescriptor()
@@ -48,6 +50,7 @@ struct MetalPreviewView: UIViewRepresentable {
                 let time = output.itemTime(forHostTime: CACurrentMediaTime())
                 if output.hasNewPixelBuffer(forItemTime: time), let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) {
                     frame = buffer
+                    engine.lastFrame = buffer
                     engine.scope.offer(buffer)
                     needsRedraw = true
                 }

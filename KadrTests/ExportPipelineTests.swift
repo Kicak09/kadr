@@ -15,7 +15,7 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertNotNil(MetalContext.shared, "Shaders did not load")
         var document = try await Self.sampleProject()
         let expected = document.edl.duration
-        XCTAssertEqual(expected, 4, accuracy: 0.05, "A cut second and the dissolve shorten the film")
+        XCTAssertEqual(expected, 4.5, accuracy: 0.05, "The cut second shortens the film; the dissolve uses trimmed picture")
         document.look = LookPreset.nostalgia35.parameters
         let url = AppFolders.exports.appendingPathComponent("test.mp4")
         try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .h264), to: url) { _ in }
@@ -402,6 +402,8 @@ final class ExportPipelineTests: XCTestCase {
         let state = AppState()
         let document = try await Self.sampleProject()
         state.edit { $0 = document }
+        // As after "add title"
+        await state.protectTexts(key: "colors")
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent).statusBarHidden())
@@ -518,7 +520,7 @@ final class ExportPipelineTests: XCTestCase {
             LookBrowser(gallery: LookGallery()).frame(width: 330)
             PackBrowser(gallery: LookGallery()).frame(width: 330)
         }.background(StudioTheme.background).environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
-        try await Task.sleep(for: .seconds(3))
+        try await Task.sleep(for: .seconds(9))
         try await Self.capture(window, to: "\(folder)/16-pack.png")
         // Themes: ready titles and graphics in the film.
         for (number, name) in ["nauka", "swiatlo"].enumerated() {

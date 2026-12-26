@@ -119,16 +119,19 @@ struct PanelTabs<Value: Hashable>: View {
                 Button { selection = value } label: {
                     Text(label(value))
                         .font(StudioTheme.ui(options.count > 4 ? 12 : 13, weight: isActive ? .semibold : .regular))
-                        .lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, 2)
+                        .lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, options.count > 4 ? 5 : 2)
                         .foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(minWidth: 40, maxWidth: options.count > 4 ? nil : .infinity, maxHeight: .infinity)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .hoverEffect()
                 .accessibilityAddTraits(isActive ? .isSelected : [])
+                // Many words get the same gaps instead of the same widths.
+                if options.count > 4, value != options.last { Spacer(minLength: 0) }
             }
         }
+        .padding(.horizontal, options.count > 4 ? 5 : 0)
         .frame(height: 44)
         .background(StudioTheme.bar)
         .overlay(alignment: .bottom) { StudioTheme.separator.frame(height: 1) }

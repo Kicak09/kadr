@@ -13,6 +13,8 @@ final class PreviewEngine {
 
     @ObservationIgnored let scope = WaveformScope()
     @ObservationIgnored let player = AVPlayer()
+    /// What the preview shows now
+    @ObservationIgnored var lastFrame: CVPixelBuffer?
     @ObservationIgnored private(set) var videoOutput: AVPlayerItemVideoOutput?
     @ObservationIgnored private var build: TimelineBuild?
     @ObservationIgnored private var buildTask: Task<Void, Never>?
@@ -151,6 +153,7 @@ final class PreviewEngine {
             player.replaceCurrentItem(with: nil)
             build = nil
             videoOutput = nil
+            lastFrame = nil
             duration = 0
             currentTime = 0
             isBuilding = false
