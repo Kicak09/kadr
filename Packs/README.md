@@ -1,5 +1,7 @@
 # Paczki do Kadru
 
+Wszystkie paczki z tej listy są już w aplikacji. Linki przydadzą się, gdy usuniesz paczkę i chcesz ją odzyskać.
+
 - [Analog](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/analog.kadrpack) (16 MB): 12 filtrów filmowych, 3 style, 14 czcionek z polskimi znakami, 9 efektów świetlnych, 5 pętli lo-fi
 
 | Paczka | Co w niej jest | Szablony | Napisy | Grafiki | Filtry | Style | Czcionki | Efekty |

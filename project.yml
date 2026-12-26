@@ -36,8 +36,9 @@ targets:
       - path: Kadr/Resources/AudioLibrary
         type: folder
         buildPhase: resources
-      # Installed on the first start.
-      - path: Packs/nauka.kadrpack
+      # Unpacked on the first start.
+      - path: Packs
+        includes: ["*.kadrpack"]
         buildPhase: resources
     dependencies:
       - package: WhisperKit

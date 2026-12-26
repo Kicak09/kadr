@@ -4,6 +4,15 @@ import Foundation
 struct AssetPack: Codable, Sendable, Equatable, Identifiable {
     static let fileExtension = "kadrpack"
 
+    /// Whether a pack of the app has to be unpacked.
+    /// - Parameters:
+    ///   - installed: versions of the packs on this iPad
+    ///   - offered: packs the app has unpacked before; when one of them is gone, somebody deleted it
+    func isWanted(installed: [String: Int], offered: Set<String>) -> Bool {
+        if let present = installed[id] { return present < version }
+        return !offered.contains(id)
+    }
+
     struct Look: Codable, Sendable, Equatable, Identifiable {
         var id: String
         var name: String

@@ -30,15 +30,36 @@ extension AppState {
         }
     }
 
-    /// One pack comes with the app, so the first evening does not start with an empty tab.
-    func installStarterPack() {
-        // A newer Kadr brings a newer pack; one that was deleted stays deleted.
-        let isFirst = !UserDefaults.standard.bool(forKey: "starterPack") && packs.allSatisfy { $0.id == PackLibrary.ownID }
-        guard isFirst || packs.contains(where: { $0.id == "nauka" && $0.version < 4 }) else { return }
-        guard let file = Bundle.main.url(forResource: "nauka", withExtension: AssetPack.fileExtension) else { return }
+    /// All ready packs come with the app. A newer Kadr brings newer ones; a pack that was deleted stays deleted.
+    func installBundledPacks() {
+        let defaults = UserDefaults.standard
+        var offered = Set(defaults.stringArray(forKey: "bundledPacks") ?? [])
+        // Earlier versions brought only this one.
+        if defaults.bool(forKey: "starterPack") { offered.insert("nauka") }
+        let installed = Dictionary(packs.map { ($0.id, $0.version) }, uniquingKeysWith: max)
+        let files = Bundle.main.urls(forResourcesWithExtension: AssetPack.fileExtension, subdirectory: nil)?.map { $0 as URL } ?? []
         Task {
-            guard (try? await Task.detached(priority: .utility, operation: { try PackLibrary.install(file) }).value) != nil else { return }
-            UserDefaults.standard.set(true, forKey: "starterPack")
+            var hasNew = false
+            for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+                let known = offered
+                let result = await Task.detached(priority: .utility) { () -> String? in
+                    do {
+                        let bundled = try PackLibrary.manifest(of: file)
+                        guard bundled.isWanted(installed: installed, offered: known) else { return nil }
+                        return try PackLibrary.install(file).id
+                    } catch {
+                        // Tried again at the next start, for example when there is room on the disk.
+                        DiagnosticLog.shared.add("ERROR", "bundled pack \(file.lastPathComponent): \(error)")
+                        return nil
+                    }
+                }.value
+                guard let result else { continue }
+                hasNew = true
+                offered.insert(result)
+                defaults.set(offered.sorted(), forKey: "bundledPacks")
+            }
+            guard hasNew else { return }
+            if openPackID == nil { openPackID = "nauka" }
             reloadPacks()
         }
     }

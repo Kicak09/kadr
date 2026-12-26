@@ -365,6 +365,13 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertTrue((110...125).contains(busy))
     }
 
+    /// Every ready pack is in the app and can be read from there.
+    func testAllPacksComeWithTheApp() throws {
+        let files = Bundle.main.urls(forResourcesWithExtension: AssetPack.fileExtension, subdirectory: nil)?.map { $0 as URL } ?? []
+        XCTAssertEqual(try Set(files.map { try PackLibrary.manifest(of: $0).id }),
+                       ["analog", "miniatury", "nauka", "podroze", "retro", "rozmowa", "swiatlo", "technologia", "warsztat", "zima"])
+    }
+
     /// The isolated track keeps the length and the start of the original.
     func testVoiceIsolationKeepsTheTiming() async throws {
         try XCTSkipUnless(VoiceIsolator.isAvailable, "No sound isolation on this system")

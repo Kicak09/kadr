@@ -15,7 +15,7 @@ struct KadrApp: App {
                 .tint(StudioTheme.accent)
                 .onOpenURL { state.open($0) }
                 .task {
-                    state.installStarterPack()
+                    state.installBundledPacks()
                 }
         }
         .onChange(of: scenePhase) { _, phase in

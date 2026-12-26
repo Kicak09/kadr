@@ -12,6 +12,12 @@ enum PackLibrary {
         AppFolders.packs.appendingPathComponent(pack.id).appendingPathComponent(pack.installedName(file))
     }
 
+    /// Only the description, without unpacking anything
+    static func manifest(of url: URL) throws -> AssetPack {
+        guard let data = try ZipArchive(Data(contentsOf: url, options: .mappedIfSafe)).contents(of: "pack.json") else { throw ZipArchive.Failure.notAnArchive }
+        return try AssetPack.decode(data)
+    }
+
     static func install(_ url: URL) throws -> AssetPack {
         let isScoped = url.startAccessingSecurityScopedResource()
         defer { if isScoped { url.stopAccessingSecurityScopedResource() } }

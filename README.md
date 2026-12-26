@@ -4,6 +4,10 @@ Prywatne studio montażu i napisów na iPada. Reels, Shorts, TikTok i YouTube. D
 
 Swift 6, SwiftUI, Metal, Vision, AVFoundation. Wymaga iPadOS 17 lub nowszego. Projektowane pod iPad Air M2 (8 GB) i materiał z iPhone'a 13.
 
+## Pobierz
+
+**[Kadr.ipa](https://github.com/Kicak09/kadr/releases/latest/download/Kadr.ipa)**: zawsze najnowsza sprawdzona wersja. Instalacja: punkty 3 i 4 poniżej.
+
 ## Jak zbudować .ipa bez Maca
 
 1. Na GitHubie otwórz **Actions → Build Unsigned IPA → Run workflow**.
@@ -55,7 +59,7 @@ Na osi czasu palec przewija 1:1, a Apple Pencil cztery razy wolniej, klatka po k
 
 ## Paczki
 
-Paczka (`.kadrpack`) dodaje naraz szablony filmów, napisy, animowane grafiki, filtry, style, czcionki, efekty i dźwięki. Dziesięć gotowych jest na [liście paczek](Packs/README.md). Paczka „Nauka” jest już w aplikacji. Pozostałe pobierz na iPadzie, a potem w Kadrze: **Paczki → Wgraj paczkę .kadrpack** (można kilka naraz).
+Paczka (`.kadrpack`) dodaje naraz szablony filmów, napisy, animowane grafiki, filtry, style, czcionki, efekty i dźwięki. Dziesięć gotowych ([lista](Packs/README.md)) jest już w aplikacji. Nową paczkę wgrasz w Kadrze: **Paczki → Wgraj paczkę .kadrpack** (można kilka naraz).
 
 - **Szablon filmu** ma miejsca na ujęcia, napisy, grafiki, przejścia, styl i proporcje. Tworzy nowy film z wybranych nagrań albo nakłada się na otwarty.
 - **Własne szablony:** cały film, napis, grafikę i wygląd obrazu można zapisać. Trafiają do paczki „Moje”, którą można wysłać jako plik.

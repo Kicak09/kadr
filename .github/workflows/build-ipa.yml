@@ -23,6 +23,10 @@ on:
         description: Also print the screenshots as base64 in the log
         type: boolean
         default: false
+      publish:
+        description: Offer the file under the permanent link when everything has passed
+        type: boolean
+        default: false
   push:
     tags: ["v*"]
 
@@ -197,3 +201,21 @@ jobs:
             ${{ runner.temp }}/*.log
           if-no-files-found: ignore
           retention-days: 7
+
+  # The permanent link: https://github.com/<repository>/releases/latest/download/Kadr.ipa
+  publish:
+    needs: build
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Kadr-ipa
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" Kadr.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Kadr 2.0 (${{ github.run_number }})" --notes "Kadr na iPada, ze wszystkimi paczkami w środku. Zainstaluj przez Sideloadly na poprzednią wersję, a projekty zostaną."

@@ -29,6 +29,15 @@ final class PackTests: XCTestCase {
         }
     }
 
+    func testPacksOfTheAppAreUnpackedOnce() {
+        func pack(_ id: String) -> AssetPack { AssetPack(id: id, name: id, version: 6, about: "", looks: [], styles: [], fonts: [], sounds: [], effects: [], titles: [], graphics: []) }
+        let installed = ["analog": 6, "retro": 5]
+        XCTAssertFalse(pack("analog").isWanted(installed: installed, offered: []))
+        XCTAssertTrue(pack("retro").isWanted(installed: installed, offered: ["retro"]), "a newer one")
+        XCTAssertTrue(pack("zima").isWanted(installed: installed, offered: []), "never seen")
+        XCTAssertFalse(pack("zima").isWanted(installed: installed, offered: ["zima"]), "deleted by hand")
+    }
+
     func testThemedPacksAreComplete() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Packs")
         let folder = FileManager.default.fileExists(atPath: root.path) ? root : URL(fileURLWithPath: "/home/user/kadr/Packs")
