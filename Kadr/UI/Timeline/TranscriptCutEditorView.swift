@@ -261,14 +261,12 @@ struct TranscriptCutEditorView: View {
     }
 
     private func tap(_ word: TranscriptWord, _ item: MediaItem) {
+        // The film always goes to the word, whatever is done with it. The seek comes first: afterwards the word may be cut.
+        if tool != .seek, !state.preview.isPlaying { seek(word, item) }
         switch tool {
         case .fix:
-            // The picture shows what is being corrected.
-            if !state.preview.isPlaying { seek(word, item) }
             editedText = word.text; editedWord = word
-        case .hide:
-            if !state.preview.isPlaying { seek(word, item) }
-            hide([word.id], word.isHidden != true)
+        case .hide: hide([word.id], word.isHidden != true)
         case .range, .cover:
             guard let start = rangeStart, let from = item.transcript.firstIndex(where: { $0.id == start }), let to = item.transcript.firstIndex(where: { $0.id == word.id }) else { rangeStart = word.id; return }
             let ids = item.transcript[min(from, to)...max(from, to)].map(\.id)
@@ -366,7 +364,10 @@ private struct NarrationText: View {
                 WordFlow(spacing: 2) {
                     ForEach(clip.transcript ?? []) { word in
                         let isActive = time >= word.start && time < word.end
-                        Button { edit(word) } label: {
+                        Button {
+                            if !state.preview.isPlaying { state.preview.seek(to: max(0, clip.start + word.start - clip.sourceStart)) }
+                            edit(word)
+                        } label: {
                             Text(word.text).font(StudioTheme.ui(18)).strikethrough(word.isHidden == true, color: StudioTheme.secondary)
                                 .foregroundStyle(word.isHidden == true ? StudioTheme.secondary : word.isEmphasized ? StudioTheme.accent : StudioTheme.text)
                                 .padding(.horizontal, 5).frame(minWidth: 26, minHeight: 42)

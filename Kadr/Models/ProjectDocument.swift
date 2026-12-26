@@ -607,7 +607,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         let isSame = abs(length - old.edl.duration) < 0.001
         for index in overlays.indices where overlays[index].fillsFilm == true {
             let before = old.overlays.first { $0.id == overlays[index].id }
-            if isSame, let before, abs(before.duration - overlays[index].duration) > 0.001 || abs(before.start - overlays[index].start) > 0.001 { overlays[index].fillsFilm = nil; continue }
+            // Shortened by hand. Only just switched on, it does change its length.
+            if isSame, let before, before.fillsFilm == true, abs(before.duration - overlays[index].duration) > 0.001 || abs(before.start - overlays[index].start) > 0.001 { overlays[index].fillsFilm = nil; continue }
             if let before, before.start < 0.001 { overlays[index].start = 0 }
             overlays[index].duration = max(0.1, length - overlays[index].start)
         }

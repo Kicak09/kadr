@@ -697,6 +697,26 @@ final class ExportPipelineTests: XCTestCase {
                 XCTAssertFalse(state.preview.isPlaying, "shows the movement and stops")
                 try await Self.capture(window, to: "\(folder)/20-graphics-moving.png")
                 state.panels.graphicCategory = nil
+                // Coloured once, then used again at the playhead and listed as it looks now.
+                let drawing = state.document.overlays[0].id
+                state.edit { document in document.overlays.update(drawing) { ($0.tint, $0.animation) = (.sage, ElementAnimation(entrance: .grow)) } }
+                state.selection = .overlay(drawing)
+                state.copySelection()
+                try await Self.wait { !state.preview.isBuilding }
+                state.preview.seek(to: 2.5)
+                state.paste()
+                XCTAssertEqual(state.document.overlays.count, 2)
+                let copy = try XCTUnwrap(state.document.overlays.last)
+                XCTAssertEqual(copy.start, 2.5, accuracy: 0.001)
+                XCTAssertEqual(copy.tint, .sage)
+                XCTAssertEqual(state.selection, .overlay(copy.id))
+                state.stretchSelection(.film)
+                XCTAssertEqual(state.document.overlays.last?.end ?? 0, state.edl.duration, accuracy: 0.01)
+                state.panels.showsUsed = true
+                try await Task.sleep(for: .seconds(7))
+                try await Self.capture(window, to: "\(folder)/25-used.png")
+                state.edit { $0.overlays.removeLast() }
+                state.panels.showsUsed = false
             }
             PackLibrary.remove(theme.id)
         }

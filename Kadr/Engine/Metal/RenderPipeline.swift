@@ -628,7 +628,7 @@ final class RenderPipeline {
     }
 
     /// Brightness (display values) that covers most of the opaque part of a picture.
-    private static func mainTone(_ data: [UInt8]) -> Float {
+    static func mainTone(_ data: [UInt8]) -> Float {
         var counts = [Int](repeating: 0, count: 32)
         for index in stride(from: 0, to: data.count - 3, by: 28) where data[index + 3] > 230 {
             let light = (Int(data[index + 2]) * 30 + Int(data[index + 1]) * 59 + Int(data[index]) * 11) / 100
@@ -672,7 +672,7 @@ final class RenderPipeline {
         return pixels(of: image).map { ($0, image.width, image.height) }
     }
 
-    private static func pixels(of image: CGImage) -> [UInt8]? {
+    static func pixels(of image: CGImage) -> [UInt8]? {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         var data = [UInt8](repeating: 0, count: image.width * 4 * image.height)
         let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue

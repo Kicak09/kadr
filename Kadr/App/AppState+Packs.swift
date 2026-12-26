@@ -130,11 +130,7 @@ extension AppState {
             }
             self.selection = .overlay(added.id)
             self.noteGraphic(GraphicItem(graphic: graphic, pack: pack).id)
-            if let object = added.object, !isWhole, !self.preview.isPlaying {
-                self.playElement(from: start, seconds: min(added.duration, max(1.5, min(object.length + 0.6, 4))))
-            } else {
-                self.showElement(startingAt: start, duration: added.duration)
-            }
+            self.show(added)
             if self.matchesFilm, graphic.isColorful != true, graphic.template == nil { await self.match(.overlay(added.id)) }
         }
     }

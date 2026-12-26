@@ -90,9 +90,12 @@ private struct Playback: View {
                 .buttonStyle(.tool).accessibilityLabel(L.Preview.play)
             step("forward.frame", L.Preview.nextFrame, 1)
             jump("forward.end", 1).accessibilityLabel(L.Preview.nextCut)
-            Text(TimeFormat.timecode(preview.currentTime, frameRate: rate)).font(StudioTheme.number(17)).foregroundStyle(StudioTheme.text).padding(.leading, 8)
-            // Large type needs the room for the tools.
-            if StudioTheme.scaled(10) < 12 { Text(TimeFormat.timecode(preview.duration, frameRate: rate)).font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary).padding(.leading, 8) }
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(TimeFormat.timecode(preview.currentTime, frameRate: rate)).font(StudioTheme.number(17)).foregroundStyle(StudioTheme.text)
+                // Large type needs the room for the tools.
+                if StudioTheme.scaled(10) < 12 { Text(TimeFormat.timecode(preview.duration, frameRate: rate)).font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary) }
+            }
+            .padding(.horizontal, 8)
         }
         .fixedSize()
         .disabled(state.document.clips.isEmpty)
@@ -153,6 +156,11 @@ private struct EditTools: View {
             Button { state.beginCrop() } label: { ToolIcon(symbol: "crop", name: L.Tool.crop, isWide: isWide) }.disabled(isEmpty).accessibilityLabel(L.Crop.title).help(L.Crop.title)
             Button { state.splitAtPlayhead() } label: { ToolIcon(symbol: "scissors", name: L.Tool.split, isWide: isWide) }.disabled(isEmpty).accessibilityLabel(L.Timeline.split).help(L.Timeline.split)
             Button { state.deleteSelection() } label: { ToolIcon(symbol: "trash", name: L.Tool.delete, isWide: isWide) }.disabled(state.selection == nil).accessibilityLabel(L.Timeline.cut).help(L.Timeline.cut)
+            // Without a chosen element: everything that stands above the film here.
+            Button { if state.selectedElementID == nil { state.copyEverythingHere() } else { state.copySelection() } } label: { ToolIcon(symbol: "doc.on.doc", name: L.Again.copy, isWide: isWide) }
+                .disabled(isEmpty).accessibilityLabel(state.selectedElementID == nil ? L.Again.everythingHere : L.Again.copy)
+            Button { state.paste() } label: { ToolIcon(symbol: "doc.on.clipboard", name: L.Again.paste, isWide: isWide) }
+                .disabled(isEmpty || state.clipboard == nil).accessibilityLabel(L.Again.pasteHere).help(L.Again.pasteHere)
             Button { state.addMarker() } label: { ToolIcon(symbol: "bookmark", name: L.Tool.marker, isWide: isWide) }.disabled(isEmpty).accessibilityLabel(L.Timeline.marker).help(L.Timeline.marker)
         }
         .buttonStyle(.tool)

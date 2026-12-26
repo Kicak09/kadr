@@ -22,7 +22,7 @@ struct StudioWorkspaceView: View {
         .foregroundStyle(StudioTheme.text)
         .background { KeyboardShortcuts() }
         .overlay(alignment: .top) {
-            VStack(spacing: 8) { JobCapsule(); RecordingCapsule(); FinishedExportCapsule() }.padding(.top, 56)
+            VStack(spacing: 8) { JobCapsule(); RecordingCapsule(); FinishedExportCapsule(); NoteCapsule() }.padding(.top, 56)
         }
         .sheet(item: $state.sheet) { sheet in
             Group {
@@ -206,6 +206,18 @@ private struct JobCapsule: View {
     }
 }
 
+/// One sentence that goes away by itself and never takes a touch
+private struct NoteCapsule: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        if let note = state.note {
+            Text(note).font(StudioTheme.ui(13, weight: .medium)).padding(.trailing, 10).frame(minHeight: 30)
+                .capsulePanel().allowsHitTesting(false).transition(.opacity)
+        }
+    }
+}
+
 private struct FinishedExportCapsule: View {
     @Environment(AppState.self) private var state
 
@@ -273,6 +285,9 @@ private struct KeyboardShortcuts: View {
             Button("") { state.splitAtPlayhead() }.keyboardShortcut("s", modifiers: [])
             Button("") { state.deleteSelection() }.keyboardShortcut("x", modifiers: [])
             Button("") { state.deleteSelection() }.keyboardShortcut(.delete, modifiers: [])
+            Button("") { if state.selectedElementID == nil { state.copyEverythingHere() } else { state.copySelection() } }.keyboardShortcut("c", modifiers: .command)
+            Button("") { state.paste() }.keyboardShortcut("v", modifiers: .command)
+            Button("") { state.pasteLook() }.keyboardShortcut("v", modifiers: [.command, .shift])
             Button("") { state.addMarker() }.keyboardShortcut("m", modifiers: [])
             Button("") { state.undo() }.keyboardShortcut("z", modifiers: .command)
             Button("") { state.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])

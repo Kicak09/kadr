@@ -331,6 +331,41 @@ enum L {
         }
     }
 
+    /// Copying, the look of others, longer and shorter
+    enum Again {
+        static var copy: String { tr("again.copy", "Kopiuj") }
+        static var paste: String { tr("again.paste", "Wklej") }
+        static var pasteHere: String { tr("again.pasteHere", "Wklej w miejscu kursora") }
+        static var everythingHere: String { tr("again.everythingHere", "Kopiuj wszystko spod kursora") }
+        static var beside: String { tr("again.beside", "Duplikuj") }
+        static var pasteLook: String { tr("again.pasteLook", "Wklej sam wygląd") }
+        static func toAlike(_ count: Int) -> String { tr("again.toAlike", "Ten wygląd dla pozostałych (%ld)", count) }
+        static func atMarkers(_ count: Int) -> String { tr("again.atMarkers", "Wklej na znacznikach (%ld)", count) }
+        static var moveHere: String { tr("again.moveHere", "Przenieś do kursora") }
+        static var toShot: String { tr("again.toShot", "Do końca ujęcia") }
+        static var toFilm: String { tr("again.toFilm", "Do końca filmu") }
+        static var longer: String { tr("again.longer", "O sekundę dłużej") }
+        static var shorter: String { tr("again.shorter", "O sekundę krócej") }
+        static func span(_ start: String, _ end: String, _ length: String) -> String { tr("again.span", "%@ – %@, trwa %@ s", start, end, length) }
+        static func lasts(_ length: String) -> String { tr("again.lasts", "Trwa teraz %@ s", length) }
+        static var copied: String { tr("again.copied", "Skopiowano. Ustaw czerwoną linię i dotknij „Wklej”.") }
+        static func copiedMany(_ count: Int) -> String { tr("again.copiedMany", "Skopiowano razem elementy: %ld. Ustaw czerwoną linię i dotknij „Wklej”.", count) }
+        static func pastedMany(_ count: Int) -> String { tr("again.pastedMany", "Wklejono w miejscach: %ld", count) }
+        static func lookGiven(_ count: Int) -> String { tr("again.lookGiven", "Zmieniono elementy: %ld", count) }
+        static var nothingHere: String { tr("again.nothingHere", "W miejscu czerwonej linii nie ma grafik ani tytułów.") }
+        static var fileGone: String { tr("again.fileGone", "Plik skopiowanego elementu został usunięty. Skopiuj go jeszcze raz z filmu, w którym jest.") }
+        static var library: String { tr("again.library", "Biblioteka") }
+        static func used(_ count: Int) -> String { tr("again.used", "W tym filmie (%ld)", count) }
+        static var usedHint: String { tr("again.usedHint", "Gotowe elementy z Twoimi kolorami i animacją. Dotknij, a kopia pojawi się w miejscu czerwonej linii.") }
+        static var usedNone: String { tr("again.usedNone", "Dodaj grafikę albo tytuł i ustaw je po swojemu. Potem wstawisz je stąd jednym dotknięciem.") }
+        static var usedGraphics: String { tr("again.usedGraphics", "Grafiki i nakładki") }
+        static var usedTitles: String { tr("again.usedTitles", "Tytuły") }
+        static var show: String { tr("again.show", "Pokaż w filmie") }
+        static var replace: String { tr("again.replace", "Zamień zaznaczoną grafikę") }
+        static var save: String { tr("again.save", "Zapisz w paczce „Moje”") }
+        static func times(_ count: Int) -> String { tr("again.times", "%ld×", count) }
+    }
+
     enum Graphics {
         static var all: String { tr("graphics.all", "Wszystkie") }
         static var none: String { tr("graphics.none", "Nie ma tu takich grafik. Zmień paczkę albo wyłącz „Ruchome”.") }
@@ -605,6 +640,10 @@ enum L {
         static func placeNumber(_ number: Int) -> String { tr("timeline.placeNumber", "Jako ujęcie %ld", number) }
         static var trimBefore: String { tr("timeline.trimBefore", "Utnij przed") }
         static var trimAfter: String { tr("timeline.trimAfter", "Utnij po") }
+        static var startHere: String { tr("timeline.startHere", "Początek tutaj") }
+        static var endHere: String { tr("timeline.endHere", "Koniec tutaj") }
+        static var startOutside: String { tr("timeline.startOutside", "Czerwona linia stoi za końcem elementu. Ustaw ją wcześniej.") }
+        static var endOutside: String { tr("timeline.endOutside", "Czerwona linia stoi przed początkiem elementu. Ustaw ją dalej, tam się skończy.") }
         static var trimOutside: String { tr("timeline.trimOutside", "Ustaw czerwoną linię na zaznaczonym elemencie. Tam zostanie przycięty.") }
         static var shotName: String { tr("timeline.shotName", "Ujęcie") }
         static var overlayName: String { tr("timeline.overlayName", "Nakładka") }

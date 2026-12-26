@@ -7,7 +7,9 @@ struct MultiTrackTimelineView: View {
     @AppStorage("usesPencil") private var usesPencil = false
     @State private var drag: DragState?
     @State private var lift: Lifted?
-    @State private var joint: Joint?
+    @State private var popup: Popup?
+    /// Moves the film on while a finger holds something at the edge of the screen
+    @State private var scroller: Task<Void, Never>?
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
 
     /// A shot in the hand on its way to a new place. The whole film is in view meanwhile.
@@ -18,9 +20,11 @@ struct MultiTrackTimelineView: View {
         var point: CGPoint
     }
 
-    /// A cut between two shots that was tapped
-    private struct Joint: Identifiable {
-        var id: UUID
+    /// What lies beside a cut that was tapped, or an element or empty place that was held
+    private struct Popup: Identifiable {
+        enum Kind { case transition(UUID), element, empty }
+        var id = UUID()
+        var kind: Kind
         var place: CGRect
     }
 
@@ -32,6 +36,15 @@ struct MultiTrackTimelineView: View {
         var base: ProjectDocument
         var key = UUID().uuidString
         var last: CGFloat = 0
+        /// Seconds the film has moved on below the finger
+        var scroll = 0.0
+        /// Where the finger is, and how wide the timeline is
+        var place: CGFloat = 0
+        var width: CGFloat = 0
+        var isPencil = false
+        /// Picked up by a long press; it has not moved yet.
+        var isHeld = false
+        var bar: TimelineBar? { switch kind { case .scrub: nil; case .move(let bar), .trimStart(let bar), .trimEnd(let bar): bar } }
         var isTrimming: Bool { switch kind { case .trimStart, .trimEnd: true; case .scrub, .move: false } }
     }
 
@@ -42,7 +55,7 @@ struct MultiTrackTimelineView: View {
                 let cues = state.captionCues
                 let bars = state.document.timelineBars(edl: edl, audioLength: audioLength)
                 let layout = TimelineLayout(size: proxy.size, headerWidth: 96, pointsPerSecond: lift == nil ? pointsPerSecond : min(pointsPerSecond, Double(proxy.size.width - 156) / max(edl.duration, 0.1)),
-                                            currentTime: lift != nil ? edl.duration / 2 : drag.flatMap { $0.isTrimming ? $0.startTime : nil } ?? state.preview.currentTime,
+                                            currentTime: lift != nil ? edl.duration / 2 : drag.flatMap { $0.bar == nil ? nil : $0.startTime + $0.scroll } ?? state.preview.currentTime,
                                             used: state.document.timelineLanes(bars, hasCaptions: !cues.isEmpty))
                 ZStack(alignment: .topLeading) {
                     TimelineCanvas(document: state.document, edl: edl, bars: bars, cues: cues, layout: layout, selection: state.selection, cache: cache, revision: cache.revision)
@@ -55,11 +68,18 @@ struct MultiTrackTimelineView: View {
                         },
                         onLift: { phase in lift(phase, layout, bars) })
                     if let lift { liftedShot(lift, layout, bars) }
+                    if let drag { bubble(drag, layout, bars) }
                     TimelineHeaders(layout: layout)
                     if isVoiceOverOn { spokenBars(bars, layout) }
                 }
                 .clipped()
-                .popover(item: $joint, attachmentAnchor: .rect(.rect(joint?.place ?? .zero)), arrowEdge: .bottom) { joint in transition(joint.id) }
+                .popover(item: $popup, attachmentAnchor: .rect(.rect(popup?.place ?? .zero)), arrowEdge: .bottom) { popup in
+                    switch popup.kind {
+                    case .transition(let id): transition(id)
+                    case .element: actions { ElementActions { self.popup = nil } }
+                    case .empty: actions { PlaceActions { self.popup = nil } }
+                    }
+                }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(L.Bar.timeline)
             }
@@ -112,13 +132,23 @@ struct MultiTrackTimelineView: View {
     private func lift(_ phase: TimelineGestureSurface.Lift, _ layout: TimelineLayout, _ bars: [TimelineBar]) {
         switch phase {
         case .began(let point):
-            guard point.x > layout.headerWidth, let bar = bars.first(where: { $0.lane == .video && layout.rect($0).contains(point) }),
-                  state.document.clips.count > 1, let index = state.document.clips.firstIndex(where: { $0.id == bar.id }) else { return }
+            guard point.x > layout.headerWidth, point.y > TimelineLayout.rulerHeight else { return }
+            guard let bar = bars.first(where: { $0.lane == .video && layout.rect($0).contains(point) }) else { return hold(point, layout, bars) }
+            guard state.document.clips.count > 1, let index = state.document.clips.firstIndex(where: { $0.id == bar.id }) else { return }
             state.preview.pause()
             state.selection = bar.selection
             lift = Lifted(id: bar.id, from: index, to: index, point: point)
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         case .moved(let point):
+            if var drag, drag.bar != nil {
+                let way = point.x - drag.last
+                if drag.isHeld, abs(way) < 8 { return }
+                drag.isHeld = false
+                drag.place = point.x
+                self.drag = drag
+                apply(way)
+                return
+            }
             guard var current = lift else { return }
             // Its place is behind every other shot whose middle lies to the left of the finger.
             let others = bars.filter { $0.lane == .video && $0.id != current.id }
@@ -127,9 +157,53 @@ struct MultiTrackTimelineView: View {
             (current.to, current.point) = (place, point)
             lift = current
         case .ended:
+            if let drag, let bar = drag.bar {
+                if drag.isHeld { popup = Popup(kind: .element, place: layout.rect(bar).intersection(CGRect(origin: .zero, size: layout.size))) }
+                finishDrag()
+            }
             if let lift, lift.to != lift.from { state.moveClip(lift.id, to: lift.to) }
             lift = nil
-        case .cancelled: lift = nil
+        case .cancelled:
+            lift = nil
+            if drag != nil { finishDrag() }
+        }
+    }
+
+    /// Any insert, title or sound can be picked up at once, without choosing it first. Let go in the same place, it shows what can be done with it.
+    private func hold(_ point: CGPoint, _ layout: TimelineLayout, _ bars: [TimelineBar]) {
+        guard let bar = bar(at: point, layout, bars) else {
+            let captions = layout.row(.captions)
+            if point.y >= captions.y, point.y < captions.y + captions.height { return }
+            state.preview.pause()
+            popup = Popup(kind: .empty, place: CGRect(x: point.x - 1, y: point.y - 1, width: 2, height: 2))
+            return
+        }
+        if case .clip = bar.selection { return }
+        state.preview.pause()
+        state.selection = bar.selection
+        state.isDragging = true
+        var held = DragState(kind: .move(bar), startTime: state.preview.currentTime, base: state.document)
+        (held.last, held.place, held.width, held.isHeld) = (point.x, point.x, layout.size.width, true)
+        drag = held
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    private func actions(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(spacing: 6) { content() }
+            .padding(12).frame(width: 290).background(StudioTheme.panel).environment(state)
+            .presentationCompactAdaptation(.popover)
+    }
+
+    /// How long it is now, or where it begins, beside the finger
+    @ViewBuilder private func bubble(_ drag: DragState, _ layout: TimelineLayout, _ bars: [TimelineBar]) -> some View {
+        if let id = drag.bar?.id, !drag.isHeld, let bar = bars.first(where: { $0.id == id }) {
+            let rect = layout.rect(bar)
+            let text = drag.isTrimming ? TimeFormat.decimal(bar.end - bar.start) + " s" : TimeFormat.short(bar.start)
+            Text(text).font(StudioTheme.number(13)).foregroundStyle(StudioTheme.background)
+                .padding(.horizontal, 8).frame(height: 26)
+                .background(StudioTheme.accent, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+                .offset(x: min(max(drag.place - 30, layout.headerWidth + 4), layout.size.width - 76), y: max(0, rect.minY - 30))
+                .allowsHitTesting(false)
         }
     }
 
@@ -184,17 +258,21 @@ struct MultiTrackTimelineView: View {
         }
         if let joint = joint(at: point, layout) {
             state.preview.pause()
-            self.joint = joint
+            popup = joint
             return
         }
         // Bars can lie on each other: every further tap chooses the one below, the last one lets go.
         let hits = self.bars(at: point, layout, bars)
-        guard let place = hits.lastIndex(where: { $0.selection == state.selection }) else { state.selection = hits.last?.selection; return }
-        state.selection = place > 0 ? hits[place - 1].selection : nil
+        let place = hits.lastIndex { $0.selection == state.selection }
+        let chosen = place.map { $0 > 0 ? hits[$0 - 1] : nil } ?? hits.last
+        state.selection = chosen?.selection
+        // The film goes to what was tapped, so it can be seen and changed at once.
+        guard let chosen else { return }
+        state.reveal(TimeSpan(start: chosen.start, end: chosen.end), atRest: chosen.lane == .titles || chosen.lane == .overlays, tapped: chosen.lane == .sfx ? nil : layout.time(at: point.x))
     }
 
     /// The cut under the finger. Between short shots a tap means the shots.
-    private func joint(at point: CGPoint, _ layout: TimelineLayout) -> Joint? {
+    private func joint(at point: CGPoint, _ layout: TimelineLayout) -> Popup? {
         let row = layout.row(.video)
         guard point.y >= row.y, point.y < row.y + row.height else { return nil }
         let starts = state.edl.segments.filter(\.isClipStart)
@@ -203,7 +281,7 @@ struct MultiTrackTimelineView: View {
             let end = index + 1 < starts.count ? starts[index + 1].start : state.edl.duration
             let x = layout.x(segment.start + segment.transition.duration / 2)
             guard abs(point.x - x) < 11, x - layout.x(before.start) > 50, layout.x(end) - x > 40 else { continue }
-            return Joint(id: segment.clipID, place: CGRect(x: x - 11, y: row.y, width: 22, height: row.height))
+            return Popup(kind: .transition(segment.clipID), place: CGRect(x: x - 11, y: row.y, width: 22, height: row.height))
         }
         return nil
     }
@@ -222,24 +300,82 @@ struct MultiTrackTimelineView: View {
             state.preview.pause()
             if isPencil, !usesPencil { usesPencil = true }
             state.isDragging = true
-            drag = DragState(kind: dragKind(at: point, layout, bars), startTime: state.preview.currentTime, base: state.document)
-        case .moved(let x):
+            var new = DragState(kind: dragKind(at: point, layout, bars), startTime: state.preview.currentTime, base: state.document)
+            (new.place, new.width, new.isPencil) = (point.x, layout.size.width, isPencil)
+            drag = new
+        case .moved(let x, let place):
             guard var drag else { return }
-            switch drag.kind {
-            case .scrub:
+            if drag.bar == nil {
                 let step = Double(x - drag.last) / pointsPerSecond * (isPencil ? 0.25 : 1)
                 drag.startTime = min(max(0, drag.startTime - step), state.preview.duration)
                 let rate = Double(state.document.frameRate)
                 state.preview.seek(to: isPencil ? (drag.startTime * rate).rounded() / rate : drag.startTime)
-            case .move(let bar): move(bar, by: Double(x) / pointsPerSecond, drag)
-            case .trimStart(let bar): trim(bar, isStart: true, by: Double(x) / pointsPerSecond * (isPencil ? 0.25 : 1), drag)
-            case .trimEnd(let bar): trim(bar, isStart: false, by: Double(x) / pointsPerSecond * (isPencil ? 0.25 : 1), drag)
+                drag.last = x
+                self.drag = drag
+            } else {
+                drag.place = place
+                self.drag = drag
+                apply(x)
             }
-            drag.last = x
-            self.drag = drag
-        case .ended:
-            drag = nil
-            state.isDragging = false
+        case .ended: finishDrag()
+        }
+    }
+
+    /// Moves or trims to where the finger is now.
+    private func apply(_ way: CGFloat) {
+        guard let drag else { return }
+        let seconds = Double(way) / pointsPerSecond * (drag.isPencil && drag.isTrimming ? 0.25 : 1) + drag.scroll
+        switch drag.kind {
+        case .scrub: return
+        case .move(let bar): move(bar, by: seconds, drag)
+        case .trimStart(let bar): trim(bar, isStart: true, by: seconds, drag)
+        case .trimEnd(let bar): trim(bar, isStart: false, by: seconds, drag)
+        }
+        scrollAtEdge(way)
+    }
+
+    /// Points per second at which the film moves on: the nearer to the edge, the faster.
+    private static func scrollSpeed(_ drag: DragState, _ way: CGFloat) -> Double {
+        let zone = 80.0
+        let (left, right) = (Double(drag.place) - 96, Double(drag.width - drag.place))
+        // Something that was taken near the edge only pulls when it is taken further out.
+        if right < zone, way > 6 { return min(1, (zone - right) / zone) * 900 }
+        return left < zone && way < -6 ? -min(1, (zone - left) / zone) * 900 : 0
+    }
+
+    /// A long frame does not end at the edge of the screen: held there, the finger pulls the film along.
+    private func scrollAtEdge(_ way: CGFloat) {
+        guard scroller == nil, let drag, Self.scrollSpeed(drag, way) != 0 else { return }
+        let beginning = drag.place - way
+        scroller = Task {
+            while !Task.isCancelled, var drag = self.drag, drag.bar != nil {
+                let speed = Self.scrollSpeed(drag, drag.place - beginning)
+                guard speed != 0 else { break }
+                let goal = drag.startTime + drag.scroll + speed / 30 / pointsPerSecond
+                let scroll = min(max(0, goal), max(state.edl.duration, drag.startTime)) - drag.startTime
+                if abs(scroll - drag.scroll) > 0.0001 {
+                    drag.scroll = scroll
+                    self.drag = drag
+                    apply(drag.place - beginning)
+                }
+                try? await Task.sleep(for: .milliseconds(33))
+            }
+            scroller = nil
+        }
+    }
+
+    private func finishDrag() {
+        scroller?.cancel()
+        scroller = nil
+        let last = drag
+        drag = nil
+        state.isDragging = false
+        // Carried or stretched out of sight, the element takes the playhead along.
+        guard let last, last.scroll != 0, let span = state.selectedSpan else { return }
+        switch last.kind {
+        case .trimEnd: state.preview.showAfterBuild(max(span.start, min(span.end, state.edl.duration) - 0.05))
+        case .trimStart: state.preview.showAfterBuild(span.start)
+        case .move, .scrub: state.reveal(span, atRest: true)
         }
     }
 
@@ -248,9 +384,9 @@ struct MultiTrackTimelineView: View {
         let rect = layout.rect(selected)
         guard point.y >= rect.minY - 6, point.y <= rect.maxY + 6 else { return .scrub }
         // Handles stick out, so short bars can still be moved by their middle.
-        let inside = min(14, rect.width / 4)
-        if point.x > rect.minX - 22, point.x < rect.minX + inside { return .trimStart(selected) }
-        if point.x < rect.maxX + 22, point.x > rect.maxX - inside { return .trimEnd(selected) }
+        let inside = min(18, rect.width / 4)
+        if point.x > rect.minX - 32, point.x < rect.minX + inside { return .trimStart(selected) }
+        if point.x < rect.maxX + 32, point.x > rect.maxX - inside { return .trimEnd(selected) }
         if case .clip = selected.selection { return .scrub }
         return rect.contains(point) ? .move(selected) : .scrub
     }
@@ -262,6 +398,11 @@ struct MultiTrackTimelineView: View {
         // The visible cut lies in the middle of a transition.
         targets += drag.base.edl.segments.map { $0.start + $0.transition.duration / 2 }
         targets += drag.base.markers.map(\.time)
+        targets.append(drag.base.edl.duration)
+        // Frame, text and picture that belong together begin and end together.
+        let id = drag.bar?.id
+        for clip in drag.base.overlays where clip.id != id { targets += [clip.start, clip.end] }
+        for title in drag.base.titles where title.id != id { targets += [title.start, title.start + title.duration] }
         if let own { targets.removeAll { abs($0 - own) <= 0.001 } }
         targets.removeAll { joints.contains($0) }
         let rate = Double(max(1, state.document.frameRate))
@@ -530,7 +671,7 @@ private struct TimelineCanvas: View {
         if isPicture { inner.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 14)), with: .color(.black.opacity(isDrawing ? 0.9 : 0.55))) }
         let name = inner.resolve(Text(bar.title).font(StudioTheme.ui(10.5, weight: .medium)).foregroundStyle(StudioTheme.text))
         // The handle of the chosen neighbour stands on the beginning of this one.
-        let handle = bars.first { $0.selection == selection && $0.lane == bar.lane && $0.id != bar.id }.map { layout.rect($0).maxX + 8 } ?? 0
+        let handle = bars.first { $0.selection == selection && $0.lane == bar.lane && $0.id != bar.id }.map { layout.rect($0).maxX + 12 } ?? 0
         // Nor does the name stand below the bow tie of a transition.
         var lead = 0.0
         if case .clip(let id) = bar.selection, let segment = edl.segments.first(where: { $0.clipID == id && $0.isClipStart }), segment.start > 0.01, segment.transition.kind != .cut { lead = segment.transition.duration * layout.pointsPerSecond }
@@ -669,8 +810,8 @@ private struct TimelineCanvas: View {
 
     private func drawHandles(_ bar: TimelineBar, _ context: GraphicsContext) {
         let rect = layout.rect(bar)
-        for x in [rect.minX - 8, rect.maxX] {
-            let handle = CGRect(x: x, y: rect.minY, width: 8, height: rect.height)
+        for x in [rect.minX - 12, rect.maxX] {
+            let handle = CGRect(x: x, y: rect.minY, width: 12, height: rect.height)
             context.fill(Path(roundedRect: handle, cornerRadius: 3), with: .color(StudioTheme.accent))
             context.fill(Path(CGRect(x: handle.midX - 0.75, y: handle.midY - 6, width: 1.5, height: 12)), with: .color(StudioTheme.separator))
         }

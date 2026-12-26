@@ -57,6 +57,8 @@ struct PanelState {
     var graphicCategory: GraphicCategory?
     var graphicPack: String?
     var showsMovingOnly = false
+    /// Only what is already in the film, as it looks there
+    var showsUsed = false
     /// Looks go to the chosen shot instead of the film.
     var looksOnShot = false
     var textQuery = ""
@@ -115,6 +117,12 @@ final class AppState {
     /// Panel of the editing page, which the other pages leave as it was
     @ObservationIgnored private var editTab = BrowserTab.graphics
     @ObservationIgnored var elementStop: Task<Void, Never>?
+    static let clipboardKey = "clipboard"
+    /// Elements that were copied; kept for the next film
+    var clipboard = UserDefaults.standard.data(forKey: AppState.clipboardKey).flatMap { try? JSONDecoder().decode(ElementSet.self, from: $0) }
+    /// Short news over the picture
+    var note: String?
+    @ObservationIgnored var noteTask: Task<Void, Never>?
     /// Name of the settings somebody searched for
     var wantedSection: String?
     /// Which elements the last change has hidden
@@ -335,7 +343,7 @@ final class AppState {
     /// - Parameter pack: only those of one pack
     func openGraphics(of pack: String? = nil) {
         showBrowser(.graphics)
-        if let pack { (panels.graphicPack, panels.graphicCategory) = (pack, nil) }
+        if let pack { (panels.graphicPack, panels.graphicCategory, panels.showsUsed) = (pack, nil, false) }
     }
 
     /// Remembered beyond this film

@@ -148,7 +148,7 @@ struct EffectCard: View {
     }
 }
 
-private struct TitlePicture: View {
+struct TitlePicture: View {
     let title: AssetPack.Title
 
     var body: some View {

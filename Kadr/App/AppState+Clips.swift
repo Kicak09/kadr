@@ -243,32 +243,32 @@ extension AppState {
             // A start moves everything behind it to the left.
             if isStart, let start = edl.segments.first(where: { $0.clipID == id })?.start { preview.showAfterBuild(start + (edl.segments.first { $0.clipID == id }?.head ?? 0)) }
         case .overlay(let id):
-            guard let clip = document.overlays.first(where: { $0.id == id }), time > clip.start, time < clip.end else { message = L.Timeline.trimOutside; return }
-            stepInsertEdge(of: id, isStart: isStart, frames: Int(((time - (isStart ? clip.start : clip.end)) * Double(document.frameRate)).rounded()))
+            setEdgeHere(id, isStart)
         case .title(let id):
-            guard let title = document.titles.first(where: { $0.id == id }), time > title.start, time < title.start + title.duration else { message = L.Timeline.trimOutside; return }
-            edit { document in
-                document.titles.update(id) { title in
-                    let end = title.start + title.duration
-                    let from = title.start
-                    if isStart { title.start = min(time, end - 0.3) }
-                    title.transform.shiftKeys(by: from - title.start)
-                    title.duration = isStart ? end - title.start : max(0.3, time - title.start)
-                }
-            }
+            setEdgeHere(id, isStart)
         case .audio(let id):
             guard let clip = document.audioClips.first(where: { $0.id == id }) else { return }
-            guard time > clip.start + 0.05, time < min(edl.duration, clip.start + min(clip.duration ?? .infinity, soundRoom(clip))) - 0.05 else { message = L.Timeline.trimOutside; return }
+            let room = soundRoom(clip)
+            // The end may move to the right as well, as far as the sound goes.
+            guard isStart ? time < min(edl.duration, clip.start + min(clip.duration ?? .infinity, room)) - 0.05 : time > clip.start + 0.05 else { message = isStart ? L.Timeline.startOutside : L.Timeline.endOutside; return }
             edit { document in
                 document.audioClips.update(id) { new in
                     if isStart {
-                        new.moveStart(by: time - clip.start)
-                    } else { new.duration = time - clip.start }
+                        new.moveStart(by: max(time - clip.start, -clip.sourceStart))
+                    } else { new.duration = min(time - clip.start, room) }
                     new.isAutomatic = false
                 }
             }
         case .captions, nil: break
         }
+    }
+
+    /// Shorter or longer: the end of an insert or a title comes to the playhead from either side.
+    private func setEdgeHere(_ id: UUID, _ isStart: Bool) {
+        let time = preview.currentTime
+        var isDone = false
+        edit { isDone = $0.setEdge(of: id, isStart: isStart, to: time) }
+        if !isDone { message = isStart ? L.Timeline.startOutside : L.Timeline.endOutside } else if let span = selectedSpan { say(L.Again.lasts(TimeFormat.decimal(span.duration))) }
     }
 
     /// Name of the chosen element for the panel. Captions belong to the film.

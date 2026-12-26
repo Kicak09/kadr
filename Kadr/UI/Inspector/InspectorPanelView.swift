@@ -18,12 +18,15 @@ struct InspectorPanelView: View {
                     if state.selectedElement != nil {
                         // Only what belongs to the chosen element. The settings of the film are one tap away.
                         TrimButtons()
+                        if state.selectedElementID != nil { ElementActions().padding(.horizontal, 12).padding(.bottom, 8) }
                         SelectionInspector()
                         // Font, colours and movement of the chosen text
                         if case .title = state.selection { CaptionsTabView() }
                         TransformSection()
-                        Button { state.duplicateSelection() } label: { Label(L.Transform.duplicate, systemImage: "plus.square.on.square").frame(maxWidth: .infinity) }
-                            .buttonStyle(.studio).padding(.horizontal, 12).padding(.vertical, 6)
+                        if state.selectedElementID == nil {
+                            Button { state.duplicateSelection() } label: { Label(L.Transform.duplicate, systemImage: "plus.square.on.square").frame(maxWidth: .infinity) }
+                                .buttonStyle(.studio).padding(.horizontal, 12).padding(.vertical, 6)
+                        }
                     } else {
                         if state.selection == .captions { TransformSection() }
                         switch state.inspectorTab {
@@ -90,9 +93,11 @@ private struct TrimButtons: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
+            // A shot is cut. Everything else can also grow up to the playhead.
+            let isShot = state.selectedElementID == nil
             HStack(spacing: 6) {
-                Button { state.trimToPlayhead(isStart: true) } label: { Label(L.Timeline.trimBefore, systemImage: "arrow.right.to.line").frame(maxWidth: .infinity) }
-                Button { state.trimToPlayhead(isStart: false) } label: { Label(L.Timeline.trimAfter, systemImage: "arrow.left.to.line").frame(maxWidth: .infinity) }
+                Button { state.trimToPlayhead(isStart: true) } label: { Label(isShot ? L.Timeline.trimBefore : L.Timeline.startHere, systemImage: "arrow.right.to.line").frame(maxWidth: .infinity) }
+                Button { state.trimToPlayhead(isStart: false) } label: { Label(isShot ? L.Timeline.trimAfter : L.Timeline.endHere, systemImage: "arrow.left.to.line").frame(maxWidth: .infinity) }
             }
             .buttonStyle(.studio).padding(.horizontal, 12).padding(.top, 10)
             if usesPencil {
@@ -212,7 +217,7 @@ private struct SelectionInspector: View {
             TextField(L.Timeline.titleText, text: bind(\.titles, title, \.text), axis: .vertical)
                 .font(StudioTheme.ui(13)).padding(8).background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
             if !title.text.contains(where: \.isNewline) { Text(L.Captions.returnHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
-            ParameterSlider(title: L.Timeline.duration, value: bind(\.titles, title, \.duration), range: 0.5...12, format: ParameterSlider.seconds)
+            ParameterSlider(title: L.Timeline.duration, value: bind(\.titles, title, \.duration), range: 0.5...max(12, title.duration), format: ParameterSlider.seconds)
             ToggleRow(title: L.Timeline.isChapter, isOn: Binding(get: { title.isChapter == true }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.isChapter = isOn ? true : nil } } }))
             let repeated = state.document.captionsVisible ? title.wordsBelow(among: state.captionCues) : []
             if !repeated.isEmpty { Button { state.edit { $0.hideWords(repeated, true) } } label: { Text(L.Captions.hideUnderTitle).frame(maxWidth: .infinity) }.buttonStyle(.studio) }

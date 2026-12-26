@@ -6,7 +6,17 @@ struct GraphicsBrowser: View {
     private static let top = "top"
 
     var body: some View {
-        @Bindable var state = state
+        VStack(spacing: 0) {
+            if !state.document.clips.isEmpty {
+                let used = state.document.usedOverlays.count + state.document.usedTitles.count
+                Segments(selection: Binding(get: { state.panels.showsUsed }, set: { state.panels.showsUsed = $0 }), options: [false, true]) { $0 ? L.Again.used(used) : L.Again.library }
+                    .padding(.horizontal, 10).padding(.top, 8)
+            }
+            if state.panels.showsUsed, !state.document.clips.isEmpty { UsedElementsView() } else { library }
+        }
+    }
+
+    @ViewBuilder private var library: some View {
         let items = GraphicItem.all(in: state.packs, pack: state.panels.graphicPack, movingOnly: state.panels.showsMovingOnly)
         let groups = Dictionary(grouping: items, by: \.category)
         let present = GraphicCategory.allCases.filter { groups[$0] != nil }
@@ -142,6 +152,9 @@ struct GraphicCard: View {
         .contextMenu {
             Section("\(item.graphic.name) · \(item.pack.name)") {
                 Button(L.Graphics.add, systemImage: "plus") { state.addGraphic(item.graphic, of: item.pack) }
+                if case .overlay(let id) = state.selection, state.document.overlays.contains(where: { $0.id == id && !$0.isInsert }) {
+                    Button(L.Again.replace, systemImage: "arrow.triangle.2.circlepath") { state.replaceGraphic(id, with: item.graphic, of: item.pack) }
+                }
             }
         } preview: {
             DrawingPicture(url: url, motion: item.motion, maximumSize: 420, repeats: true).padding(20).frame(width: 300, height: 300).background(Color(hex: 0x4C5055))
@@ -155,18 +168,53 @@ struct DrawingPicture: View {
     let motion: ObjectMotion?
     let maximumSize: Int
     var repeats = false
+    var tint: RGBAColor?
+    var crop: CropArea?
+    /// Moment of a film; `nil` = a picture
+    var videoTime: Double?
+    /// Rounding, as a part of the shorter side
+    var corners: Double = 0
+    var hasBorder = false
+    @State private var tone: Double?
     @Environment(AppState.self) private var state
     @Environment(\.accessibilityReduceMotion) private var isCalm
     @State private var still: CGImage?
     @State private var picture: CGImage?
 
     var body: some View {
-        ZStack { if let shown = picture ?? still { Image(decorative: shown, scale: 1).resizable().aspectRatio(contentMode: .fit) } }
-            .task(id: url) {
-                if still == nil { still = try? await FrameGrabber.picture(at: url, isImage: true, time: 0, maximumSize: maximumSize).value }
+        ZStack {
+            if let shown = picture ?? still {
+                let shape = RoundedRectangle(cornerRadius: corners * 90)
+                Image(decorative: shown, scale: 1).resizable().aspectRatio(contentMode: .fit)
+                    .clipShape(shape)
+                    .overlay { if hasBorder { shape.strokeBorder(.white.opacity(0.85), lineWidth: 1.5) } }
+            }
+        }
+            .task(id: Key(url: url, tint: tint, crop: crop, videoTime: videoTime)) {
+                tone = nil
+                if let plain = try? await FrameGrabber.picture(at: url, isImage: videoTime == nil, time: videoTime ?? 0, maximumSize: maximumSize).value { still = finished(plain) }
                 await play()
                 picture = nil
             }
+    }
+
+    private struct Key: Equatable {
+        var url: URL
+        var tint: RGBAColor?
+        var crop: CropArea?
+        var videoTime: Double?
+    }
+
+    /// Cut out and coloured as in the film
+    private func finished(_ plain: CGImage) -> CGImage {
+        var image = plain
+        if let crop, !crop.isFull {
+            let (width, height) = (Double(image.width), Double(image.height))
+            image = image.cropping(to: CGRect(x: crop.x * width, y: crop.y * height, width: crop.width * width, height: crop.height * height)) ?? image
+        }
+        guard let tint, let result = Tinting.apply(tint, to: image, tone: tone) else { return image }
+        tone = result.tone
+        return result.image
     }
 
     private func play() async {
@@ -179,7 +227,7 @@ struct DrawingPicture: View {
         repeat {
             for number in stride(from: 0, to: motion.count, by: step) {
                 guard !Task.isCancelled else { return }
-                if let next = await player.frame(number) { picture = next.value }
+                if let next = await player.frame(number) { picture = finished(next.value) }
                 try? await Task.sleep(for: .seconds(Double(step) / motion.rate))
             }
             if repeats, motion.play != .loop { try? await Task.sleep(for: .seconds(0.6)) }
