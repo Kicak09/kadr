@@ -95,7 +95,7 @@ struct SettingsSheet: View {
                             HStack {
                                 Text(file.url.lastPathComponent).lineLimit(1)
                                 Spacer()
-                                Button(L.Export.saveToPhotos) { Task { await state.storeInPhotos(file.id) } }.buttonStyle(.studio)
+                                Button(L.Export.saveToPhotos, systemImage: "photo.badge.arrow.down") { Task { await state.storeInPhotos(file.id) } }.buttonStyle(.studio)
                             }
                             if let problem = file.problem { Text(problem).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.danger); if problem == L.Export.photosDenied { OpenSettingsButton() } }
                         }

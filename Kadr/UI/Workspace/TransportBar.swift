@@ -49,9 +49,9 @@ private struct ViewTools: View {
     var body: some View {
         Button { state.isPreviewLarge.toggle() } label: { ToolIcon(symbol: state.isPreviewLarge ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", name: L.Tool.large, isWide: isNamed) }
             .buttonStyle(.tool(active: state.isPreviewLarge)).accessibilityLabel(L.Preview.large).help(L.Preview.large)
-        BeforeAfterCompareView(isNamed: isNamed)
+        BeforeAfterCompareView(isNamed: isNamed).disabled(state.document.clips.isEmpty)
         Button { state.showsSafeZones.toggle() } label: { ToolIcon(symbol: "rectangle.dashed", name: L.Tool.zones, isWide: isNamed) }
-            .buttonStyle(.tool(active: state.showsSafeZones)).accessibilityLabel(L.Bar.safeZones)
+            .buttonStyle(.tool(active: state.showsSafeZones)).accessibilityLabel(L.Bar.safeZones).disabled(state.document.clips.isEmpty)
     }
 }
 
@@ -115,7 +115,8 @@ struct ToolIcon: View {
             Image(systemName: symbol).font(StudioTheme.ui(15)).frame(height: 18)
             if isWide { Text(name).font(StudioTheme.ui(11)).lineLimit(1).minimumScaleFactor(0.8) }
         }
-        .frame(width: isWide ? 48 : 38)
+        // Larger letters get more room, as far as the bar has any.
+        .frame(width: isWide ? min(58, 48 * StudioTheme.scaled(11) / 11) : 38)
     }
 }
 

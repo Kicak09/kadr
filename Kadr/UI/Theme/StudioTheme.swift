@@ -420,6 +420,33 @@ struct MenuLabel: View {
     }
 }
 
+struct CountRow: View {
+    let title: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
+            Spacer(minLength: 8)
+            Button { value = max(range.lowerBound, value - 1) } label: { Image(systemName: "minus").frame(width: 20) }.disabled(value <= range.lowerBound)
+            Text("\(value)").font(StudioTheme.number(13)).foregroundStyle(StudioTheme.text).frame(minWidth: 26)
+            Button { value = min(range.upperBound, value + 1) } label: { Image(systemName: "plus").frame(width: 20) }.disabled(value >= range.upperBound)
+        }
+        .buttonStyle(.studio)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue("\(value)")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: value = min(range.upperBound, value + 1)
+            case .decrement: value = max(range.lowerBound, value - 1)
+            default: break
+            }
+        }
+    }
+}
+
 struct ToggleRow: View {
     let title: String
     @Binding var isOn: Bool

@@ -48,6 +48,29 @@ def lines(draw, words, style, face, room):
     return result
 
 
+def beside(archive, pack, template, graphic, size, wide, high):
+    """OverlayClip.stand(beside:isLeading:in:_:) does the same in the app."""
+    width, height, leading, trailing = size
+    near = [t for t in template["titles"] if t["scene"] == graphic["scene"]]
+    title = min(near, key=lambda t: abs(t["offset"] - graphic["offset"]))
+    style = next(t["style"] for t in pack["titles"] if t["id"] == title["titleID"])
+    points = style["size"] * min(width, height)
+    face = font(archive, pack, style, max(6, int(points)))
+    words = title["text"].upper() if style.get("isUppercase") else title["text"]
+    draw = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+    rows = lines(draw, words, style, face, width * (1 - 2 * max(leading, trailing)) * style.get("wrapWidth", 0.92))
+    long, tall, gap = max(draw.textlength(row, font=face) for row in rows), points * 1.15 * len(rows), 0.014 * min(width, height)
+    is_leading = style.get("side") == "leading"
+    first, middle = width * leading if is_leading else (width - long) / 2, style.get("verticalPosition", 0.7) * height
+    if style.get("boxColor"): first, long = first - points * 0.2, long + points * 0.4
+    left, top = first - gap - wide, middle - high / 2
+    if height > width: top = max(top, 0.14 * height)
+    if left < 0.02 * width:
+        left, top = first if is_leading else (width - wide) / 2, middle - tall / 2 - gap - high
+        if top < (0.14 if height > width else 0.03) * height: top = middle + tall / 2 + gap
+    return left, top
+
+
 def scene(archive, pack, template, graphic, size):
     """- Returns: the picture and the share of the drawing that lies on words"""
     width, height, leading, trailing = size
@@ -55,7 +78,6 @@ def scene(archive, pack, template, graphic, size):
     draw = ImageDraw.Draw(picture)
     item = {g["id"]: g for g in pack["graphics"]}[graphic["graphicID"]]
     scale, x, y = (graphic.get(key, item.get(key, usual)) for key, usual in (("scale", 0.4), ("x", 0), ("y", 0)))
-    if graphic.get("isBesideTitle"): x /= max(1, width / height)
     drawing = Image.open(io.BytesIO(archive.read(item["file"]))).convert("RGBA")
     if item.get("isFullscreen"):
         box = (0, 0, width, height)
@@ -68,6 +90,7 @@ def scene(archive, pack, template, graphic, size):
             # OverlayClip.keepClear(of:_:) does the same in the app.
             left += max(min(0, 0.88 * width - wide - left), 0.02 * width - left)
             top += max(min(0, 0.80 * height - high - top), 0.14 * height - top)
+        if graphic.get("isBesideTitle"): left, top = beside(archive, pack, template, graphic, size, wide, high)
         box = (left, top, left + wide, top + high)
     fitted = drawing.resize((max(1, int(box[2] - box[0])), max(1, int(box[3] - box[1]))))
     layer = Image.new("RGBA", picture.size)
@@ -131,6 +154,14 @@ def main() -> int:
                     if covered > 0.02 or outside or under > 0.002 or is_hidden:
                         problems += 1
                         print(f"{name} {template['id']} {graphic['graphicID']} {shape}: {covered:.0%} of the words covered{', outside of the picture' if outside else ''}{f', {under:.0%} of the captions' if under > 0.002 else ''}{', under the buttons of the phone' if is_hidden else ''}")
+                    if graphic.get("isBesideTitle"):
+                        # The step gets a real name.
+                        renamed = {**template, "titles": [{**t, "text": "Wybór suchego drewna"} if t["scene"] == graphic["scene"] else t for t in template["titles"]]}
+                        named, hidden, away, _, _ = scene(archive, pack, renamed, graphic, SHAPES[shape])
+                        if hidden > 0.02 or away:
+                            problems += 1
+                            print(f"{name} {template['id']} {graphic['graphicID']} {shape}, long name: {hidden:.0%} of the words covered")
+                        cells.append(named.resize((named.width // 3, named.height // 3)))
                     cells.append(picture.resize((picture.width // 3, picture.height // 3)))
         if cells:
             sheet = Image.new("RGB", (4 * 328, -(-len(cells) // 4) * 328), "black")

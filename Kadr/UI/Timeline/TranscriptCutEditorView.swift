@@ -106,7 +106,7 @@ struct TranscriptCutEditorView: View {
             if state.shownNarration == nil, tool == .range || tool == .cover { Text(rangeStart != nil ? L.Transcript.rangeEnd : tool == .cover ? L.Transcript.coverStart : L.Transcript.rangeStart).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.accent) }
             if state.shownNarration == nil { Button { state.sheet = .transcriptImport } label: { Text(L.Transcript.importOrPaste) }.buttonStyle(.studio) }
             // Without words the large button in the middle does this.
-            if state.document.hasWords { Button { state.transcribe() } label: { Label(L.Transcript.transcribe, systemImage: "waveform.badge.mic") }.buttonStyle(.studio).disabled(state.captionsWaitFor == state.document.id) }
+            if state.document.hasWords { Button { state.transcribe() } label: { Label(L.Transcript.transcribe, systemImage: "captions.bubble") }.buttonStyle(.studio).disabled(state.captionsWaitFor == state.document.id) }
         }
         .padding(.horizontal, 10).padding(.bottom, 6)
     }

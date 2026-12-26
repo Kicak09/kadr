@@ -91,15 +91,15 @@ extension AppState {
 
     func setFormat(_ aspect: AspectPreset) {
         edit { document in
-            let widening = max(1, document.aspect.ratio) / max(1, aspect.ratio)
             document.aspect = aspect
             document.aspectIsAutomatic = nil
             // A small drawing does not stay below the buttons of a phone app.
             for index in document.overlays.indices where document.overlays[index].isGraphic == true {
                 guard let item = document.media[document.overlays[index].mediaID] else { continue }
-                if document.overlays[index].isBesideTitle == true { document.overlays[index].transform.base.x *= widening }
+                document.overlays[index].returnHome()
                 document.overlays[index].keepClear(of: aspect, item)
             }
+            for index in document.titles.indices { document.titles[index].style.leader?.fit(aspect) }
         }
     }
 }

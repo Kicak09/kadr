@@ -69,9 +69,7 @@ struct CaptionsTabView: View {
             ParameterSlider(title: L.Captions.position, value: bind(\.verticalPosition), range: 0.08...0.92, neutral: 0.70, format: ParameterSlider.percent)
             ParameterSlider(title: L.Captions.shadow, value: bind(\.shadowOpacity), range: 0...1, neutral: 0.35, format: ParameterSlider.percent)
             if titleID == nil {
-                Stepper(value: bind(\.maxWordsPerCue), in: 1...12) {
-                    Text("\(L.Captions.words): \(style.maxWordsPerCue)").font(StudioTheme.ui(12))
-                }
+                CountRow(title: L.Captions.words, value: bind(\.maxWordsPerCue), range: 1...12)
             }
             FilmSwatches(color: style.boxColor == nil ? bind(\.textColor) : Binding(get: { style.boxColor ?? .butter }, set: { color in bind(\.boxColor).wrappedValue = color; bind(\.textColor).wrappedValue = FilmPalette.ink(on: color) }))
             colorPicker(L.Captions.textColor, bind(\.textColor))

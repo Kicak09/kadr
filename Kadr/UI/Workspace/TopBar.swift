@@ -6,7 +6,7 @@ struct TopBar: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 8) {
             HStack(spacing: 6) {
                 Button { state.sheet = .settings } label: {
                     HStack(spacing: 6) {

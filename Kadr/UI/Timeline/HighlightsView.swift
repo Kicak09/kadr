@@ -47,7 +47,7 @@ struct HighlightsView: View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 Segments(selection: $state.panels.reelLength, options: [.short, .medium, .long]) { L.Highlights.range(Int($0.range.lowerBound), Int($0.range.upperBound)) }.frame(width: 270)
-                Button { find() } label: { Text(L.Highlights.find) }.buttonStyle(.studio).disabled(!hasWords)
+                Button { find() } label: { Text(L.Highlights.find) }.buttonStyle(StudioButtonStyle(kind: highlights.isEmpty ? .primary : .quiet)).disabled(!hasWords)
                 Spacer(minLength: 4)
                 ToggleRow(title: L.Highlights.withTitle, isOn: $withTitle).fixedSize()
                 Button { state.createReels(highlights.filter { selected.contains($0.id) }, withTitle: withTitle, titles: titles) { state.sheet = .export } } label: { Text(L.Highlights.create(selected.count)) }
@@ -118,10 +118,11 @@ struct HighlightsView: View {
     private func card(_ highlight: Highlight, _ item: MediaItem?) -> some View {
         let isSelected = selected.contains(highlight.id)
         return VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            HStack(spacing: 8) {
                 Text("\(highlight.score)").font(StudioTheme.number(18)).foregroundStyle(StudioTheme.text)
-                Spacer()
-                Text("\(TimeFormat.ruler(highlight.span.start)) · \(Int(highlight.duration.rounded())) s").font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary)
+                Text(highlight.reasons.map(L.Highlights.reason).joined(separator: ", ")).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(1)
+                Spacer(minLength: 0)
+                Text("\(TimeFormat.ruler(highlight.span.start)) · \(Int(highlight.duration.rounded())) s").font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary).fixedSize()
             }
             if withTitle, isSelected {
                 TextField(L.Highlights.opening, text: Binding(get: { titles[highlight.id] ?? highlight.title }, set: { titles[highlight.id] = $0 }), axis: .vertical)
@@ -131,7 +132,6 @@ struct HighlightsView: View {
                 Text(highlight.title).font(StudioTheme.ui(14, weight: .medium)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
             }
             if let item { Text("… " + ending(of: highlight, item)).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).lineLimit(1).truncationMode(.head).frame(maxWidth: .infinity, alignment: .leading) }
-            Text(highlight.reasons.map(L.Highlights.reason).joined(separator: ", ")).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(1)
             Spacer(minLength: 0)
             HStack(spacing: 6) {
                 Button { if let item { state.seek(toSource: highlight.span.start, of: item.id); state.preview.play() } } label: { Image(systemName: "play.fill").frame(width: 20) }

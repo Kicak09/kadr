@@ -226,10 +226,10 @@ struct PackSettings: View {
                 }
                 .swipeActions { Button(L.Common.delete) { packToDelete = pack }.tint(StudioTheme.danger) }
             }
-            PackImportButton()
+            PackImportButton().buttonStyle(.studio)
             if let job = state.job { HStack(spacing: 10) { ProgressView(); Text(job.title).font(StudioTheme.ui(13)) } }
             if let message = state.message { Text(message).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.text) }
-            PackListLink()
+            PackListLink().buttonStyle(.studio)
             Text(L.Packs.settingsHint).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
         }
         .confirmationDialog(packToDelete.map { $0.id == PackLibrary.ownID ? L.Packs.deleteOwn : L.Packs.deleteQuestion($0.name) } ?? "",

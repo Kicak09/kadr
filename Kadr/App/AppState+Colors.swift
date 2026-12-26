@@ -117,7 +117,7 @@ extension AppState {
     private var textPlaces: [(element: TimelineSelection, state: Int)] {
         func state(_ parts: AnyHashable...) -> Int { parts.hashValue }
         let film = "\(document.look)\(document.lookIntensity)\(document.aspect)"
-        let shots = document.clips.map { "\($0.mediaID)\(String(describing: $0.color))\(String(describing: $0.look))" }.joined()
+        let shots = document.clips.map { "\($0.id)\($0.sourceStart)\($0.sourceEnd)\(String(describing: $0.color))\(String(describing: $0.look))\(String(describing: $0.lookIntensity))" }.joined()
         var result: [(element: TimelineSelection, state: Int)] = []
         for title in document.titles where Self.isBare(title.style) && title.style.animation != .behindSpeakerChapter {
             result.append((.title(title.id), state(film, shots, title.text, "\(title.style)", "\(title.transform.base)", title.start, title.duration)))
@@ -133,6 +133,8 @@ extension AppState {
         let open = textPlaces.filter { checkedTexts[$0.element] != $0.state }
         guard !open.isEmpty else { return }
         var lost: Set<TimelineSelection> = []
+        // Only the shots that need it get the shade below their captions.
+        var (darkened, clear): (Set<UUID>, Set<UUID>) = ([], [])
         for place in open {
             guard case .title(let id) = place.element, let title = document.titles.first(where: { $0.id == id }), let box = textBox(title.cue, title.style) else { continue }
             let shift = title.transform.base
@@ -146,7 +148,8 @@ extension AppState {
             }
         }
         if open.contains(where: { $0.element == .captions }) {
-            for cue in sampleCues where !lost.contains(.captions) {
+            for cue in sampleCues {
+                guard let shot = edl.source(at: (cue.start + cue.end) / 2)?.clipID, !darkened.contains(shot) else { continue }
                 guard var box = textBox(cue, document.captionStyle) else { continue }
                 // Where the caption really is while a title pushes it aside
                 let (middle, titles, aspect) = ((cue.start + cue.end) / 2, document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform) }, document.aspect)
@@ -154,7 +157,7 @@ extension AppState {
                 let pixels = await filmPixels(at: middle, under: box)
                 guard !Task.isCancelled else { return }
                 let colors = [document.captionStyle.textColor] + (document.captionStyle.animation.decoratesWord ? Self.brightAccent(document.captionStyle) : [])
-                if colors.contains(where: { FilmPalette.isLost($0, on: pixels) }) { lost.insert(.captions) }
+                if colors.contains(where: { FilmPalette.isLost($0, on: pixels) }) { lost.insert(.captions); darkened.insert(shot) } else { clear.insert(shot) }
             }
         }
         guard document.id == film, !Task.isCancelled else { return }
@@ -163,15 +166,19 @@ extension AppState {
         amend { document in
             document.textsChecked = true
             for index in document.titles.indices where seen.contains(.title(document.titles[index].id)) { Self.protect(&document.titles[index].style, isLost: lost.contains(.title(document.titles[index].id))) }
+            if seen.contains(.captions) {
+                let shots = document.clips.map(\.id).filter { clear.contains($0) && !darkened.contains($0) }
+                document.clearShots = darkened.isEmpty || shots.isEmpty ? nil : shots
+            }
             if seen.contains(.captions) { Self.protect(&document.captionStyle, isLost: lost.contains(.captions)) }
         }
     }
 
-    /// One caption of every shot, so that a single bright scene is noticed; in a long film a dozen spread over it
+    /// One caption of every shot, so that a single bright scene is noticed; in a long film two dozen spread over it
     private var sampleCues: [CaptionCue] {
         var seen: Set<UUID> = []
         let cues = captionCues.filter { cue in edl.source(at: (cue.start + cue.end) / 2).map { seen.insert($0.clipID).inserted } ?? false }
-        guard cues.count > 12 else {
+        guard cues.count > 24 else {
             // One long recording has a single shot, but not a single light.
             let all = captionCues
             var result: [CaptionCue] = cues
@@ -183,7 +190,7 @@ extension AppState {
             }
             return result
         }
-        return (0..<12).map { cues[$0 * cues.count / 12] }
+        return (0..<24).map { cues[$0 * cues.count / 24] }
     }
 
     /// Without a label or a contour that already does the work

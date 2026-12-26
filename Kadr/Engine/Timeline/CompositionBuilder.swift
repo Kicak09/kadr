@@ -317,6 +317,10 @@ enum CompositionBuilder {
         }
         snapshot.captions = document.captionsVisible ? document.captionCues(using: document.edl) : []
         snapshot.captionStyle = document.captionStyle
+        if document.captionStyle.backing == CaptionStyle.automaticBacking, let clear = document.clearShots.map(Set.init), !clear.isEmpty {
+            let edl = document.edl
+            snapshot.clearCaptions = Set(snapshot.captions.filter { cue in edl.source(at: (cue.start + cue.end) / 2).map { clear.contains($0.clipID) } ?? false }.map(\.id))
+        }
         snapshot.captionTransform = TransformTrack(base: document.captionTransform ?? .identity)
         snapshot.titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform, loop: $0.loop ?? .none, countsUp: $0.countsUp == true) }
         snapshot.look = document.look.scaled(document.lookIntensity)

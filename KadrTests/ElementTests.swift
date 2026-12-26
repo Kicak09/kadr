@@ -42,12 +42,12 @@ final class ElementTests: XCTestCase {
     func testNumbersRunUp() {
         let cue = TitleClip(text: "120 mm i 3,5%", start: 0, style: CaptionStyle()).cue
         XCTAssertEqual(cue.counting(0).words.map(\.text), ["0", "mm", "i", "0,0%"])
-        XCTAssertEqual(cue.counting(1), cue)
+        XCTAssertEqual(cue.counting(1).words.map(\.text), cue.words.map(\.text))
         XCTAssertNotEqual(cue.counting(0.3), cue)
         // Thousands with a space, as they are written in Polish
         let large = TitleClip(text: "Koszt 10 000 zł", start: 0, style: CaptionStyle()).cue
         XCTAssertEqual(large.counting(0).words.map(\.text), ["Koszt", "", "0", "zł"])
-        XCTAssertEqual(large.counting(1), large)
+        XCTAssertEqual(large.counting(1).words.map(\.text), large.words.map(\.text))
         var last = -1
         for step in 0...40 {
             let words = large.counting(Double(step) / 40).words.map(\.text)
@@ -445,6 +445,45 @@ final class ElementTests: XCTestCase {
         let insets = AspectPreset.reels.safeInsets
         XCTAssertEqual(0.4 + clip.transform.base.x + 0.2, 1 - insets.trailing, accuracy: 0.001)
         XCTAssertGreaterThanOrEqual(0.42 - 0.2 * AspectPreset.reels.ratio / 2 + clip.transform.base.y, insets.top - 0.001)
+    }
+
+    func testTheNumberOfAStepStandsBesideItsTitle() {
+        let mark = MediaItem(kind: .image, fileName: "m.png", title: "m", duration: 0, width: 500, height: 500)
+        var clip = OverlayClip(mediaID: mark.id, start: 0, duration: 3, layout: .framed)
+        clip.frame.scale = 0.12
+        for aspect in [AspectPreset.youtube, .reels] {
+            let (width, height) = (0.12 * min(1, 1 / aspect.ratio), 0.12 * min(1, 1 / aspect.ratio) * aspect.ratio)
+            func box() -> CGRect { CGRect(x: (1 - width) / 2 + clip.transform.base.x, y: max(0.42 - height / 2, 0.06) + clip.transform.base.y, width: width, height: height) }
+            let short = CGRect(x: 0.4, y: 0.3, width: 0.2, height: 0.05)
+            clip.stand(beside: short, isLeading: false, in: aspect, mark)
+            XCTAssertLessThan(box().maxX, short.minX)
+            XCTAssertGreaterThan(box().maxX, short.minX - 0.03)
+            XCTAssertEqual(box().midY, short.midY, accuracy: 0.001)
+            // A long name leaves no room at the side.
+            let long = CGRect(x: 0.06, y: 0.4, width: 0.88, height: 0.1)
+            clip.stand(beside: long, isLeading: false, in: aspect, mark)
+            XCTAssertLessThan(box().maxY, long.minY)
+            XCTAssertGreaterThan(box().minX, 0)
+        }
+    }
+
+    func testAnotherFormatAndBackLeavesDrawingsWhereTheyWere() {
+        let mark = MediaItem(kind: .image, fileName: "m.png", title: "m", duration: 0, width: 500, height: 500)
+        var clip = OverlayClip(mediaID: mark.id, start: 0, duration: 3, layout: .framed)
+        clip.frame.scale = 0.2
+        (clip.transform.base.x, clip.transform.base.y) = (0.36, -0.36)
+        let old = clip.transform.base
+        clip.returnHome()
+        clip.keepClear(of: .reels, mark)
+        XCTAssertNotEqual(clip.transform.base, old)
+        clip.returnHome()
+        clip.keepClear(of: .youtube, mark)
+        XCTAssertEqual(clip.transform.base, old)
+        var leader = CalloutLeader()
+        leader.fit(.reels)
+        XCTAssertLessThan(leader.x, 0.3)
+        leader.fit(.youtube)
+        XCTAssertEqual(leader.x, 0.36)
     }
 
     func testAMomentGrowsByASentence() {

@@ -63,6 +63,8 @@ struct RenderSnapshot: Sendable {
     var overlays: [Overlay] = []
     var captions: [CaptionCue] = []
     var captionStyle = CaptionStyle()
+    /// Captions that need no automatic shade
+    var clearCaptions: Set<UUID> = []
     var captionTransform = TransformTrack()
     var titles: [Text] = []
     var look = LookParameters.neutral
@@ -101,7 +103,9 @@ struct RenderSnapshot: Sendable {
             if captions[middle].end <= time { low = middle + 1 } else { high = middle }
         }
         if low < captions.count, captions[low].start <= time {
-            result.append(Text(cue: captions[low], style: captionStyle, transform: captionTransform))
+            var style = captionStyle
+            if clearCaptions.contains(captions[low].id) { style.backing = nil }
+            result.append(Text(cue: captions[low], style: style, transform: captionTransform))
         }
         return result
     }

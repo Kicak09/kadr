@@ -518,8 +518,10 @@ private struct TimelineCanvas: View {
         case .title, .captions: break
         }
         let isPicture = bar.lane == .video || bar.lane == .overlays
+        // A white drawing would run through its own name.
+        let isDrawing: Bool = if case .overlay(let id) = bar.selection { document.overlays.first { $0.id == id }?.isGraphic == true } else { false }
         // The name of a film sits on a dark strip, so it stays readable on every picture.
-        if isPicture { inner.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 14)), with: .color(.black.opacity(0.55))) }
+        if isPicture { inner.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 14)), with: .color(.black.opacity(isDrawing ? 0.9 : 0.55))) }
         let name = inner.resolve(Text(bar.title).font(StudioTheme.ui(10.5, weight: .medium)).foregroundStyle(StudioTheme.text))
         // The handle of the chosen neighbour stands on the beginning of this one.
         let handle = bars.first { $0.selection == selection && $0.lane == bar.lane && $0.id != bar.id }.map { layout.rect($0).maxX + 8 } ?? 0
@@ -643,7 +645,9 @@ private struct TimelineCanvas: View {
             }
             let rect = layout.rect(bar)
             for time in times {
-                let center = CGPoint(x: layout.x(time), y: rect.maxY - 6)
+                // Keys at the edges stay clear of the handles of the chosen bar.
+                let room: CGFloat = bar.selection == selection && rect.width > 50 ? 15 : 0
+                let center = CGPoint(x: min(max(layout.x(time), rect.minX + room), rect.maxX - room), y: rect.maxY - 6)
                 guard center.x > layout.headerWidth, center.x < layout.size.width else { continue }
                 var diamond = Path()
                 diamond.move(to: CGPoint(x: center.x, y: center.y - 5))

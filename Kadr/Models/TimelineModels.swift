@@ -334,6 +334,8 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var needsFilm: Bool?
     /// Stands at the edge of a title and keeps that distance in every format
     var isBesideTitle: Bool?
+    /// Where it stood before a phone format pushed it aside, and where it was put
+    var home: [Double]?
     /// Stands until the end of the film
     var fillsFilm: Bool?
     /// Correction of this insert alone

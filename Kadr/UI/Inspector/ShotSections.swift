@@ -144,12 +144,12 @@ private struct ClipColorSection: View {
                 Button { sameRecording() } label: { Label(L.Timeline.sameRecording, systemImage: "square.on.square").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             }
             ParameterSlider(title: L.Color.exposure, value: bind(\.exposure), range: -2...2, neutral: 0) { String(format: "%+.2f", $0) }
+            ParameterSlider(title: L.Color.contrast, value: bind(\.contrast), range: 0.6...1.6, neutral: 1, isCentered: true) { String(format: "%+.0f", ($0 - 1) * 100) }
             ParameterSlider(title: L.Color.highlights, value: bind(\.highlights), range: -1...1, neutral: 0) { String(format: "%+.0f", $0 * 100) }
             ParameterSlider(title: L.Color.shadows, value: bind(\.shadows), range: -1...1, neutral: 0) { String(format: "%+.0f", $0 * 100) }
             ParameterSlider(title: L.Color.temperature, value: bind(\.temperature), range: -1...1, neutral: 0) { String(format: "%+.0f", $0 * 100) }
             ParameterSlider(title: L.Color.tint, value: bind(\.tint), range: -1...1, neutral: 0) { String(format: "%+.0f", $0 * 100) }
-            ParameterSlider(title: L.Color.contrast, value: bind(\.contrast), range: 0.6...1.6, neutral: 1, format: ParameterSlider.percent)
-            ParameterSlider(title: L.Color.saturation, value: bind(\.saturation), range: 0...2, neutral: 1, format: ParameterSlider.percent)
+            ParameterSlider(title: L.Color.saturation, value: bind(\.saturation), range: 0...2, neutral: 1, isCentered: true) { String(format: "%+.0f", ($0 - 1) * 100) }
             if color(state.document) != nil {
                 Button { state.edit { set(&$0, nil) } } label: { Text(L.Common.reset).frame(maxWidth: .infinity) }.buttonStyle(.studio)
             }

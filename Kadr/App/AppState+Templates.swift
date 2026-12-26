@@ -62,6 +62,7 @@ extension AppState {
             if let table = film.clips[index].look?.lutFileName, PackLibrary.lut(named: table) == nil { film.clips[index].look?.lutFileName = nil }
         }
         template.decorate(&film, pack: pack, media: pictures) { Self.hasSound($0) }
+        Self.settleBadges(in: &film)
         film.refreshAutoSFX(catalog: audioLibrary.catalog)
     }
 

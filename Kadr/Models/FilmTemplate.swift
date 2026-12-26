@@ -436,13 +436,44 @@ extension OverlayClip {
     mutating func keepClear(of aspect: AspectPreset, _ item: MediaItem) {
         guard aspect.isPhoneScreen, layout == .framed, frame.scale < 0.9, item.width > 0, item.height > 0 else { return }
         // The same place as the picture draws it, in parts of the frame
-        let shape = item.width / item.height / aspect.ratio
-        let width = min(frame.scale, min(frame.scale, 0.62) * shape)
-        let height = width / shape
+        let (width, height) = size(in: aspect, item)
         let (left, top) = ((1 - width) / 2 + transform.base.x, max(0.42 - height / 2, 0.06) + transform.base.y)
         let insets = aspect.safeInsets
+        let old = transform.base
         transform.base.x += max(min(0, 1 - insets.trailing - width - left), 0.02 - left)
         transform.base.y += max(min(0, 1 - insets.bottom - height - top), insets.top - top)
+        if transform.base != old { home = [old.x, old.y, transform.base.x, transform.base.y] }
+    }
+
+    /// Back to the place before the last format, unless somebody has moved it since.
+    mutating func returnHome() {
+        defer { home = nil }
+        guard let home, home.count == 4, abs(transform.base.x - home[2]) < 0.001, abs(transform.base.y - home[3]) < 0.001 else { return }
+        (transform.base.x, transform.base.y) = (home[0], home[1])
+    }
+
+    private func size(in aspect: AspectPreset, _ item: MediaItem) -> (width: Double, height: Double) {
+        let shape = item.width / item.height / aspect.ratio
+        let width = min(frame.scale, min(frame.scale, 0.62) * shape)
+        return (width, width / shape)
+    }
+
+    /// Before the edge of a text; above it when there is no room, and below it when there is none above either.
+    mutating func stand(beside text: CGRect, isLeading: Bool, in aspect: AspectPreset, _ item: MediaItem) {
+        guard layout == .framed, item.width > 0, item.height > 0 else { return }
+        let (width, height) = size(in: aspect, item)
+        let gap = 0.014 / max(1, aspect.ratio)
+        let space = gap * aspect.ratio
+        var left = Double(text.minX) - gap - width
+        var top = Double(text.midY) - height / 2
+        if aspect.isPhoneScreen { top = max(top, aspect.safeInsets.top) }
+        if left < 0.02 {
+            left = isLeading ? Double(text.minX) : Double(text.midX) - width / 2
+            top = Double(text.minY) - space - height
+            if top < (aspect.isPhoneScreen ? aspect.safeInsets.top : 0.03) { top = Double(text.maxY) + space }
+        }
+        (transform.base.x, transform.base.y) = (left - (1 - width) / 2, top - max(0.42 - height / 2, 0.06))
+        home = nil
     }
 }
 

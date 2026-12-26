@@ -344,6 +344,7 @@ final class AppState {
         var after = document
         change(&after)
         after.stretchWholeFilm(since: before)
+        Self.settleBadges(in: &after, since: before)
         syncAutoSFX(&after)
         guard after != before else { return }
         // All files of one import are one step back.

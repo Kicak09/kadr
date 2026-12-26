@@ -72,10 +72,31 @@ extension AppState {
         return front + back
     }
 
-    func textBox(_ cue: CaptionCue, _ style: CaptionStyle) -> CGRect? {
-        let (width, height) = (document.aspect.canvasWidth, document.aspect.canvasHeight)
-        return CaptionRenderer.measuring.bounds(cue: cue, style: style, canvasWidth: width, canvasHeight: height, aspect: document.aspect).map {
+    func textBox(_ cue: CaptionCue, _ style: CaptionStyle) -> CGRect? { Self.textBox(cue, style, document.aspect) }
+
+    private static func textBox(_ cue: CaptionCue, _ style: CaptionStyle, _ aspect: AspectPreset) -> CGRect? {
+        let (width, height) = (aspect.canvasWidth, aspect.canvasHeight)
+        return CaptionRenderer.measuring.bounds(cue: cue, style: style, canvasWidth: width, canvasHeight: height, aspect: aspect).map {
             CGRect(x: $0.minX / Double(width), y: $0.minY / Double(height), width: $0.width / Double(width), height: $0.height / Double(height))
+        }
+    }
+
+    /// The number of a step goes with the edge of its title, however long that is, until somebody moves it by hand.
+    static func settleBadges(in film: inout ProjectDocument, since old: ProjectDocument? = nil) {
+        for index in film.overlays.indices where film.overlays[index].isBesideTitle == true {
+            let badge = film.overlays[index]
+            let near = film.titles.filter { $0.start < badge.end && $0.start + $0.duration > badge.start }
+            guard let item = film.media[badge.mediaID], let title = near.min(by: { abs($0.start - badge.start) < abs($1.start - badge.start) }) else { continue }
+            if let old, old.aspect == film.aspect, let before = old.overlays.first(where: { $0.id == badge.id }), let was = old.titles.first(where: { $0.id == title.id }),
+               was.text == title.text, was.style == title.style, was.transform.base == title.transform.base, before.frame.scale == badge.frame.scale {
+                if before.transform.base != badge.transform.base { film.overlays[index].isBesideTitle = false }
+                continue
+            }
+            guard let rest = textBox(title.cue, title.style, film.aspect) else { continue }
+            let corners = CanvasElement(selection: .title(title.id), box: rest, transform: title.transform.base, pivot: title.style.pivot(in: film.aspect), aspect: film.aspect.ratio).corners
+            let (xs, ys) = (corners.map(\.x), corners.map(\.y))
+            guard let left = xs.min(), let right = xs.max(), let top = ys.min(), let bottom = ys.max() else { continue }
+            film.overlays[index].stand(beside: CGRect(x: left, y: top, width: right - left, height: bottom - top), isLeading: title.style.side == .leading, in: film.aspect, item)
         }
     }
 

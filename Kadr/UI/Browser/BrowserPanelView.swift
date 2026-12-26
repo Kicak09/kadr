@@ -240,8 +240,8 @@ private struct MediaBrowser: View {
         let items = all.filter { !isDrawing($0) } + all.filter(isDrawing)
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                PhotosPicker(selection: $picked, selectionBehavior: .ordered, matching: .any(of: [.videos, .images]), preferredItemEncoding: .current) { Text(L.Common.fromPhotos).frame(maxWidth: .infinity) }
-                Button { isPickingFiles = true } label: { Text(L.Common.fromFiles).frame(maxWidth: .infinity) }
+                PhotosPicker(selection: $picked, selectionBehavior: .ordered, matching: .any(of: [.videos, .images]), preferredItemEncoding: .current) { Label(L.Common.fromPhotos, systemImage: "photo").labelStyle(.compact).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity) }
+                Button { isPickingFiles = true } label: { Label(L.Common.fromFiles, systemImage: "folder").labelStyle(.compact).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity) }
             }
             .buttonStyle(.studio)
             .padding(10)

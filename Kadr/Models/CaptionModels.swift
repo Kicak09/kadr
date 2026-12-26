@@ -75,7 +75,8 @@ struct CalloutLeader: Codable, Sendable, Equatable {
 
     /// In a narrow film the line to the point would fall straight down.
     mutating func fit(_ aspect: AspectPreset) {
-        if aspect.isVertical, abs(x - 0.36) < 0.01 { x = 0.2 }
+        let (wide, narrow) = (0.36, 0.2)
+        if aspect.isVertical, abs(x - wide) < 0.01 { x = narrow } else if !aspect.isVertical, abs(x - narrow) < 0.01 { x = wide }
     }
 }
 
@@ -173,8 +174,12 @@ extension CaptionCue {
     /// The same text while its numbers run up from zero: "120 mm" goes 0, 7, 31 … 120.
     func counting(_ progress: Double) -> CaptionCue {
         let part = CubicBezierCurve.easeOut.value(at: min(max(progress, 0), 1))
-        guard part < 1 else { return self }
         var cue = self
+        guard part < 1 else {
+            // At the end the digits stay where the running ones stood.
+            for index in cue.words.indices where cue.words[index].text.contains(where: \.isNumber) { cue.words[index].room = cue.words[index].text }
+            return cue
+        }
         var index = 0
         while index < cue.words.count {
             defer { index += 1 }

@@ -167,11 +167,11 @@ final class CaptionRenderer {
             if line > 0, let second = style.secondLine {
                 let size = fontSize * CGFloat(second.scale)
                 let font = library.font(second.fontID, weight: second.weight, italic: false, size: size)
-                return Word(word: word, font: font, width: measure(word.room ?? word.text, font, 0), isDecorated: false, size: size, line: line, isSecond: true)
+                return Word(word: word, font: font, width: measure(word.room ?? word.text, font, 0, inCells: word.room != nil), isDecorated: false, size: size, line: line, isSecond: true)
             }
             let isDecorated = isSwapped || (style.animation.decoratesWord && (style.emphasis == .activeWord || word.isEmphasized))
             let font = isSwapped ? accent : regular
-            return Word(word: word, font: font, width: measure(word.room ?? word.text, font, natural), isDecorated: isDecorated, size: fontSize, line: line, isSecond: false)
+            return Word(word: word, font: font, width: measure(word.room ?? word.text, font, natural, inCells: word.room != nil), isDecorated: isDecorated, size: fontSize, line: line, isSecond: false)
         }
         // A single word cannot be wrapped, so a too long one makes the text smaller.
         if let widest = words.map(\.width).max(), widest > maximumWidth * 1.001, maximumWidth > 0 {
@@ -248,7 +248,7 @@ final class CaptionRenderer {
         let height = depth + (lines.last.map { CTFontGetDescent(regularFont($0)) } ?? 0)
         let animatedSpace = extra == 0 ? spaceWidth : measure(" ", regular, spread)
         if extra != 0 {
-            for index in words.indices where !words[index].isSecond { words[index].width = measure(words[index].word.text, words[index].font, spread) }
+            for index in words.indices where !words[index].isSecond { words[index].width = measure(words[index].word.room ?? words[index].word.text, words[index].font, spread, inCells: words[index].word.room != nil) }
         }
         let widths = lines.map { line in line.reduce(CGFloat(0)) { $0 + words[$1].width } + (words[line.lowerBound].isSecond ? secondSpace : animatedSpace) * CGFloat(line.count - 1) + (hasMark(words[line.lowerBound]) ? indent : 0) }
         let blockWidth = widths.max() ?? 0
@@ -263,7 +263,7 @@ final class CaptionRenderer {
                 words[index].baseline = height - depths[lineIndex]
                 x += words[index].width + (words[index].isSecond ? secondSpace : animatedSpace)
                 // A running number keeps its last digit in place.
-                if words[index].word.room != nil { words[index].x += max(0, words[index].width - measure(words[index].word.text, words[index].font, words[index].isSecond ? 0 : spread)) }
+                if words[index].word.room != nil { words[index].x += max(0, words[index].width - measure(words[index].word.text, words[index].font, words[index].isSecond ? 0 : spread, inCells: true)) }
             }
         }
         if let marks {
@@ -288,9 +288,28 @@ final class CaptionRenderer {
          NSAttributedString.Key(kCTForegroundColorAttributeName as String): color]
     }
 
-    private func measure(_ text: String, _ font: CTFont, _ tracking: CGFloat) -> CGFloat {
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes(font, tracking, CGColor(gray: 1, alpha: 1))))
+    private func measure(_ text: String, _ font: CTFont, _ tracking: CGFloat, inCells: Bool = false) -> CGFloat {
+        let letters = lettering(text, font, tracking, CGColor(gray: 1, alpha: 1), inCells: inCells)
+        let line = CTLineCreateWithAttributedString(letters)
         return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+    }
+
+    /// The digits of a running number all take the width of the widest one, so nothing shakes while they change.
+    private func lettering(_ text: String, _ font: CTFont, _ tracking: CGFloat, _ color: CGColor, inCells: Bool) -> NSAttributedString {
+        guard inCells else { return NSAttributedString(string: text, attributes: attributes(font, tracking, color)) }
+        let widths = (0...9).map { measure(String($0), font, 0) }
+        let widest = widths.max() ?? 0
+        let characters = Array(text)
+        let sides = characters.map { character -> CGFloat in
+            guard character.isASCII, let digit = character.wholeNumberValue else { return 0 }
+            return (widest - widths[digit]) / 2
+        }
+        let result = NSMutableAttributedString(string: "")
+        for (index, character) in characters.enumerated() {
+            let next = index + 1 < sides.count ? sides[index + 1] : 0
+            result.append(NSAttributedString(string: String(character), attributes: attributes(font, tracking + sides[index] + next, color)))
+        }
+        return result
     }
 
     // MARK: Drawing
@@ -575,7 +594,7 @@ final class CaptionRenderer {
         } else {
             context.setShadow(offset: CGSize(width: 0, height: -fontSize * 0.03), blur: fontSize * 0.22, color: CGColor(gray: 0, alpha: CGFloat(max(style.shadowOpacity, FilmPalette.luminance(color) > 0.3 ? min((style.backing ?? 0) * 1.3, 0.9) : 0))))
         }
-        let text = NSAttributedString(string: word.word.text, attributes: attributes(word.font, tracking, cgColor(color)))
+        let text = lettering(word.word.text, word.font, tracking, cgColor(color), inCells: word.word.room != nil)
         drawContour(text, at: CGPoint(x: word.x, y: word.baseline), style: style, in: context)
         let line = CTLineCreateWithAttributedString(text)
         context.textPosition = CGPoint(x: word.x, y: word.baseline)

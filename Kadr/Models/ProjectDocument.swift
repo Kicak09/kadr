@@ -36,6 +36,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var captionsVisible = true
     /// The app has already looked whether its texts can be read.
     var textsChecked: Bool?
+    /// Shots in which the captions can be read without the automatic shade
+    var clearShots: [UUID]?
     /// The template it was made from
     var templateID: String?
     /// As it was then: a newer version of the template counts its places in another way.
