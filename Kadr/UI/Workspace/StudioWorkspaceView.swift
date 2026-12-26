@@ -142,25 +142,27 @@ private struct JobCapsule: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        if let job = state.job {
-            HStack(spacing: 12) {
-                if let progress = job.progress { ProgressView(value: progress).frame(width: 130) } else { ProgressView() }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(job.title).font(.subheadline.weight(.medium))
-                    if job.title == L.Jobs.exporting { Text(L.Export.keepOpen).font(.caption).foregroundStyle(StudioTheme.secondary) }
-                    if !job.detail.isEmpty { Text(job.detail).font(.caption).foregroundStyle(StudioTheme.secondary).lineLimit(1).frame(maxWidth: 320, alignment: .leading) }
-                }
-                Button { state.cancelJob() } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                    .foregroundStyle(StudioTheme.secondary)
-                    .accessibilityLabel(L.Common.cancel)
+        if let job = state.job { row(job) { state.cancelJob() } }
+        if let job = state.importJob { row(job) { state.cancelImport() } }
+    }
+
+    private func row(_ job: RunningJob, cancel: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            if let progress = job.progress { ProgressView(value: progress).frame(width: 130) } else { ProgressView() }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(job.title).font(.subheadline.weight(.medium))
+                if job.title == L.Jobs.exporting { Text(L.Export.keepOpen).font(.caption).foregroundStyle(StudioTheme.secondary) }
+                if !job.detail.isEmpty { Text(job.detail).font(.caption).foregroundStyle(StudioTheme.secondary).lineLimit(1).frame(maxWidth: 320, alignment: .leading) }
             }
-            .capsulePanel()
-            .transition(.opacity)
+            Button(action: cancel) { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                .foregroundStyle(StudioTheme.secondary)
+                .accessibilityLabel(L.Common.cancel + ": " + job.title)
         }
+        .capsulePanel()
+        .transition(.opacity)
     }
 }
 
-/// Stays until the film has been saved or put away, so a finished export is never lost.
 private struct FinishedExportCapsule: View {
     @Environment(AppState.self) private var state
 

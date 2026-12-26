@@ -118,9 +118,32 @@ struct TransformTrack: Codable, Sendable, Equatable {
     }
 
     mutating func removeKeys() { keys = [] }
-    /// The same moves in a shot of another length
-    mutating func scaleKeys(by factor: Double) {
-        for index in keys.indices { keys[index].time *= factor }
+
+    /// The same moves in a shot of another length. A slow one is stretched; a short one keeps its length and goes where a text would go:
+    /// with the opening, with the end, or to the same share of the shot.
+    mutating func fitKeys(from old: Double, to new: Double) {
+        guard old > 0, new > 0, !keys.isEmpty else { return }
+        let factor = new / old
+        // Between two equal keys the picture stands still: there one move ends and the next begins.
+        var moves: [Range<Int>] = []
+        var first = 0
+        for index in keys.indices.dropFirst() where keys[index].value == keys[index - 1].value {
+            moves.append(first..<index)
+            first = index
+        }
+        moves.append(first..<keys.count)
+        let edge = min(4, old * 0.3)
+        var times = keys.map(\.time)
+        for move in moves {
+            let (start, end) = (keys[move.lowerBound].time, keys[move.upperBound - 1].time)
+            for index in move {
+                let time = keys[index].time
+                times[index] = end - start > old * 0.5 ? time * factor : start <= edge ? time : old - end < edge ? time + new - old : start * factor + time - start
+            }
+        }
+        // Too little room for all of them: everything moves closer together.
+        let fits = zip(times, times.dropFirst()).allSatisfy { $0 < $1 } && times[0] >= 0 && times[times.count - 1] <= new + 0.01
+        for index in keys.indices { keys[index].time = fits ? times[index] : keys[index].time * factor }
     }
 
     mutating func shiftKeys(by seconds: Double) { for index in keys.indices { keys[index].time += seconds } }

@@ -114,13 +114,15 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
     /// Chosen by hand: the sound of the place instead of a voice
     var isAmbience: Bool?
     /// Its sound is treated and mixed as a voice
-    var isVoice: Bool { !(isAmbience ?? ((hasNoSpeech == true || soundsLikePlace == true) && transcript.isEmpty)) }
+    var isVoice: Bool { !(isAmbience ?? ((hasNoSpeech == true || soundsLikePlace == true && externalAudio == nil) && transcript.isEmpty)) }
     /// The sound classifier heard nobody speak; `nil` = not listened to yet
     var soundsLikePlace: Bool?
     var transcript: [TranscriptWord] = []
     var pauseCuts: [TimeSpan] = []
     /// Breaths around cut words that would add up to a hole
     var joinCuts: [TimeSpan]?
+    /// Long silences between two removed words that were not chosen themselves: work in front of the camera stays
+    var keptSilences: [TimeSpan]?
     var externalAudio: ExternalAudioLink?
     var reframePath: [ReframeKey] = []
 
@@ -130,6 +132,30 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
         return TimeSpan(start: link.cameraTime(of: span.start), end: link.cameraTime(of: span.end))
     }
 
+    /// A silence longer than this is work in front of the camera, not a breath.
+    static let longSilence = 2.0
+
+    private func isKept(_ left: TranscriptWord, _ right: TranscriptWord) -> Bool {
+        (keptSilences ?? []).contains { $0.start < right.start - 0.01 && $0.end > left.end + 0.01 }
+    }
+
+    /// - Parameter keepsSilence: single words were searched for, not a whole passage
+    mutating func setCut(_ isCut: Bool, words ids: Set<UUID>, keepsSilence: Bool = false) {
+        let before = transcript
+        for index in transcript.indices where ids.contains(transcript[index].id) { transcript[index].isCut = isCut }
+        var kept = keptSilences ?? []
+        for (index, right) in transcript.enumerated().dropFirst() {
+            let left = transcript[index - 1]
+            guard right.start - left.end > Self.longSilence, ids.contains(left.id) || ids.contains(right.id) else { continue }
+            let gap = TimeSpan(start: left.end, end: right.start)
+            let isPassage = !keepsSilence && ids.contains(left.id) && ids.contains(right.id)
+            if !left.isCut || !right.isCut || isPassage { kept.removeAll { $0.start < gap.end - 0.01 && $0.end > gap.start + 0.01 } }
+            else if !(before[index - 1].isCut && before[index].isCut) { kept.append(gap) }
+        }
+        keptSilences = kept.isEmpty ? nil : kept
+        closeJoints()
+    }
+
     /// Around a removed sentence two breaths would add up. One of them, half a second at most, is enough.
     mutating func closeJoints() {
         var joints: [TimeSpan] = []
@@ -137,12 +163,12 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
         while index < transcript.count {
             guard transcript[index].isCut else { index += 1; continue }
             let first = index
-            while index < transcript.count, transcript[index].isCut { index += 1 }
+            while index < transcript.count, transcript[index].isCut, index == first || !isKept(transcript[index - 1], transcript[index]) { index += 1 }
             guard first > 0, index < transcript.count else { continue }
             let (before, after) = (transcript[first - 1].end, transcript[index].start)
             let (left, right) = (max(0, transcript[first].start - before), max(0, after - transcript[index - 1].end))
             // A long silence is work in front of the camera, not a breath.
-            guard max(left, right) <= 2 else { continue }
+            guard max(left, right) <= Self.longSilence else { continue }
             let breath = min(max(left, right), 0.5)
             guard left + right > breath + 0.04 else { continue }
             var kept = (left: min(left, breath / 2), right: 0.0)
@@ -159,7 +185,7 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
         for (index, word) in transcript.enumerated() where word.isCut {
             // Two cut neighbours also remove the breath between them.
             let next = index + 1 < transcript.count ? transcript[index + 1] : nil
-            let end = next.map { $0.isCut ? max(word.end, $0.start) : min(word.end, max($0.start, word.start)) }
+            let end = next.map { $0.isCut && !isKept(word, $0) ? max(word.end, $0.start) : min(word.end, max($0.start, word.start)) }
             spans.append(TimeSpan(start: word.start, end: end ?? word.end))
         }
         return TimeSpan.union(spans, joiningGap: 0.03)

@@ -274,7 +274,10 @@ struct MultiTrackTimelineView: View {
         }
         // The preview shows the frame at the new edge as soon as the film is ready again.
         guard let new = state.document.timelineBars(edl: state.edl, audioLength: audioLength).first(where: { $0.id == bar.id }) else { return }
-        state.preview.showAfterBuild(isStart ? new.start : max(new.start, new.end - 1 / Double(max(1, state.document.frameRate))))
+        // Behind a transition the shot itself begins later than its bar.
+        let pieces = state.edl.segments.filter { bar.selection == .clip($0.clipID) }
+        let (head, tail) = (pieces.first?.head ?? 0, pieces.last?.tail ?? 0)
+        state.preview.showAfterBuild(isStart ? new.start + head : max(new.start, new.end - tail - 1 / Double(max(1, state.document.frameRate))))
     }
 }
 
@@ -288,6 +291,7 @@ private struct TimelineOverview: View {
         let time = state.preview.currentTime
         let inserts = state.document.overlays.map { TimeSpan(start: $0.start, end: $0.end) }
         let window = 500 / state.pointsPerSecond
+        let markers = state.document.markers.filter { $0.isBeat != true }.map(\.time)
         GeometryReader { proxy in
             Canvas { context, size in
                 let scale = size.width / length
@@ -296,6 +300,7 @@ private struct TimelineOverview: View {
                     context.fill(Path(rect), with: .color(index.isMultiple(of: 2) ? StudioTheme.raised : StudioTheme.secondary.opacity(0.35)))
                 }
                 for insert in inserts { context.fill(Path(CGRect(x: insert.start * scale, y: 3, width: max(2, insert.duration * scale), height: 3)), with: .color(StudioTheme.secondary)) }
+                for marker in markers { context.fill(Path(CGRect(x: marker * scale, y: 3, width: 2, height: size.height - 6)), with: .color(StudioTheme.text)) }
                 let shown = CGRect(x: max(0, (time - window) * scale), y: 1, width: min(size.width, 2 * window * scale), height: size.height - 2)
                 context.stroke(Path(shown), with: .color(StudioTheme.text.opacity(0.35)), lineWidth: 1)
                 context.fill(Path(CGRect(x: min(time * scale, size.width - 2), y: 0, width: 2, height: size.height)), with: .color(StudioTheme.accent))

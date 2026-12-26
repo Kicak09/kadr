@@ -47,6 +47,7 @@ struct PackSections: View {
     @Environment(AppState.self) private var state
     @State private var renamed: AppState.OwnItem?
     @State private var newName = ""
+    @State private var removed: AppState.OwnItem?
 
     var body: some View {
         Text(pack.about).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
@@ -54,6 +55,10 @@ struct PackSections: View {
                 TextField(L.Packs.name, text: $newName)
                 Button(L.Common.save) { if let renamed, !newName.isEmpty { state.changeOwn(renamed, name: newName) } }
                 Button(L.Common.cancel, role: .cancel) {}
+            }
+        Color.clear.frame(height: 0)
+            .confirmationDialog(L.Packs.deleteItem(newName), isPresented: Binding(get: { removed != nil }, set: { if !$0 { removed = nil } }), titleVisibility: .visible) {
+                Button(L.Common.delete, role: .destructive) { if let removed { state.changeOwn(removed, name: nil) } }
             }
         if !pack.templates.isEmpty {
             header(L.Templates.title)
@@ -101,7 +106,7 @@ struct PackSections: View {
     @ViewBuilder private func ownMenu(_ item: AppState.OwnItem, _ name: String) -> some View {
         if pack.id == PackLibrary.ownID {
             Button(L.Packs.rename, systemImage: "pencil") { (renamed, newName) = (item, name) }
-            Button(L.Common.delete, systemImage: "trash", role: .destructive) { state.changeOwn(item, name: nil) }
+            Button(L.Common.delete, systemImage: "trash", role: .destructive) { (removed, newName) = (item, name) }
         }
     }
 
@@ -236,10 +241,10 @@ extension View {
             contextMenu(menuItems: actions).overlay(alignment: .topTrailing) {
                 Menu(content: actions) {
                     Image(systemName: "ellipsis").font(StudioTheme.ui(13, weight: .semibold)).foregroundStyle(StudioTheme.text)
-                        .frame(width: 32, height: 26).background(StudioTheme.background.opacity(0.75), in: RoundedRectangle(cornerRadius: StudioTheme.radius))
-                        .padding(4).contentShape(Rectangle())
+                        .frame(width: 34, height: 28).background(StudioTheme.background.opacity(0.75), in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
-                .menuStyle(.button).buttonStyle(.plain).accessibilityLabel(L.Project.more)
+                .menuStyle(.button).buttonStyle(.plain).accessibilityLabel(L.Common.more)
             }
         } else { self }
     }

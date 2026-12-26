@@ -36,10 +36,9 @@ struct TranscriptCutEditorView: View {
             Button(L.Common.cancel, role: .cancel) {}
         }
         .photosPicker(isPresented: $picksCover, selection: $cover, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
-        .confirmationDialog(L.Transcript.coverWith, isPresented: $asksForCover, titleVisibility: .visible) {
-            Button(L.Common.fromPhotos) { picksCover = true }
+        .sheet(isPresented: $asksForCover) {
             if let item = state.transcriptItem {
-                ForEach(state.coverChoices(besides: item.id).prefix(12)) { choice in Button(choice.title) { state.cover(covered, of: item.id, with: choice) } }
+                CoverPicker(choices: state.coverChoices(besides: item.id)) { choice in state.cover(covered, of: item.id, with: choice) } pickPhoto: { picksCover = true }
             }
         }
         .onChange(of: cover) { _, photo in
@@ -190,6 +189,7 @@ struct TranscriptCutEditorView: View {
             Button(L.Transcript.cutSentence, systemImage: "scissors") { state.setWordsCut(true, ids, in: item.id) }
             Button(L.Transcript.cutFromHere, systemImage: "scissors.badge.ellipsis") { state.setWordsCut(true, Set(item.transcript.prefix { $0.id != sentence.id }.map(\.id)), in: item.id) }
             Button(L.Transcript.coverSentence, systemImage: "photo.on.rectangle") { chooseCover(for: sentence.words.map(\.id), item) }
+            Button(L.Transcript.putFirst, systemImage: "text.line.first.and.arrowtriangle.forward") { state.putFirst(ids, of: item.id) }
             Button(L.Transcript.restoreSentence, systemImage: "arrow.uturn.backward") { state.setWordsCut(false, ids, in: item.id) }
         } label: {
             Text(TimeFormat.short(sentence.words[0].start)).font(.caption2).monospacedDigit().foregroundStyle(StudioTheme.secondary)
@@ -359,5 +359,44 @@ struct WordFlow: Layout {
             rowHeight = max(rowHeight, size.height)
         }
         return (points, y + rowHeight)
+    }
+}
+
+/// Films and photos of the project, seen and not only named.
+private struct CoverPicker: View {
+    let choices: [MediaItem]
+    let choose: (MediaItem) -> Void
+    let pickPhoto: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+                    ForEach(choices) { item in
+                        Button { dismiss(); choose(item) } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                MediaPicture(item: item, time: min(1, item.duration / 2), width: 150, height: 96)
+                                Text(item.title).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.text).lineLimit(1)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(16)
+            }
+            .background(StudioTheme.panel)
+            .navigationTitle(L.Transcript.coverWith)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L.Common.cancel) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    // The photo picker can only come once this sheet has gone.
+                    Button(L.Common.fromPhotos) { dismiss(); Task { try? await Task.sleep(for: .milliseconds(600)); pickPhoto() } }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 }

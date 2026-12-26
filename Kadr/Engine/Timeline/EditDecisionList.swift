@@ -79,6 +79,8 @@ struct EditDecisionList: Sendable, Equatable {
     let duration: Double
     private let clips: [VideoClip]
     private let mediaDurations: [UUID: Double]
+    /// Recordings in which nobody speaks
+    private let places: Set<UUID>
 
     /// - Parameter usesHandles: transitions first use the picture that was trimmed away, so the film loses nothing
     init(clips: [VideoClip], media: [UUID: MediaItem], usesHandles: Bool = true) {
@@ -133,6 +135,7 @@ struct EditDecisionList: Sendable, Equatable {
         duration = result.last?.end ?? 0
         self.clips = clips
         mediaDurations = media.mapValues(\.duration)
+        places = Set(media.values.filter { !$0.isVoice }.map(\.id))
     }
 
     // MARK: Conversions
@@ -195,13 +198,19 @@ struct EditDecisionList: Sendable, Equatable {
     func voiceSpans() -> [VoiceSpan] {
         var spans: [VoiceSpan] = []
         let clipsByID = Dictionary(clips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for segment in segments {
+        /// The sea goes over into the street for as long as the picture does. Voices follow each other instead.
+        func crosses(_ index: Int) -> Bool {
+            guard segments.indices.contains(index), index > 0, segments[index].transition.kind != .cut, (clipsByID[segments[index].clipID]?.audioOffset ?? 0) == 0 else { return false }
+            return places.contains(segments[index].mediaID) && places.contains(segments[index - 1].mediaID)
+        }
+        for (index, segment) in segments.enumerated() {
             let clip = clipsByID[segment.clipID]
-            // Only the picture uses what was trimmed away. The voices follow each other.
-            let hasHandles = segment.head > 0 || segment.tail > 0
+            // Only the picture uses what was trimmed away.
+            let head = crosses(index) ? 0 : segment.head
+            let tail = crosses(index + 1) ? 0 : segment.tail
             var span = VoiceSpan(clipID: segment.clipID, mediaID: segment.mediaID,
-                                 map: hasHandles ? segment.map.window(segment.head, segment.duration - segment.tail) : segment.map,
-                                 start: segment.start + segment.head, fadeIn: Self.declick, fadeOut: Self.declick,
+                                 map: head > 0 || tail > 0 ? segment.map.window(head, segment.duration - tail) : segment.map,
+                                 start: segment.start + head, fadeIn: Self.declick, fadeOut: Self.declick,
                                  volume: clip?.volume ?? 1)
             if let last = spans.indices.last {
                 var fade = segment.transition.kind == .cut ? Self.declick : max(Self.declick * 3, spans[last].end - span.start)

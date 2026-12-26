@@ -118,13 +118,18 @@ enum CompositionBuilder {
         // Voice
         let mixer = AudioMixerAndDucking(composition: composition)
         let voiceSpans = edl.voiceSpans()
+        // An insert that is heard goes through the same mix as a shot.
+        let insertSpans = document.overlays.filter { $0.volume > 0 && $0.start < edl.duration && document.media[$0.mediaID]?.kind == .video }.map { clip in
+            VoiceSpan(clipID: clip.id, mediaID: clip.mediaID, map: clip.map, start: clip.start, fadeIn: 0.2, fadeOut: 0.25, volume: clip.volume)
+        }
+        let spoken = voiceSpans + insertSpans
         var activity: [UUID: [TimeSpan]] = [:]
-        for item in document.media.values where item.kind == .video && !item.isMissing && voiceSpans.contains(where: { $0.mediaID == item.id }) {
+        for item in document.media.values where item.kind == .video && !item.isMissing && spoken.contains(where: { $0.mediaID == item.id }) {
             guard item.hasAudio || item.externalAudio != nil else { continue }
             activity[item.id] = await speech(of: item)
         }
         // A commentary pushes the music back like the voice in the film does.
-        var speech = DuckingEnvelope.timelineSpeech(spans: voiceSpans, activity: activity)
+        var speech = DuckingEnvelope.timelineSpeech(spans: spoken, activity: activity)
         for clip in document.audioClips where clip.lane == .narration && clip.volume > 0 {
             guard let url = AudioLibraryManager.url(for: clip.asset), let spans = try? await AudioAnalyzer.shared.speech(in: url) else { continue }
             speech += spans.map { TimeSpan(start: clip.start + $0.start - clip.sourceStart, end: min(clip.start + $0.end - clip.sourceStart, clip.duration.map { clip.start + $0 } ?? .infinity)) }
@@ -167,9 +172,13 @@ enum CompositionBuilder {
             clip.duration = min(clip.duration, (entry.videoEnd - clip.sourceStart) / clip.speed.rate, edl.duration - clip.start)
             guard clip.duration > 0.01, let track = try video.insert(source, sourceEnd: entry.videoEnd, map: clip.map, at: clip.start) else { continue }
             overlays.append(.init(clip: clip, trackID: track.trackID, imageURL: nil, geometry: entry.geometry))
-            if clip.volume > 0, let audio = entry.audio {
-                try mixer.add(audio, sourceEnd: entry.audioEnd, map: clip.map, start: clip.start,
-                              gain: .fades(start: clip.start, end: clip.end, fadeIn: 0.2, fadeOut: 0.25, volume: clip.volume))
+            guard clip.volume > 0 else { continue }
+            let span = VoiceSpan(clipID: clip.id, mediaID: clip.mediaID, map: clip.map, start: clip.start, fadeIn: 0.2, fadeOut: 0.25, volume: clip.volume)
+            for sound in try await voiceSources(for: item, span: span, document: document, requiresMastering: requiresMastering) {
+                guard let track = sound.entry.audio else { continue }
+                let gain = GainCurve.fades(start: sound.span.start, end: sound.span.end, fadeIn: sound.span.fadeIn, fadeOut: sound.span.fadeOut, volume: sound.span.volume)
+                try mixer.add(track, sourceEnd: sound.entry.audioEnd, map: sound.span.map.shifted(bySource: sound.offset), start: sound.span.start,
+                              gain: item.isVoice ? gain : gain.multiplied(by: placeDucking, from: sound.span.start, to: sound.span.end))
             }
         }
 
@@ -238,7 +247,7 @@ enum CompositionBuilder {
     /// Voice files that still have to be mastered for this project.
     static func pendingMastering(_ document: ProjectDocument) -> [URL] {
         guard document.voice.masteringEnabled else { return [] }
-        let used = Set(document.clips.map(\.mediaID))
+        let used = document.heardMedia
         let narration = document.audioClips.filter { $0.lane == .narration }.compactMap { AudioLibraryManager.url(for: $0.asset) }
         return (document.media.values.filter { used.contains($0.id) && !$0.isMissing && $0.isVoice }.flatMap { item -> [URL] in
             var files: [String] = []

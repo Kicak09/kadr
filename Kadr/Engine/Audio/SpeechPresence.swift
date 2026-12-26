@@ -2,16 +2,26 @@ import Foundation
 import SoundAnalysis
 
 /// Tells a recording with somebody speaking from the sound of a place. Uses the sound classifier of iPadOS, offline.
-enum SpeechPresence {
+actor SpeechPresence {
+    static let shared = SpeechPresence()
+    /// An edit does not start the same analysis again.
+    private var known: [URL: Task<Bool?, Never>] = [:]
+
     /// - Returns: `nil` when the classifier cannot be used; then nobody knows
-    static func isSpoken(_ url: URL) async -> Bool? {
-        await Task.detached(priority: .utility) { () -> Bool? in
-            guard let analyzer = try? SNAudioFileAnalyzer(url: url), let request = try? SNClassifySoundRequest(classifierIdentifier: .version1) else { return nil }
-            let listener = Listener(analyzer)
-            guard (try? analyzer.add(request, withObserver: listener)) != nil else { return nil }
-            analyzer.analyze()
-            return listener.windows == 0 ? nil : listener.spoken >= Listener.enough
-        }.value
+    func isSpoken(_ url: URL) async -> Bool? {
+        if let task = known[url] { return await task.value }
+        let task = Task.detached(priority: .utility) { Self.analyse(url) }
+        known[url] = task
+        return await task.value
+    }
+
+    private static func analyse(_ url: URL) -> Bool? {
+        guard let analyzer = try? SNAudioFileAnalyzer(url: url), let request = try? SNClassifySoundRequest(classifierIdentifier: .version1) else { return nil }
+        let listener = Listener(analyzer)
+        guard (try? analyzer.add(request, withObserver: listener)) != nil else { return nil }
+        analyzer.analyze()
+        // In a short recording one window with a voice is all there can be.
+        return listener.windows == 0 ? nil : listener.spoken >= (listener.windows <= 4 ? 1 : Listener.enough)
     }
 
     /// Used by one analysis only, which calls it in order.

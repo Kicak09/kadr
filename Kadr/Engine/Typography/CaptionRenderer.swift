@@ -260,7 +260,7 @@ final class CaptionRenderer {
                 }
             case .popWord:
                 // Titles have no spoken times: their words follow each other quickly.
-                let isTitle = word.word.start <= cue.start + 0.001 && word.word.end >= cue.end - 0.001
+                let isTitle = cue.isTitle == true
                 let lead: Double = isTitle ? -0.06 * Double(index) : 0.03
                 let step: Double = (time - word.word.start + lead) / 0.2
                 guard step > 0 else { continue }

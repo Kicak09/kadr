@@ -6,12 +6,14 @@ final class NarrationRecorder {
     /// Where on the timeline the recording begins
     let start: Double
     private var recorder: AVAudioRecorder?
+    private var observer: (any NSObjectProtocol)?
 
     init(start: Double) { self.start = start }
 
     static func isAllowed() async -> Bool { await AVAudioApplication.requestRecordPermission() }
 
-    func begin() throws {
+    /// - Parameter onInterruption: a call or an alarm took the microphone away
+    func begin(onInterruption: @escaping @MainActor () -> Void) throws {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
         try session.setActive(true)
@@ -23,10 +25,15 @@ final class NarrationRecorder {
         ])
         guard recorder.record() else { throw KadrError.noAudioTrack }
         self.recorder = recorder
+        observer = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in onInterruption() }
+        }
     }
 
     /// - Returns: the finished file
     func stop() -> URL? {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
         guard let recorder else { return nil }
         recorder.stop()
         self.recorder = nil

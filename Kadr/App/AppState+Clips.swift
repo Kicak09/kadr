@@ -279,6 +279,16 @@ extension AppState {
         return document.media.values.filter { $0.id != mediaID && !$0.isMissing && !drawings.contains($0.id) }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
+    /// A strong sentence as the opening of the film. Its place in the middle stays.
+    func putFirst(_ words: Set<UUID>, of media: UUID) {
+        var made: UUID?
+        edit { made = $0.putFirst(words: words, of: media) }
+        guard let made else { message = L.Transcript.nothingToCover; return }
+        selection = .clip(made)
+        preview.showAfterBuild(0)
+        message = L.Transcript.isFirst
+    }
+
     private func statistics(_ mediaID: UUID, from start: Double, to end: Double) async -> LookStatistics? {
         guard let item = document.media[mediaID] else { return nil }
         var pixels: [SIMD3<Float>] = []
@@ -293,6 +303,13 @@ extension AppState {
 
     /// Ends a running recording and lays it into the film. Nothing that was said gets lost.
     func finishRecording() { if recorder != nil { toggleRecording() } }
+
+    /// A call, an alarm or another app. What was said so far is kept.
+    func interruptRecording() {
+        guard recorder != nil else { return }
+        finishRecording()
+        message = L.Audio.recordingInterrupted
+    }
 
     func toggleRecording() {
         if let recorder {
@@ -319,7 +336,7 @@ extension AppState {
                 // The film runs silently, so the microphone does not hear it.
                 preview.player.isMuted = true
                 let recorder = NarrationRecorder(start: preview.currentTime)
-                try recorder.begin()
+                try recorder.begin { [weak self] in self?.interruptRecording() }
                 preview.play(isRecording: true)
                 self.recorder = recorder
             } catch {

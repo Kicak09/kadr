@@ -53,6 +53,7 @@ enum L {
         }
         static var deleteDamaged: String { tr("project.deleteDamaged", "Usuń uszkodzone projekty") }
         static var deleteDamagedQuestion: String { tr("project.deleteDamagedQuestion", "Usunąć uszkodzone projekty razem z ich wcześniejszymi wersjami? Tego nie da się cofnąć.") }
+        static var undoQuestion: String { tr("project.undoQuestion", "Usunąć te nagrania na zawsze? Przycisk „Cofnij” zapomni wszystkie wcześniejsze zmiany w tym filmie.") }
         static func undoSize(_ size: String) -> String { tr("project.undoSize", "Zwolnij miejsce po usuniętych nagraniach (%@), bez możliwości cofnięcia", size) }
         static var lastDamaged: String { tr("project.lastDamaged", "Nie da się odczytać ostatniego projektu. Nic nie zostało usunięte. Wcześniejszą wersję otworzysz w: Projekty → Miejsce na iPadzie.") }
         static var olderOfDamaged: String { tr("project.olderOfDamaged", "Otwórz wcześniejszą wersję uszkodzonego projektu") }
@@ -80,6 +81,7 @@ enum L {
     }
 
     enum Common {
+        static var more: String { tr("common.more", "Więcej") }
         static var cancel: String { tr("common.cancel", "Anuluj") }
         static var done: String { tr("common.done", "Gotowe") }
         static var delete: String { tr("common.delete", "Usuń") }
@@ -95,6 +97,9 @@ enum L {
     }
 
     enum Jobs {
+        static func oneOf(_ index: Int, _ count: Int) -> String { tr("jobs.oneOf", "%ld z %ld", index, count) }
+        static func photo(_ number: Int) -> String { tr("jobs.photo", "Zdjęcie %ld", number) }
+        static func file(_ number: Int) -> String { tr("jobs.file", "plik %ld", number) }
         static var loudness: String { tr("jobs.loudness", "Mierzę głośność") }
         static var colors: String { tr("jobs.colors", "Porównuję kolory") }
         static func busy(_ job: String) -> String { tr("jobs.busy", "Poczekaj chwilę, trwa: %@. Potem spróbuj jeszcze raz.", job) }
@@ -273,6 +278,7 @@ enum L {
     enum Packs {
         static func notSaved(_ reason: String) -> String { tr("packs.notSaved", "Nie udało się zapisać w paczce „Moje”: %@", reason) }
         static func deleteQuestion(_ name: String) -> String { tr("packs.deleteQuestion", "Usunąć paczkę „%@”? Dźwięki, efekty i grafiki użyte w filmach mogą z nich zniknąć.", name) }
+        static func deleteItem(_ name: String) -> String { tr("packs.deleteItem", "Usunąć „%@”? Tego nie można cofnąć.", name) }
         static var deleteOwn: String { tr("packs.deleteOwn", "Usunąć paczkę „Moje” ze wszystkimi Twoimi szablonami, napisami i filtrami? Tego nie można cofnąć.") }
         static var list: String { tr("packs.list", "Zobacz listę paczek do pobrania") }
         static var settingsHint: String { tr("packs.settingsHint", "Aby usunąć paczkę, przesuń ją w lewo.") }
@@ -294,11 +300,11 @@ enum L {
         static var more: String { tr("packs.more", "Filtry z paczek") }
         static var importFile: String { tr("packs.import", "Wgraj paczkę .kadrpack") }
         static var importing: String { tr("packs.importing", "Rozpakowuję paczkę") }
-        static var hint: String { tr("packs.hint", "Paczka może mieć filtry, style, gotowe napisy, grafiki, czcionki, efekty i dźwięki. Po wgraniu wszystko pojawia się na swoim miejscu. Pobierz paczkę w Safari, a potem wskaż ją przyciskiem powyżej. Paczki usuwasz w ustawieniach.") }
+        static var hint: String { tr("packs.hint", "Paczka może mieć filtry, style, gotowe tytuły, grafiki, czcionki, efekty i dźwięki. Po wgraniu wszystko pojawia się na swoim miejscu. Pobierz paczkę w Safari, a potem wskaż ją przyciskiem powyżej. Paczki usuwasz w ustawieniach.") }
         static var failed: String { tr("packs.failed", "Nie udało się wgrać paczki. Plik jest uszkodzony albo to nie jest paczka Kadru.") }
         static func installed(_ name: String) -> String { tr("packs.installed", "Paczka „%@” jest gotowa.", name) }
         static func contents(looks: Int, styles: Int, titles: Int, graphics: Int, fonts: Int, effects: Int, sounds: Int) -> String {
-            tr("packs.contents", "Filtry: %ld, style: %ld, napisy: %ld, grafiki: %ld, czcionki: %ld, efekty: %ld, dźwięki: %ld", looks, styles, titles, graphics, fonts, effects, sounds)
+            tr("packs.contents", "Filtry: %ld, style: %ld, tytuły: %ld, grafiki: %ld, czcionki: %ld, efekty: %ld, dźwięki: %ld", looks, styles, titles, graphics, fonts, effects, sounds)
         }
     }
 
@@ -539,6 +545,8 @@ enum L {
     }
 
     enum Transcript {
+        static var putFirst: String { tr("transcript.putFirst", "Daj też na początek filmu") }
+        static var isFirst: String { tr("transcript.isFirst", "To zdanie otwiera teraz film. W środku też zostało.") }
         static var coverWith: String { tr("transcript.coverWith", "Czym przykryć to miejsce?") }
         static func everywhere(_ count: Int) -> String { tr("transcript.everywhere", "Popraw wszędzie (%ld)", count) }
         static var listen: String { tr("transcript.listen", "Posłuchaj tego miejsca") }
@@ -560,7 +568,7 @@ enum L {
         static var rangeEnd: String { tr("transcript.rangeEnd", "Teraz dotknij ostatniego słowa.") }
         static var search: String { tr("transcript.search", "Szukaj w tekście") }
         static var cutFromHere: String { tr("transcript.cutFromHere", "Wytnij wszystko przed tym zdaniem") }
-        static var againTitle: String { tr("transcript.againTitle", "Ten film ma już tekst. Zapisać go od nowa?") }
+        static var againTitle: String { tr("transcript.againTitle", "Ten film ma już napisy. Utworzyć je od nowa?") }
         static var againText: String { tr("transcript.againText", "Twoje poprawki w słowach znikną. Wycięte fragmenty zostaną wycięte. Możesz to cofnąć.") }
         static var againGo: String { tr("transcript.againGo", "Zapisz od nowa") }
         static func matches(_ index: Int, _ count: Int) -> String { tr("transcript.matches", "%ld z %ld", index, count) }
@@ -568,7 +576,7 @@ enum L {
         static var edgeLater: String { tr("transcript.edgeLater", "Skończ słowo 0,05 s później") }
         static func fillersCut(_ count: Int) -> String { tr("transcript.fillersCut", "Wycięte wypełniacze: %ld", count) }
         static var transcribe: String { tr("transcript.transcribe", "Generuj napisy") }
-        static func firstTime(_ megabytes: Int) -> String { tr("transcript.firstTime", "Za pierwszym razem pobierze się model mowy (około %ld MB, najlepiej przez Wi-Fi) i przygotuje się kilka minut. Nie zamykaj wtedy Kadru. Potem działa bez internetu.", megabytes) }
+        static func firstTime(_ megabytes: Int) -> String { tr("transcript.firstTime", "Za pierwszym razem pobierze się model mowy (około %ld MB, najlepiej przez Wi-Fi) i przygotuje się kilka minut. Na czas przygotowania zostaw około 3 GB wolnego miejsca. Nie zamykaj wtedy Kadru. Potem działa bez internetu.", megabytes) }
         static func again(_ count: Int) -> String { tr("transcript.again", "Napisy gotowe, słów: %ld", count) }
         static var importOrPaste: String { tr("transcript.importOrPaste", "Wgraj lub wklej") }
         static var fillers: String { tr("transcript.fillers", "Wytnij yyy, eee") }
@@ -775,6 +783,8 @@ enum L {
     }
 
     enum Audio {
+        static var nobodySpeaks: String { tr("audio.nobodySpeaks", "W tych nagraniach nikt nie mówi, więc nie ma pauz do skrócenia. Jeśli to pomyłka, ustaw przy ujęciu „Dźwięk nagrania: Mowa”.") }
+        static var recordingInterrupted: String { tr("audio.recordingInterrupted", "Nagrywanie zostało przerwane przez połączenie albo inną aplikację. To, co już powiedziano, jest w filmie.") }
         static var whatIsIt: String { tr("audio.whatIsIt", "Co jest w tych plikach?") }
         static var measure: String { tr("audio.measure", "Zmierz głośność całego filmu") }
         static func tooLoud(_ value: Double) -> String { tr("audio.tooLoud", "W najgłośniejszym miejscu dźwięk jest za głośny o %.1f dB i zostanie ściszony przy eksporcie. Jeśli to słychać, ścisz muzykę albo efekty.", value) }
@@ -935,7 +945,7 @@ enum L {
 
     enum Scan {
         static var title: String { tr("scan.title", "Zgłoś problem") }
-        static var intro: String { tr("scan.intro", "Popracuj w aplikacji tak jak zwykle. Kadr zapisuje w tle, co się dzieje: zacięcia, błędy i czas działania. Na koniec zrób skan i wyślij plik do Claude.") }
+        static var intro: String { tr("scan.intro", "Popracuj w aplikacji tak jak zwykle. Kadr zapisuje w tle, co się dzieje: zacięcia, błędy i czas działania. Na koniec zrób skan i wyślij plik osobie, która pomaga Ci z aplikacją.") }
         static func steps(_ done: Int, _ all: Int) -> String { tr("scan.steps", "Co wypróbować (%ld z %ld)", done, all) }
         static var notes: String { tr("scan.notes", "Co Ci przeszkadzało?") }
         static var notesHint: String { tr("scan.notesHint", "Na przykład: podgląd rwał przy napisach, nie mogę znaleźć przycisku…") }

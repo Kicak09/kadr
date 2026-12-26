@@ -17,6 +17,8 @@ struct ImportedMovie: Transferable {
 }
 
 enum MediaImporter {
+    static let photoPrefix = "foto-"
+
     static func load(_ item: PhotosPickerItem) async throws -> MediaItem {
         if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
             guard let movie = try await item.loadTransferable(type: ImportedMovie.self) else { throw KadrError.noVideoTrack }
@@ -24,7 +26,7 @@ enum MediaImporter {
         }
         guard let data = try await item.loadTransferable(type: Data.self) else { throw KadrError.cannotReadFrames }
         let type = item.supportedContentTypes.first { $0.conforms(to: .image) }?.preferredFilenameExtension ?? "jpg"
-        let url = AppFolders.media.appendingPathComponent("foto-\(UUID().uuidString.prefix(8)).\(type)")
+        let url = AppFolders.media.appendingPathComponent("\(photoPrefix)\(UUID().uuidString.prefix(8)).\(type)")
         try data.write(to: url)
         return try await inspect(url)
     }

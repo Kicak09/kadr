@@ -60,7 +60,13 @@ actor WhisperKitService {
         progress(1)
         // The first load also fetches the tokenizer and lets Core ML specialise the model for this chip.
         engine = nil
-        engine = (model, Engine(try await WhisperKit(Self.configuration(folder: folder, allowsDownload: true))))
+        do {
+            engine = (model, Engine(try await WhisperKit(Self.configuration(folder: folder, allowsDownload: true))))
+        } catch {
+            try Task.checkCancellation()
+            DiagnosticLog.shared.add("ERROR", "speech model preparation: \(error)")
+            throw KadrError.modelDownload
+        }
         let base = AppFolders.models.standardizedFileURL.path
         let relative = folder.standardizedFileURL.path.replacingOccurrences(of: base, with: "").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         try relative.write(to: Self.marker(model), atomically: true, encoding: .utf8)

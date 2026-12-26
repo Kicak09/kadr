@@ -138,6 +138,7 @@ private struct StyleBrowser: View {
     @State private var isNaming = false
     @State private var name = ""
     @State private var isImporting = false
+    @State private var removed: EditingRecipePreset?
 
     var body: some View {
         ScrollView {
@@ -149,7 +150,7 @@ private struct StyleBrowser: View {
                     ForEach(state.userRecipes) { recipe in
                         card(recipe).ownActions(true) {
                             if let url = state.exportRecipe(recipe) { ShareLink(item: url) { Label(L.Common.share, systemImage: "square.and.arrow.up") } }
-                            Button(L.Common.delete, systemImage: "trash", role: .destructive) { state.deleteRecipe(recipe) }
+                            Button(L.Common.delete, systemImage: "trash", role: .destructive) { removed = recipe }
                         }
                     }
                 }
@@ -157,6 +158,9 @@ private struct StyleBrowser: View {
                 Button { isImporting = true } label: { Text(L.Presets.importFile).frame(maxWidth: .infinity) }.buttonStyle(.studio)
             }
             .padding(10)
+        }
+        .confirmationDialog(L.Packs.deleteItem(removed?.name ?? ""), isPresented: Binding(get: { removed != nil }, set: { if !$0 { removed = nil } }), titleVisibility: .visible) {
+            Button(L.Common.delete, role: .destructive) { if let removed { state.deleteRecipe(removed) } }
         }
         .alert(L.Presets.name, isPresented: $isNaming) {
             TextField(L.Presets.name, text: $name)

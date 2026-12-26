@@ -57,6 +57,8 @@ struct FilmTemplate: Codable, Sendable, Equatable, Identifiable {
     var captionTransform: FrameTransform?
     /// The film it was made from had its pauses shortened
     var shortensPauses: Bool?
+    /// It had captions
+    var showsCaptions: Bool?
 }
 
 extension FilmTemplate {
@@ -76,6 +78,8 @@ extension FilmTemplate {
         }
         /// Somebody speaks for most of the shot. Next week the sentence has another length.
         func isSpoken(_ clip: VideoClip) -> Bool {
+            // Without a text the sound decides.
+            if let item = document.media[clip.mediaID], item.transcript.isEmpty { return item.isAmbience == false || item.isAmbience == nil && item.soundsLikePlace == false && clip.volume > 0 }
             let words = (document.media[clip.mediaID]?.transcript ?? []).filter { !$0.isCut && $0.start >= clip.sourceStart && $0.end <= clip.sourceEnd }
             return words.count >= 4 && words.reduce(0) { $0 + $1.end - $1.start } > (clip.sourceEnd - clip.sourceStart) * 0.4
         }
@@ -104,7 +108,8 @@ extension FilmTemplate {
                 return SoundPlace(clip: sound, scene: at.scene, offset: at.offset)
             },
             captionTransform: document.captionTransform,
-            shortensPauses: document.media.values.contains { !$0.pauseCuts.isEmpty } ? true : nil)
+            shortensPauses: document.media.values.contains { !$0.pauseCuts.isEmpty } ? true : nil,
+            showsCaptions: document.captionsVisible && document.clips.contains { document.media[$0.mediaID]?.transcript.isEmpty == false } ? true : nil)
     }
 
     /// Keyframes are counted from the start of the shot. What was made for one recording alone stays out.
@@ -132,8 +137,8 @@ extension FilmTemplate {
             if let made = scene.clip {
                 clip = made
                 (clip.id, clip.mediaID, clip.sourceStart, clip.sourceEnd) = (UUID(), item.id, 0, item.duration)
-                // A slow move over the whole shot takes the whole shot again.
-                if scene.duration == 0, made.sourceEnd > 0.5 { clip.transform.scaleKeys(by: item.duration / made.sourceEnd) }
+                // A slow move over the whole shot takes the whole shot again, a short one stays short.
+                if scene.duration == 0, made.sourceEnd > 0.5 { clip.transform.fitKeys(from: made.sourceEnd, to: item.duration) }
             }
             if scene.duration > 0 {
                 // Seconds on the timeline that one second of the recording takes, with the whole speed curve.

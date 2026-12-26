@@ -107,6 +107,8 @@ struct CaptionCue: Codable, Sendable, Equatable, Identifiable {
     var words: [CaptionWord]
     var start: Double
     var end: Double
+    /// Its words have no spoken times.
+    var isTitle: Bool?
 
     var text: String { words.map(\.text).joined(separator: " ") }
 }
@@ -154,7 +156,7 @@ struct TitleClip: Codable, Sendable, Equatable, Identifiable {
             CaptionWord(id: Self.wordID(id, index), text: String(word), start: start,
                         end: start + duration, isEmphasized: false)
         }
-        return CaptionCue(id: id, words: words, start: start, end: start + duration)
+        return CaptionCue(id: id, words: words, start: start, end: start + duration, isTitle: true)
     }
 
     private static func wordID(_ base: UUID, _ index: Int) -> UUID {

@@ -27,10 +27,8 @@ struct TemplateTextsSheet: View {
                     }
                 } header: { Text(L.Templates.texts) } footer: { Text(L.Templates.textsHint) } }
                 Section {
-                    if state.speechSources.contains(where: \.transcript.isEmpty) {
-                        Toggle(L.Templates.captions, isOn: $wantsCaptions)
-                        Toggle(L.Templates.pauses, isOn: $wantsShortPauses)
-                    }
+                    if needsCaptions { Toggle(L.Templates.captions, isOn: $wantsCaptions) }
+                    if !state.speechSources.isEmpty { Toggle(L.Templates.pauses, isOn: $wantsShortPauses) }
                     if state.document.clips.count > 1, state.document.audioClips.contains(where: { $0.lane == .music }) { Toggle(L.Templates.beat, isOn: $wantsBeat) }
                 }
             }
@@ -46,9 +44,12 @@ struct TemplateTextsSheet: View {
         .onAppear {
             // Next week's film gets the same treatment as this one.
             guard let template = state.usedTemplate else { return }
+            wantsCaptions = template.showsCaptions == true && needsCaptions
             (wantsShortPauses, wantsBeat) = (template.shortensPauses == true, state.currentRecipe.syncsCutsToBeat || template.recipe?.syncsCutsToBeat == true)
         }
     }
+
+    private var needsCaptions: Bool { state.speechSources.contains(where: \.transcript.isEmpty) }
 
     /// Which recording went where, and what does not fit.
     @ViewBuilder private var shots: some View {

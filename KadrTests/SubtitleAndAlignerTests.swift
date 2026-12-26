@@ -285,6 +285,91 @@ final class SubtitleAndAlignerTests: XCTestCase {
         XCTAssertEqual(document.audioClips[1].duration ?? 0, 3, accuracy: 0.001)
     }
 
+    func testAnInsertStaysWhereItIsAfterASplit() {
+        var (document, mediaID) = makeProject()
+        let words = document.media[mediaID]!.transcript
+        document.overlays = [OverlayClip(mediaID: UUID(), start: words[4].start, duration: 2)]
+        document.setCut(true, words: [words[4].id], in: mediaID)
+        document.editTimeline { _ = $0.split(at: 1) }
+        let before = document.overlays[0].start
+        document.setCut(true, words: [words[0].id], in: mediaID)
+        XCTAssertGreaterThan(document.overlays[0].start, before - 1.6)
+        document.setCut(false, words: [words[0].id, words[4].id], in: mediaID)
+        XCTAssertEqual(document.overlays[0].start, words[4].start, accuracy: 0.001)
+    }
+
+    func testWorkBetweenTwoHesitationsStays() {
+        var item = MediaItem(kind: .video, fileName: "a.mov", title: "A", duration: 60)
+        item.transcript = [TranscriptWord(text: "a", start: 0.2, end: 0.8), TranscriptWord(text: "yyy", start: 0.9, end: 1.4), TranscriptWord(text: "eee", start: 41.4, end: 42), TranscriptWord(text: "b", start: 42.1, end: 43)]
+        let both = Set(item.transcript[1...2].map(\.id))
+        func removed() -> Double { item.effectiveCuts.reduce(0) { $0 + $1.duration } }
+        item.setCut(true, words: both, keepsSilence: true)
+        XCTAssertLessThan(removed(), 1.5)
+        // One after the other, by hand
+        item.setCut(false, words: both)
+        item.setCut(true, words: [item.transcript[1].id])
+        item.setCut(true, words: [item.transcript[2].id])
+        XCTAssertLessThan(removed(), 1.5)
+        // The whole passage was chosen.
+        item.setCut(true, words: both)
+        XCTAssertGreaterThan(removed(), 40)
+    }
+
+    func testAReelLeavesDeletedSectionsOut() {
+        var (document, mediaID) = makeProject()
+        document.clips = [VideoClip(mediaID: mediaID, sourceStart: 0, sourceEnd: 3), VideoClip(mediaID: mediaID, sourceStart: 6, sourceEnd: 10)]
+        let highlight = Highlight(span: TimeSpan(start: 1, end: 8), duration: 7, title: "A", score: 1, reasons: [])
+        let reel = document.reel(from: highlight, of: document.media[mediaID]!, name: "A")
+        XCTAssertEqual(reel.clips.map(\.sourceStart), [0.88, 6])
+        XCTAssertEqual(reel.clips.map(\.sourceEnd), [3, 8.3])
+    }
+
+    func testASentenceOpensTheFilm() {
+        var (document, mediaID) = makeProject()
+        let length = document.edl.duration
+        let words = document.media[mediaID]!.transcript
+        XCTAssertNotNil(document.putFirst(words: [words[4].id], of: mediaID))
+        XCTAssertEqual(document.clips.count, 2)
+        XCTAssertGreaterThan(document.edl.duration, length)
+        XCTAssertEqual(document.clips[0].sourceStart, words[4].start - 0.1, accuracy: 0.001)
+    }
+
+    func testTheSoundOfTwoPlacesCrosses() {
+        var (document, mediaID) = makeProject()
+        document.media[mediaID]?.transcript = []
+        document.clips = [VideoClip(mediaID: mediaID, sourceStart: 1, sourceEnd: 4), VideoClip(mediaID: mediaID, sourceStart: 5, sourceEnd: 9, transition: ClipTransition(kind: .filmDissolve, duration: 0.8))]
+        var spans = document.edl.voiceSpans()
+        XCTAssertEqual(spans[0].end, spans[1].start, accuracy: 0.001)
+        document.media[mediaID]?.soundsLikePlace = true
+        spans = document.edl.voiceSpans()
+        XCTAssertEqual(spans[0].end - spans[1].start, 0.8, accuracy: 0.001)
+        XCTAssertEqual(spans[1].fadeIn, 0.8, accuracy: 0.001)
+    }
+
+    func testOneStepOpensAPieceBehindACut() {
+        var (document, mediaID) = makeProject()
+        let words = document.media[mediaID]!.transcript
+        document.clips[0].sourceEnd = words[4].start
+        document.setCut(true, words: [words[4].id], in: mediaID)
+        for _ in 0..<8 {
+            let before = document.edl.duration
+            document.moveEdge(of: document.clips[0].id, isStart: false, by: 1.0 / 30)
+            XCTAssertGreaterThan(document.edl.duration, before + 0.02)
+        }
+    }
+
+    func testAShortMoveKeepsItsLength() {
+        func value(_ scale: Double) -> FrameTransform { var value = FrameTransform.identity; value.scale = scale; return value }
+        var track = TransformTrack()
+        for (time, scale) in [(2, 1), (2.2, 1.3), (18, 1.3), (18.5, 1)] { track.setKey(value(scale), at: time) }
+        track.fitKeys(from: 20, to: 40)
+        XCTAssertEqual(track.keys.map(\.time), [2, 2.2, 38, 38.5])
+        track = TransformTrack()
+        for (time, scale) in [(0.0, 1), (20, 1.3)] { track.setKey(value(scale), at: time) }
+        track.fitKeys(from: 20, to: 40)
+        XCTAssertEqual(track.keys.map(\.time), [0, 40])
+    }
+
     func testChaptersThatYouTubeAccepts() {
         var document = ProjectDocument(name: "Test")
         document.titles = [TitleClip(text: "A", start: 0, style: document.titleStyle), TitleClip(text: "B", start: 20, style: document.titleStyle)]

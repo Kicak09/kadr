@@ -385,6 +385,18 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         right.audioOffset = 0
         clips[index].trim(end: position.time)
         clips.insert(right, at: index + 1)
+        // Places remembered from earlier cuts belong to the shot that shows them now.
+        func moved(_ place: SourcePosition) -> SourcePosition {
+            place.clipID == clip.id && place.time >= position.time ? SourcePosition(mediaID: place.mediaID, clipID: right.id, time: place.time) : place
+        }
+        if var list = displaced {
+            for place in list.indices { (list[place].from, list[place].to) = (moved(list[place].from), list[place].to.map(moved)) }
+            displaced = list
+        }
+        if var list = parked {
+            for place in list.indices { list[place].place = moved(list[place].place) }
+            parked = list
+        }
         return right.id
     }
 
@@ -403,7 +415,9 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             var wanted = abs(target - (isStart ? from : to))
             let free = isStart ? Array(TimeSpan(start: 0, end: from).subtracting(words.effectiveCuts).reversed()) : TimeSpan(start: to, end: item.duration).subtracting(words.effectiveCuts)
             for span in free where wanted > 0.0001 {
-                let step = min(wanted, span.duration)
+                var step = min(wanted, span.duration)
+                // Behind a cut the first piece has to be long enough to be shown at all.
+                if isStart ? span.end < from - 0.001 : span.start > to + 0.001 { step = max(step, min(span.duration, EditDecisionList.minimumSegment + 0.02)) }
                 target = isStart ? span.end - step : span.start + step
                 wanted -= step
             }
@@ -421,15 +435,31 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         }
     }
 
-    mutating func setCut(_ isCut: Bool, words ids: Set<UUID>, in mediaID: UUID) {
-        editTimeline { document in
-            guard var item = document.media[mediaID] else { return }
-            for index in item.transcript.indices where ids.contains(item.transcript[index].id) {
-                item.transcript[index].isCut = isCut
-            }
-            item.closeJoints()
-            document.media[mediaID] = item
-        }
+    mutating func setCut(_ isCut: Bool, words ids: Set<UUID>, in mediaID: UUID, keepsSilence: Bool = false) {
+        editTimeline { document in document.media[mediaID]?.setCut(isCut, words: ids, keepsSilence: keepsSilence) }
+    }
+
+    /// Recordings whose sound is in the film
+    var heardMedia: Set<UUID> { Set(clips.map(\.mediaID)).union(overlays.filter { $0.volume > 0 }.map(\.mediaID)) }
+
+    /// Parts of a recording that no shot shows: they were deleted, or trimmed away
+    func unusedSpans(of mediaID: UUID) -> [TimeSpan] {
+        guard let item = media[mediaID] else { return [] }
+        let shots = clips.filter { $0.mediaID == mediaID }.map(\.sourceRange)
+        return shots.isEmpty ? [] : TimeSpan(start: 0, end: item.duration).subtracting(shots)
+    }
+
+    /// The spoken words once more in front of everything else.
+    @discardableResult
+    mutating func putFirst(words ids: Set<UUID>, of mediaID: UUID) -> UUID? {
+        guard let words = media[mediaID]?.transcript.filter({ ids.contains($0.id) && !$0.isCut }), let first = words.first, let last = words.last,
+              var clip = clips.first(where: { $0.mediaID == mediaID && first.start >= $0.sourceStart - 0.01 && first.start < $0.sourceEnd }) else { return nil }
+        (clip.id, clip.transition, clip.audioOffset) = (UUID(), ClipTransition(), 0)
+        clip.trim(start: max(clip.sourceStart, first.start - 0.1))
+        clip.trim(end: min(clip.sourceEnd, last.end + 0.15))
+        let new = clip
+        editTimeline { $0.clips.insert(new, at: 0) }
+        return new.id
     }
 
     /// Recomputes the sounds that accompany inserts, titles, emphasised words and transitions.

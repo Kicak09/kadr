@@ -28,7 +28,7 @@ struct FilmSwatches: View {
                     Button { color = swatch } label: {
                         Circle().fill(Color(swatch)).frame(width: 28, height: 28)
                             .overlay { Circle().strokeBorder(swatch == color ? StudioTheme.accent : StudioTheme.separator, lineWidth: swatch == color ? 3 : 1) }
-                            .padding(4).contentShape(Rectangle())
+                            .padding(.horizontal, 4).padding(.vertical, 8).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(title): \(L.Colors.name(swatch))")

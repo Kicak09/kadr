@@ -129,7 +129,7 @@ private struct FinishedFileRow: View {
                 }
                 ShareLink(item: file.url) { Label(L.Common.share, systemImage: "square.and.arrow.up") }.buttonStyle(.studio)
             }
-            if let problem = file.problem { Text(problem).font(.footnote).foregroundStyle(StudioTheme.danger) }
+            if let problem = file.problem { Text(problem).font(.footnote).foregroundStyle(StudioTheme.danger); if problem == L.Export.photosDenied { OpenSettingsButton() } }
             if let loudness = file.loudness { Text(L.Export.loudness(loudness)).font(.footnote).foregroundStyle(StudioTheme.secondary) }
         }
         .buttonStyle(.borderless)

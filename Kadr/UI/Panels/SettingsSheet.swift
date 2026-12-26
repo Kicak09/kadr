@@ -13,6 +13,7 @@ struct SettingsSheet: View {
     @State private var ofVersions = 0
     @State private var ofUndo = 0
     @State private var asksAboutDamaged = false
+    @State private var asksAboutUndo = false
     @State private var asksAboutExports = false
     @State private var asksAboutVersions = false
     @State private var asksAboutUnused = false
@@ -83,7 +84,7 @@ struct SettingsSheet: View {
                     } else {
                         Text(unused == 0 ? L.Project.allUsed : !damaged.isEmpty ? L.Project.damagedStorage : L.Project.unknownStorage).font(.footnote).foregroundStyle(StudioTheme.secondary)
                     }
-                    if ofUndo > 0 { Button(L.Project.undoSize(Self.size(ofUndo)), role: .destructive) { state.forgetUndo(); ofUndo = state.bytesOfUndo() }.disabled(state.job != nil) }
+                    if ofUndo > 0 { Button(L.Project.undoSize(Self.size(ofUndo)), role: .destructive) { asksAboutUndo = true }.disabled(state.isWorking) }
                     if exported > 0 {
                         ForEach(state.finished.filter { $0.isFilm && !$0.isSaved }) { file in
                             HStack {
@@ -91,11 +92,12 @@ struct SettingsSheet: View {
                                 Spacer()
                                 Button(L.Export.saveToPhotos) { Task { await state.storeInPhotos(file.id) } }.buttonStyle(.borderless)
                             }
+                            if let problem = file.problem { Text(problem).font(.footnote).foregroundStyle(StudioTheme.danger); if problem == L.Export.photosDenied { OpenSettingsButton() } }
                         }
-                        Button(L.Project.exports(Self.size(exported)), role: .destructive) { asksAboutExports = true }.disabled(state.job != nil)
+                        Button(L.Project.exports(Self.size(exported)), role: .destructive) { asksAboutExports = true }.disabled(state.isWorking)
                         Text(L.Project.exportsHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
                     }
-                    if ofVersions > 0 { Button(L.Project.versionsSize(Self.size(ofVersions)), role: .destructive) { asksAboutVersions = true }.disabled(state.job != nil) }
+                    if ofVersions > 0 { Button(L.Project.versionsSize(Self.size(ofVersions)), role: .destructive) { asksAboutVersions = true }.disabled(state.isWorking) }
                 }
                 PackSettings()
                 Section(L.Settings.transcription) {
@@ -150,6 +152,9 @@ struct SettingsSheet: View {
                 exported = AppState.size(of: AppState.exportedFiles())
             }
         }
+        .confirmationDialog(L.Project.undoQuestion, isPresented: $asksAboutUndo, titleVisibility: .visible) {
+            Button(L.Common.delete, role: .destructive) { state.forgetUndo(); ofUndo = state.bytesOfUndo() }
+        }
         .confirmationDialog(L.Project.deleteDamagedQuestion, isPresented: $asksAboutDamaged, titleVisibility: .visible) {
             Button(L.Common.delete, role: .destructive) {
                 damaged.forEach(state.deleteDamaged)
@@ -180,6 +185,8 @@ struct SettingsSheet: View {
 struct MediaPicture: View {
     let item: MediaItem?
     let time: Double
+    var width: CGFloat = 72
+    var height: CGFloat = 46
     private let cache = TimelineMediaCache.shared
 
     var body: some View {
@@ -188,7 +195,7 @@ struct MediaPicture: View {
                 // Reading the revision redraws the row when the picture is ready.
                 if cache.revision >= 0, let item, let image = cache.thumbnail(item, at: time) { Image(decorative: image, scale: 1).resizable().scaledToFill() }
             }
-            .frame(width: 72, height: 46)
+            .frame(width: width, height: height)
             .clipShape(RoundedRectangle(cornerRadius: StudioTheme.radius))
             .accessibilityHidden(true)
     }

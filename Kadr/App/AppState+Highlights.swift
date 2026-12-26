@@ -4,14 +4,22 @@ import Foundation
 extension AppState {
     /// Looks for the best parts of the recording under the transcript.
     func findHighlights(length: ClosedRange<Double>, completion: @escaping @MainActor ([Highlight]) -> Void) {
-        guard let item = transcriptItem else { message = L.Errors.emptyTimeline; return }
+        guard var item = transcriptItem else { message = L.Errors.emptyTimeline; return }
+        // What was deleted from the film is not offered again.
+        let unused = document.unusedSpans(of: item.id)
+        for index in item.transcript.indices {
+            let middle = (item.transcript[index].start + item.transcript[index].end) / 2
+            if unused.contains(where: { $0.start <= middle && $0.end > middle }) { item.transcript[index].isCut = true }
+        }
+        let searched = item
         run(L.Jobs.highlights) { _ in
+            let item = searched
             let source = TranscriptEngine.audioSource(of: item)
             // Without usable sound the words alone decide.
             var envelope = item.hasAudio || item.externalAudio != nil ? try? await AudioAnalyzer.shared.envelope(of: source.url) : nil
             if item.externalAudio != nil { envelope = nil }
             let loudness = envelope
-            let found = await Task.detached { HighlightFinder.find(in: item.transcript, cuts: item.effectiveCuts, envelope: loudness, length: length) }.value
+            let found = await Task.detached { HighlightFinder.find(in: item.transcript, cuts: item.effectiveCuts + unused, envelope: loudness, length: length) }.value
             completion(found)
             if found.isEmpty { self.message = L.Highlights.none }
         }
@@ -78,41 +86,5 @@ extension AppState {
             }
         }
         message = L.Takes.done(groups.reduce(0) { $0 + $1.takes.count - 1 })
-    }
-}
-
-extension ProjectDocument {
-    /// A new vertical project with one part of a recording and the style of this one.
-    func reel(from highlight: Highlight, of item: MediaItem, name: String) -> ProjectDocument {
-        var reel = self
-        reel.id = UUID()
-        reel.name = name
-        reel.createdAt = Date()
-        reel.modifiedAt = Date()
-        reel.aspect = .reels
-        reel.media = [item.id: item]
-        // A breath before the first word and after the last one.
-        // The shot it comes from brings its colour, volume and speed along; frame and movement were made for another format.
-        var clip = clips.first { $0.mediaID == item.id && highlight.span.start >= $0.sourceStart - 0.2 && highlight.span.start < $0.sourceEnd } ?? VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: item.duration)
-        (clip.id, clip.crop, clip.transform, clip.transition, clip.audioOffset) = (UUID(), nil, TransformTrack(), ClipTransition(), 0)
-        (clip.sourceStart, clip.sourceEnd) = (max(0, highlight.span.start - 0.12), min(item.duration, highlight.span.end + 0.3))
-        if !clip.speed.curve.isEmpty { clip.speed = ClipSpeed() }
-        if let picture = clip.backdrop.pictureID { reel.media[picture] = media[picture] }
-        reel.clips = [clip]
-        reel.overlays = []
-        reel.titles = []
-        reel.markers = []
-        (reel.parked, reel.displaced) = (nil, nil)
-        reel.captionsVisible = true
-        // One music and one ambience go along. A commentary was spoken for another place.
-        let bed = [AudioLane.music, .ambient].compactMap { lane in reel.audioClips.first { $0.lane == lane } }
-        reel.audioClips = bed
-        for index in reel.audioClips.indices {
-            reel.audioClips[index].sourceStart = reel.audioClips[index].loopStart ?? reel.audioClips[index].sourceStart
-            reel.audioClips[index].start = 0
-            reel.audioClips[index].duration = nil
-        }
-        for index in reel.slots.indices { reel.slots[index].mediaID = nil }
-        return reel
     }
 }

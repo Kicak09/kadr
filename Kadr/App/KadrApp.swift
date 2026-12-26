@@ -19,6 +19,7 @@ struct KadrApp: App {
                 }
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .background { state.interruptRecording() }
             if phase != .active { state.save() }
             DiagnosticMonitor.shared.setActive(phase == .active)
         }
