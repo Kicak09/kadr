@@ -35,16 +35,26 @@ enum MediaImporter {
         try await inspect(AppFolders.importFile(url, to: AppFolders.media))
     }
 
+    /// A small drawing of a pack. It is in the film at once, also while the previews of the filters keep every thread busy.
+    static func loadPicture(_ url: URL) throws -> MediaItem {
+        try inspectPicture(AppFolders.importFile(url, to: AppFolders.media))
+    }
+
+    private static func inspectPicture(_ url: URL) throws -> MediaItem {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Double,
+              let height = properties[kCGImagePropertyPixelHeight] as? Double else { throw KadrError.cannotReadFrames }
+        let isRotated = (properties[kCGImagePropertyOrientation] as? UInt32 ?? 1) > 4
+        return MediaItem(kind: .image, fileName: url.lastPathComponent, title: url.deletingPathExtension().lastPathComponent,
+                         width: isRotated ? height : width, height: isRotated ? width : height)
+    }
+
     /// Reads size, duration and colour format of a file inside Documents/Media.
     static func inspect(_ url: URL) async throws -> MediaItem {
         let title = url.deletingPathExtension().lastPathComponent
         if UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true {
-            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-                  let width = properties[kCGImagePropertyPixelWidth] as? Double,
-                  let height = properties[kCGImagePropertyPixelHeight] as? Double else { throw KadrError.cannotReadFrames }
-            let isRotated = (properties[kCGImagePropertyOrientation] as? UInt32 ?? 1) > 4
-            return MediaItem(kind: .image, fileName: url.lastPathComponent, title: title, width: isRotated ? height : width, height: isRotated ? width : height)
+            return try inspectPicture(url)
         }
 
         let entry = try await MediaAssetCache.shared.entry(for: url)

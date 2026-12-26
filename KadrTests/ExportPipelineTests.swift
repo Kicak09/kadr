@@ -657,8 +657,9 @@ final class ExportPipelineTests: XCTestCase {
             state.preview.seek(to: 0)
             state.addPackTitle(theme.titles[number == 0 ? 1 : 0])
             state.addGraphic(try XCTUnwrap(theme.graphics.first { $0.id == "fine_arrow" }), of: theme)
-            try await Task.sleep(for: .seconds(4))
-            XCTAssertEqual(state.document.overlays.count, 1)
+            try await Self.wait { !state.document.overlays.isEmpty }
+            XCTAssertEqual(state.document.overlays.count, 1, state.message ?? "")
+            guard !state.document.overlays.isEmpty else { return }
             await state.match(.overlay(state.document.overlays[0].id))
             XCTAssertNotNil(state.document.overlays[0].tint)
             state.preview.seek(to: 0.8)
@@ -677,7 +678,7 @@ final class ExportPipelineTests: XCTestCase {
                 XCTAssertEqual(sent.visibleGraphics.first?.template?.tint, state.document.overlays[0].tint)
                 let before = state.document.titles.count
                 state.applyTemplate(try XCTUnwrap(sent.templates.first), of: sent)
-                try await Task.sleep(for: .seconds(3))
+                try await Self.wait { state.document.titles.count > before }
                 XCTAssertEqual(state.document.titles.count, before + 1)
                 PackLibrary.remove(sent.id)
                 PackLibrary.remove(PackLibrary.ownID)
@@ -692,6 +693,7 @@ final class ExportPipelineTests: XCTestCase {
                 state.edit { $0.overlays.removeAll() }
                 state.addGraphic(try XCTUnwrap(theme.graphics.first { $0.object != nil }), of: theme)
                 try await Task.sleep(for: .seconds(8))
+                XCTAssertEqual(state.document.overlays.count, 1)
                 XCTAssertFalse(state.preview.isPlaying, "shows the movement and stops")
                 try await Self.capture(window, to: "\(folder)/20-graphics-moving.png")
                 state.panels.graphicCategory = nil
@@ -732,6 +734,11 @@ final class ExportPipelineTests: XCTestCase {
         try await Self.capture(window, to: "\(folder)/11-empty.png")
         state.page = .edit
         window.isHidden = true
+    }
+
+    /// A busy simulator takes its time.
+    private static func wait(_ isReady: () -> Bool) async throws {
+        for _ in 0..<30 where !isReady() { try await Task.sleep(for: .seconds(1)) }
     }
 
     /// The workflow answers a ".want" file with a picture of the simulator's screen. Unlike drawHierarchy it contains Metal.

@@ -115,7 +115,7 @@ extension AppState {
                 graphic.object == nil || (try? Data(contentsOf: AppFolders.media.appendingPathComponent(item.fileName))).flatMap(MovingPicture.init) != nil ? item : nil
             }
             var item = if let known { known } else {
-                try await MediaImporter.load(PackLibrary.effectURL(graphic.file, of: pack))
+                try MediaImporter.loadPicture(PackLibrary.effectURL(graphic.file, of: pack))
             }
             item.title = title
             var clip = graphic.clip(of: item.id)
