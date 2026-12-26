@@ -15,22 +15,48 @@ extension AppState {
     /// What was decided about contrast in a saved film stays as it is.
     func rememberTexts() {
         textCheck?.cancel()
-        checkedTexts = document.textsChecked == true ? Dictionary(Self.textPlaces(document).map { ($0.element, $0.state) }, uniquingKeysWith: { first, _ in first }) : [:]
+        let film = document
+        checkedTexts = film.textsChecked == true ? Dictionary(Self.textPlaces(film).map { ($0.element, CheckedText(state: $0.state, isLost: Self.backing(of: $0.element, in: film) == CaptionStyle.automaticBacking)) }, uniquingKeysWith: { first, _ in first }) : [:]
         if document.textsChecked != true, !document.titles.isEmpty || document.hasWords { scheduleTextCheck() }
     }
 
     /// Adds the patch where a text needs it and takes it away where it does not any more. Whoever switches it off by hand has decided.
     func protectTexts(waitsForPause: Bool = false) async {
         let film = document
-        let open = Self.textPlaces(film).filter { checkedTexts[$0.element] != $0.state }
+        let places = Self.textPlaces(film)
+        // Another style and back: the answer is known, only the patch went away with the style.
+        let bare = Set(places.filter { checkedTexts[$0.element]?.state == $0.state && checkedTexts[$0.element]?.isLost == true && Self.backing(of: $0.element, in: film) == nil }.map(\.element))
+        if !bare.isEmpty { amend { Verdict(seen: bare, lost: bare, tries: film.shadeTries ?? []).apply(to: &$0) } }
+        let open = places.filter { checkedTexts[$0.element]?.state != $0.state }
         guard !open.isEmpty else { return }
         // Looking at dozens of moments would make a running film stutter.
         let verdict = await Self.examine(film, lut?.value, Set(open.map(\.element))) { [weak self] in
             while waitsForPause, !Task.isCancelled, self?.preview.isPlaying == true { try? await Task.sleep(for: .seconds(1)) }
         }
         guard let verdict, document.id == film.id, !Task.isCancelled else { return }
-        for place in open { checkedTexts[place.element] = place.state }
+        for place in open { checkedTexts[place.element] = CheckedText(state: place.state, isLost: verdict.lost.contains(place.element)) }
         amend { verdict.apply(to: &$0) }
+        scheduleSave()
+    }
+
+    /// Texts that changed since somebody looked at them. A film saved now is looked at again when it is opened or exported.
+    var hasOpenTexts: Bool { Self.textPlaces(document).contains { checkedTexts[$0.element]?.state != $0.state } }
+
+    struct CheckedText {
+        var state: Int
+        var isLost: Bool
+    }
+
+    private static func backing(of element: TimelineSelection, in document: ProjectDocument) -> Double? {
+        if case .title(let id) = element { document.titles.first { $0.id == id }?.style.backing } else { document.captionStyle.backing }
+    }
+
+    /// Where a text is after it was moved, turned or enlarged by hand
+    private static func placed(_ box: CGRect, _ transform: FrameTransform, _ style: CaptionStyle, _ aspect: AspectPreset) -> CGRect {
+        let corners = CanvasElement(selection: .captions, box: box, transform: transform, pivot: style.pivot(in: aspect), aspect: aspect.ratio).corners
+        let (xs, ys) = (corners.map(\.x), corners.map(\.y))
+        guard let left = xs.min(), let right = xs.max(), let top = ys.min(), let bottom = ys.max() else { return box }
+        return CGRect(x: left, y: top, width: right - left, height: bottom - top)
     }
 
     /// The film as it goes into the file: every text of it has been looked at.
@@ -56,7 +82,7 @@ extension AppState {
                 if seen.contains(element) { protect(&document.titles[index].style, element) }
             }
             guard seen.contains(.captions) else { return }
-            document.captionTries = lost.contains(.captions) ? tries : nil
+            document.shadeTries = lost.contains(.captions) ? tries : nil
             protect(&document.captionStyle, .captions)
         }
 
@@ -105,11 +131,11 @@ extension AppState {
         let finished = await sampler(document, lut)
         for title in document.titles where elements.contains(.title(title.id)) {
             guard let box = textBox(title.cue, title.style, document.aspect) else { continue }
-            let shift = title.transform.base
+            let place = placed(box, title.transform.base, title.style, document.aspect)
             for part in [0.2, 0.8] where !verdict.lost.contains(.title(title.id)) {
                 await pause()
                 guard !Task.isCancelled else { return nil }
-                let pixels = await filmPixels(of: document, at: title.start + title.duration * part, finished, under: box.offsetBy(dx: CGFloat(shift.x), dy: CGFloat(shift.y)))
+                let pixels = await filmPixels(of: document, at: title.start + title.duration * part, finished, under: place)
                 var colors = [title.style.textColor]
                 if let second = title.style.secondLine, second.boxColor == nil, title.text.contains(where: \.isNewline) { colors.append(second.textColor) }
                 if title.style.leader == nil, title.style.listMark != nil || title.style.animation.decoratesWord { colors += brightAccent(title.style) }
@@ -119,7 +145,7 @@ extension AppState {
         guard elements.contains(.captions) else { return Task.isCancelled ? nil : verdict }
         let (edl, aspect, style) = (document.edl, document.aspect, document.captionStyle)
         let cues = document.captionCues(using: edl)
-        let places = document.surfaces(of: cues, edl: edl)
+        let places = document.surfaces(at: cues.map { ($0.start + $0.end) / 2 }, edl: edl)
         let titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform) }
         let colors = [style.textColor] + (style.animation.decoratesWord ? brightAccent(style) : [])
         for index in CaptionTry.choice(surfaces: places.map { $0?.id }) {
@@ -131,7 +157,7 @@ extension AppState {
             // Where the caption really is while a title pushes it aside
             if document.captionTransform ?? .identity == .identity {
                 box.origin.y += CGFloat(CaptionRenderer.measuring.evasion(of: cue, style: style, titles: titles, at: middle, canvasWidth: aspect.canvasWidth, canvasHeight: aspect.canvasHeight, aspect: aspect))
-            }
+            } else if let moved = document.captionTransform { box = placed(box, moved, style, aspect) }
             let pixels = await filmPixels(of: document, at: middle, finished, under: box)
             let isLost = colors.contains { FilmPalette.isLost($0, on: pixels) }
             if isLost { verdict.lost.insert(.captions) }

@@ -59,7 +59,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     /// The app has already looked whether its texts can be read.
     var textsChecked: Bool?
     /// Where captions were tried on the picture. A caption does what the nearest try in its shot says.
-    var captionTries: [CaptionTry]?
+    var shadeTries: [CaptionTry]?
     /// The template it was made from
     var templateID: String?
     /// As it was then: a newer version of the template counts its places in another way.
@@ -721,25 +721,35 @@ extension ProjectDocument {
     /// Inserts that hide the shot below them, or a part of it
     var covering: [OverlayClip] { overlays.filter { $0.isGraphic != true && $0.needsFilm != true && $0.blend == nil } }
 
-    /// What every caption lies on, and where in it.
-    func surfaces(of cues: [CaptionCue], edl: EditDecisionList) -> [(id: UUID, time: Double)?] {
+    /// What lies below the captions at some moments, and where in it.
+    func surfaces(at times: [Double], edl: EditDecisionList) -> [(id: UUID, time: Double)?] {
         let inserts = covering
-        // One recording cut into many pieces is still one picture, unless a piece got something of its own.
-        let own = Set(clips.filter { $0.look != nil || $0.color != nil || $0.crop != nil || $0.backdrop != Backdrop() || $0.cutout != Cutout() }.map(\.id))
-        return cues.map { cue in
-            let middle = (cue.start + cue.end) / 2
-            if let insert = inserts.last(where: { middle >= $0.start && middle < $0.end }) { return (insert.id, middle - insert.start) }
-            return edl.source(at: middle).map { (own.contains($0.clipID) ? $0.clipID : $0.mediaID, $0.time) }
+        // One recording cut into many pieces is still one picture. Pieces with something of their own belong together when they have the same.
+        var groups: [String: UUID] = [:]
+        var owners: [UUID: UUID] = [:]
+        for clip in clips where clip.look != nil || clip.color != nil || clip.crop != nil || clip.backdrop != Backdrop() || clip.cutout != Cutout() || clip.transform != TransformTrack() {
+            let place = "\(clip.mediaID)\(String(describing: clip.crop))\(clip.transform)\(clip.backdrop)\(clip.cutout)"
+            let colour = "\(String(describing: clip.look))\(String(describing: clip.lookIntensity))\(String(describing: clip.color))"
+            let group = groups[place + colour] ?? clip.id
+            groups[place + colour] = group
+            owners[clip.id] = group
+        }
+        return times.map { time in
+            if let insert = inserts.last(where: { time >= $0.start && time < $0.end }) { return (insert.id, time - insert.start) }
+            return edl.source(at: time).map { (owners[$0.clipID] ?? $0.mediaID, $0.time) }
         }
     }
 
     /// Captions that need no automatic shade. On a surface nobody has looked at they keep it.
     func clearCaptions(among cues: [CaptionCue]) -> Set<UUID> {
-        guard let captionTries, captionTries.contains(where: \.isClear) else { return [] }
-        let tries = Dictionary(grouping: captionTries, by: \.surface)
-        return Set(zip(cues, surfaces(of: cues, edl: edl)).compactMap { cue, place in
-            guard let place, let near = tries[place.id]?.min(by: { abs($0.time - place.time) < abs($1.time - place.time) }) else { return nil }
-            return near.isClear ? cue.id : nil
-        })
+        guard let shadeTries, shadeTries.contains(where: \.isClear) else { return [] }
+        let (tries, edl) = (Dictionary(grouping: shadeTries, by: \.surface), self.edl)
+        // A caption that runs over the edge of an insert has to be readable on both sides.
+        let moments = cues.flatMap { cue in [min(cue.start + 0.05, cue.end), (cue.start + cue.end) / 2, max(cue.end - 0.05, cue.start)] }
+        let isClear = surfaces(at: moments, edl: edl).map { place -> Bool in
+            guard let place, let near = tries[place.id]?.min(by: { abs($0.time - place.time) < abs($1.time - place.time) }) else { return false }
+            return near.isClear
+        }
+        return Set(cues.enumerated().filter { isClear[$0.offset * 3] && isClear[$0.offset * 3 + 1] && isClear[$0.offset * 3 + 2] }.map(\.element.id))
     }
 }

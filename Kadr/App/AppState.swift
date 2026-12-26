@@ -164,7 +164,7 @@ final class AppState {
     @ObservationIgnored private var hasWarnedAboutLog = false
     @ObservationIgnored private var pausesWait = false
     /// Texts whose contrast was already looked at, and those that got their contour once
-    @ObservationIgnored var checkedTexts: [TimelineSelection: Int] = [:]
+    @ObservationIgnored var checkedTexts: [TimelineSelection: CheckedText] = [:]
     @ObservationIgnored var textCheck: Task<Void, Never>?
     @ObservationIgnored private var lastCopy: (id: UUID, day: Date)?
     /// Where somebody speaks in the shots of the template
@@ -1489,7 +1489,7 @@ final class AppState {
         try? JSONDecoder().decode(ProjectDocument.self, from: Data(contentsOf: projectURL(id)))
     }
 
-    private func scheduleSave() {
+    func scheduleSave() {
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
@@ -1527,7 +1527,9 @@ final class AppState {
     @discardableResult
     func save(isAutomatic: Bool = false) -> Bool {
         do {
-            try Self.encoder.encode(document).write(to: Self.projectURL(document.id), options: .atomic)
+            var film = document
+            if film.textsChecked == true, hasOpenTexts { film.textsChecked = nil }
+            try Self.encoder.encode(film).write(to: Self.projectURL(document.id), options: .atomic)
             UserDefaults.standard.set(document.id.uuidString, forKey: "project.last")
             saveFailed = false
             return true

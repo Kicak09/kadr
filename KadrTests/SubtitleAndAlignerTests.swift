@@ -199,7 +199,7 @@ final class SubtitleAndAlignerTests: XCTestCase {
         let cues = document.captionCues(using: document.edl)
         XCTAssertTrue(document.clearCaptions(among: cues).isEmpty)
         let id = document.clips[0].mediaID
-        document.captionTries = [CaptionTry(surface: id, time: 1, isClear: true), CaptionTry(surface: id, time: 9, isClear: false)]
+        document.shadeTries = [CaptionTry(surface: id, time: 1, isClear: true), CaptionTry(surface: id, time: 9, isClear: false)]
         let clear = document.clearCaptions(among: cues)
         XCTAssertTrue(clear.contains(cues[0].id))
         XCTAssertFalse(clear.contains(cues[cues.count - 1].id))
@@ -207,8 +207,13 @@ final class SubtitleAndAlignerTests: XCTestCase {
         let insert = OverlayClip(mediaID: UUID(), start: 0, duration: 2, layout: .fullscreen)
         document.overlays = [insert]
         XCTAssertFalse(document.clearCaptions(among: cues).contains(cues[0].id))
-        document.captionTries?.append(CaptionTry(surface: insert.id, time: 0.5, isClear: true))
+        document.shadeTries?.append(CaptionTry(surface: insert.id, time: 0.5, isClear: true))
         XCTAssertTrue(document.clearCaptions(among: cues).contains(cues[0].id))
+        // A caption over the edge of an insert has to be readable on both.
+        document.overlays[0].start = (cues[0].start + cues[0].end) / 2
+        document.shadeTries = [CaptionTry(surface: id, time: 1, isClear: false), CaptionTry(surface: insert.id, time: 0.5, isClear: true)]
+        XCTAssertFalse(document.clearCaptions(among: cues).contains(cues[0].id))
+        document.shadeTries = [CaptionTry(surface: id, time: 1, isClear: true)]
         // A shot with a look of its own is a surface of its own.
         document.overlays = []
         document.clips[0].color = ClipColor(exposure: 1)

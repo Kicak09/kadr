@@ -49,7 +49,7 @@ extension ProjectDocument {
         }
         for index in reel.clips.indices { reel.clips[index].templatePlace = nil }
         (reel.templateID, reel.templateCopy) = (nil, nil)
-        (reel.textsChecked, reel.captionTries) = (nil, nil)
+        (reel.textsChecked, reel.shadeTries) = (nil, nil)
         reel.titles = []
         reel.markers = []
         (reel.parked, reel.displaced) = (nil, nil)
