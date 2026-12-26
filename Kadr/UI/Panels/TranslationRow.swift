@@ -45,16 +45,22 @@ private struct TranslationMenu: View {
         if configuration == new { configuration?.invalidate() } else { configuration = new }
     }
 
-    private func work(_ box: Unchecked<TranslationSession>) async {
+    private func work(_ session: Unchecked<TranslationSession>) async {
         guard isWorking else { return }
-        // Only this task ever uses it.
-        nonisolated(unsafe) let session = box.value
         do {
-            let answers = try await session.translations(from: cues.enumerated().map { TranslationSession.Request(sourceText: $1.text, clientIdentifier: String($0)) })
-            var lines = cues.map(\.text)
-            for answer in answers { if let index = answer.clientIdentifier.flatMap({ Int($0) }), lines.indices.contains(index) { lines[index] = answer.targetText } }
+            let lines = try await Self.translated(cues.map(\.text), by: session)
             state.saveTranslation(lines, of: cues, language: language)
         } catch { problem = L.Languages.failed }
         isWorking = false
+    }
+
+    /// Away from the main actor, where the session and its requests belong to nobody else.
+    private nonisolated static func translated(_ texts: [String], by session: Unchecked<TranslationSession>) async throws -> [String] {
+        let requests = texts.enumerated().map { TranslationSession.Request(sourceText: $1, clientIdentifier: String($0)) }
+        var lines = texts
+        for answer in try await session.value.translations(from: requests) {
+            if let index = answer.clientIdentifier.flatMap({ Int($0) }), lines.indices.contains(index) { lines[index] = answer.targetText }
+        }
+        return lines
     }
 }

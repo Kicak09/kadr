@@ -153,9 +153,9 @@ final class ExportPipelineTests: XCTestCase {
     func testSingleColoursInTheFilm() async throws {
         var document = try await Self.sampleProject()
         let name = "colours-\(UUID().uuidString).png"
-        let colours = [UIColor(red: 0.75, green: 0.45, blue: 0.2, alpha: 1), UIColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1), UIColor(white: 0.5, alpha: 1)]
+        let stripes = [UIColor(red: 0.75, green: 0.45, blue: 0.2, alpha: 1), UIColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1), UIColor(white: 0.5, alpha: 1)]
         let picture = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1200)).image { context in
-            for (index, colour) in colours.enumerated() {
+            for (index, colour) in stripes.enumerated() {
                 colour.setFill()
                 context.fill(CGRect(x: 0, y: index * 400, width: 1200, height: 400))
             }
