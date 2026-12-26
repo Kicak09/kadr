@@ -150,12 +150,14 @@ enum CompositionBuilder {
             try Task.checkCancellation()
             guard let item = document.media[span.mediaID], !item.isMissing else { continue }
             for voice in try await voiceSources(for: item, span: span, document: document, requiresMastering: requiresMastering) {
-                guard let track = voice.entry.audio else { continue }
+                let map = voice.span.map.shifted(bySource: voice.offset)
+                let (entry, placed) = await stretched(voice.entry, map)
+                guard let track = entry.audio else { continue }
                 let gain = GainCurve.fades(start: voice.span.start, end: voice.span.end, fadeIn: voice.span.fadeIn, fadeOut: voice.span.fadeOut,
                                            volume: voice.span.volume * (item.isVoice ? document.voice.volume : 1))
                 // The sea goes back when the narrator speaks.
                 let full = gain.multiplied(by: item.isVoice ? voiceDucking : placeDucking, from: voice.span.start, to: voice.span.end)
-                try mixer.add(track, sourceEnd: voice.entry.audioEnd, map: voice.span.map.shifted(bySource: voice.offset),
+                try mixer.add(track, sourceEnd: entry.audioEnd, map: placed,
                               start: voice.span.start, gain: full)
             }
         }
@@ -179,9 +181,10 @@ enum CompositionBuilder {
             guard clip.volume > 0 else { continue }
             let span = VoiceSpan(clipID: clip.id, mediaID: clip.mediaID, map: clip.map, start: clip.start, fadeIn: 0.2, fadeOut: 0.25, volume: clip.volume)
             for sound in try await voiceSources(for: item, span: span, document: document, requiresMastering: requiresMastering) {
-                guard let track = sound.entry.audio else { continue }
+                let (entry, placed) = await stretched(sound.entry, sound.span.map.shifted(bySource: sound.offset))
+                guard let track = entry.audio else { continue }
                 let gain = GainCurve.fades(start: sound.span.start, end: sound.span.end, fadeIn: sound.span.fadeIn, fadeOut: sound.span.fadeOut, volume: sound.span.volume * (item.isVoice ? document.voice.volume : 1))
-                try mixer.add(track, sourceEnd: sound.entry.audioEnd, map: sound.span.map.shifted(bySource: sound.offset), start: sound.span.start,
+                try mixer.add(track, sourceEnd: entry.audioEnd, map: placed, start: sound.span.start,
                               gain: gain.multiplied(by: item.isVoice ? voiceDucking : placeDucking, from: sound.span.start, to: sound.span.end))
             }
         }
@@ -215,6 +218,13 @@ enum CompositionBuilder {
                 + (camera ?? []).flatMap { $0.subtracting([link.covered]) })
         }
         return camera ?? SilenceDetector.speech(from: item.transcript)
+    }
+
+    /// A speed curve is worked into a file of its own; everything else goes to the timeline as it is.
+    private static func stretched(_ entry: MediaAssetCache.Entry, _ map: TimeMap) async -> (MediaAssetCache.Entry, TimeMap) {
+        guard entry.audio != nil, VoiceStretch.isNeeded(for: map),
+              let file = try? await VoiceStretch.shared.file(for: entry.asset.url, map: map), let ready = try? await MediaAssetCache.shared.entry(for: file) else { return (entry, map) }
+        return (ready, TimeMap(sourceStart: 0, duration: map.duration, rate: 1))
     }
 
     private struct VoiceSource {

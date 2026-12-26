@@ -109,11 +109,8 @@ final class ExportPipelineTests: XCTestCase {
         document.media[document.clips[0].mediaID]?.pauseCuts = []
         let url = AppFolders.exports.appendingPathComponent("speed.mp4")
         func export() async throws -> Double {
-            print("CHECK building")
             _ = try await CompositionBuilder.build(document, requiresMastering: true)
-            print("CHECK exporting")
-            try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .h264), to: url) { print("CHECK \($0)") }
-            print("CHECK exported")
+            try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .h264), to: url) { _ in }
             let asset = AVURLAsset(url: url)
             let sound = try await asset.loadTracks(withMediaType: .audio)
             XCTAssertEqual(sound.count, 1)

@@ -484,6 +484,32 @@ final class SubtitleAndAlignerTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(ClipColor.self, from: JSONEncoder().encode(color)).shadows, 0.4)
     }
 
+    func testStretchedSoundKeepsItsPitch() {
+        let speed = ClipSpeed(rate: 1, curve: SpeedShape.montage.points)
+        let clip = VideoClip(mediaID: UUID(), sourceStart: 0, sourceEnd: 3, speed: speed)
+        let tone = (0..<144_000).flatMap { index -> [Float] in
+            let value = Float(sin(2 * Double.pi * 220 * Double(index) / 48_000) * 0.5)
+            return [value, value]
+        }
+        var whole = TimeStretcher(map: clip.map, sampleRate: 48_000, channels: 2)
+        let once = whole.append(tone) + whole.finish()
+        XCTAssertEqual(once.count / 2, Int((clip.map.duration * 48_000).rounded()))
+        // The size of the buffers of the reader changes nothing.
+        var pieces = TimeStretcher(map: clip.map, sampleRate: 48_000, channels: 2)
+        var joined: [Float] = []
+        for start in stride(from: 0, to: tone.count, by: 8_192) { joined += pieces.append(Array(tone[start..<min(start + 8_192, tone.count)])) }
+        joined += pieces.finish()
+        XCTAssertEqual(joined, once)
+        let left = stride(from: 0, to: once.count, by: 2).map { once[$0] }
+        let rises = zip(left, left.dropFirst()).filter { $0 <= 0 && $1 > 0 }.count
+        XCTAssertEqual(Double(rises) / clip.map.duration, 220, accuracy: 2.5)
+        XCTAssertLessThan(zip(left, left.dropFirst()).map { abs($1 - $0) }.max() ?? 1, 0.03, "no clicks")
+        var plain = TimeStretcher(map: TimeMap(sourceStart: 0, duration: 1, rate: 1), sampleRate: 48_000, channels: 2)
+        let same = plain.append(tone) + plain.finish()
+        XCTAssertEqual(same.count, 96_000)
+        XCTAssertLessThan(zip(same, tone).map { abs($0 - $1) }.max() ?? 1, 1e-6)
+    }
+
     func testACastIsNotColour() throws {
         // Dull colours under warm light against the same ones in neutral light
         let plain = (0..<600).map { index -> SIMD3<Float> in let v = Float(index % 50) / 80 + 0.06; let s = Float(index % 3) * 0.12; return SIMD3(v, v * (1 - s), v * (1 - s * 0.5)) }

@@ -2,8 +2,9 @@ import AVFoundation
 
 /// Streams audio of any file (video, WAV, M4A, MP3) as interleaved 32-bit float.
 enum AudioFileReader {
+    /// - Parameter range: only this part; the first sample is then its beginning
     /// - Parameter handler: called with interleaved samples; buffers follow each other without gaps
-    static func read(_ url: URL, sampleRate: Double, channels: Int, handler: ([Float]) throws -> Void) async throws {
+    static func read(_ url: URL, sampleRate: Double, channels: Int, range: TimeSpan? = nil, handler: ([Float]) throws -> Void) async throws {
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw KadrError.noAudioTrack }
         let reader = try AVAssetReader(asset: asset)
@@ -13,6 +14,7 @@ enum AudioFileReader {
         ])
         output.alwaysCopiesSampleData = false
         reader.add(output)
+        if let range { reader.timeRange = CMTimeRange(start: .timeline(range.start), end: .timeline(range.end)) }
         guard reader.startReading() else { throw reader.error ?? KadrError.noAudioTrack }
         var isFirst = true
         while true {
@@ -22,7 +24,7 @@ enum AudioFileReader {
                 if isFirst {
                     // Sound that starts later than the picture: fill with silence to keep one time base.
                     isFirst = false
-                    let lead = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+                    let lead = CMSampleBufferGetPresentationTimeStamp(sample).seconds - (range?.start ?? 0)
                     if lead.isFinite, lead > 0.001 { try handler([Float](repeating: 0, count: Int(lead * sampleRate) * channels)) }
                 }
                 guard let block = CMSampleBufferGetDataBuffer(sample) else { return false }
