@@ -13,6 +13,9 @@ struct PackBrowser: View {
                 if !state.document.clips.isEmpty {
                     SaveTemplateButton(suggestion: state.document.name, title: L.Templates.save) { state.saveFilmTemplate(named: $0) }
                 }
+                if state.document.titles.contains(where: { $0.isFromTemplate == true }) || state.document.overlays.contains(where: { $0.isFromTemplate == true }) {
+                    Button { state.sheet = .templateTexts } label: { Label(L.Templates.reopen, systemImage: "rectangle.and.pencil.and.ellipsis").frame(maxWidth: .infinity) }.buttonStyle(.studio)
+                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 6)], spacing: 6) {
                     ForEach(state.packs) { pack in
                         let isOpen = pack.id == state.openPack?.id

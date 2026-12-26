@@ -34,6 +34,10 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var captionStyle: CaptionStyle
     var titleStyle: CaptionStyle
     var captionsVisible = true
+    /// The app has already looked whether its texts can be read.
+    var textsChecked: Bool?
+    /// The template it was made from
+    var templateID: String?
     /// Captions moved by hand
     var captionTransform: FrameTransform?
     var motion: MotionSettings
@@ -277,7 +281,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         /// Where the film goes on when a moment is gone together with its shot. A hook taken from the same recording is not that place.
         func later(_ position: SourcePosition) -> Double? { after.keptTime(of: position, before: before) ?? after.place(after: position, in: before) }
         let (back, short) = returned(in: after, from: before, later: later)
-        park(from: before, to: after)
+        park(from: before, to: after, later: later)
         var known = Dictionary((displaced ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         /// - Parameter shrinks: loses the time that is cut out below it
         func place(_ id: UUID, _ start: Double, _ duration: Double, shrinks: Bool) -> (start: Double, duration: Double) {
@@ -357,7 +361,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         titles += back.compactMap(\.title)
     }
 
-    private mutating func park(from before: EditDecisionList, to after: EditDecisionList) {
+    private mutating func park(from before: EditDecisionList, to after: EditDecisionList, later: (SourcePosition) -> Double?) {
         // Where the element stood in the recording, if nothing of what it covered is left.
         func place(_ start: Double, _ duration: Double) -> SourcePosition? {
             guard start < before.duration else { return nil }
@@ -375,8 +379,14 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             displaced?.first { $0.id == id && abs($0.start - start) < 0.001 && abs($0.duration - duration) < 0.001 }
                 ?? before.source(at: start).map { DisplacedElement(id: id, from: $0, to: start + duration < before.duration ? before.source(at: start + duration) : nil, length: duration, start: start, duration: duration) }
         }
+        /// Cut word by word, an insert hangs over the next sentence with its shortest length. Nothing is left once both of its ends meet.
+        func used(_ clip: OverlayClip) -> SourcePosition? {
+            guard clip.isInsert, let old = displaced?.first(where: { $0.id == clip.id && abs($0.start - clip.start) < 0.001 && abs($0.duration - clip.duration) < 0.001 }), let to = old.to,
+                  after.keptTime(of: old.from, before: before) == nil, let start = later(old.from), let end = later(to), abs(end - start) < 0.08 else { return nil }
+            return old.from
+        }
         var list = parked ?? []
-        for clip in overlays { if let at = place(clip.start, clip.duration) { list.append(ParkedElement(place: at, lead: clip.duration / 2, overlay: clip, original: original(clip.id, clip.start, clip.duration))) } }
+        for clip in overlays { if let at = place(clip.start, clip.duration) ?? used(clip) { list.append(ParkedElement(place: at, lead: clip.duration / 2, overlay: clip, original: original(clip.id, clip.start, clip.duration))) } }
         for title in titles { if let at = place(title.start, title.duration) { list.append(ParkedElement(place: at, lead: title.duration / 2, title: title, original: original(title.id, title.start, title.duration))) } }
         for clip in audioClips where clip.lane == .sfx && !clip.isAutomatic {
             if let at = place(clip.start, clip.duration ?? 0.5) { list.append(ParkedElement(place: at, lead: (clip.duration ?? 0.5) / 2, audio: clip, original: original(clip.id, clip.start, clip.duration ?? 1))) }
@@ -400,8 +410,14 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             let middle = after.keptTime(of: element.place, before: before)
             // Any part of what it covered brings it back, over that part.
             let hasPart = element.original.map { old -> Bool in
-                guard let to = old.to, to.clipID == old.from.clipID, to.time > old.from.time else { return false }
-                return (0...8).contains { after.keptTime(of: SourcePosition(mediaID: to.mediaID, clipID: to.clipID, time: old.from.time + (to.time - old.from.time) * (Double($0) + 0.5) / 9), before: before) != nil }
+                guard let to = old.to, let first = clips.firstIndex(where: { $0.id == old.from.clipID }), let last = clips.firstIndex(where: { $0.id == to.clipID }), first <= last else { return false }
+                // A sentence may go through several shots.
+                return clips[first...last].contains { clip in
+                    let start = clip.id == old.from.clipID ? old.from.time : clip.sourceStart
+                    let end = clip.id == to.clipID ? to.time : clip.sourceEnd
+                    guard end > start + 0.05 else { return false }
+                    return (0...8).contains { after.keptTime(of: SourcePosition(mediaID: clip.mediaID, clipID: clip.id, time: start + (end - start) * (Double($0) + 0.5) / 9), before: before) != nil }
+                }
             } ?? false
             guard first != nil || middle != nil || hasPart else { waiting.append(element); continue }
             let start = max(0, first ?? element.original.flatMap { later($0.from) } ?? (middle ?? 0) - element.lead)
@@ -540,12 +556,25 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     }
 
     /// Recomputes the sounds that accompany inserts, titles, emphasised words and transitions.
+    /// A progress bar or a frame of the picture ends with the film, whatever its length becomes. Somebody who trims it by hand has decided.
+    mutating func stretchWholeFilm(since old: ProjectDocument) {
+        guard overlays.contains(where: { $0.fillsFilm == true }), overlays != old.overlays || clips != old.clips || media != old.media else { return }
+        let length = edl.duration
+        let isSame = abs(length - old.edl.duration) < 0.001
+        for index in overlays.indices where overlays[index].fillsFilm == true {
+            let before = old.overlays.first { $0.id == overlays[index].id }
+            if isSame, let before, abs(before.duration - overlays[index].duration) > 0.001 || abs(before.start - overlays[index].start) > 0.001 { overlays[index].fillsFilm = nil; continue }
+            if let before, before.start < 0.001 { overlays[index].start = 0 }
+            overlays[index].duration = max(0.1, length - overlays[index].start)
+        }
+    }
+
     mutating func refreshAutoSFX(catalog: [AudioAssetRef.ID: AudioAssetRef]) {
         audioClips.removeAll { $0.lane == .sfx && $0.isAutomatic }
         guard sfx.isEnabled else { return }
         let edl = self.edl
         var planned: [(time: Double, sound: String)] = []
-        if let sound = sfx.overlaySound { planned += overlays.map { ($0.start, sound) } }
+        if let sound = sfx.overlaySound { planned += overlays.filter { $0.needsFilm != true }.map { ($0.start, sound) } }
         if let sound = sfx.titleSound { planned += titles.map { ($0.start, sound) } }
         if let sound = sfx.transitionSound {
             planned += edl.segments.filter { $0.transition.kind != .cut }.map { ($0.start, sound) }

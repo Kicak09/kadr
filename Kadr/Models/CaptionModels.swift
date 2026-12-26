@@ -68,11 +68,14 @@ struct SecondLineStyle: Codable, Sendable, Equatable {
     var boxColor: RGBAColor?
 }
 
-/// Thin line from the text to a point in the picture. In em from the lower corner of the text, down and to the right.
+/// Thin line from the text to a point in the picture. The point is a part of the frame, so it stays on its object when the text changes.
 struct CalloutLeader: Codable, Sendable, Equatable {
-    var x: Double = -2.2
-    var y: Double = 2.4
+    var x: Double = 0.36
+    var y: Double = 0.62
 }
+
+/// What stands before the points of a list
+enum ListMark: String, Codable, CaseIterable, Sendable { case dot, number }
 
 struct CaptionStyle: Codable, Sendable, Equatable {
     var fontID: String = "Inter"
@@ -106,6 +109,19 @@ struct CaptionStyle: Codable, Sendable, Equatable {
     /// Seconds between the lines of a list that builds up
     var lineDelay: Double?
     var leader: CalloutLeader?
+    var listMark: ListMark?
+
+    var hasLabel: Bool { boxColor != nil || secondLine?.boxColor != nil }
+
+    /// The point that stays where it is while the text grows or turns: the edge at which it stands, or its middle.
+    func pivot(in aspect: AspectPreset) -> (x: Double, y: Double) {
+        let insets = aspect.safeInsets
+        return switch side {
+        case .leading: (insets.leading, verticalPosition)
+        case .trailing: (1 - insets.trailing, verticalPosition)
+        case nil: (0.5, verticalPosition)
+        }
+    }
 
     /// The words as they are drawn.
     func cased(_ cue: CaptionCue) -> CaptionCue {

@@ -24,7 +24,23 @@ extension ProjectDocument {
             return clip
         }
         for picture in reel.clips.compactMap(\.backdrop.pictureID) { reel.media[picture] = media[picture] }
-        reel.overlays = []
+        // Photos and films over the sentences that go along stay over them.
+        let (old, new) = (edl, reel.edl)
+        func place(_ time: Double) -> Double? {
+            guard let from = old.source(at: time), from.mediaID == item.id, let clip = reel.clips.first(where: { from.time >= $0.sourceStart - 0.01 && from.time < $0.sourceEnd }) else { return nil }
+            return new.timelineTime(of: SourcePosition(mediaID: item.id, clipID: clip.id, time: from.time))
+        }
+        reel.overlays = overlays.filter { $0.isInsert && $0.needsFilm != true && $0.fillsFilm != true }.compactMap { insert in
+            let last = min(insert.end, old.duration) - 0.02
+            guard media[insert.mediaID] != nil, let start = place(insert.start), let end = place(last), end - start > 0.4, abs(end - start - (last - insert.start)) < 0.3 else { return nil }
+            var copy = insert
+            (copy.id, copy.start, copy.duration, copy.isFromTemplate, copy.templatePlace) = (UUID(), start, end - start + 0.02, nil, nil)
+            copy.transform = TransformTrack()
+            reel.media[insert.mediaID] = media[insert.mediaID]
+            return copy
+        }
+        reel.templateID = nil
+        reel.textsChecked = nil
         reel.titles = []
         reel.markers = []
         (reel.parked, reel.displaced) = (nil, nil)

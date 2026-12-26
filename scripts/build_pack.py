@@ -23,7 +23,7 @@ from PIL import Image, ImageDraw
 
 import fetch_cc0_audio as audio
 from pack_themes import GOLD, ORANGE, THEMES, YELLOW, rgba, text
-from pack_themes_more import FIRST_TEMPLATES, MORE, details, template
+from pack_themes_more import FIRST_TEMPLATES, MORE, details, fine_marks, template
 
 ALL = {**THEMES, **MORE}
 
@@ -453,11 +453,11 @@ def additions(name: str) -> list:
 
     dark = "#16181C"
     return [
-        ("lower", "Podpis osoby", "Imię i nazwisko\nrola albo miejsce", text(font, 0.062, y=0.80, weight=weight, animation="baselineReveal", side="leading", secondLine=below(accent, 0.58), shadowOpacity=0.5)),
-        ("lower_box", "Podpis na pasku", "Imię i nazwisko\nrola albo miejsce", text(font, 0.054, y=0.80, weight=weight, animation="baselineReveal", box=dark, side="leading", secondLine=below(dark, 0.62, accent), lineSpacing=1.2)),
-        ("list", "Lista po kolei", "Pierwsza rzecz\nDruga rzecz\nTrzecia rzecz", text(font, 0.075, y=0.45, weight=weight, side="leading", lineDelay=0.8, lineSpacing=1.45, accent_color=accent)),
-        ("pointer", "Opis z linią", "Nazwa części", text(font, 0.052, y=0.34, weight=weight, accent_color=accent, leader={"x": -2.4, "y": 3.2})),
-        ("signed", "Cytat z autorem", "Zdanie, które warto zapamiętać\nautor, tytuł", text(QUOTES.get(name, "DM Serif Display"), 0.085, y=0.44, weight=600, wrapWidth=0.8, secondLine=below(accent, 0.42), lineSpacing=1.2)),
+        ("lower", "Podpis osoby", "Imię i nazwisko\nrola albo miejsce", text(font, 0.062, y=0.80, weight=weight, animation="baselineReveal", side="leading", secondLine=below(accent, 0.58), shadowOpacity=0.5, lineSpacing=1.0)),
+        ("lower_box", "Podpis na pasku", "Imię i nazwisko\nrola albo miejsce", text(font, 0.054, y=0.80, weight=weight, animation="baselineReveal", box=dark, side="leading", secondLine=below(dark, 0.62, accent), lineSpacing=1.0)),
+        ("list", "Lista po kolei", "Pierwsza rzecz\nDruga rzecz\nTrzecia rzecz", text(font, 0.075, y=0.45, weight=weight, side="leading", lineDelay=0.8, lineSpacing=1.1, listMark="number", accent_color=accent)),
+        ("pointer", "Opis z linią", "Nazwa części", text(font, 0.052, y=0.34, weight=weight, accent_color=accent, leader={"x": 0.36, "y": 0.62})),
+        ("signed", "Cytat z autorem", "Zdanie, które warto zapamiętać\nautor, tytuł", text(QUOTES.get(name, "DM Serif Display"), 0.085, y=0.44, weight=600, wrapWidth=0.8, secondLine=below(accent, 0.42), lineSpacing=1.0)),
     ]
 
 
@@ -471,6 +471,10 @@ def theme(name: str) -> dict:
     values = {n: {**v, "lutFileName": f"luts/{n}.cube", "lutMix": 1} for n, _, _, v in chosen["looks"]}
     chosen["styles"] = [{**style, "look": values[style["look"]]} for style in chosen["styles"]]
     chosen["effects"] = [MORE_EFFECTS[n] for n in chosen["effects"]]
+    drawings = chosen["graphics"]
+    accent = ADDED[name][3]
+    known = {"technologia": ("fine_arrow", "fine_arrow_left", "fine_ring")}.get(name, ())  # it has them under names of its own
+    chosen["graphics"] = lambda: [mark for mark in fine_marks(accent) if mark[0] not in known] + drawings()
     return {**chosen, "sounds": []}
 
 
@@ -495,7 +499,7 @@ def build(name: str, fonts: Path, known: dict) -> str:
                     "author": known[number]["username"], "source": f"https://freesound.org/s/{number}/"}
 
         graphics = chosen["graphics"]()
-        pack = {"id": name, "name": chosen["name"], "version": 2, "about": chosen["about"],
+        pack = {"id": name, "name": chosen["name"], "version": 3, "about": chosen["about"],
                 "looks": [{"id": n, "name": t, "look": {**v, "lutFileName": f"luts/{n}.cube", "lutMix": 1}} for n, t, _, v in chosen["looks"]],
                 "styles": chosen["styles"], "fonts": [{"file": f"fonts/{f}.ttf", "name": n, "category": c} for f, n, c in chosen["fonts"]],
                 "titles": [{"id": t[0], "name": t[1], "text": t[2], "style": moving(t), **({"rotation": t[4]} if len(t) > 4 and t[4] else {}), **({"loop": t[5]} if len(t) > 5 and t[5] else {"loop": LOOPS[t[0]]} if t[0] in LOOPS else {}), **({"countsUp": True} if len(t) > 6 else {})} for t in [*additions(name), *chosen["titles"]]],

@@ -7,15 +7,17 @@ struct ExportSheet: View {
     @State private var settings = ExportSettings.remembered
     @State private var chapterNote: String?
     @State private var chosen: Set<UUID> = []
+    /// Files that were there before; what is finished now comes first.
+    @State private var older: Set<UUID> = []
 
     var body: some View {
-        NavigationStack {
+        StudioSheet(title: L.Export.title, done: (L.Common.done, { dismiss() })) {
             StudioForm {
                 if let job = state.job {
                     Section(job.title) {
                         if let progress = job.progress { ProgressView(value: progress) } else { ProgressView() }
                         Text(job.title == L.Jobs.exporting ? L.Export.keepOpen : job.detail).font(.footnote).foregroundStyle(StudioTheme.secondary)
-                        Button(L.Common.cancel, role: .cancel) { state.cancelJob() }
+                        Button(L.Common.cancel, role: .cancel) { state.cancelJob() }.buttonStyle(.studio)
                     }
                 }
                 if let job = state.importJob {
@@ -25,16 +27,7 @@ struct ExportSheet: View {
                     }
                 }
                 if let message = state.message { Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(StudioTheme.danger); if message == L.Export.photosDenied { OpenSettingsButton() } } }
-                if !state.finished.isEmpty {
-                    Section(L.Export.ready) {
-                        ForEach(state.finished) { FinishedFileRow(file: $0) }
-                        let waiting = state.finished.filter { $0.isFilm && !$0.isSaved }
-                        if waiting.count > 1 {
-                            Button(L.Export.saveAll(waiting.count)) { state.storeAllInPhotos() }
-                            ShareLink(items: waiting.map(\.url)) { Label(L.Common.share + " (\(waiting.count))", systemImage: "square.and.arrow.up.on.square") }
-                        }
-                    }
-                }
+                files(state.finished.filter { !older.contains($0.id) }, L.Export.ready)
                 Section(L.Export.video) {
                     Picker(L.Export.codec, selection: $settings.codec) {
                         Text(L.Export.hevc).tag(ExportSettings.Codec.hevc)
@@ -56,18 +49,11 @@ struct ExportSheet: View {
                     } label: { Text(L.Export.start).frame(maxWidth: .infinity) }
                     .buttonStyle(.studioPrimary).disabled(state.isWorking)
                 }
+                files(state.finished.filter { older.contains($0.id) }, L.Export.earlier)
                 if state.projectList.count > 1 {
                     Section(L.Export.several) {
                         ForEach(state.projectList.prefix(12)) { film in
-                            Button { if chosen.remove(film.id) == nil { chosen.insert(film.id) } } label: {
-                                HStack {
-                                    Image(systemName: chosen.contains(film.id) ? "checkmark.square.fill" : "square").foregroundStyle(chosen.contains(film.id) ? StudioTheme.accent : StudioTheme.edge)
-                                    Text(film.name).foregroundStyle(StudioTheme.text)
-                                    Spacer()
-                                    Text(TimeFormat.ruler(film.duration)).font(StudioTheme.number(12)).foregroundStyle(StudioTheme.secondary)
-                                }
-                            }
-                            .accessibilityAddTraits(chosen.contains(film.id) ? .isSelected : [])
+                            ToggleRow(title: "\(film.name)  \(TimeFormat.ruler(film.duration))", isOn: Binding(get: { chosen.contains(film.id) }, set: { isOn in if isOn { chosen.insert(film.id) } else { chosen.remove(film.id) } }))
                         }
                         Button {
                             ExportSettings.remembered = settings
@@ -83,7 +69,7 @@ struct ExportSheet: View {
                     textRow(L.Export.fcpxml, "fcpxml")
                     Text(L.Export.fcpxmlHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
                     if state.document.titles.count > 1 {
-                        Button(L.Export.chapters) { UIPasteboard.general.string = state.document.chapters; chapterNote = state.document.chapterProblem ?? L.Export.chaptersCopied }
+                        Button(L.Export.chapters) { UIPasteboard.general.string = state.document.chapters; chapterNote = state.document.chapterProblem ?? L.Export.chaptersCopied }.buttonStyle(.studio)
                         Text(state.document.chapters).font(.footnote.monospacedDigit()).foregroundStyle(StudioTheme.secondary).lineLimit(8)
                         if let chapterNote { Text(chapterNote).font(.footnote).foregroundStyle(StudioTheme.secondary) }
                     }
@@ -92,19 +78,31 @@ struct ExportSheet: View {
                     Button(L.Export.passthrough) {
                         state.exportPassthrough()
                     }
+                    .buttonStyle(.studio)
                     .disabled(state.isWorking)
                 } footer: { Text(L.Export.passthroughHint) }
             }
-            .navigationTitle(L.Export.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L.Common.done) { dismiss() } } }
         }
         .onAppear {
             (state.message, chosen) = (nil, state.newReels)
+            older = Set(state.finished.map(\.id))
             // The first export keeps the size of the footage.
             if !ExportSettings.hasRemembered, let main = state.document.clips.first.flatMap({ state.document.media[$0.mediaID] }), max(main.width, main.height) >= 3000 { settings.is4K = true }
         }
         .onDisappear { state.message = nil }
+    }
+
+    @ViewBuilder private func files(_ files: [FinishedFile], _ title: String) -> some View {
+        if !files.isEmpty {
+            Section(title) {
+                ForEach(files) { FinishedFileRow(file: $0) }
+                let waiting = files.filter { $0.isFilm && !$0.isSaved }
+                if waiting.count > 1 {
+                    Button(L.Export.saveAll(waiting.count)) { state.storeAllInPhotos() }.buttonStyle(.studio)
+                    ShareLink(items: waiting.map(\.url)) { Label(L.Common.share + " (\(waiting.count))", systemImage: "square.and.arrow.up.on.square") }.buttonStyle(.studio)
+                }
+            }
+        }
     }
 
     /// The file is written when the button is pressed, then appears in the section above.
@@ -112,6 +110,7 @@ struct ExportSheet: View {
         Button(title) {
             state.exportText(type)
         }
+        .buttonStyle(.studio)
         .disabled(type != "fcpxml" && !state.document.hasWords)
     }
 }

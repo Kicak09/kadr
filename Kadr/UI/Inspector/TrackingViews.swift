@@ -7,7 +7,7 @@ struct StabilizationSection: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        InspectorSection(title: L.Tracking.stabilization) {
+        InspectorSection(title: L.Tracking.stabilization, startsClosed: true) {
             ToggleRow(title: L.Tracking.stabilize, isOn: Binding(get: { clip.stabilization.isOn }, set: { state.stabilize(clip.id, isOn: $0) }))
             if clip.stabilization.isActive {
                 ParameterSlider(title: L.Tracking.strength, value: $strength, range: 0...1, neutral: 0.5, format: ParameterSlider.percent)

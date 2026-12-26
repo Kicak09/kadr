@@ -16,7 +16,7 @@ struct CropSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        StudioSheet(title: L.Crop.title, cancel: (L.Common.cancel, { dismiss() }), done: (L.Common.done, { state.applyCrop(area); dismiss() })) {
             VStack(spacing: 12) {
                 GeometryReader { proxy in
                     if let picture {
@@ -32,6 +32,7 @@ struct CropSheet: View {
                     HStack(spacing: 6) {
                         chip(L.Crop.film(state.document.aspect.ratioName), .film)
                         chip(L.Crop.free, .free)
+                        Button(L.Crop.whole) { shape = .free; area = .full }.buttonStyle(.studio)
                         ForEach(AspectPreset.shapes) { chip($0.ratioName, .preset($0)) }
                     }
                     .padding(.horizontal, 20)
@@ -39,13 +40,6 @@ struct CropSheet: View {
                 Text(L.Crop.hint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).multilineTextAlignment(.center).padding(.horizontal, 20).padding(.bottom, 14)
             }
             .background(StudioTheme.panel)
-            .navigationTitle(L.Crop.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L.Common.cancel) { dismiss() } }
-                ToolbarItem(placement: .primaryAction) { Button(L.Crop.whole) { shape = .free; area = .full } }
-                ToolbarItem(placement: .confirmationAction) { Button(L.Common.done) { state.applyCrop(area); dismiss() } }
-            }
         }
         .interactiveDismissDisabled()
         .task {

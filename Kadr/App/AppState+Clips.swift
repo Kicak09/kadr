@@ -222,11 +222,27 @@ extension AppState {
             edit { document in
                 document.titles.update(id) { title in
                     let end = title.start + title.duration
+                    let from = title.start
                     if isStart { title.start = min(time, end - 0.3) }
+                    title.transform.shiftKeys(by: from - title.start)
                     title.duration = isStart ? end - title.start : max(0.3, time - title.start)
                 }
             }
-        case .audio, .captions, nil: break
+        case .audio(let id):
+            guard let clip = document.audioClips.first(where: { $0.id == id }) else { return }
+            guard time > clip.start + 0.05, time < min(edl.duration, clip.duration.map { clip.start + $0 } ?? .infinity) - 0.05 else { message = L.Timeline.trimOutside; return }
+            edit { document in
+                document.audioClips.update(id) { new in
+                    if isStart {
+                        // A looped bed goes on from the same place of the song only while it has not come round yet.
+                        new.sourceStart = clip.sourceStart + time - clip.start
+                        new.start = time
+                        new.duration = clip.duration.map { $0 - (time - clip.start) }
+                    } else { new.duration = time - clip.start }
+                    new.isAutomatic = false
+                }
+            }
+        case .captions, nil: break
         }
     }
 
@@ -258,6 +274,7 @@ extension AppState {
                     let shift = min(max(seconds, -clip.start, length == nil ? -.infinity : -clip.sourceStart / rate), clip.duration - 0.1)
                     clip.start += shift
                     clip.duration -= shift
+                    clip.transform.shiftKeys(by: -shift)
                     if length != nil { clip.sourceStart += shift * rate }
                 } else {
                     clip.duration = max(0.1, min(clip.duration + seconds, length.map { ($0 - clip.sourceStart) / rate } ?? .infinity))
@@ -276,7 +293,7 @@ extension AppState {
         edit { document in
             document.media[item.id] = item
             document.overlays.update(id) { clip in
-                (clip.mediaID, clip.sourceStart, clip.crop, clip.color) = (item.id, 0, nil, nil)
+                (clip.mediaID, clip.sourceStart, clip.crop, clip.color, clip.needsFilm) = (item.id, 0, nil, nil, nil)
                 if item.kind == .video { clip.duration = min(clip.duration, item.duration / max(clip.speed.rate, 0.1)) }
             }
         }

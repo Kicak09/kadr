@@ -17,7 +17,7 @@ extension AppState {
         save { pack in
             pack.titles.removeAll { $0.name == name }
             pack.titles.insert(AssetPack.Title(id: UUID().uuidString.lowercased(), name: name, text: title.text, style: title.style,
-                                               rotation: title.transform.base.rotation == 0 ? nil : title.transform.base.rotation, loop: title.loop, countsUp: title.countsUp), at: 0)
+                                               rotation: title.transform.base.rotation == 0 ? nil : title.transform.base.rotation, loop: title.loop, countsUp: title.countsUp, motionLength: title.motionLength), at: 0)
         }
     }
 

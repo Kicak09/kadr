@@ -7,11 +7,11 @@ enum TimelineLane: Int, CaseIterable, Identifiable {
 
     var baseHeight: CGFloat {
         switch self {
-        case .video: 56
-        case .overlays: 36
-        case .voice: 36
-        case .titles, .captions, .sfx, .narration: 23
-        case .music, .ambient: 27
+        case .video: 62
+        case .overlays: 42
+        case .voice: 38
+        case .titles, .captions, .sfx, .narration: 30
+        case .music, .ambient: 34
         }
     }
 
@@ -73,6 +73,10 @@ struct TimelineLayout {
     var headerWidth: CGFloat
     var pointsPerSecond: Double
     var currentTime: Double
+    /// Rows with something in them. An empty one would only take the height of the others.
+    var used = Set(TimelineLane.allCases)
+
+    private var lanes: [TimelineLane] { TimelineLane.allCases.filter(used.contains) }
 
     var playheadX: CGFloat { headerWidth + (size.width - headerWidth) / 2 }
     var visible: TimeSpan { TimeSpan(start: time(at: headerWidth), end: time(at: size.width)) }
@@ -81,14 +85,14 @@ struct TimelineLayout {
     func time(at x: CGFloat) -> Double { currentTime + Double(x - playheadX) / pointsPerSecond }
 
     private var heightScale: CGFloat {
-        let total = TimelineLane.allCases.reduce(0) { $0 + $1.baseHeight }
-        let free = size.height - Self.rulerHeight - Self.gap * CGFloat(TimelineLane.allCases.count + 1)
-        return min(max(free / total, 0.62), 1.35)
+        let total = lanes.reduce(0) { $0 + $1.baseHeight }
+        let free = size.height - Self.rulerHeight - Self.gap * CGFloat(lanes.count + 1)
+        return min(max(free / total, 0.5), 1.4)
     }
 
     func rows() -> [(lane: TimelineLane, y: CGFloat, height: CGFloat)] {
         var y = Self.rulerHeight + Self.gap
-        return TimelineLane.allCases.map { lane in
+        return lanes.map { lane in
             let height = lane.baseHeight * heightScale
             defer { y += height + Self.gap }
             return (lane, y, height)
@@ -96,7 +100,7 @@ struct TimelineLayout {
     }
 
     func row(_ lane: TimelineLane) -> (y: CGFloat, height: CGFloat) {
-        let row = rows()[lane.rawValue]
+        guard let row = rows().first(where: { $0.lane == lane }) else { return (0, 0) }
         return (row.y, row.height)
     }
 
@@ -107,6 +111,11 @@ struct TimelineLayout {
 }
 
 extension ProjectDocument {
+    /// The picture, its voice and the row for photos are always there, everything else once it is used.
+    func timelineLanes(_ bars: [TimelineBar], hasCaptions: Bool) -> Set<TimelineLane> {
+        Set(bars.map(\.lane)).union([.video, .overlays, .voice]).union(hasCaptions ? [.captions] : [])
+    }
+
     func timelineBars(edl: EditDecisionList, audioLength: (AudioClip) -> Double) -> [TimelineBar] {
         var bars: [TimelineBar] = clips.compactMap { clip in
             let pieces = edl.segments.filter { $0.clipID == clip.id }

@@ -38,7 +38,7 @@ final class PackTests: XCTestCase {
             let pack = try AssetPack.decode(XCTUnwrap(archive.contents(of: "pack.json")))
             XCTAssertEqual(pack.id, id)
             XCTAssertGreaterThanOrEqual(pack.titles.count, 11)
-            XCTAssertGreaterThanOrEqual(pack.graphics.count, 15)
+            XCTAssertGreaterThanOrEqual(pack.graphics.count, 23)
             let fonts = builtIn.union(pack.fonts.map(\.name))
             for style in pack.titles.map(\.style) + pack.styles.flatMap({ [$0.captionStyle, $0.titleStyle] }) {
                 XCTAssertTrue(fonts.contains(style.fontID) && fonts.contains(style.accentFontID), "\(id): \(style.fontID)")

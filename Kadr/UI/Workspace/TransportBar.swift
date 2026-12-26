@@ -12,14 +12,14 @@ struct TransportBar: View {
                 HStack(spacing: 0) {
                     EditTools(isWide: true)
                     Spacer(minLength: 0)
-                    ZoomTools()
+                    ZoomTools(isNamed: true)
                 }
                 .frame(height: 50)
                 StudioTheme.separator.frame(height: 1)
                 HStack(spacing: 0) {
                     Playback()
                     Spacer(minLength: 0)
-                    ViewTools()
+                    ViewTools(isNamed: true)
                 }
                 .frame(height: 50)
             } else {
@@ -27,8 +27,8 @@ struct TransportBar: View {
                     EditTools(isWide: isWide).frame(maxWidth: .infinity, alignment: .leading)
                     Playback()
                     HStack(spacing: 0) {
-                        ViewTools()
-                        if isWide { ZoomTools() }
+                        ViewTools(isNamed: isWide)
+                        if isWide { ZoomTools(isNamed: false) }
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
@@ -43,24 +43,26 @@ struct TransportBar: View {
 }
 
 private struct ViewTools: View {
+    let isNamed: Bool
     @Environment(AppState.self) private var state
 
     var body: some View {
-        Button { state.isPreviewLarge.toggle() } label: { Image(systemName: state.isPreviewLarge ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }
+        Button { state.isPreviewLarge.toggle() } label: { ToolIcon(symbol: state.isPreviewLarge ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", name: L.Tool.large, isWide: isNamed) }
             .buttonStyle(.tool(active: state.isPreviewLarge)).accessibilityLabel(L.Preview.large).help(L.Preview.large)
         BeforeAfterCompareView()
-        Button { state.showsSafeZones.toggle() } label: { Image(systemName: "rectangle.dashed") }
+        Button { state.showsSafeZones.toggle() } label: { ToolIcon(symbol: "rectangle.dashed", name: L.Tool.zones, isWide: isNamed) }
             .buttonStyle(.tool(active: state.showsSafeZones)).accessibilityLabel(L.Bar.safeZones)
     }
 }
 
 private struct ZoomTools: View {
+    let isNamed: Bool
     @Environment(AppState.self) private var state
 
     var body: some View {
-        Button { state.showWholeTimeline() } label: { Image(systemName: "arrow.left.and.right.square") }.buttonStyle(.tool).accessibilityLabel(L.Timeline.fitAll).help(L.Timeline.fitAll)
-        Button { state.zoomTimeline(0.7) } label: { Image(systemName: "minus.magnifyingglass") }.buttonStyle(.tool).accessibilityLabel(L.Timeline.zoomOut)
-        Button { state.zoomTimeline(1.4) } label: { Image(systemName: "plus.magnifyingglass") }.buttonStyle(.tool).accessibilityLabel(L.Timeline.zoomIn)
+        Button { state.showWholeTimeline() } label: { ToolIcon(symbol: "arrow.left.and.right.square", name: L.Tool.whole, isWide: isNamed) }.buttonStyle(.tool).accessibilityLabel(L.Timeline.fitAll).help(L.Timeline.fitAll)
+        Button { state.zoomTimeline(0.7) } label: { ToolIcon(symbol: "minus.magnifyingglass", name: L.Tool.less, isWide: isNamed) }.buttonStyle(.tool).accessibilityLabel(L.Timeline.zoomOut)
+        Button { state.zoomTimeline(1.4) } label: { ToolIcon(symbol: "plus.magnifyingglass", name: L.Tool.more, isWide: isNamed) }.buttonStyle(.tool).accessibilityLabel(L.Timeline.zoomIn)
     }
 }
 
@@ -103,7 +105,7 @@ private struct ToolIcon: View {
             Image(systemName: symbol).font(StudioTheme.ui(15)).frame(height: 18)
             if isWide { Text(name).font(StudioTheme.ui(11)).lineLimit(1).minimumScaleFactor(0.8) }
         }
-        .frame(width: isWide ? 48 : 34)
+        .frame(width: isWide ? 48 : 38)
     }
 }
 

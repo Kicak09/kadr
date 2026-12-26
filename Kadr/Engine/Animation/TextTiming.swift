@@ -48,9 +48,9 @@ struct TextTiming: Sendable {
         return min(entering, (cue.end - time) / exitLength * natural)
     }
 
-    /// Opacity of a text that only fades away
+    /// The entrance run backwards alone would stay visible almost to the end, so every text also fades from the first moment of its exit.
     func fade(at time: Double) -> Double {
-        isReversed ? 1 : CubicBezierCurve.easeInOut.value(at: (cue.end - time) / exitLength)
+        CubicBezierCurve.easeInOut.value(at: (cue.end - time) / exitLength)
     }
 
     var writesLineByLine: Bool { lineDelay > 0 }
@@ -60,6 +60,34 @@ struct TextTiming: Sendable {
 enum TextRules {
     /// "w", "i", "z" never stay alone at the end of a line.
     static func clings(_ word: String) -> Bool { word.count == 1 && "aiouwzAIOUWZ".contains(word) }
+
+    /// Breaks units into as few lines as fit, and those as even as possible.
+    /// - Parameter width: of the units in a range, spaces included
+    static func lines(count: Int, room: Double, width: (Range<Int>) -> Double) -> [Range<Int>] {
+        guard count > 0 else { return [] }
+        // Best way to place the first n units: lines, then unevenness
+        var best: [(lines: Int, cost: Double, from: Int)] = [(0, 0, 0)]
+        for end in 1...count {
+            var found: (lines: Int, cost: Double, from: Int)?
+            for start in stride(from: end - 1, through: 0, by: -1) {
+                let own = width(start..<end)
+                // A single unit wider than the room still gets its line.
+                guard own <= room * 1.0001 || start == end - 1 else { break }
+                let spare = max(0, room - own) / max(room, 1)
+                let way = (lines: best[start].lines + 1, cost: best[start].cost + spare * spare, from: start)
+                if let known = found, (known.lines, known.cost) <= (way.lines, way.cost) { continue }
+                found = way
+            }
+            best.append(found ?? (end, 0, end - 1))
+        }
+        var result: [Range<Int>] = []
+        var end = count
+        while end > 0 {
+            result.insert(best[end].from..<end, at: 0)
+            end = best[end].from
+        }
+        return result
+    }
 
     /// How far a caption moves so that it does not cover a title: above it, or below when there is no room.
     /// - Parameters: rectangles as parts of the picture, y down

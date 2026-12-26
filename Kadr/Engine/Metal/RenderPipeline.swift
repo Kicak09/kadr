@@ -251,15 +251,14 @@ final class RenderPipeline {
         default:
             break
         }
+        // Whip pan: the shots are blurred while they are joined, so the seam and the edges of the frame move like everything else.
+        // 180 degree shutter: the streak covers half of the distance travelled during one 1/30 s frame.
+        let blur = segment.transition.kind == .whipPan ? Float(min(curve.velocity(at: linear) / segment.transition.duration / 30 * 0.5, 0.35)) : 0
         let result = try makeTexture(outgoing.width, outgoing.height)
-        var uniforms = KadrTransitionUniforms(kind: segment.transition.kind.shaderIndex, progress: Float(progress), aspect: Float(aspect))
+        var uniforms = KadrTransitionUniforms(kind: segment.transition.kind.shaderIndex, progress: Float(progress), aspect: Float(aspect), blur: blur)
         encoder.setBytes(&uniforms, length: MemoryLayout<KadrTransitionUniforms>.stride, index: 0)
         dispatch(.transitionBlend, [a, b, result], size: result, encoder: encoder)
-        guard segment.transition.kind == .whipPan else { return result }
-        // Blurred after joining, so the seam between the shots moves like everything else.
-        // 180 degree shutter: the streak covers half of the distance travelled during one 1/30 s frame.
-        let perSecond = curve.velocity(at: linear) / segment.transition.duration
-        return try blurred(result, KadrBlurUniforms(direction: SIMD2<Float>(Float(min(perSecond / 30 * 0.5, 0.35)), 0), radial: 0, zoom: 1), encoder: encoder)
+        return result
     }
 
     private func blurred(_ texture: any MTLTexture, _ uniforms: KadrBlurUniforms, encoder: any MTLComputeCommandEncoder) throws -> any MTLTexture {
@@ -466,11 +465,16 @@ final class RenderPipeline {
             placement.y += captionRenderer.evasion(of: text.cue, style: text.style, titles: snapshot.titles, at: time, canvasWidth: image.width, canvasHeight: image.height, aspect: snapshot.aspect)
         }
         let cue = text.countsUp ? text.cue.counting(local / min(1.6, (text.cue.end - text.cue.start) * 0.6)) : text.cue
+        let pivot = text.style.pivot(in: snapshot.aspect)
+        let undone = placement.matrix(aspect: Double(image.width) / Double(image.height), pivot: pivot).inverse
+        // The end of the line stays on its object while the text moves.
+        let aim = text.style.leader.map { leader -> CGPoint in let point = undone.apply(leader.x, leader.y); return CGPoint(x: point.x, y: point.y) }
         // Enlarged text is drawn larger instead of being stretched. One size for the whole movement.
         let detail = min(max(text.transform.largestScale, 1), 2)
         let drawn = (width: Int((Double(image.width) * detail).rounded()), height: Int((Double(image.height) * detail).rounded()))
         guard let bitmap = captionRenderer.render(cue: cue, style: text.style, time: time, canvasWidth: drawn.width,
-                                                  canvasHeight: drawn.height, aspect: snapshot.aspect, motion: snapshot.motion.settings),
+                                                  canvasHeight: drawn.height, aspect: snapshot.aspect, motion: snapshot.motion.settings,
+                                                  enlargement: text.transform.largestScale, leaderPoint: aim),
               let texture = pool.texture(width: bitmap.width, height: bitmap.height, format: .bgra8Unorm, cpuWritable: true) else { return image }
         bitmap.data.withUnsafeBytes { bytes in
             guard let base = bytes.baseAddress else { return }
@@ -480,7 +484,7 @@ final class RenderPipeline {
         let result = try makeTexture(image.width, image.height)
         // Canvas pixel -> 0...1 -> before the movement -> pixel of the bitmap.
         let place = Affine2D.scale(1 / Double(image.width), 1 / Double(image.height))
-            .then(placement.matrix(aspect: Double(image.width) / Double(image.height), pivot: (0.5, text.style.verticalPosition)).inverse)
+            .then(undone)
             .then(.scale(Double(drawn.width), Double(drawn.height)))
             .then(.translation(-Double(bitmap.x), -Double(bitmap.y)))
         var uniforms = KadrTextUniforms(

@@ -20,13 +20,13 @@ struct MotionTabView: View {
                 Stepper(value: state.binding(\.motion.punchEvery), in: 1...6) { Text("\(L.Motion.every): \(motion.punchEvery)").font(.footnote) }
             }
         }
-        InspectorSection(title: L.Motion.spring) {
+        InspectorSection(title: L.Motion.spring, startsClosed: true) {
             MenuRow(title: L.Motion.spring, selection: state.binding(\.motion.spring), options: SpringPreset.allCases, label: \.title)
             SpringGraph(solver: motion.spring.solver).frame(height: 70)
         }
-        InspectorSection(title: L.Motion.curve, hint: L.Motion.curveHint) {
+        InspectorSection(title: L.Motion.curve, hint: L.Motion.curveHint, startsClosed: true) {
             BezierCurveEditor(curve: state.binding(\.motion.curve)).aspectRatio(1.4, contentMode: .fit)
-            Button(L.Common.reset) { state.edit { $0.motion.curve = .cinematic } }.buttonStyle(.studio).disabled(motion.curve == .cinematic)
+            Button { state.edit { $0.motion.curve = .cinematic } } label: { Text(L.Common.reset).frame(maxWidth: .infinity) }.buttonStyle(.studio).disabled(motion.curve == .cinematic)
         }
         InspectorSection(title: L.Motion.transitions) {
             MenuRow(title: L.Timeline.transition, selection: state.binding(\.motion.defaultTransition.kind), options: TransitionKind.allCases) { kind in
@@ -42,7 +42,7 @@ struct MotionTabView: View {
             Button { state.chooseObject(for: .reframe) } label: { Text(L.Tracking.reframe).frame(maxWidth: .infinity) }.buttonStyle(.studio)
                 .disabled(state.document.clips.isEmpty || state.job != nil)
             if let item = state.currentVideo, !item.reframePath.isEmpty {
-                Button(L.Common.reset) { state.edit { $0.media[item.id]?.reframePath = [] } }.buttonStyle(.studio)
+                Button { state.edit { $0.media[item.id]?.reframePath = [] } } label: { Text(L.Common.reset).frame(maxWidth: .infinity) }.buttonStyle(.studio)
             }
         }
     }

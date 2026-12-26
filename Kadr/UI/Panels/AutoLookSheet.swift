@@ -9,7 +9,7 @@ struct AutoLookSheet: View {
     @State private var before: (look: LookParameters, intensity: Double)?
 
     var body: some View {
-        NavigationStack {
+        StudioSheet(title: L.Bar.autoLook, cancel: (L.Common.cancel, { restore(); dismiss() })) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let proposal {
@@ -23,16 +23,6 @@ struct AutoLookSheet: View {
                 .padding(20)
             }
             .background(StudioTheme.panel)
-            .navigationTitle(L.Bar.autoLook)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L.Common.cancel) {
-                        restore()
-                        dismiss()
-                    }
-                }
-            }
         }
         // The film stays visible behind the sheet, so the result can be judged live.
         .presentationDetents([.medium, .large])
@@ -54,7 +44,7 @@ struct AutoLookSheet: View {
 
     @ViewBuilder
     private func result(_ proposal: AutoLookProposal) -> some View {
-        Text(proposal.report).font(.title3)
+        Text(proposal.report).font(StudioTheme.ui(16))
         let s = proposal.statistics
         Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
             GridRow { fact(L.Color.median, s.medianLuma); fact(L.Color.range, s.contrastRange) }
@@ -68,8 +58,8 @@ struct AutoLookSheet: View {
         }
         if let recipe = state.recipes.first(where: { $0.id == proposal.recipeID }) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("\(L.Color.bestRecipe): \(recipe.name)").font(.headline)
-                Text(recipe.summary).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                Text("\(L.Color.bestRecipe): \(recipe.name)").font(StudioTheme.ui(14, weight: .semibold))
+                Text(recipe.summary).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
                 Button(L.Color.acceptRecipe) {
                     state.applyRecipe(recipe)
                     preview(proposal)
@@ -88,7 +78,7 @@ struct AutoLookSheet: View {
             Text(title).foregroundStyle(StudioTheme.secondary)
             Text(ParameterSlider.percent(value)).monospacedDigit()
         }
-        .font(.footnote)
+        .font(StudioTheme.ui(12))
     }
 
     /// One undo step for the whole visit: every change uses the same key.

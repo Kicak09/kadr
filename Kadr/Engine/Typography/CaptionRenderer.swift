@@ -22,6 +22,8 @@ final class CaptionRenderer {
         var size: CGFloat
         var line: Int
         var isSecond: Bool
+        /// Number or dot before a point of a list
+        var isMark = false
         var x: CGFloat = 0
         /// Baseline, y up, relative to the block.
         var baseline: CGFloat = 0
@@ -42,7 +44,7 @@ final class CaptionRenderer {
     private let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
     func render(cue: CaptionCue, style: CaptionStyle, time: Double, canvasWidth: Int, canvasHeight: Int,
-                aspect: AspectPreset, motion: MotionSettings) -> CaptionBitmap? {
+                aspect: AspectPreset, motion: MotionSettings, enlargement: Double = 1, leaderPoint: CGPoint? = nil) -> CaptionBitmap? {
         guard !cue.words.isEmpty else { return nil }
         let cue = style.cased(cue)
         let canvas = CGSize(width: canvasWidth, height: canvasHeight)
@@ -56,15 +58,16 @@ final class CaptionRenderer {
         if style.animation == .trackingCollapse {
             tracking += fontSize * 0.32 * CGFloat(max(0, 1 - spring.value(at: timing.local(line: 0, at: time) * 0.8)))
         }
-        let layout = makeLayout(cue: cue, style: style, fontSize: fontSize, tracking: tracking, maximumWidth: maximumWidth, widest: canvas.width * 0.94)
+        let layout = makeLayout(cue: cue, style: style, fontSize: fontSize, tracking: tracking, maximumWidth: maximumWidth, widest: canvas.width * 0.94 / CGFloat(max(1, enlargement)))
         guard layout.width > 0 else { return nil }
 
         let top = Self.top(of: layout, style, canvas, aspect)
         let margin = (fontSize * 0.9).rounded(.up)
         // The point of a leader may lie far below or above the text.
-        let point = style.leader.map { layout.height + CGFloat($0.y) * fontSize } ?? 0
-        let upper = min(0, style.leader == nil ? 0 : point) - margin
-        let lower = max(layout.height, point) + margin
+        let point = style.leader.map { leader in leaderPoint ?? CGPoint(x: leader.x, y: leader.y) }
+        let depth = point.map { min(max($0.y, -0.2), 1.2) * canvas.height - top } ?? 0
+        let upper = min(0, depth) - margin
+        let lower = max(layout.height, depth) + margin
         let regionTop = max(0, Int((top + upper).rounded(.down)))
         let regionHeight = min(canvasHeight - regionTop, Int((lower - upper).rounded(.up) / 32 + 1) * 32)
         guard regionHeight > 0 else { return nil }
@@ -77,8 +80,9 @@ final class CaptionRenderer {
                                           bytesPerRow: bytesPerRow, space: space, bitmapInfo: info) else { return false }
             // Block origin: bottom left corner of the layout in the y-up bitmap.
             let originY = CGFloat(regionHeight) - (top - CGFloat(regionTop)) - layout.height
-            context.translateBy(x: Self.middle(of: layout, style, canvas, aspect), y: originY)
-            if let leader = style.leader { draw(leader, layout, style: style, local: timing.leader(at: time), alpha: timing.fade(at: time), fontSize: fontSize, in: context) }
+            let middle = Self.middle(of: layout, style, canvas, aspect)
+            context.translateBy(x: middle, y: originY)
+            if let point { draw(leaderTo: CGPoint(x: point.x * canvas.width - middle, y: layout.height + top - point.y * canvas.height), layout, style: style, local: timing.leader(at: time), alpha: timing.fade(at: time), fontSize: fontSize, in: context) }
             draw(layout, cue: cue, style: style, time: time, timing: timing, fontSize: fontSize, spring: spring, in: context)
             return true
         }
@@ -94,8 +98,12 @@ final class CaptionRenderer {
         let fontSize = CGFloat(style.size) * min(canvas.width, canvas.height)
         let layout = makeLayout(cue: cue, style: style, fontSize: fontSize, tracking: CGFloat(style.tracking) * fontSize, maximumWidth: Self.maximumWidth(style, canvas, aspect), widest: canvas.width * 0.94)
         guard layout.width > 0 else { return nil }
-        return CGRect(x: Self.middle(of: layout, style, canvas, aspect) - layout.width / 2, y: Self.top(of: layout, style, canvas, aspect), width: layout.width, height: layout.height)
+        let text = CGRect(x: Self.middle(of: layout, style, canvas, aspect) - layout.width / 2, y: Self.top(of: layout, style, canvas, aspect), width: layout.width, height: layout.height)
+        return style.hasLabel ? text.insetBy(dx: -fontSize * Self.labelPadding, dy: -fontSize * 0.04) : text
     }
+
+    /// Space between a label and its letters in em of the first line, the same for every line so that the labels end at one edge
+    private static let labelPadding: CGFloat = 0.2
 
     private static func maximumWidth(_ style: CaptionStyle, _ canvas: CGSize, _ aspect: AspectPreset) -> CGFloat {
         let insets = aspect.safeInsets
@@ -106,7 +114,7 @@ final class CaptionRenderer {
     /// Texts at an edge keep that edge, however long they are.
     private static func middle(of layout: Layout, _ style: CaptionStyle, _ canvas: CGSize, _ aspect: AspectPreset) -> CGFloat {
         let insets = aspect.safeInsets
-        let padding = style.boxColor == nil ? 0 : CGFloat(style.size) * min(canvas.width, canvas.height) * 0.24
+        let padding = style.hasLabel ? CGFloat(style.size) * min(canvas.width, canvas.height) * labelPadding : 0
         return switch style.side {
         case .leading: canvas.width * CGFloat(insets.leading) + padding + layout.width / 2
         case .trailing: canvas.width * CGFloat(1 - insets.trailing) - padding - layout.width / 2
@@ -184,27 +192,18 @@ final class CaptionRenderer {
                 units.append(index..<index + 1)
             }
         }
-        // Greedy wrap, then a narrower limit as long as the line count stays: gives balanced lines.
-        func breaks(_ limit: CGFloat) -> [Range<Int>] {
-            var lines: [Range<Int>] = []
-            for unit in units {
-                if let last = lines.last, words[last.lowerBound].line == words[unit.lowerBound].line, width(last.lowerBound..<unit.upperBound) <= limit {
-                    lines[lines.count - 1] = last.lowerBound..<unit.upperBound
-                } else {
-                    lines.append(unit)
-                }
-            }
-            return lines
-        }
-        var lines = breaks(maximumWidth)
-        if lines.count > 1 {
-            var low = maximumWidth * 0.4
-            var high = maximumWidth
-            for _ in 0..<8 {
-                let middle = (low + high) / 2
-                if breaks(middle).count == lines.count { high = middle } else { low = middle }
-            }
-            lines = breaks(high)
+        // Points of a list begin with a number or a dot, and their further lines stand below the text of the first one.
+        let marks = style.listMark.flatMap { mark in style.side == .leading && (words.last?.line ?? 0) > 0 ? mark : nil }
+        func hasMark(_ word: Word) -> Bool { marks != nil && !word.isSecond }
+        let indent = marks.map { mark in measure(mark == .number ? "\((words.last?.line ?? 0) + 1)." : "•", regular, natural) + fontSize * 0.36 } ?? 0
+        // As few lines as possible, and those as even as possible.
+        var lines: [Range<Int>] = []
+        for number in Set(words.map(\.line)).sorted() {
+            let own = units.filter { words[$0.lowerBound].line == number }
+            guard let first = own.first else { continue }
+            let room = maximumWidth - (hasMark(words[first.lowerBound]) ? indent : 0)
+            let widths = TextRules.lines(count: own.count, room: Double(room)) { Double(width(own[$0.lowerBound].lowerBound..<own[$0.upperBound - 1].upperBound)) }
+            lines += widths.map { own[$0.lowerBound].lowerBound..<own[$0.upperBound - 1].upperBound }
         }
 
         // The spread letters of an entrance stay in the picture.
@@ -222,7 +221,18 @@ final class CaptionRenderer {
         var depth: CGFloat = 0
         for (index, line) in lines.enumerated() {
             let ascent = CTFontGetAscent(regularFont(line))
-            depth += index == 0 ? ascent : (CTFontGetDescent(regularFont(lines[index - 1])) + ascent) * CGFloat(style.lineSpacing)
+            if index == 0 { depth = ascent } else {
+                let (above, below) = (words[lines[index - 1].lowerBound], words[line.lowerBound])
+                // Measured in letters, not in the metrics of the font: some display fonts carry a lot of air. Long tails still need some of it.
+                let letters = (above.size * 0.28 + below.size * 0.78) * CGFloat(style.lineSpacing)
+                let metrics = (CTFontGetDescent(regularFont(lines[index - 1])) + ascent) * 0.72 * CGFloat(style.lineSpacing)
+                var step = max(letters, metrics)
+                let isLabelled = (above.isSecond ? style.secondLine?.boxColor : style.boxColor) != nil && (below.isSecond ? style.secondLine?.boxColor : style.boxColor) != nil
+                if isLabelled { step = max(step, above.size * 0.27 + below.size * 0.91 + fontSize * 0.05) }
+                // Points of a list stand apart, the lines of one point stay together.
+                if style.lineDelay != nil, above.line != below.line, !below.isSecond { step += fontSize * 0.34 }
+                depth += step
+            }
             depths.append(depth)
         }
         let height = depth + (lines.last.map { CTFontGetDescent(regularFont($0)) } ?? 0)
@@ -230,11 +240,11 @@ final class CaptionRenderer {
         if extra != 0 {
             for index in words.indices where !words[index].isSecond { words[index].width = measure(words[index].word.text, words[index].font, spread) }
         }
-        let widths = lines.map { line in line.reduce(CGFloat(0)) { $0 + words[$1].width } + (words[line.lowerBound].isSecond ? secondSpace : animatedSpace) * CGFloat(line.count - 1) }
+        let widths = lines.map { line in line.reduce(CGFloat(0)) { $0 + words[$1].width } + (words[line.lowerBound].isSecond ? secondSpace : animatedSpace) * CGFloat(line.count - 1) + (hasMark(words[line.lowerBound]) ? indent : 0) }
         let blockWidth = widths.max() ?? 0
         for (lineIndex, line) in lines.enumerated() {
             var x = switch style.side {
-            case .leading: -blockWidth / 2
+            case .leading: -blockWidth / 2 + (hasMark(words[line.lowerBound]) ? indent : 0)
             case .trailing: blockWidth / 2 - widths[lineIndex]
             case nil: -widths[lineIndex] / 2
             }
@@ -245,6 +255,19 @@ final class CaptionRenderer {
                 // A running number keeps its last digit in place.
                 if words[index].word.room != nil { words[index].x += max(0, words[index].width - measure(words[index].word.text, words[index].font, words[index].isSecond ? 0 : spread)) }
             }
+        }
+        if let marks {
+            var marked: [Word] = []
+            for word in words {
+                if hasMark(word), word.line != marked.last?.line {
+                    let text = marks == .number ? "\(word.line + 1)." : "•"
+                    var mark = Word(word: word.word, font: regular, width: measure(text, regular, natural), isDecorated: false, size: fontSize, line: word.line, isSecond: false, isMark: true, x: -blockWidth / 2, baseline: word.baseline)
+                    mark.word.text = text
+                    marked.append(mark)
+                }
+                marked.append(word)
+            }
+            words = marked
         }
         return Layout(words: words, lineCount: lines.count, width: blockWidth, height: height, tracking: spread)
     }
@@ -301,7 +324,7 @@ final class CaptionRenderer {
             var alpha = exit
             var offset = CGPoint.zero
             var scale: CGFloat = 1
-            var color = word.isSecond ? style.secondLine?.textColor ?? style.textColor : style.textColor
+            var color = word.isMark ? style.accentColor : word.isSecond ? style.secondLine?.textColor ?? style.textColor : style.textColor
             let plain = color
             var clip: CGRect?
             var glow: Double = 0
@@ -385,24 +408,26 @@ final class CaptionRenderer {
         defer { context.restoreGState() }
         for (baseline, words) in Dictionary(grouping: layout.words, by: \.baseline).sorted(by: { $0.key > $1.key }) {
             guard let first = words.first, let color = first.isSecond ? style.secondLine?.boxColor : style.boxColor else { continue }
-            let (fontSize, shown) = (first.size, alpha(first.line))
+            let (padding, fontSize, shown) = (fontSize * Self.labelPadding, first.size, alpha(first.line))
             guard shown > 0.002 else { continue }
             context.setFillColor(cgColor(color, shown))
             let left = words.map(\.x).min() ?? 0
             let right = words.map { $0.x + $0.width }.max() ?? 0
-            let box = CGRect(x: left - fontSize * 0.24, y: baseline - fontSize * 0.27, width: right - left + fontSize * 0.48, height: fontSize * 1.18)
+            let box = CGRect(x: left - padding, y: baseline - fontSize * 0.27, width: right - left + padding * 2, height: fontSize * 1.18)
             context.addPath(CGPath(roundedRect: box, cornerWidth: fontSize * 0.07, cornerHeight: fontSize * 0.07, transform: nil))
             context.fillPath()
         }
     }
 
     /// First the point, then the line to the text, then the line below it.
-    private func draw(_ leader: CalloutLeader, _ layout: Layout, style: CaptionStyle, local: Double, alpha: Double, fontSize: CGFloat, in context: CGContext) {
+    /// - Parameter point: from the lower middle of the text, y up
+    private func draw(leaderTo point: CGPoint, _ layout: Layout, style: CaptionStyle, local: Double, alpha: Double, fontSize: CGFloat, in context: CGContext) {
         guard local > 0, alpha > 0.002 else { return }
         let ink = cgColor(style.accentColor, alpha)
-        let point = CGPoint(x: -layout.width / 2 + CGFloat(leader.x) * fontSize, y: -CGFloat(leader.y) * fontSize)
         let isLeft = point.x < 0
-        let near = CGPoint(x: isLeft ? -layout.width / 2 : layout.width / 2, y: -fontSize * 0.12)
+        // Below the text, or above it when the point lies higher.
+        let edge = point.y > layout.height / 2 ? layout.height + fontSize * 0.06 : -fontSize * 0.12
+        let near = CGPoint(x: isLeft ? -layout.width / 2 : layout.width / 2, y: edge)
         let far = CGPoint(x: -near.x, y: near.y)
         func between(_ a: CGPoint, _ b: CGPoint, _ share: Double) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * CGFloat(share), y: a.y + (b.y - a.y) * CGFloat(share)) }
         let dot = CubicBezierCurve.easeOut.value(at: local / 0.3)

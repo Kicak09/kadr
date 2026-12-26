@@ -24,17 +24,17 @@ struct ScanView: View {
                 TextField(L.Scan.notesHint, text: $notes, axis: .vertical).lineLimit(3...10)
             }
             Section(L.Scan.scan) {
-                Button { start() } label: { Label(task == nil ? L.Scan.start : L.Check.running, systemImage: "waveform.path.ecg") }.disabled(task != nil || state.job != nil)
-                Button { file = state.writeScan(results) } label: { Label(L.Scan.journalOnly, systemImage: "doc.text") }.disabled(task != nil)
+                Button { start() } label: { Label(task == nil ? L.Scan.start : L.Check.running, systemImage: "waveform.path.ecg") }.buttonStyle(.studio).disabled(task != nil || state.job != nil)
+                Button { file = state.writeScan(results) } label: { Label(L.Scan.journalOnly, systemImage: "doc.text") }.buttonStyle(.studio).disabled(task != nil)
                 Text(L.Check.hint).font(.footnote).foregroundStyle(StudioTheme.secondary)
             }
             if task == nil, let file {
                 Section(L.Scan.ready) {
-                    ShareLink(item: file) { Label(L.Scan.send, systemImage: "square.and.arrow.up") }
+                    ShareLink(item: file) { Label(L.Scan.send, systemImage: "square.and.arrow.up") }.buttonStyle(.studio)
                     Button {
                         UIPasteboard.general.string = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
                         isCopied = true
-                    } label: { Label(isCopied ? L.Scan.copied : L.Scan.copy, systemImage: "doc.on.doc") }
+                    } label: { Label(isCopied ? L.Scan.copied : L.Scan.copy, systemImage: "doc.on.doc") }.buttonStyle(.studio)
                     Text(L.Scan.sendHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
                 }
             }
@@ -44,8 +44,6 @@ struct ScanView: View {
                 }
             }
         }
-        .navigationTitle(L.Scan.title)
-        .navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(task != nil)
         .onAppear {
             finished = Guide.finished
@@ -96,8 +94,8 @@ struct ScanSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            ScanView().toolbar { ToolbarItem(placement: .confirmationAction) { Button(L.Common.done) { dismiss() } } }
+        StudioSheet(title: L.Scan.title, done: (L.Common.done, { dismiss() })) {
+            ScanView()
         }
     }
 }

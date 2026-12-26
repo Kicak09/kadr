@@ -11,7 +11,7 @@ struct TemplateTextsSheet: View {
     @State private var wantsBeat = false
 
     var body: some View {
-        NavigationStack {
+        StudioSheet(title: L.Project.new, cancel: (L.Templates.later, { dismiss() }), done: (L.Common.done, { apply() })) {
             StudioForm {
                 Section(L.Project.name) { TextField(L.Project.name, text: state.binding(\.name, key: "name")) }
                 shots
@@ -31,12 +31,6 @@ struct TemplateTextsSheet: View {
                     if !state.speechSources.isEmpty { ToggleRow(title: L.Templates.pauses, isOn: $wantsShortPauses) }
                     if state.document.clips.count > 1, state.document.audioClips.contains(where: { $0.lane == .music }) { ToggleRow(title: L.Templates.beat, isOn: $wantsBeat) }
                 }
-            }
-            .navigationTitle(L.Project.new)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L.Templates.later) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button(L.Common.done) { apply() } }
             }
         }
         .onDisappear { saveTexts() }
@@ -69,7 +63,7 @@ struct TemplateTextsSheet: View {
     }
 
     private var photos: [OverlayClip] {
-        state.document.overlays.filter { $0.isFromTemplate == true && $0.isInsert && state.document.media[$0.mediaID]?.kind == .image }.sorted { $0.start < $1.start }
+        state.document.overlays.filter { $0.isFromTemplate == true && $0.isInsert }.sorted { $0.start < $1.start }
     }
 
     private var titles: [TitleClip] { state.document.titles.filter { $0.isFromTemplate == true }.sorted { $0.start < $1.start } }
@@ -113,6 +107,7 @@ private struct TemplateShotRow: View {
         let item = state.document.media[clip.mediaID]
         let length = item?.duration ?? 0
         let isWhole = clip.sourceEnd - clip.sourceStart >= length - 0.05
+        VStack(alignment: .leading, spacing: 6) {
         HStack(spacing: 8) {
             MediaPicture(item: item, time: clip.sourceStart)
             VStack(alignment: .leading, spacing: 2) {
@@ -137,6 +132,11 @@ private struct TemplateShotRow: View {
             }
         }
         .buttonStyle(.tool)
+        // Which moment of the recording is taken
+        if !isWhole, length - (clip.sourceEnd - clip.sourceStart) > 0.2 {
+            ParameterSlider(title: L.Timeline.slip, value: Binding(get: { clip.sourceStart }, set: { state.slip(clip, to: $0) }), range: 0...(length - (clip.sourceEnd - clip.sourceStart))) { TimeFormat.short($0) }
+        }
+        }
     }
 
     private static func seconds(_ value: Double) -> String { String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",") }
@@ -150,6 +150,7 @@ private struct TemplatePhotoRow: View {
         HStack(spacing: 12) {
             MediaPicture(item: state.document.media[clip.mediaID], time: 0)
             Text(TimeFormat.short(clip.start)).font(StudioTheme.number(12)).foregroundStyle(StudioTheme.secondary)
+            if clip.needsFilm == true { Text(L.Templates.chooseFilm).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.accent) }
             Spacer()
             ReplaceInsertButton(clip: clip)
         }

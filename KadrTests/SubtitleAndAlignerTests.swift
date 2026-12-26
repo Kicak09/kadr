@@ -461,7 +461,10 @@ final class SubtitleAndAlignerTests: XCTestCase {
         XCTAssertEqual(voice.treatment(isRecorder: true).preset, .externalMic)
         XCTAssertEqual(voice.treatment(isRecorder: false).preset, .iphone)
         voice.mastering.noiseReduction = 0.9
-        XCTAssertEqual(voice.treatment(isRecorder: true).settings.noiseReduction, 0.9)
+        XCTAssertEqual(voice.treatment(isRecorder: false).settings.noiseReduction, 0.9)
+        XCTAssertEqual(voice.treatment(isRecorder: true).settings.noiseReduction, VoicePreset.externalMic.settings.noiseReduction, "The camera sound is cleaned, the recorder is left alone")
+        voice.recorderPreset = .reverberant
+        XCTAssertEqual(voice.treatment(isRecorder: true).settings, VoicePreset.reverberant.settings)
     }
 
     func testACastIsNotColour() throws {
@@ -493,7 +496,7 @@ final class SubtitleAndAlignerTests: XCTestCase {
         XCTAssertGreaterThan(timing.local(line: 1, at: 12.5), 0.3)
         XCTAssertLessThan(timing.local(line: 0, at: 14.9), 0.06)
         XCTAssertEqual(timing.local(line: 0, at: 15), 0, accuracy: 0.001)
-        XCTAssertEqual(timing.fade(at: 14.99), 1)
+        XCTAssertLessThan(timing.fade(at: 14.99), 0.2)
         // A caption fades and is never delayed.
         var caption = title.cue
         caption.isTitle = nil

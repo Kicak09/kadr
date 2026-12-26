@@ -12,6 +12,7 @@ enum L {
     }
 
     enum Errors {
+        static var otherKind: String { tr("errors.otherKind", "W miejsce filmu potrzebny jest film, a w miejsce zdjęcia zdjęcie.") }
         static var interruptedCaptions: String { tr("errors.interruptedCaptions", "Tworzenie napisów się przerwało, bo iPad zatrzymał Kadr w tle. Zostaw Kadr otwarty i naciśnij „Generuj napisy” jeszcze raz. Gotowe nagrania nie będą słuchane drugi raz.") }
         static func missingSound(_ name: String) -> String { tr("errors.missingSound", "Brakuje dźwięku „%@”. Usuń go z osi czasu albo dodaj jeszcze raz w zakładce Dźwięki.", name) }
         static func missingFile(_ name: String) -> String { tr("errors.missingFile", "Brakuje pliku „%@”. W zakładce Media dotknij go i wybierz „Wskaż plik ponownie”.", name) }
@@ -81,6 +82,9 @@ enum L {
     }
 
     enum Common {
+        static var closed: String { tr("common.closed", "Zwinięte") }
+        static var opened: String { tr("common.opened", "Rozwinięte") }
+        static var paste: String { tr("common.paste", "Wklej") }
         static var more: String { tr("common.more", "Więcej") }
         static var cancel: String { tr("common.cancel", "Anuluj") }
         static var done: String { tr("common.done", "Gotowe") }
@@ -187,14 +191,14 @@ enum L {
         static var reframe: String { tr("tracking.reframe", "Śledź wskazany obiekt") }
         static var draw: String { tr("tracking.draw", "Obrysuj obiekt palcem") }
         static var outside: String { tr("tracking.outside", "Ramka jest poza obrazem. Obrysuj coś, co widać w filmie.") }
-        static var notVisible: String { tr("tracking.notVisible", "Ustaw głowicę na momencie, w którym widać ten element.") }
+        static var notVisible: String { tr("tracking.notVisible", "Ustaw czerwoną linię na momencie, w którym widać ten element.") }
         static var lost: String { tr("tracking.lost", "Nie da się śledzić tego obiektu. Obrysuj wyraźniejszy fragment.") }
         static var done: String { tr("tracking.done", "Gotowe. Możesz to cofnąć.") }
         static func partly(_ seconds: Double) -> String { tr("tracking.partly", "Obiekt był widoczny przez %.1f s. Potem zostaje ostatnie położenie.", seconds) }
     }
 
     enum Cutout {
-        static var title: String { tr("cutout.title", "Tło") }
+        static var title: String { tr("cutout.title", "Tło za osobą") }
         static var screenColor: String { tr("cutout.screenColor", "Kolor ekranu") }
         static var detect: String { tr("cutout.detect", "Wykryj kolor z brzegu kadru") }
         static var notDetected: String { tr("cutout.notDetected", "Przy brzegu kadru nie widać zielonego ani niebieskiego tła. Wybierz kolor ręcznie.") }
@@ -209,7 +213,7 @@ enum L {
         static func mode(_ mode: Kadr.Cutout.Mode, isPicture: Bool) -> String {
             switch mode {
             case .none: tr("cutout.none", "Zostaw")
-            case .person: isPicture ? tr("cutout.object", "Wytnij obiekt") : tr("cutout.person", "Wytnij osobę")
+            case .person: isPicture ? tr("cutout.object", "Sam obiekt") : tr("cutout.person", "Sama osoba")
             case .screen: tr("cutout.screen", "Zielony ekran")
             }
         }
@@ -312,6 +316,11 @@ enum L {
     }
 
     enum Tool {
+        static var large: String { tr("tool.large", "Duży") }
+        static var zones: String { tr("tool.zones", "Ramka") }
+        static var whole: String { tr("tool.whole", "Całość") }
+        static var less: String { tr("tool.less", "Mniej") }
+        static var more: String { tr("tool.more", "Więcej") }
         static var film: String { tr("tool.film", "Film") }
         static var overlay: String { tr("tool.overlay", "Nakładka") }
         static var title: String { tr("tool.title", "Tytuł") }
@@ -323,6 +332,7 @@ enum L {
     }
 
     enum Transform {
+        static var byFinger: String { tr("transform.byFinger", "Przesuwaj palcem w podglądzie") }
         static var turn: String { tr("transform.turn", "Obróć o 90°") }
         static var mirror: String { tr("transform.mirror", "Odbij") }
         static var duplicate: String { tr("transform.duplicate", "Duplikuj") }
@@ -393,6 +403,8 @@ enum L {
     }
 
     enum Templates {
+        static var chooseFilm: String { tr("templates.chooseFilm", "Wybierz film") }
+        static var reopen: String { tr("templates.reopen", "Miejsca i teksty szablonu") }
         static var beat: String { tr("templates.beat", "Dopasuj cięcia do rytmu muzyki") }
         static var later: String { tr("templates.later", "Później") }
         static var earlier: String { tr("templates.earlier", "Przesuń ujęcie o jedno miejsce wcześniej") }
@@ -405,7 +417,6 @@ enum L {
         static func tooShort(_ has: String, _ wanted: String) -> String { tr("templates.tooShort", "Nagranie ma %@ s, a miejsce %@ s. Film będzie krótszy.", has, wanted) }
         static var repeated: String { tr("templates.repeated", "Dodatkowe ujęcie w tym samym miejscu") }
         static var photos: String { tr("templates.photos", "Zdjęcia z szablonu") }
-        static func leftOut(_ count: Int) -> String { tr("templates.leftOut", "Szablon zapisany w Paczki → Moje. Filmowe nakładki nie weszły do środka (%ld), bo należą do tego filmu. Dodasz nowe po jego użyciu.", count) }
         static var texts: String { tr("templates.texts", "Tytuły w filmie") }
         static var textsHint: String { tr("templates.textsHint", "Wpisz własne słowa. Puste pole usuwa tytuł.") }
         static var captions: String { tr("templates.captions", "Dodaj też napisy z tego, co mówisz") }
@@ -422,7 +433,24 @@ enum L {
     }
 
     enum Search {
-        static var prompt: String { tr("search.prompt", "Szukaj we wszystkim") }
+        static var functions: String { tr("search.functions", "Funkcje") }
+        static var speedWords: String { tr("search.speedWords", "tempo szybciej wolniej zwolnione slow motion przyspiesz") }
+        static var steadyWords: String { tr("search.steadyWords", "drgania trzęsie stabilizator wygładź") }
+        static var cutoutWords: String { tr("search.cutoutWords", "wytnij osobę green screen zielony ekran rozmycie tła") }
+        static var transitionWords: String { tr("search.transitionWords", "efekt między ujęciami przenikanie") }
+        static var cropWords: String { tr("search.cropWords", "przytnij wykadruj proporcje") }
+        static var captionWords: String { tr("search.captionWords", "podpisy tekst transkrypcja słowa") }
+        static var pauseWords: String { tr("search.pauseWords", "cisza przerwy usuń skróć") }
+        static var duckingWords: String { tr("search.duckingWords", "ciszej muzyka pod głosem ducking") }
+        static var voiceWords: String { tr("search.voiceWords", "głos szum odszumianie mastering głośność") }
+        static var narrationWords: String { tr("search.narrationWords", "nagraj komentarz mikrofon voice over") }
+        static var externalWords: String { tr("search.externalWords", "rejestrator mikrofon synchronizacja") }
+        static var beatWords: String { tr("search.beatWords", "bit tempo muzyki cięcie do rytmu") }
+        static var reframeWords: String { tr("search.reframeWords", "śledź osobę pion format") }
+        static var colorWords: String { tr("search.colorWords", "jasność kontrast nasycenie ekspozycja balans bieli") }
+        static var reelWords: String { tr("search.reelWords", "rolka shorts krótki film najlepsze momenty") }
+        static var exportWords: String { tr("search.exportWords", "zapisz wyślij gotowy film 4k") }
+        static var prompt: String { tr("search.prompt", "Szukaj: funkcje, dźwięki, paczki") }
         static var none: String { tr("search.none", "Nic nie pasuje. Spróbuj krótszego słowa, na przykład „strzałka” albo „spokój”.") }
         static var sounds: String { tr("search.sounds", "Dźwięki") }
     }
@@ -454,6 +482,7 @@ enum L {
     enum Browser {
         static var remove: String { tr("browser.remove", "Usuń z projektu") }
         static var missing: String { tr("browser.missing", "Brak pliku") }
+        static func relinkShorter(_ new: String, _ old: String) -> String { tr("browser.relinkShorter", "Ten film jest krótszy od poprzedniego (%@ zamiast %@). Ostatnie ujęcia mogą być puste.", new, old) }
         static var relink: String { tr("browser.relink", "Wskaż plik ponownie") }
         static func tab(_ tab: BrowserTab) -> String {
             switch tab {
@@ -470,6 +499,11 @@ enum L {
     }
 
     enum Timeline {
+        static var pencilHint: String { tr("timeline.pencilHint", "Apple Pencil przesuwa końce cztery razy dokładniej niż palec.") }
+        static var shotSection: String { tr("timeline.shotSection", "Montaż ujęcia") }
+        static var insertSection: String { tr("timeline.insertSection", "Nakładka") }
+        static var soundSection: String { tr("timeline.soundSection", "Głośność") }
+        static var sameRecording: String { tr("timeline.sameRecording", "Ta sama korekta dla całego nagrania") }
         static var soundKind: String { tr("timeline.soundKind", "Dźwięk nagrania") }
         static var soundVoice: String { tr("timeline.soundVoice", "Mowa") }
         static var soundPlace: String { tr("timeline.soundPlace", "Otoczenie") }
@@ -509,7 +543,7 @@ enum L {
         static var overlaysHint: String { tr("timeline.overlaysHint", "Obraz nad głównym filmem. Głos leci dalej.") }
         static var video: String { tr("timeline.video", "Film") }
         static var music: String { tr("timeline.music", "Muzyka") }
-        static var ambient: String { tr("timeline.ambient", "Tło") }
+        static var ambient: String { tr("timeline.ambient", "Ambient") }
         static var sfx: String { tr("timeline.sfx", "Efekty") }
         static var split: String { tr("timeline.split", "Podziel (S)") }
         static var cut: String { tr("timeline.cut", "Usuń (X)") }
@@ -559,6 +593,7 @@ enum L {
     }
 
     enum Transcript {
+        static var againNarration: String { tr("transcript.againNarration", "Lektor ma już napisy. Utworzyć je od nowa? Poprawki w słowach przepadną.") }
         static var sentenceActions: String { tr("transcript.sentenceActions", "Zdanie: wytnij, przykryj, przenieś") }
         static var chapterHere: String { tr("transcript.chapterHere", "Rozdział od tego zdania") }
         static var narrationHint: String { tr("transcript.narrationHint", "To słowa lektora. Dotknij słowa, żeby je poprawić. Samo nagranie przytniesz na osi czasu.") }
@@ -626,14 +661,14 @@ enum L {
         static var modelTurbo: String { tr("transcript.modelTurbo", "Szybszy (największy plik, ponad 1 GB)") }
         static var modelQuick: String { tr("transcript.modelQuick", "Mały (216 MB, więcej błędów)") }
         static var modelReady: String { tr("transcript.modelReady", "Pobrany, działa offline") }
-        static var modelNotReady: String { tr("transcript.modelNotReady", "Pobierze się przy pierwszej transkrypcji") }
+        static var modelNotReady: String { tr("transcript.modelNotReady", "Pobierze się przy pierwszych napisach") }
         static var modelDelete: String { tr("transcript.modelDelete", "Usuń model z iPada") }
         static var fillerList: String { tr("transcript.fillerList", "Wypełniacze (po przecinku)") }
     }
 
     enum Reel {
         static var needsVideo: String { tr("reel.needsVideo", "Dodaj film w miejscu z mówioną częścią (01, 02 lub 04).") }
-        static var title: String { tr("reel.title", "Szablon rolki") }
+        static var title: String { tr("reel.title", "Rolka z miejscami na nagrania") }
         static var build: String { tr("reel.build", "Zbuduj podgląd") }
         static var toTimeline: String { tr("reel.toTimeline", "Na oś czasu") }
         static var add: String { tr("reel.add", "Dodaj") }
@@ -712,6 +747,11 @@ enum L {
     }
 
     enum Captions {
+        static var arrangement: String { tr("captions.arrangement", "Układ") }
+        static var leaderHint: String { tr("captions.leaderHint", "Przeciągnij kółko w podglądzie na rzecz, którą opisujesz.") }
+        static var listMark: String { tr("captions.listMark", "Znak przed punktem") }
+        static var listDot: String { tr("captions.listDot", "Kropka") }
+        static var listNumber: String { tr("captions.listNumber", "Numer") }
         static var side: String { tr("captions.side", "Wyrównanie") }
         static var sideLeft: String { tr("captions.sideLeft", "Do lewej") }
         static var sideMiddle: String { tr("captions.sideMiddle", "Środek") }
@@ -720,8 +760,6 @@ enum L {
         static var smallerSecond: String { tr("captions.smallerSecond", "Dalsze wiersze mniejsze") }
         static var returnHint: String { tr("captions.returnHint", "Enter w tekście zaczyna nowy wiersz. Wiersze mogą pojawiać się po kolei.") }
         static var leader: String { tr("captions.leader", "Linia do punktu w obrazie") }
-        static var leaderX: String { tr("captions.leaderX", "Punkt w bok") }
-        static var leaderY: String { tr("captions.leaderY", "Punkt w dół") }
         static var phraseHidden: String { tr("captions.phraseHidden", "Ten napis już się nie pokaże. Głos zostaje. Wszystkie ukryte napisy przywrócisz w zakładce Napisy.") }
         static var showHidden: String { tr("captions.showHidden", "Przywróć ukryte napisy") }
         static var pop: String { tr("captions.pop", "Wyskakujące słowa") }
@@ -813,6 +851,8 @@ enum L {
     }
 
     enum Audio {
+        static var recorderPreset: String { tr("audio.recorderPreset", "Dźwięk z rejestratora") }
+        static var recorderNoise: String { tr("audio.recorderNoise", "Szum rejestratora") }
         static var nobodySpeaks: String { tr("audio.nobodySpeaks", "W tych nagraniach nikt nie mówi, więc nie ma pauz do skrócenia. Jeśli to pomyłka, ustaw przy ujęciu „Dźwięk nagrania: Mowa”.") }
         static var microphoneBusy: String { tr("audio.microphoneBusy", "Mikrofon jest teraz zajęty. Zakończ rozmowę albo zamknij inną aplikację, która nagrywa, i spróbuj ponownie.") }
         static var recordingInterrupted: String { tr("audio.recordingInterrupted", "Nagrywanie zostało przerwane przez połączenie albo inną aplikację. To, co już powiedziano, jest w filmie.") }
@@ -824,7 +864,7 @@ enum L {
         static func deleteQuestion(_ name: String) -> String { tr("audio.deleteQuestion", "Usunąć dźwięk „%@”? Zniknie też z filmów, w których jest. Tego nie można cofnąć.", name) }
         static var captionNarration: String { tr("audio.captionNarration", "Generuj napisy z tego nagrania") }
         static var narration: String { tr("audio.narration", "Lektor") }
-        static var narrationHint: String { tr("audio.narrationHint", "Mów do filmu: nagranie zaczyna się tam, gdzie stoi głowica. Film gra bez dźwięku, żeby mikrofon go nie słyszał.") }
+        static var narrationHint: String { tr("audio.narrationHint", "Mów do filmu: nagranie zaczyna się tam, gdzie stoi czerwona linia. Film gra bez dźwięku, żeby mikrofon go nie słyszał.") }
         static var record: String { tr("audio.record", "Nagraj lektora") }
         static var stopRecording: String { tr("audio.stopRecording", "Zakończ nagranie") }
         static var narrationFile: String { tr("audio.narrationFile", "Dodaj nagrany plik") }
@@ -896,6 +936,7 @@ enum L {
     }
 
     enum Export {
+        static var earlier: String { tr("export.earlier", "Wcześniejsze pliki") }
         static var fcpxmlHint: String { tr("export.fcpxmlHint", "Plik przenosi cięcia, nakładki i głośność. Ściszanie muzyki pod głosem, wygaszenia i przesunięty dźwięk trzeba tam ustawić jeszcze raz.") }
         static func fewChapters(_ count: Int) -> String { tr("export.fewChapters", "Skopiowane, ale YouTube potrzebuje co najmniej trzech rozdziałów, a jest: %ld. Rozdział robi się z tytułu.", count) }
         static func skippedChapters(_ count: Int) -> String { tr("export.skippedChapters", "Skopiowane. Pominięte tytuły: %ld, bo rozdział musi trwać co najmniej 10 sekund.", count) }
@@ -999,7 +1040,7 @@ enum L {
             case .cutWords: tr("guide.cutWords", "Wytnij słowa i pauzy")
             case .look: tr("guide.look", "Zmień wygląd obrazu")
             case .sound: tr("guide.sound", "Dodaj muzykę lub odgłosy tła")
-            case .cutout: tr("guide.cutout", "Wytnij osobę z tła")
+            case .cutout: tr("guide.cutout", "Zostaw samą osobę, bez tła")
             case .steady: tr("guide.steady", "Uspokój ruchome ujęcie")
             case .speed: tr("guide.speed", "Zmień tempo ujęcia")
             case .reels: tr("guide.reels", "Zrób rolki z długiego nagrania")
@@ -1016,7 +1057,7 @@ enum L {
             case .cutWords: tr("guide.cutWords.how", "W Tekście wybierz Wytnij i dotknij słów, potem użyj Wytnij pauzy.")
             case .look: tr("guide.look.how", "Zakładka Kolor, wybierz filtr z lewej strony i przytrzymaj Przed / Po.")
             case .sound: tr("guide.sound.how", "Zakładka Dźwięk, lista z lewej strony.")
-            case .cutout: tr("guide.cutout.how", "Dotknij ujęcia na osi czasu, z prawej wybierz Ruch, potem Wytnij osobę. Sprawdź włosy i dłonie.")
+            case .cutout: tr("guide.cutout.how", "Dotknij ujęcia na osi czasu, z prawej otwórz „Tło za osobą” i wybierz „Sama osoba”. Sprawdź włosy i dłonie.")
             case .steady: tr("guide.steady.how", "W tym samym miejscu włącz Uspokój obraz.")
             case .speed: tr("guide.speed.how", "Też w zakładce Ruch, przy zaznaczonym ujęciu.")
             case .reels: tr("guide.reels.how", "Gdy film ma napisy: zakładka Rolka, Znajdź najlepsze fragmenty.")
@@ -1075,7 +1116,7 @@ enum L {
 }
 
 enum KadrError: LocalizedError, Equatable {
-    case cannotReadFrames, noVideoTrack, noAudioTrack, emptyTimeline, metalUnavailable
+    case otherKind, cannotReadFrames, noVideoTrack, noAudioTrack, emptyTimeline, metalUnavailable
     case fontNotReadable, syncFailed, noSpeech, modelDownload, modelMissing
     case exportFailed(String)
     case interrupted, interruptedCaptions
@@ -1085,6 +1126,7 @@ enum KadrError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
+        case .otherKind: L.Errors.otherKind
         case .cannotReadFrames: L.Errors.noFrames
         case .noVideoTrack: L.Errors.noVideo
         case .noAudioTrack: L.Errors.noAudio

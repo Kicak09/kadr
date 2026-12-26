@@ -35,6 +35,7 @@ typedef struct {
     KadrUInt kind;              // index of TransitionKind
     float progress;             // 0...1, already eased
     float aspect;
+    float blur;                 // uv length of the streak of a whip pan
 } KadrTransitionUniforms;
 
 typedef struct {

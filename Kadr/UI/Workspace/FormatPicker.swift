@@ -42,7 +42,7 @@ struct FormatPicker: View {
             Text(shape.ratioName).font(StudioTheme.ui(13, weight: .medium)).foregroundStyle(StudioTheme.text)
             Text(L.Format.use(shape)).font(StudioTheme.ui(10)).foregroundStyle(StudioTheme.secondary).lineLimit(1)
         }
-        .frame(width: 72, height: 78)
+        .padding(.vertical, 6).frame(width: StudioTheme.scaled(72)).frame(minHeight: 78)
         .background(isActive ? StudioTheme.raised : StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
         .overlay(RoundedRectangle(cornerRadius: StudioTheme.radius).strokeBorder(isActive ? StudioTheme.accent : StudioTheme.hairline))
         .contentShape(Rectangle())

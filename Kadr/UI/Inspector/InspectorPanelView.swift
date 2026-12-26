@@ -66,7 +66,7 @@ private struct SelectionHeader: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 4)
-            Button(L.Common.done) { state.selection = nil }.buttonStyle(.studioPrimary)
+            Button(L.Common.done) { state.selection = nil }.buttonStyle(.studio)
         }
         .padding(.leading, 12).padding(.trailing, 8)
         .frame(height: 48)
@@ -80,13 +80,13 @@ private struct TrimButtons: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        if case .audio = state.selection { EmptyView() } else {
             HStack(spacing: 6) {
                 Button { state.trimToPlayhead(isStart: true) } label: { Label(L.Timeline.trimBefore, systemImage: "arrow.right.to.line").frame(maxWidth: .infinity) }
                 Button { state.trimToPlayhead(isStart: false) } label: { Label(L.Timeline.trimAfter, systemImage: "arrow.left.to.line").frame(maxWidth: .infinity) }
             }
-            .buttonStyle(.studio).padding(.horizontal, 12).padding(.vertical, 10)
-        }
+            .buttonStyle(.studio).padding(.horizontal, 12).padding(.top, 10)
+            Text(L.Timeline.pencilHint).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
     }
 }
 
@@ -115,7 +115,10 @@ private struct SelectionInspector: View {
         case .title(let id):
             if let title = state.document.titles.first(where: { $0.id == id }) { self.title(title) }
         case .audio(let id):
-            if let audio = state.document.audioClips.first(where: { $0.id == id }) { self.audio(audio) }
+            if let audio = state.document.audioClips.first(where: { $0.id == id }) {
+                self.audio(audio)
+                if audio.lane.isBed { DuckingSection() }
+            }
         case .captions, nil: EmptyView()
         }
     }
@@ -134,16 +137,16 @@ private struct SelectionInspector: View {
     }
 
     private func clip(_ clip: VideoClip, _ index: Int) -> some View {
-        InspectorSection(title: state.document.media[clip.mediaID]?.title ?? L.Timeline.video) {
+        InspectorSection(title: L.Timeline.shotSection) {
             HStack {
-                Button { state.moveClip(clip.id, by: -1) } label: { Label(L.Timeline.moveLeft, systemImage: "arrow.left") }.disabled(index == 0)
+                Button { state.moveClip(clip.id, by: -1) } label: { Label(L.Timeline.moveLeft, systemImage: "arrow.left").frame(maxWidth: .infinity) }.disabled(index == 0)
                 if state.document.clips.count > 3 {
                     Menu {
                         ForEach(state.document.clips.indices, id: \.self) { place in Button(L.Timeline.placeNumber(place + 1)) { state.moveClip(clip.id, to: place) }.disabled(place == index) }
                     } label: { Text("\(index + 1)/\(state.document.clips.count)").font(StudioTheme.number(12)) }
                         .menuStyle(.button).accessibilityLabel(L.Timeline.place)
                 }
-                Button { state.moveClip(clip.id, by: 1) } label: { Label(L.Timeline.moveRight, systemImage: "arrow.right") }.disabled(index == state.document.clips.count - 1)
+                Button { state.moveClip(clip.id, by: 1) } label: { Label(L.Timeline.moveRight, systemImage: "arrow.right").frame(maxWidth: .infinity) }.disabled(index == state.document.clips.count - 1)
             }
             .buttonStyle(.studio)
             if state.document.clips.count > 1 { Text(L.Timeline.dragHint).font(.caption).foregroundStyle(StudioTheme.secondary) }
@@ -164,14 +167,16 @@ private struct SelectionInspector: View {
     }
 
     @ViewBuilder private func overlay(_ overlay: OverlayClip) -> some View {
-        if state.document.media[overlay.mediaID]?.kind == .image { ElementColorSection(clip: overlay) }
+        let isImage = state.document.media[overlay.mediaID]?.kind == .image
+        // A drawing is coloured first, a photo hardly ever.
+        if isImage, !overlay.isInsert { ElementColorSection(clip: overlay) }
         if !overlay.layout.isSplit { ElementAnimationSection(clip: overlay) }
-        InspectorSection(title: state.document.media[overlay.mediaID]?.title ?? L.Timeline.overlays, hint: L.Timeline.overlaysHint) {
+        InspectorSection(title: L.Timeline.insertSection, hint: L.Timeline.overlaysHint) {
             Button { state.beginCrop() } label: { Label(L.Crop.title, systemImage: "crop").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             if overlay.isInsert { InsertSource(clip: overlay) }
             MenuRow(title: L.Timeline.layout, selection: bind(\.overlays, overlay, \.layout), options: OverlayLayout.allCases, label: L.Timeline.layoutName)
             if state.document.overlays.filter({ $0.isInsert }).count > 1, overlay.isInsert {
-                Button(L.Timeline.layoutForAll) { state.edit { $0.useLayout(of: overlay.id) } }.buttonStyle(.studio)
+                Button { state.edit { $0.useLayout(of: overlay.id) } } label: { Text(L.Timeline.layoutForAll).frame(maxWidth: .infinity) }.buttonStyle(.studio)
             }
             if overlay.layout != .fullscreen, !overlay.layout.isSplit {
                 ParameterSlider(title: L.Timeline.size, value: bind(\.overlays, overlay, \.frame.scale), range: 0.05...1, neutral: 0.82, format: ParameterSlider.percent)
@@ -189,44 +194,47 @@ private struct SelectionInspector: View {
                 if overlay.volume > 0 { SoundKindRow(mediaID: overlay.mediaID) }
             }
         }
+        if isImage, overlay.isInsert { ElementColorSection(clip: overlay) }
     }
 
-    private func title(_ title: TitleClip) -> some View {
-        InspectorSection(title: L.Timeline.addTitle) {
+    @ViewBuilder private func title(_ title: TitleClip) -> some View {
+        InspectorSection(title: L.Timeline.titleText) {
             TextField(L.Timeline.titleText, text: bind(\.titles, title, \.text), axis: .vertical)
                 .font(StudioTheme.ui(13)).padding(8).background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
-            ToggleRow(title: L.Timeline.titleBehind, isOn: Binding(
-                get: { title.style.animation == .behindSpeakerChapter },
-                set: { isBehind in state.edit { $0.titles.update(title.id) { $0.style.animation = isBehind ? .behindSpeakerChapter : .fadeLift } } }))
-            MenuRow(title: L.Animation.loop, selection: Binding(get: { title.loop ?? .none }, set: { loop in state.edit { $0.titles.update(title.id) { $0.loop = loop == .none ? nil : loop } }; state.playElement(from: title.start) }),
-                    options: ElementLoop.allCases, label: L.Animation.loopName)
-            ParameterSlider(title: L.Animation.length, value: Binding(get: { title.motionLength ?? 0.6 }, set: { length in state.edit("motion-\(title.id)") { $0.titles.update(title.id) { $0.motionLength = length } } }), range: 0.15...2, neutral: 0.6, format: ParameterSlider.seconds)
-            Button { state.playElement(from: title.start) } label: { Label(L.Animation.play, systemImage: "play").frame(maxWidth: .infinity) }.buttonStyle(.studio)
-            Text(L.Captions.side).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
-            Segments(selection: bind(\.titles, title, \.style.side), options: [.leading, nil, .trailing]) { $0 == .leading ? L.Captions.sideLeft : $0 == .trailing ? L.Captions.sideRight : L.Captions.sideMiddle }
-            if title.text.contains(where: \.isNewline) {
-                ParameterSlider(title: L.Captions.lineDelay, value: Binding(get: { title.style.lineDelay ?? 0 }, set: { delay in state.edit("lines-\(title.id)") { $0.titles.update(title.id) { $0.style.lineDelay = delay > 0.04 ? delay : nil } } }), range: 0...3, neutral: 0, format: ParameterSlider.seconds)
-                ToggleRow(title: L.Captions.smallerSecond, isOn: Binding(get: { title.style.secondLine != nil }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.style.secondLine = isOn ? SecondLineStyle(fontID: title.style.fontID, weight: min(title.style.weight, 500), textColor: title.style.textColor) : nil } } }))
-            } else {
-                Text(L.Captions.returnHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
-            }
-            ToggleRow(title: L.Captions.leader, isOn: Binding(get: { title.style.leader != nil }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.style.leader = isOn ? CalloutLeader() : nil } }; state.playElement(from: title.start) }))
-            if let leader = title.style.leader {
-                ParameterSlider(title: L.Captions.leaderX, value: Binding(get: { leader.x }, set: { x in state.edit("leader-x") { $0.titles.update(title.id) { $0.style.leader?.x = x } } }), range: -10...16, neutral: -2.2) { String(format: "%+.1f", $0) }
-                ParameterSlider(title: L.Captions.leaderY, value: Binding(get: { leader.y }, set: { y in state.edit("leader-y") { $0.titles.update(title.id) { $0.style.leader?.y = y } } }), range: -8...10, neutral: 2.4) { String(format: "%+.1f", $0) }
-            }
-            if title.text.contains(where: \.isNumber) {
-                ToggleRow(title: L.Animation.countsUp, isOn: Binding(get: { title.countsUp == true }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.countsUp = isOn ? true : nil } } }))
-            }
+            if !title.text.contains(where: \.isNewline) { Text(L.Captions.returnHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
+            ParameterSlider(title: L.Timeline.duration, value: bind(\.titles, title, \.duration), range: 0.5...12, format: ParameterSlider.seconds)
             ToggleRow(title: L.Timeline.isChapter, isOn: Binding(get: { title.isChapter == true }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.isChapter = isOn ? true : nil } } }))
             MatchFilmButton()
             SaveTemplateButton(suggestion: title.text) { state.saveTemplate(title, named: $0) }
-            ParameterSlider(title: L.Timeline.duration, value: bind(\.titles, title, \.duration), range: 0.5...12, format: ParameterSlider.seconds)
+        }
+        InspectorSection(title: L.Captions.arrangement) {
+            Segments(selection: bind(\.titles, title, \.style.side), options: [.leading, nil, .trailing]) { $0 == .leading ? L.Captions.sideLeft : $0 == .trailing ? L.Captions.sideRight : L.Captions.sideMiddle }
+            if title.text.contains(where: \.isNewline) {
+                ToggleRow(title: L.Captions.smallerSecond, isOn: Binding(get: { title.style.secondLine != nil }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.style.secondLine = isOn ? SecondLineStyle(fontID: title.style.fontID, weight: min(title.style.weight, 500), textColor: title.style.textColor) : nil } } }))
+                if title.style.side == .leading, title.style.secondLine == nil {
+                    MenuRow(title: L.Captions.listMark, selection: bind(\.titles, title, \.style.listMark), options: [nil, .dot, .number]) { $0 == .dot ? L.Captions.listDot : $0 == .number ? L.Captions.listNumber : L.Common.none }
+                }
+                ParameterSlider(title: L.Captions.lineDelay, value: Binding(get: { title.style.lineDelay ?? 0 }, set: { delay in state.edit("lines-\(title.id)") { $0.titles.update(title.id) { $0.style.lineDelay = delay > 0.04 ? delay : nil } } }), range: 0...3, neutral: 0, format: ParameterSlider.seconds)
+            }
+            ToggleRow(title: L.Timeline.titleBehind, isOn: Binding(
+                get: { title.style.animation == .behindSpeakerChapter },
+                set: { isBehind in state.edit { $0.titles.update(title.id) { $0.style.animation = isBehind ? .behindSpeakerChapter : .fadeLift } } }))
+            ToggleRow(title: L.Captions.leader, isOn: Binding(get: { title.style.leader != nil }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.style.leader = isOn ? CalloutLeader() : nil } }; state.playElement(from: title.start) }))
+            if title.style.leader != nil { Text(L.Captions.leaderHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
+        }
+        InspectorSection(title: L.Animation.title) {
+            MenuRow(title: L.Animation.loop, selection: Binding(get: { title.loop ?? .none }, set: { loop in state.edit { $0.titles.update(title.id) { $0.loop = loop == .none ? nil : loop } }; state.playElement(from: title.start) }),
+                    options: ElementLoop.allCases, label: L.Animation.loopName)
+            ParameterSlider(title: L.Animation.length, value: Binding(get: { title.motionLength ?? 0.6 }, set: { length in state.edit("motion-\(title.id)") { $0.titles.update(title.id) { $0.motionLength = length } } }), range: 0.15...2, neutral: 0.6, format: ParameterSlider.seconds)
+            if title.text.contains(where: \.isNumber) {
+                ToggleRow(title: L.Animation.countsUp, isOn: Binding(get: { title.countsUp == true }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.countsUp = isOn ? true : nil } } }))
+            }
+            Button { state.playElement(from: title.start) } label: { Label(L.Animation.play, systemImage: "play").frame(maxWidth: .infinity) }.buttonStyle(.studio)
         }
     }
 
     private func audio(_ audio: AudioClip) -> some View {
-        InspectorSection(title: audio.asset.title) {
+        InspectorSection(title: L.Timeline.soundSection) {
             ParameterSlider(title: L.Common.volume, value: manual(audio, \.volume), range: 0...1.5, neutral: 0.5, format: ParameterSlider.percent)
             ParameterSlider(title: L.Timeline.fadeIn, value: manual(audio, \.fadeIn), range: 0...6, neutral: 0, format: ParameterSlider.seconds)
             ParameterSlider(title: L.Timeline.fadeOut, value: manual(audio, \.fadeOut), range: 0...6, neutral: 0, format: ParameterSlider.seconds)

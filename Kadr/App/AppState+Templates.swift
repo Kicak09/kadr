@@ -35,6 +35,7 @@ extension AppState {
             film.frameRate = first.filmRate
             film.aspect = template.aspect ?? .matching(width: first.width, height: first.height)
             film.aspectIsAutomatic = nil
+            film.templateID = template.id
             film.apply(self.recipe(of: template, pack) ?? .igMinimal, catalog: self.audioLibrary.catalog)
             for shot in shots { film.media[shot.id] = shot }
             self.fill(&film, with: shots, template, pack, pictures, speech)
@@ -97,22 +98,42 @@ extension AppState {
         run(L.Jobs.importing) { _ in
             let pictures = try await self.pictures(for: template, of: pack)
             let recipe = self.recipe(of: template, pack)
-            self.edit("colors") { document in
+            self.edit { document in
                 if let recipe { document.editTimeline { $0.apply(recipe, catalog: self.audioLibrary.catalog) } }
                 if let aspect = template.aspect { document.aspect = aspect }
                 template.decorate(&document, pack: pack, media: pictures) { Self.hasSound($0) }
             }
             self.usedTemplate = nil
-            await self.protectTexts(key: "colors")
             if !template.titles.isEmpty { self.sheet = .templateTexts }
         }
+    }
+
+    /// The template of a film that is opened again. Its pictures are in the film already.
+    func findTemplate() {
+        guard let id = document.templateID, let pack = packs.first(where: { $0.templates.contains { $0.id == id } }), let template = pack.templates.first(where: { $0.id == id }) else { return }
+        var pictures: [String: MediaItem] = [:]
+        for (number, place) in template.graphics.enumerated() {
+            if let clip = document.overlays.first(where: { $0.templatePlace == number }), let item = document.media[clip.mediaID] { pictures[place.graphicID] = item }
+        }
+        usedTemplate = template
+        templateSource = (pack, pictures)
     }
 
     /// The whole recording in its place, or as long as the template wants it.
     func setWhole(_ isWhole: Bool, _ id: UUID) {
         guard let index = document.clips.firstIndex(where: { $0.id == id }), let item = document.media[document.clips[index].mediaID], let template = usedTemplate else { return }
         let span = template.range(of: item, at: index, count: document.clips.count, isWhole: isWhole, speech: templateSpeech[item.id]?.first?.start)
-        edit { $0.editTimeline { $0.clips.update(id) { $0.show(span) } } }
+        guard let source = templateSource else { edit { $0.editTimeline { $0.clips.update(id) { $0.show(span) } } }; return }
+        // The texts of the template find their places again; those of the user move with the film.
+        edit { document in
+            template.refill(&document, pack: source.pack, media: source.pictures, hasSound: Self.hasSound) { document in
+                document.titles.removeAll { $0.isFromTemplate == true }
+                document.overlays.removeAll { $0.isFromTemplate == true }
+                document.audioClips.removeAll { $0.isFromTemplate == true }
+                document.editTimeline { $0.clips.update(id) { $0.show(span) } }
+                template.decorate(&document, pack: source.pack, media: source.pictures, hasSound: Self.hasSound)
+            }
+        }
     }
 
     /// Keeps the build of the open film. The same name replaces.
@@ -140,7 +161,14 @@ extension AppState {
             pack.graphics.removeAll { $0.isHidden == true && !used.contains($0.id) }
 
             var known: [UUID: String] = [:]
-            // Pictures, and light effects; ordinary inserts belong to one film only.
+            // A film over the shots belongs to one film only. Its place is kept, with a plain picture that asks for another one.
+            let films = film.media.values.filter { item in item.kind == .video && film.overlays.contains { $0.mediaID == item.id && $0.blend != .screen } }
+            if !films.isEmpty {
+                let id = UUID().uuidString.lowercased()
+                try Self.placeholder().write(to: PackLibrary.effectURL("graphics/\(id).png", of: pack))
+                pack.graphics.append(AssetPack.Graphic(id: id, name: L.Templates.chooseFilm, file: "graphics/\(id).png", isHidden: true))
+                for item in films { known[item.id] = id }
+            }
             for item in film.media.values where film.overlays.contains(where: { $0.mediaID == item.id && (item.kind == .image || $0.blend == .screen) }) {
                 let source = AppFolders.media.appendingPathComponent(item.fileName)
                 let id = UUID().uuidString.lowercased()
@@ -151,8 +179,19 @@ extension AppState {
             }
             pack.templates.insert(FilmTemplate(from: film, name: name, about: L.Templates.own, speech: speech) { known[$0.mediaID] }, at: 0)
         }
-        let left = film.overlays.filter { film.media[$0.mediaID]?.kind == .video && $0.blend != .screen }.count
-        if left > 0 { message = L.Templates.leftOut(left) }
+    }
+
+    /// Stands on the timeline for a film that has to be chosen.
+    private static func placeholder() -> Data {
+        let size = CGSize(width: 640, height: 360)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+            UIColor(white: 0.24, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let symbol = UIImage(systemName: "film", withConfiguration: UIImage.SymbolConfiguration(pointSize: 120))?.withTintColor(UIColor(white: 0.7, alpha: 1), renderingMode: .alwaysOriginal)
+            if let symbol { symbol.draw(at: CGPoint(x: (size.width - symbol.size.width) / 2, y: (size.height - symbol.size.height) / 2)) }
+        }
     }
 
     /// "Relacja", "Relacja 2" …

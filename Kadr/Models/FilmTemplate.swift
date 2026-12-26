@@ -39,6 +39,10 @@ struct FilmTemplate: Codable, Sendable, Equatable, Identifiable {
         var offset: Double
         /// 0 = until the end of the film
         var duration: Double
+        /// Another place in the picture than the usual one, so that it does not cover the title
+        var x: Double?
+        var y: Double?
+        var scale: Double?
     }
 
     var id: String
@@ -118,7 +122,8 @@ extension FilmTemplate {
                 // Next week nobody remembers what stood where.
                 let isStatement = isSpoken(document.clips[groups[index]])
                 let title = document.titles.filter { place($0.start).scene == index }.min { $0.start < $1.start }?.text.split(whereSeparator: \.isNewline).joined(separator: " ")
-                let hint = title.map { $0.count > 28 ? $0.prefix(27) + "…" : $0 } ?? (isStatement ? L.Templates.speaking : L.Templates.detail)
+                // What to film first, then which text stood there.
+                let hint = (isStatement ? L.Templates.speaking : L.Templates.detail) + (title.map { ": " + ($0.count > 28 ? $0.prefix(27) + "…" : $0) } ?? "")
                 // The long main shot may have any length next time.
                 return Scene(hint: hint, duration: isStatement || lengths[index] > 20 && lengths[index] == lengths.max() ? 0 : lengths[index], length: lengths[index],
                       transition: index == 0 ? nil : shots[index].transition, clip: Self.prototype(shots[index]))
@@ -130,6 +135,9 @@ extension FilmTemplate {
             graphics: document.overlays.compactMap { clip in
                 guard let id = graphicID(clip) else { return nil }
                 let at = place(clip.start)
+                var clip = clip
+                // The film of this week is not the one of next week.
+                if clip.isInsert, document.media[clip.mediaID]?.kind == .video { (clip.needsFilm, clip.sourceStart, clip.crop, clip.color) = (true, 0, nil, nil) }
                 return GraphicPlace(graphicID: id, clip: clip, scene: at.scene, offset: at.offset, duration: clip.duration >= edl.duration - 0.2 ? 0 : clip.duration)
             },
             styleID: nil, recipe: document.makeRecipe(named: name),
@@ -251,7 +259,7 @@ extension FilmTemplate {
             var title: TitleClip
             if let own = place.title { title = own } else {
                 guard let ready = pack.titles.first(where: { $0.id == place.titleID }) else { continue }
-                title = TitleClip(text: ready.text, start: 0, style: ready.style, loop: ready.loop, countsUp: ready.countsUp)
+                title = TitleClip(text: ready.text, start: 0, style: ready.style, loop: ready.loop, countsUp: ready.countsUp, motionLength: ready.motionLength)
                 title.transform.base.rotation = ready.rotation ?? 0
             }
             (title.id, title.isFromTemplate, title.templatePlace) = (UUID(), true, number)
@@ -265,6 +273,10 @@ extension FilmTemplate {
             moved.append((place.scene, place.offset, time.start))
             var clip = place.clip ?? graphic.clip(of: item.id)
             if place.clip == nil { clip.isGraphic = true }
+            clip.fillsFilm = place.duration == 0 ? true : nil
+            if let x = place.x { clip.transform.base.x = x }
+            if let y = place.y { clip.transform.base.y = y }
+            if let scale = place.scale { clip.frame.scale = scale }
             (clip.id, clip.mediaID, clip.isFromTemplate, clip.templatePlace) = (UUID(), item.id, true, number)
             (clip.start, clip.duration) = (time.start, item.kind == .video ? min(time.duration, item.duration) : time.duration)
             document.media[item.id] = item

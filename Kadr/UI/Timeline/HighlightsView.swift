@@ -143,7 +143,10 @@ struct TakesSheet: View {
     @State private var skipped: Set<UUID> = []
 
     var body: some View {
-        NavigationStack {
+        StudioSheet(title: L.Takes.title, cancel: (L.Common.cancel, { dismiss() }), done: (L.Takes.apply, {
+            state.keepTakes(groups.filter { !skipped.contains($0.id) }, chosen: chosen)
+            dismiss()
+        }), isReady: groups.count != skipped.count) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(groups.isEmpty ? L.Takes.none : L.Takes.hint).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
@@ -152,18 +155,6 @@ struct TakesSheet: View {
                 .padding(20)
             }
             .background(StudioTheme.panel)
-            .navigationTitle(L.Takes.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(L.Common.cancel) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L.Takes.apply) {
-                        state.keepTakes(groups.filter { !skipped.contains($0.id) }, chosen: chosen)
-                        dismiss()
-                    }
-                    .disabled(groups.count == skipped.count)
-                }
-            }
         }
         .onAppear { groups = state.repeatedTakes() }
         .onDisappear { state.preview.pause() }

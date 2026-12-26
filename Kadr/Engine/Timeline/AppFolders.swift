@@ -8,6 +8,7 @@ enum AppFolders {
     static let userFonts = make(documents, "UserFonts")
     static let userAudio = make(documents, "UserAudio")
     static let versions = make(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], "Versions")
+    static let undo = make(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], "Undo")
     static let presets = make(documents, "Presets")
     static let luts = make(documents, "LUT")
     static let packs = make(documents, "Packs")

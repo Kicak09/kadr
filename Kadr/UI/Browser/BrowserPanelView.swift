@@ -6,13 +6,12 @@ import UniformTypeIdentifiers
 struct BrowserPanelView: View {
     @Environment(AppState.self) private var state
     @State private var gallery = LookGallery()
-    @State private var query = ""
 
     var body: some View {
         @Bindable var state = state
         VStack(spacing: 0) {
-            LibrarySearchField(query: $query)
-            if query.isEmpty {
+            LibrarySearchField(query: $state.panels.libraryQuery)
+            if state.panels.libraryQuery.isEmpty {
                 PanelTabs(selection: $state.browserTab, options: BrowserTab.allCases, label: L.Browser.tab)
                 switch state.browserTab {
                 case .looks: LookBrowser(gallery: gallery)
@@ -22,7 +21,7 @@ struct BrowserPanelView: View {
                 case .sounds: SoundBrowser()
                 }
             } else {
-                LibraryResults(query: query, gallery: gallery)
+                LibraryResults(query: state.panels.libraryQuery, gallery: gallery)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -236,18 +235,21 @@ private struct MediaBrowser: View {
         .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: [.movie, .image], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { state.importFiles(urls, to: .library) }
         }
-        .photosPicker(isPresented: $picksRelink, selection: $relinkPhoto, matching: .any(of: [.videos, .images]), preferredItemEncoding: .current)
+        .photosPicker(isPresented: $picksRelink, selection: $relinkPhoto, matching: relinksImage ? .images : .videos, preferredItemEncoding: .current)
         .onChange(of: relinkPhoto) { _, photo in
             if let photo, let id = isRelinking { state.relink(id, to: photo) }
             relinkPhoto = nil
         }
         // Two pickers on one view hide each other, so the second one sits on the background.
         .background {
-            Color.clear.fileImporter(isPresented: Binding(get: { relinked != nil }, set: { if !$0 { isRelinking = relinked; relinked = nil } }), allowedContentTypes: [.movie, .image]) { result in
+            Color.clear.fileImporter(isPresented: Binding(get: { relinked != nil }, set: { if !$0 { isRelinking = relinked; relinked = nil } }), allowedContentTypes: relinksImage ? [.image] : [.movie]) { result in
                 if let id = relinked ?? isRelinking, case .success(let url) = result { state.relink(id, to: url) }
             }
         }
     }
+
+    /// A film can only be replaced by a film.
+    private var relinksImage: Bool { (relinked ?? isRelinking).flatMap { state.document.media[$0] }?.kind == .image }
 
     private func card(_ item: MediaItem) -> some View {
         let isMissing = item.isMissing

@@ -14,10 +14,18 @@ kernel void transitionBlend(texture2d<float, access::sample> outgoing [[texture(
     float3 result;
 
     if (u.kind == whipPan) {
-        // Both frames travel together; the blur along the velocity comes from motionBlur after this pass.
-        float x = uv.x + p;
-        result = x < 1.0 ? outgoing.sample(linearSampler, float2(x, uv.y)).rgb
-                         : incoming.sample(linearSampler, float2(x - 1.0, uv.y)).rgb;
+        // Both frames travel together as one long picture, and the streak is taken from it: no seam, no mirrored edge.
+        const int taps = 32;
+        // A little noise hides the steps between the samples.
+        float jitter = fract(sin(dot(float2(gid), float2(12.9898, 78.233))) * 43758.5453) - 0.5;
+        float3 sum = float3(0.0);
+        for (int i = 0; i < taps; i++) {
+            float along = ((float(i) + 0.5 + jitter) / float(taps) - 0.5) * u.blur;
+            float x = clamp(uv.x + p + along, 0.0005, 1.9995);
+            sum += x < 1.0 ? outgoing.sample(linearSampler, float2(x, uv.y)).rgb
+                           : incoming.sample(linearSampler, float2(x - 1.0, uv.y)).rgb;
+        }
+        result = sum / float(taps);
     } else {
         float3 a = outgoing.sample(linearSampler, uv).rgb;
         float3 b = incoming.sample(linearSampler, uv).rgb;

@@ -71,6 +71,22 @@ enum FilmPalette {
         contrast(luminance(color), 0.005) > contrast(luminance(color), 0.93) ? RGBAColor(hex: 0x111111) : .white
     }
 
+    /// The same colour much darker, for the label below another one
+    static func deep(_ c: RGBAColor) -> RGBAColor {
+        var tone = lab(c)
+        (tone.a, tone.b) = (tone.a * 0.45, tone.b * 0.45)
+        tone.l = tone.l > 0.45 ? 0.24 : 0.9
+        return color(tone)
+    }
+
+    /// The same colour close to white (or to black for a dark one), for smaller letters
+    static func pale(_ c: RGBAColor) -> RGBAColor {
+        var tone = lab(c)
+        (tone.a, tone.b) = (tone.a * 0.4, tone.b * 0.4)
+        tone.l = tone.l > 0.5 ? max(tone.l, 0.93) : min(tone.l, 0.22)
+        return color(tone)
+    }
+
     static func luminance(_ c: RGBAColor) -> Double { 0.2126 * linear(c.red) + 0.7152 * linear(c.green) + 0.0722 * linear(c.blue) }
     static func contrast(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
 

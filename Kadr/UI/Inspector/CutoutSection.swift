@@ -9,7 +9,7 @@ struct CutoutSection: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        InspectorSection(title: L.Cutout.title) {
+        InspectorSection(title: L.Cutout.title, startsClosed: true) {
             Segments(selection: Binding(get: { cutout.mode }, set: { mode in
                 // Removing the background without a new one would only show black, and a blurred green screen stays green.
                 if mode != .none, let backdrop, backdrop.wrappedValue.style == .black { backdrop.wrappedValue.style = mode == .screen ? .color : .blur }

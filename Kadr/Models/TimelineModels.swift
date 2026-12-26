@@ -301,6 +301,10 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var isFromTemplate: Bool?
     /// Number of its place in that template
     var templatePlace: Int?
+    /// Reserves the place of a film that has to be chosen; not in the picture until then
+    var needsFilm: Bool?
+    /// Stands until the end of the film
+    var fillsFilm: Bool?
     /// Correction of this insert alone
     var color: ClipColor?
     var speed = ClipSpeed()

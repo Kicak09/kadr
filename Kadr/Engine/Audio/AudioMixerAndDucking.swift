@@ -63,9 +63,9 @@ final class AudioMixerAndDucking {
         guard length > 0.005 else { return }
         let curve = gain.multiplied(by: GainCurve(constant: 1), from: start, to: start + length)
         try add(source, sourceEnd: sourceEnd, map: map, start: start, length: length, curve: curve) { min($0, 1) }
-        // A mix cannot go above 100 %, so the rest comes from a second copy of the same sound.
-        if curve.points.contains(where: { $0.gain > 1.001 }) {
-            try add(source, sourceEnd: sourceEnd, map: map, start: start, length: length, curve: curve) { min(max($0 - 1, 0), 1) }
+        // A mix cannot go above 100 %, so the rest comes from more copies of the same sound.
+        for copy in 1...3 where curve.points.contains(where: { $0.gain > Double(copy) + 0.001 }) {
+            try add(source, sourceEnd: sourceEnd, map: map, start: start, length: length, curve: curve) { min(max($0 - Double(copy), 0), 1) }
         }
     }
 

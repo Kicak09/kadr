@@ -11,7 +11,7 @@ struct AudioTabView: View {
         voice
         narration
         external
-        ducking
+        DuckingSection()
         InspectorSection(title: L.Audio.library) {
             Button { state.showBrowser(.sounds) } label: { Text(L.Audio.libraryOpen).frame(maxWidth: .infinity) }.buttonStyle(.studio)
             ForEach(state.document.audioClips.filter { $0.lane.isBed }) { clip in
@@ -50,6 +50,19 @@ struct AudioTabView: View {
                 ParameterSlider(title: L.Audio.ratio, value: state.binding(\.voice.mastering.compressorRatio), range: 1...6) { String(format: "%.1f:1", $0) }
                 ParameterSlider(title: L.Audio.presence, value: state.binding(\.voice.mastering.presenceDB), range: -3...6, neutral: 0) { String(format: "%+.1f dB", $0) }
                 ParameterSlider(title: L.Audio.highPass, value: state.binding(\.voice.mastering.highPassHz), range: 20...160) { String(format: "%.0f Hz", $0) }
+                if state.document.media.values.contains(where: { $0.externalAudio != nil }) {
+                    // A microphone close to the mouth is another sound than that of the camera.
+                    MenuRow(title: L.Audio.recorderPreset, selection: Binding(get: { state.document.voice.treatment(isRecorder: true).preset }, set: { preset in
+                        state.edit { ($0.voice.recorderPreset, $0.voice.recorderMastering) = (preset, preset.settings) }
+                    }), options: VoicePreset.allCases, label: L.Audio.presetName)
+                    ParameterSlider(title: L.Audio.recorderNoise, value: Binding(get: { state.document.voice.treatment(isRecorder: true).settings.noiseReduction }, set: { value in
+                        state.edit("recorder-noise") { document in
+                            let now = document.voice.treatment(isRecorder: true)
+                            (document.voice.recorderPreset, document.voice.recorderMastering) = (now.preset, now.settings)
+                            document.voice.recorderMastering?.noiseReduction = value
+                        }
+                    }), range: 0...1, format: ParameterSlider.percent)
+                }
             }
             ParameterSlider(title: L.Common.volume, value: state.binding(\.voice.volume), range: 0...1.5, neutral: 1, format: ParameterSlider.percent)
         }
@@ -92,18 +105,6 @@ struct AudioTabView: View {
         }
     }
 
-    private var ducking: some View {
-        InspectorSection(title: L.Audio.ducking) {
-            ToggleRow(title: L.Audio.ducking, isOn: state.binding(\.ducking.isEnabled))
-            if state.document.ducking.isEnabled {
-                ParameterSlider(title: L.Audio.musicReduction, value: state.binding(\.ducking.musicReductionDB), range: -24...0, neutral: -12, format: ParameterSlider.decibels)
-                ParameterSlider(title: L.Audio.ambientReduction, value: state.binding(\.ducking.ambientReductionDB), range: -24...0, neutral: -8, format: ParameterSlider.decibels)
-                ParameterSlider(title: L.Audio.attack, value: state.binding(\.ducking.attackMs), range: 20...500, neutral: 120) { String(format: "%.0f ms", $0) }
-                ParameterSlider(title: L.Audio.release, value: state.binding(\.ducking.releaseMs), range: 100...2000, neutral: 650) { String(format: "%.0f ms", $0) }
-            }
-        }
-    }
-
     private var autoSFX: some View {
         InspectorSection(title: L.Audio.autoSFX, hint: L.Audio.autoSFXHint) {
             ToggleRow(title: L.Audio.autoSFX, isOn: state.binding(\.sfx.isEnabled))
@@ -121,6 +122,23 @@ struct AudioTabView: View {
         let sounds = state.audioLibrary.sounds.filter { $0.lane == .sfx }
         return MenuRow(title: title, selection: selection, options: [nil] + sounds.map { Optional($0.asset.id) }) { id in
             sounds.first { $0.asset.id == id }?.asset.title ?? L.Common.none
+        }
+    }
+}
+
+/// How far music and ambience go back under the voice
+struct DuckingSection: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        InspectorSection(title: L.Audio.ducking) {
+            ToggleRow(title: L.Audio.ducking, isOn: state.binding(\.ducking.isEnabled))
+            if state.document.ducking.isEnabled {
+                ParameterSlider(title: L.Audio.musicReduction, value: state.binding(\.ducking.musicReductionDB), range: -24...0, neutral: -12, format: ParameterSlider.decibels)
+                ParameterSlider(title: L.Audio.ambientReduction, value: state.binding(\.ducking.ambientReductionDB), range: -24...0, neutral: -8, format: ParameterSlider.decibels)
+                ParameterSlider(title: L.Audio.attack, value: state.binding(\.ducking.attackMs), range: 20...500, neutral: 120) { String(format: "%.0f ms", $0) }
+                ParameterSlider(title: L.Audio.release, value: state.binding(\.ducking.releaseMs), range: 100...2000, neutral: 650) { String(format: "%.0f ms", $0) }
+            }
         }
     }
 }

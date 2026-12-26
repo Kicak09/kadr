@@ -15,7 +15,7 @@ struct ShotSource: View {
             ParameterSlider(title: L.Timeline.slip, value: Binding(get: { state.document.clips.first { $0.id == clip.id }?.sourceStart ?? clip.sourceStart }, set: { state.slip(clip, to: $0) }),
                             range: 0...(whole - length)) { TimeFormat.short($0) }
             FrameSteps(title: L.Timeline.slip) { frames in state.slip(clip, to: min(max(0, clip.sourceStart + Double(frames) / Double(max(1, state.document.frameRate))), whole - length)) }
-            Text(L.Timeline.slipHint).font(.caption).foregroundStyle(StudioTheme.secondary)
+            Text(L.Timeline.slipHint).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary)
         }
         FrameSteps(title: L.Timeline.edgeStart) { state.stepEdge(of: clip.id, isStart: true, frames: $0) }
         FrameSteps(title: L.Timeline.edgeEnd) { state.stepEdge(of: clip.id, isStart: false, frames: $0) }
@@ -54,7 +54,7 @@ struct FrameSteps: View {
     }
 
     private func button(_ frames: Int, _ text: String) -> some View {
-        Button { step(frames) } label: { Text(text).font(StudioTheme.number(12)).frame(minWidth: 26) }
+        Button { step(frames) } label: { Text(text).font(StudioTheme.number(12)).frame(width: 30) }
             .buttonStyle(.studio).buttonRepeatBehavior(.enabled)
             .accessibilityLabel("\(title), \(abs(frames)) \(frames < 0 ? L.Timeline.frameEarlier : L.Timeline.frameLater)")
     }
@@ -88,7 +88,11 @@ struct ShotColorSection: View {
         ClipColorSection(id: clip.id, title: L.Timeline.shotColor, matchTitle: L.Timeline.matchPrevious,
                          color: { $0.clips.first { $0.id == clip.id }?.color }, set: { document, color in document.clips.update(clip.id) { $0.color = color } },
                          match: state.document.clips.count > 1 ? { state.matchColor(of: clip.id) } : nil,
-                         others: state.otherShots(than: clip.id), matchOther: { state.matchColor(of: clip.id, to: $0) })
+                         others: state.otherShots(than: clip.id), matchOther: { state.matchColor(of: clip.id, to: $0) },
+                         sameRecording: state.document.clips.contains { $0.id != clip.id && $0.mediaID == clip.mediaID } ? { state.edit { document in
+                             let color = document.clips.first { $0.id == clip.id }?.color
+                             for index in document.clips.indices where document.clips[index].mediaID == clip.mediaID { document.clips[index].color = color }
+                         } } : nil)
     }
 }
 
@@ -113,6 +117,7 @@ private struct ClipColorSection: View {
     var match: (() -> Void)?
     var others: [(id: UUID, name: String)] = []
     var matchOther: (UUID) -> Void = { _ in }
+    var sameRecording: (() -> Void)?
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -123,6 +128,9 @@ private struct ClipColorSection: View {
             if others.count > 1 {
                 Menu { ForEach(others, id: \.id) { other in Button(other.name) { matchOther(other.id) } } } label: { Text(L.Timeline.matchChosen).frame(maxWidth: .infinity) }
                     .menuStyle(.button).buttonStyle(.studio)
+            }
+            if let sameRecording, color(state.document) != nil {
+                Button { sameRecording() } label: { Label(L.Timeline.sameRecording, systemImage: "square.on.square").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             }
             ParameterSlider(title: L.Color.exposure, value: bind(\.exposure), range: -2...2, neutral: 0) { String(format: "%+.2f", $0) }
             ParameterSlider(title: L.Color.temperature, value: bind(\.temperature), range: -1...1, neutral: 0) { String(format: "%+.0f", $0 * 100) }

@@ -87,8 +87,9 @@ def strip(color, jagged=True, seed=4) -> str:
     return svg(800, 200, f'<rect x="20" y="25" width="760" height="150" rx="16" fill="{color}"/>')
 
 
-def number(value, fill, ink) -> str:
-    return svg(400, 400, f'<circle cx="200" cy="200" r="180" fill="{fill}"/><text x="200" y="292" font-family="PackHeavy" font-size="260" text-anchor="middle" fill="{ink}">{value}</text>')
+def number(value, color, plate="#14161B") -> str:
+    """A numeral in an open ring on a dark plate, readable on every picture"""
+    return svg(400, 400, f'<circle cx="200" cy="200" r="164" fill="{plate}" fill-opacity=".82"/><circle cx="200" cy="200" r="182" fill="none" stroke="{color}" stroke-width="11" stroke-linecap="round" stroke-dasharray="960 184" transform="rotate(-62 200 200)"/><text x="200" y="266" font-family="PackHeavy" font-size="186" text-anchor="middle" fill="{color}">{value}</text>')
 
 
 def sheet(kind, paper, ink) -> str:
@@ -258,7 +259,7 @@ THEMES = {
             ("double_underline", "Podwójne podkreślenie", underline("#E8362D", True)), ("check", "Dobrze", strokes("#35C46A", [(70, 270), (190, 400), (440, 90)], width=62)),
             ("cross", "Źle", strokes("#E8362D", [(90, 90), (250, 250), (415, 415)], [(415, 85), (250, 245), (85, 415)], width=62)), ("strip", "Pasek pod tekst", strip(YELLOW)),
             ("bubble", "Dymek", bubble(WHITE, BLACK)), ("corners", "Ramka na szczegół", corners(YELLOW)), ("sheet_grid", "Kartka w kratkę", sheet("grid", "#FBFAF5", "#5B7DB8")),
-            ("sheet_lines", "Kartka w linie", sheet("lines", "#FFFDF3", "#5B7DB8")), ("sticky", "Żółta karteczka", sheet("plain", "#FFE66B", BLACK))] + [(f"number_{i}", f"Numer {i}", number(i, YELLOW, BLACK)) for i in range(1, 6)],
+            ("sheet_lines", "Kartka w linie", sheet("lines", "#FFFDF3", "#5B7DB8")), ("sticky", "Żółta karteczka", sheet("plain", "#FFE66B", BLACK))] + [(f"number_{i}", f"Numer {i}", number(i, YELLOW)) for i in range(1, 6)],
         "effects": ["flash", "soft_light"],
     },
     "warsztat": {
@@ -291,7 +292,7 @@ THEMES = {
         "graphics": lambda: common_marks(ORANGE, YELLOW) + [
             ("hazard", "Taśma ostrzegawcza", hazard()), ("gear", "Zębatka", gear(ORANGE)), ("gear_light", "Zębatka jasna", gear("#E8E8E4")), ("ruler", "Wymiar", ruler(WHITE)), ("callout", "Wskaźnik części", callout(WHITE)),
             ("callout_orange", "Wskaźnik pomarańczowy", callout(ORANGE)), ("warning", "Ostrzeżenie", warning("#FFC20E", BLACK)), ("stamp", "Pieczątka", stamp_ring("#35C46A")), ("corners", "Celownik", corners(WHITE)),
-            ("plate", "Ciemna tabliczka", strip(STEEL, False)), ("plate_orange", "Pomarańczowa tabliczka", strip(ORANGE, False))] + [(f"number_{i}", f"Etap {i}", number(i, ORANGE, BLACK)) for i in range(1, 6)],
+            ("plate", "Ciemna tabliczka", strip(STEEL, False)), ("plate_orange", "Pomarańczowa tabliczka", strip(ORANGE, False))] + [(f"number_{i}", f"Etap {i}", number(i, ORANGE)) for i in range(1, 6)],
         "effects": ["sparks", "smoke", "flash"],
     },
     "swiatlo": {

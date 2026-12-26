@@ -34,7 +34,8 @@ struct MultiTrackTimelineView: View {
                 let cues = state.captionCues
                 let bars = state.document.timelineBars(edl: edl, audioLength: audioLength)
                 let layout = TimelineLayout(size: proxy.size, headerWidth: 96, pointsPerSecond: lift == nil ? pointsPerSecond : min(pointsPerSecond, Double(proxy.size.width - 156) / max(edl.duration, 0.1)),
-                                            currentTime: lift != nil ? edl.duration / 2 : drag.flatMap { $0.isTrimming ? $0.startTime : nil } ?? state.preview.currentTime)
+                                            currentTime: lift != nil ? edl.duration / 2 : drag.flatMap { $0.isTrimming ? $0.startTime : nil } ?? state.preview.currentTime,
+                                            used: state.document.timelineLanes(bars, hasCaptions: !cues.isEmpty))
                 ZStack(alignment: .topLeading) {
                     TimelineCanvas(document: state.document, edl: edl, bars: bars, cues: cues, layout: layout, selection: state.selection, cache: cache, revision: cache.revision)
                     TimelineGestureSurface(
@@ -146,7 +147,15 @@ struct MultiTrackTimelineView: View {
     }
 
     private func bars(at point: CGPoint, _ layout: TimelineLayout, _ bars: [TimelineBar]) -> [TimelineBar] {
-        bars.filter { layout.rect($0).insetBy(dx: -max(0, (30 - layout.rect($0).width) / 2), dy: -1).contains(point) }
+        func hits(_ height: CGFloat) -> [TimelineBar] {
+            bars.filter { bar in
+                let rect = layout.rect(bar)
+                return rect.insetBy(dx: -max(0, (30 - rect.width) / 2), dy: -max(1, (height - rect.height) / 2)).contains(point)
+            }
+        }
+        // First what lies under the finger, then what lies next to it.
+        let exact = hits(0)
+        return exact.isEmpty ? hits(38) : exact
     }
 
     private func tap(_ point: CGPoint, _ layout: TimelineLayout, _ bars: [TimelineBar]) {
@@ -346,8 +355,8 @@ private struct TimelineHeaders: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             StudioTheme.panel.frame(width: layout.headerWidth, height: layout.size.height)
-            ForEach(TimelineLane.allCases) { lane in
-                let row = layout.row(lane)
+            ForEach(layout.rows(), id: \.lane) { row in
+                let lane = row.lane
                 HStack(spacing: 6) {
                     Text(lane.code).font(StudioTheme.number(11)).foregroundStyle(StudioTheme.text)
                     Spacer(minLength: 0)
@@ -472,7 +481,9 @@ private struct TimelineCanvas: View {
         // The name of a film sits on a dark strip, so it stays readable on every picture.
         if isPicture { inner.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 14)), with: .color(.black.opacity(0.55))) }
         let name = inner.resolve(Text(bar.title).font(StudioTheme.ui(10.5, weight: .medium)).foregroundStyle(StudioTheme.text))
-        let place = CGPoint(x: max(rect.minX, layout.headerWidth) + 5, y: isPicture ? rect.minY + 7 : rect.midY)
+        // The handle of the chosen neighbour stands on the beginning of this one.
+        let isBehindHandle = bars.contains { $0.selection == selection && $0.lane == bar.lane && $0.id != bar.id && abs(layout.rect($0).maxX - rect.minX) < 8 }
+        let place = CGPoint(x: max(rect.minX, layout.headerWidth) + (isBehindHandle ? 13 : 5), y: isPicture ? rect.minY + 7 : rect.midY)
         if case .audio = bar.selection {
             // The wave does not run through the letters.
             let size = name.measure(in: CGSize(width: 1000, height: rect.height))

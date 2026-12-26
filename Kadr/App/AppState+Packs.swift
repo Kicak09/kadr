@@ -34,7 +34,7 @@ extension AppState {
     func installStarterPack() {
         // A newer Kadr brings a newer pack; one that was deleted stays deleted.
         let isFirst = !UserDefaults.standard.bool(forKey: "starterPack") && packs.allSatisfy { $0.id == PackLibrary.ownID }
-        guard isFirst || packs.contains(where: { $0.id == "nauka" && $0.version < 2 }) else { return }
+        guard isFirst || packs.contains(where: { $0.id == "nauka" && $0.version < 3 }) else { return }
         guard let file = Bundle.main.url(forResource: "nauka", withExtension: AssetPack.fileExtension) else { return }
         Task {
             guard (try? await Task.detached(priority: .utility, operation: { try PackLibrary.install(file) }).value) != nil else { return }
@@ -74,11 +74,11 @@ extension AppState {
         guard !document.clips.isEmpty else { message = L.Errors.emptyTimeline; return }
         var title = TitleClip(text: template.text, start: preview.currentTime, style: template.style)
         title.transform.base.rotation = template.rotation ?? 0
-        (title.loop, title.countsUp) = (template.loop, template.countsUp)
-        edit("colors") { $0.titles.append(title) }
+        (title.loop, title.countsUp, title.motionLength) = (template.loop, template.countsUp, template.motionLength)
+        edit { $0.titles.append(title) }
         selection = .title(title.id)
         showElement(startingAt: title.start, duration: title.duration)
-        Task { if matchesFilm { await match(.title(title.id)) } else { await protectTexts(key: "colors") } }
+        if matchesFilm { Task { await match(.title(title.id)) } }
     }
 
     func addGraphic(_ graphic: AssetPack.Graphic, of pack: AssetPack) {
@@ -94,6 +94,7 @@ extension AppState {
             item.title = title
             var clip = graphic.clip(of: item.id)
             clip.start = start
+            clip.fillsFilm = isWhole ? true : nil
             clip.duration = isWhole ? self.edl.duration : min(clip.duration, max(self.edl.duration - start, 1))
             let added = clip
             self.edit { document in

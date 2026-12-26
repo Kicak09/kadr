@@ -29,9 +29,10 @@ extension AppState {
         guard let position = edl.source(at: time), let item = document.media[position.mediaID],
               let picture = try? await FrameGrabber.picture(of: item, at: position.time, maximumSize: 240) else { return [] }
         let look = document.look.scaled(document.lookIntensity)
+        // The grabbed picture is already in ordinary colours, a log recording too.
         // In the shape of the film, so a place in the frame is a place in this picture.
         let height = Int((144 / document.aspect.ratio / 2).rounded()) * 2
-        let graded = await LookThumbnailer.shared.render(picture, look: look, width: 144, height: height, isLog: item.isLog == true) ?? picture
+        let graded = await LookThumbnailer.shared.render(picture, look: look, width: 144, height: height, isLog: false) ?? picture
         let size = CGSize(width: graded.value.width, height: graded.value.height)
         let part = CGRect(x: area.minX * size.width, y: area.minY * size.height, width: area.width * size.width, height: area.height * size.height).intersection(CGRect(origin: .zero, size: size)).integral
         if part.width >= 4, part.height >= 4, part.size != size, let cut = graded.value.cropping(to: part) {
@@ -66,9 +67,21 @@ extension AppState {
             if style.boxColor != nil {
                 style.boxColor = accent
                 style.textColor = FilmPalette.ink(on: accent)
+                // The second label is its darker neighbour, or stays a plain text in the same colour.
+                if style.secondLine?.boxColor != nil {
+                    let dark = FilmPalette.deep(accent)
+                    style.secondLine?.boxColor = dark
+                    style.secondLine?.textColor = FilmPalette.ink(on: dark)
+                } else if style.secondLine != nil { style.secondLine?.textColor = accent }
             } else {
                 style.textColor = accent
+                if style.secondLine?.boxColor != nil {
+                    style.secondLine?.boxColor = accent
+                    style.secondLine?.textColor = FilmPalette.ink(on: accent)
+                } else if style.secondLine != nil { style.secondLine?.textColor = FilmPalette.pale(accent) }
             }
+            // The line to a point and the numbers of a list
+            if style.leader != nil || style.listMark != nil { style.accentColor = accent }
         }
         edit("colors") { document in
             switch selection {
@@ -79,36 +92,73 @@ extension AppState {
             default: break
             }
         }
-        await protectTexts(key: "colors")
     }
 
-    /// Texts that would get lost on a bright or busy place get a shadow and a thin contour.
-    func protectTexts(key: String) async {
-        let film = document.id
-        var lost: Set<UUID> = []
+    /// Waits until the hand rests, then looks at the texts that changed.
+    func scheduleTextCheck() {
+        textCheck?.cancel()
+        textCheck = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { await self?.protectTexts() }
+        }
+    }
+
+    /// What was decided about contrast in a saved film stays as it is.
+    func rememberTexts() {
+        textCheck?.cancel()
+        protectedTexts = []
+        checkedTexts = document.textsChecked == true ? Dictionary(textPlaces.map { ($0.element, $0.state) }, uniquingKeysWith: { first, _ in first }) : [:]
+        if document.textsChecked != true, !document.titles.isEmpty || document.hasWords { scheduleTextCheck() }
+    }
+
+    /// Every text without a contour or a label, with everything that decides whether it can be read.
+    private var textPlaces: [(element: TimelineSelection, state: Int)] {
+        func state(_ parts: AnyHashable...) -> Int { parts.hashValue }
+        let film = "\(document.look)\(document.lookIntensity)\(document.aspect)"
+        let shots = document.clips.map { "\($0.mediaID)\(String(describing: $0.color))" }.joined()
+        var result: [(element: TimelineSelection, state: Int)] = []
         for title in document.titles where Self.isBare(title.style) && title.style.animation != .behindSpeakerChapter {
-            guard let box = textBox(title.cue, title.style) else { continue }
+            result.append((.title(title.id), state(film, shots, title.text, "\(title.style)", "\(title.transform.base)", title.start, title.duration)))
+        }
+        if document.hasWords, document.captionsVisible, Self.isBare(document.captionStyle) { result.append((.captions, state(film, shots, "\(document.captionStyle)", "\(String(describing: document.captionTransform))"))) }
+        return result
+    }
+
+    /// Texts that would get lost on a bright or busy place get a shadow and a thin contour, each of them once:
+    /// whoever takes the contour away again has decided.
+    func protectTexts() async {
+        let film = document.id
+        let open = textPlaces.filter { checkedTexts[$0.element] != $0.state && !protectedTexts.contains($0.element) }
+        guard !open.isEmpty else { return }
+        var lost: Set<TimelineSelection> = []
+        for place in open {
+            guard case .title(let id) = place.element, let title = document.titles.first(where: { $0.id == id }), let box = textBox(title.cue, title.style) else { continue }
             let shift = title.transform.base
-            for part in [0.2, 0.8] where !lost.contains(title.id) {
+            for part in [0.2, 0.8] where !lost.contains(place.element) {
                 let pixels = await filmPixels(at: title.start + title.duration * part, under: box.offsetBy(dx: CGFloat(shift.x), dy: CGFloat(shift.y)))
+                guard !Task.isCancelled else { return }
                 var colors = [title.style.textColor]
                 if let second = title.style.secondLine, second.boxColor == nil, title.text.contains(where: \.isNewline) { colors.append(second.textColor) }
-                if colors.contains(where: { FilmPalette.isLost($0, on: pixels) }) { lost.insert(title.id) }
+                if colors.contains(where: { FilmPalette.isLost($0, on: pixels) }) { lost.insert(place.element) }
             }
         }
-        var losesCaptions = false
-        if document.hasWords, Self.isBare(document.captionStyle) {
+        if open.contains(where: { $0.element == .captions }) {
             let cues = captionCues
-            for part in [0.1, 0.3, 0.5, 0.7, 0.9] where !losesCaptions && !cues.isEmpty {
+            for part in [0.1, 0.3, 0.5, 0.7, 0.9] where !lost.contains(.captions) && !cues.isEmpty {
                 let cue = cues[min(Int(Double(cues.count) * part), cues.count - 1)]
                 guard let box = textBox(cue, document.captionStyle) else { continue }
-                losesCaptions = FilmPalette.isLost(document.captionStyle.textColor, on: await filmPixels(at: (cue.start + cue.end) / 2, under: box))
+                let pixels = await filmPixels(at: (cue.start + cue.end) / 2, under: box)
+                guard !Task.isCancelled else { return }
+                if FilmPalette.isLost(document.captionStyle.textColor, on: pixels) { lost.insert(.captions) }
             }
         }
-        guard document.id == film, !lost.isEmpty || losesCaptions else { return }
-        edit(key) { document in
-            for index in document.titles.indices where lost.contains(document.titles[index].id) { Self.protect(&document.titles[index].style) }
-            if losesCaptions { Self.protect(&document.captionStyle) }
+        guard document.id == film, !Task.isCancelled else { return }
+        for place in open { checkedTexts[place.element] = place.state }
+        protectedTexts.formUnion(lost)
+        amend { document in
+            document.textsChecked = true
+            for index in document.titles.indices where lost.contains(.title(document.titles[index].id)) { Self.protect(&document.titles[index].style) }
+            if lost.contains(.captions) { Self.protect(&document.captionStyle) }
         }
     }
 

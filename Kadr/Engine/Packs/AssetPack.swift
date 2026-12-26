@@ -45,6 +45,7 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
         var rotation: Double?
         var loop: ElementLoop?
         var countsUp: Bool?
+        var motionLength: Double?
         /// Words that also find it
         var tags: [String]?
     }

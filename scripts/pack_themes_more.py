@@ -74,6 +74,22 @@ def focus_ring(color) -> str:
     return svg(800, 500, f'<g fill="none" stroke="{color}" stroke-linecap="round"><ellipse cx="400" cy="250" rx="330" ry="196" stroke-width="13" stroke-dasharray="1180 520" transform="rotate(-8 400 250)"/><ellipse cx="400" cy="250" rx="362" ry="226" stroke-width="5" opacity=".7" stroke-dasharray="420 1500" stroke-dashoffset="-300"/></g>')
 
 
+# MARK: One family of thin lines for every theme
+
+def fine_marks(main, second=WHITE) -> list:
+    """The same line as in the interface of a good channel: even, thin, round ends."""
+    def drawn(width, height, body, color=main, line=15) -> str:
+        return svg(width, height, f'<g fill="none" stroke="{color}" stroke-width="{line}" stroke-linecap="round" stroke-linejoin="round">{body}</g>')
+
+    ends = "".join(f'<circle cx="{x}" cy="{y}" r="17"/><circle cx="{x}" cy="{y}" r="5" fill="{main}"/>' for x, y in ((40, 250), (760, 60)))
+    return [("fine_arrow", "Cienka strzałka", line_arrow(second)), ("fine_arrow_left", "Cienka strzałka w lewo", line_arrow(second, flip=True)), ("fine_ring", "Cienkie zaznaczenie", focus_ring(main)),
+            ("fine_check", "Cienki znak: dobrze", drawn(400, 400, '<path d="M196 40A160 160 0 1 0 356 178" stroke-width="9" opacity=".8"/><path d="M124 196L188 262 330 96"/>', "#45C98A", 20)),
+            ("fine_cross", "Cienki znak: źle", drawn(400, 400, '<circle cx="200" cy="200" r="160" stroke-width="9" opacity=".8" stroke-dasharray="900 106" transform="rotate(-70 200 200)"/><path d="M142 142L258 258M258 142L142 258"/>', "#F0574B", 20)),
+            ("fine_link", "Linia łącząca", drawn(800, 310, f'{ends}<path d="M60 250H330Q400 250 400 180V130Q400 60 470 60H740" stroke-width="9"/>')),
+            ("fine_brace", "Klamra", drawn(200, 700, '<path d="M150 30Q90 30 90 100V280Q90 350 40 350Q90 350 90 420V600Q90 670 150 670"/>', second)),
+            ("fine_marker", "Zakreślacz", svg(800, 140, f'<rect x="20" y="24" width="760" height="92" rx="10" fill="{main}" fill-opacity=".42"/>'))]
+
+
 # MARK: Conversation
 
 def microphone(color) -> str:
@@ -233,7 +249,7 @@ MORE = {
         "effects": ["neon_grid", "light_sweep", "flash"],
         "templates": [
             {"id": "tool", "name": "Pokaz narzędzia", "about": "Efekt, instalacja, trzy kroki, podsumowanie.", "styleID": "demo", "scenes": [("Efekt końcowy", 5), ("Zapowiedź", 8), ("Krok 1", 0), ("Krok 2", 0), ("Krok 3", 0), ("Podsumowanie", 10)],
-             "titles": [("huge", "Zrób to w 5 minut", 0, 0.3, 4), ("guide", "Pełny poradnik", 1, 0.5, 4), ("command", "krok 1", 2, 0.3, 3), ("command", "krok 2", 3, 0.3, 3), ("command", "krok 3", 4, 0.3, 3), ("free", "Wypróbuj", 5, 1, 5)], "graphics": [("progress", 0, 0, 0), ("cursor", 1, 2, 4)]},
+             "titles": [("huge", "Zrób to w 5 minut", 0, 0.3, 4), ("guide", "Pełny poradnik", 1, 0.5, 4), ("command", "krok 1", 2, 0.3, 3), ("command", "krok 2", 3, 0.3, 3), ("command", "krok 3", 4, 0.3, 3), ("free", "Wypróbuj", 5, 1, 5)], "graphics": [("progress", 0, 0, 0), ("cursor", 1, 2, 4, 0.18, 0.12, 0.14)]},
             {"id": "compare", "name": "Porównanie dwóch rzeczy", "about": "Pytanie, dwie próby i wynik w procentach.", "styleID": "night_code", "scenes": [("Pytanie", 6), ("Pierwsza próba", 0), ("Druga próba", 0), ("Wynik", 8)],
              "titles": [("neon", "Co jest szybsze?", 0, 0.4, 4), ("shortcut", "Próba A", 1, 0.3, 3), ("shortcut", "Próba B", 2, 0.3, 3), ("result", "87%", 3, 0.8, 5)], "graphics": [("progress", 0, 0, 0)]}],
     },
@@ -293,7 +309,7 @@ MORE = {
         "effects": ["vhs", "smoke", "soft_light"],
         "templates": [
             {"id": "music_clip", "name": "Występ muzyczny", "about": "Plansza, wejście, utwór, podziękowanie.", "styleID": "jazz_club", "scenes": [("Miejsce", 5), ("Muzycy z bliska", 5), ("Utwór", 0), ("Ukłon", 6)],
-             "titles": [("cinema", "Kadr przedstawia", 0, 0.5, 4), ("band", "Nazwa zespołu", 1, 0.5, 4), ("song", "Tytuł utworu", 2, 1, 6), ("diner", "Dziękujemy", 3, 0.6, 5)], "graphics": [("vinyl", 0, 0.5, 4.5)]},
+             "titles": [("cinema", "Kadr przedstawia", 0, 0.5, 4), ("band", "Nazwa zespołu", 1, 0.5, 4), ("song", "Tytuł utworu", 2, 1, 6), ("diner", "Dziękujemy", 3, 0.6, 5)], "graphics": [("vinyl", 0, 0.5, 4.5, 0, 0.24, 0.3)]},
             {"id": "memory", "name": "Wspomnienie", "about": "Stare zdjęcia i filmy, rok na wielkiej planszy.", "styleID": "poster", "scenes": [("Miejsce dziś", 5), ("Stare ujęcie 1", 5), ("Stare ujęcie 2", 5), ("Stare ujęcie 3", 5), ("Zakończenie", 7)],
              "titles": [("poster", "Jak to było", 0, 0.4, 4), ("year", "1977", 1, 0.2, 4), ("diner", "Do zobaczenia", 4, 1, 5)], "graphics": [("film", 1, 0, 14)]}],
     },
@@ -319,13 +335,13 @@ MORE = {
         "graphics": lambda: [("arrow_red", "Czerwona strzałka", big_arrow(RECORD)), ("arrow_yellow", "Żółta strzałka", big_arrow(YELLOW, BLACK)), ("arrow", "Strzałka rysowana", arrow(RECORD)), ("arrow_left", "Strzałka rysowana w lewo", arrow(RECORD, flip=True)), ("ring", "Czerwone kółko", ring(RECORD)), ("circle", "Zakreślenie", scribble_circle(YELLOW)),
             ("versus", "VS", versus()), ("split", "Linia przed i po", split_line(WHITE)), ("split_yellow", "Linia przed i po, żółta", split_line(YELLOW)), ("burst_red", "Pieczęć czerwona", burst(RECORD)), ("burst_yellow", "Pieczęć żółta", burst(YELLOW)), ("spotlight", "Skupienie na środku", spotlight()),
             ("cross", "Źle", strokes(RECORD, [(90, 90), (250, 250), (415, 415)], [(415, 85), (250, 245), (85, 415)], width=62)), ("check", "Dobrze", strokes("#35C46A", [(70, 270), (190, 400), (440, 90)], width=62)), ("underline", "Podkreślenie", underline(RECORD, True)), ("strip", "Pasek pod tekst", strip(YELLOW)), ("progress", "Pasek postępu filmu", progress(None, RECORD))]
-            + [(f"number_{i}", f"Numer {i}", number(i, RECORD, WHITE)) for i in range(1, 4)],
+            + [(f"number_{i}", f"Numer {i}", number(i, RECORD)) for i in range(1, 4)],
         "effects": ["flash", "light_sweep", "smoke"],
         "templates": [
             {"id": "before_after", "name": "Przed i po", "about": "Stan na początku, praca w skrócie, efekt.", "styleID": "loud", "scenes": [("Efekt na zachętę", 3), ("Przed", 6), ("Praca 1", 5), ("Praca 2", 5), ("Praca 3", 5), ("Po", 8)],
              "titles": [("shout", "Zobacz to!", 0, 0.1, 2.6), ("before", "Przed", 1, 0.2, 5), ("speed", "W 24 godziny", 2, 0.3, 4), ("after", "Po", 5, 0.2, 7)], "graphics": [("progress", 0, 0, 0), ("arrow_red", 5, 1, 3)]},
             {"id": "three", "name": "Trzy powody", "about": "Zaczepka i trzy krótkie punkty z numerami.", "aspect": "reels", "styleID": "loud", "scenes": [("Zaczepka", 4), ("Powód 1", 8), ("Powód 2", 8), ("Powód 3", 8), ("Co dalej", 5)],
-             "titles": [("white_shout", "Trzy powody", 0, 0.1, 3.5), ("boring", "powód pierwszy", 1, 0.3, 4), ("boring", "powód drugi", 2, 0.3, 4), ("boring", "powód trzeci", 3, 0.3, 4), ("shout", "Spróbuj!", 4, 0.3, 4)], "graphics": [("number_1", 1, 0.2, 3), ("number_2", 2, 0.2, 3), ("number_3", 3, 0.2, 3), ("progress", 0, 0, 0)]}],
+             "titles": [("white_shout", "Trzy powody", 0, 0.1, 3.5), ("boring", "powód pierwszy", 1, 0.3, 4), ("boring", "powód drugi", 2, 0.3, 4), ("boring", "powód trzeci", 3, 0.3, 4), ("shout", "Spróbuj!", 4, 0.3, 4)], "graphics": [("number_1", 1, 0.2, 3, -0.4, -0.32, 0.12), ("number_2", 2, 0.2, 3, -0.4, -0.32, 0.12), ("number_3", 3, 0.2, 3, -0.4, -0.32, 0.12), ("progress", 0, 0, 0)]}],
     },
     "podroze": {
         "name": "Podróże i przyroda", "about": "Trasa rysowana na mapie, pinezki, kompas, stemple i kolory lasu, gór i wody.",
@@ -348,12 +364,12 @@ MORE = {
             ("tag", "Etykieta", "Obozowisko", text("Oswald", 0.052, y=0.70, weight=500, box=FOREST)), ("postcard", "Pocztówka", "Pozdrowienia z drogi", text("Pacifico", 0.12, y=0.36), -4),
             ("careful", "Cytat z drogi", "„Tylko ostrożnie.”", text("Kalam Bold", 0.085, y=0.26, outline=0.02)), ("time", "Godzina", "5:40", text("League Spartan", 0.12, SAND, y=0.20, weight=600))],
         "graphics": lambda: [("route", "Trasa", route(WHITE)), ("route_red", "Trasa czerwona", route(RECORD)), ("route_straight", "Trasa prosta", route(WHITE, ((40, 220), (340, 180), (660, 240), (960, 200)))), ("pin", "Pinezka", pin(RECORD)), ("pin_green", "Pinezka zielona", pin(FOREST)), ("compass", "Kompas", compass(WHITE, RECORD)), ("mountains", "Góry", mountains(FOREST, WHITE)), ("mountains_white", "Góry białe", mountains(WHITE, "#B9C7D4")),
-            ("tree", "Świerk", tree(FOREST)), ("sun", "Słońce", sun("#FFC24B")), ("stamp_road", "Stempel: w drodze", stamp(RUST, "W DRODZE")), ("stamp_done", "Stempel: zdobyte", stamp(FOREST, "ZDOBYTE")), ("photo", "Ramka zdjęcia", photo_frame()), ("tape", "Taśma klejąca", tape("#EADFB8")), ("map", "Kartka mapy", sheet("grid", SAND, FOREST)), ("arrow", "Strzałka", arrow(WHITE)), ("callout", "Wskaźnik", callout(WHITE)),
+            ("tree", "Świerk", tree(FOREST)), ("sun", "Słońce", sun("#FFC24B")), ("stamp_road", "Stempel: w drodze", stamp(RUST, "W DRODZE")), ("stamp_done", "Stempel: zdobyte", stamp("#F3EEDF", "ZDOBYTE")), ("photo", "Ramka zdjęcia", photo_frame()), ("tape", "Taśma klejąca", tape("#EADFB8")), ("map", "Kartka mapy", sheet("grid", SAND, FOREST)), ("arrow", "Strzałka", arrow(WHITE)), ("callout", "Wskaźnik", callout(WHITE)),
             ("progress", "Pasek postępu filmu", progress(None, SAND))],
         "effects": ["rain", "god_rays", "snow_soft"],
         "templates": [
             {"id": "one_day", "name": "Jeden dzień w drodze", "about": "Poranek, trasa, trzy miejsca i wieczór.", "styleID": "trip", "scenes": [("Poranek", 5), ("Droga", 7), ("Miejsce 1", 6), ("Miejsce 2", 6), ("Miejsce 3", 6), ("Wieczór", 7)],
-             "titles": [("day", "Dzień 1", 0, 0.4, 4), ("distance", "24 km", 1, 1, 4), ("tag", "Miejsce 1", 2, 0.4, 4), ("tag", "Miejsce 2", 3, 0.4, 4), ("tag", "Miejsce 3", 4, 0.4, 4), ("postcard", "Do jutra", 5, 1, 5)], "graphics": [("route", 1, 0.5, 6)]},
+             "titles": [("day", "Dzień 1", 0, 0.4, 4), ("distance", "24 km", 1, 1, 4), ("tag", "Miejsce 1", 2, 0.4, 4), ("tag", "Miejsce 2", 3, 0.4, 4), ("tag", "Miejsce 3", 4, 0.4, 4), ("postcard", "Do jutra", 5, 1, 5)], "graphics": [("route", 1, 0.5, 6, 0, 0.27, 0.6)]},
             {"id": "summit", "name": "Droga na szczyt", "about": "Zapowiedź, podejście, trudne miejsce, szczyt.", "styleID": "expedition", "scenes": [("Szczyt w oddali", 5), ("Podejście", 8), ("Trudne miejsce", 0), ("Szczyt", 9)],
              "titles": [("place", "Droga na szczyt", 0, 0.5, 4), ("careful", "„Tylko ostrożnie.”", 2, 1, 4), ("height", "1894 m n.p.m.", 3, 0.8, 5)], "graphics": [("compass", 0, 0.5, 4), ("stamp_done", 3, 4, 4)]}],
     },
@@ -361,21 +377,21 @@ MORE = {
 
 FIRST_TEMPLATES = {
     "nauka": [{"id": "lesson", "name": "Lekcja w trzech krokach", "about": "Pytanie, trzy kroki, podsumowanie.", "styleID": "explain", "scenes": [("Pytanie", 7), ("Krok 1", 0), ("Krok 2", 0), ("Krok 3", 0), ("Podsumowanie", 10)],
-               "titles": [("question", "Czy to ma sens?", 0, 0.4, 5), ("step", "Krok 1", 1, 0.3, 4), ("step", "Krok 2", 2, 0.3, 4), ("step", "Krok 3", 3, 0.3, 4), ("list", "Pierwsza rzecz\nDruga rzecz\nTrzecia rzecz", 4, 0.5, 8)], "graphics": [("number_1", 1, 0.2, 3), ("number_2", 2, 0.2, 3), ("number_3", 3, 0.2, 3)]},
+               "titles": [("question", "Czy to ma sens?", 0, 0.4, 5), ("step", "Krok 1", 1, 0.3, 4), ("step", "Krok 2", 2, 0.3, 4), ("step", "Krok 3", 3, 0.3, 4), ("list", "Pierwsza rzecz\nDruga rzecz\nTrzecia rzecz", 4, 0.5, 8)], "graphics": [("number_1", 1, 0.2, 3, -0.2, -0.255, 0.12), ("number_2", 2, 0.2, 3, -0.2, -0.255, 0.12), ("number_3", 3, 0.2, 3, -0.2, -0.255, 0.12)]},
               {"id": "myth", "name": "Mit i prawda", "about": "Pionowy film: co się mówi, a jak jest.", "aspect": "reels", "styleID": "label", "scenes": [("Mit", 7), ("Dlaczego nie", 0), ("Prawda", 8)],
                "titles": [("headline", "Mit", 0, 0.2, 5), ("lime", "Prawda", 2, 0.2, 6)], "graphics": [("cross", 0, 1, 4), ("check", 2, 1, 4)]}],
     "warsztat": [{"id": "build", "name": "Budowa krok po kroku", "about": "Gotowy projekt, części, etapy pracy, próba.", "styleID": "build", "scenes": [("Gotowy projekt", 5), ("Części na stole", 8), ("Etap 1", 0), ("Etap 2", 0), ("Etap 3", 0), ("Próba", 12)],
-                  "titles": [("stencil", "Projekt", 0, 0.3, 4), ("part", "Części", 1, 0.5, 5), ("tilt", "Zrobione ręcznie", 5, 1, 5)], "graphics": [("gear", 0, 0.3, 4), ("number_1", 2, 0.2, 3), ("number_2", 3, 0.2, 3), ("number_3", 4, 0.2, 3), ("stamp", 5, 5, 4)]},
+                  "titles": [("stencil", "Projekt", 0, 0.3, 4), ("part", "Części", 1, 0.5, 5), *[("part", f"Etap {i}", i + 1, 0.3, 3) for i in (1, 2, 3)], ("tilt", "Zrobione ręcznie", 5, 1, 5)], "graphics": [("gear", 0, 0.3, 4), ("number_1", 2, 0.2, 3, -0.13, 0.22, 0.1), ("number_2", 3, 0.2, 3, -0.13, 0.22, 0.1), ("number_3", 4, 0.2, 3, -0.13, 0.22, 0.1), ("stamp", 5, 5, 4)]},
                  {"id": "gear_test", "name": "Test sprzętu", "about": "Pierwsze wrażenie, wymiary, próba, ocena.", "styleID": "service", "scenes": [("Sprzęt z bliska", 6), ("Wymiary i szczegóły", 10), ("Próba w terenie", 0), ("Ocena", 12)],
                   "titles": [("ops", "Test sprzętu", 0, 0.3, 5), ("measure", "120 mm", 1, 1, 4), ("pointer", "Nazwa części", 1, 5.2, 4.5), ("orange", "Ocena", 3, 0.4, 6)], "graphics": [("ruler", 1, 1, 4), ("hazard", 2, 0, 3)]}],
     "swiatlo": [{"id": "reading", "name": "Czytanie z komentarzem", "about": "Tytuł, tekst, komentarz i zdanie na koniec.", "styleID": "reading", "scenes": [("Spokojne ujęcie", 7), ("Czytanie", 0), ("Komentarz", 0), ("Zakończenie", 9)],
-                 "titles": [("inscription", "Tytuł", 0, 0.6, 5.5), ("wine", "Myśl na dziś", 2, 0.5, 6), ("signed", "Zdanie na koniec\nźródło", 3, 0.6, 7)], "graphics": [("divider", 0, 1.4, 4.7), ("candle", 3, 0.5, 8)]},
+                 "titles": [("inscription", "Tytuł", 0, 0.6, 5.5), ("wine", "Myśl na dziś", 2, 0.5, 6), ("signed", "Zdanie na koniec\nźródło", 3, 0.6, 7)], "graphics": [("divider", 0, 1.4, 4.7, 0, 0.13, 0.34), ("candle", 3, 0.5, 8)]},
                 {"id": "wishes", "name": "Życzenia", "about": "Pionowy film z życzeniami od jednej osoby.", "aspect": "reels", "styleID": "talk", "scenes": [("Powitanie", 5), ("Życzenia", 0), ("Pożegnanie", 6)],
                  "titles": [("lower", "Imię i nazwisko\npozdrowienia z domu", 0, 0.6, 4), ("wish", "Wszystkiego dobrego", 2, 0.4, 5)], "graphics": [("star", 2, 0.4, 5)]}],
     "zima": [{"id": "winter_day", "name": "Zimowy dzień", "about": "Śnieg, dom, stół i życzenia.", "styleID": "winter_vlog", "scenes": [("Śnieg za oknem", 5), ("Przygotowania", 6), ("Przy stole", 6), ("Światła", 5), ("Życzenia", 8)],
               "titles": [("snow_note", "pierwszy śnieg", 0, 0.4, 4), ("swing", "Zapraszam do stołu", 2, 0.4, 5), ("merry", "Wesołych Świąt", 4, 0.8, 6)], "graphics": [("garland", 3, 0, 5), ("snowflake", 0, 0.3, 4)]},
              {"id": "greeting", "name": "Kartka z życzeniami", "about": "Krótki pionowy film ze złotym pismem.", "aspect": "reels", "styleID": "wishes", "scenes": [("Choinka albo świeca", 6), ("Osoba z życzeniami", 0), ("Ostatnie ujęcie", 6)],
-              "titles": [("evening", "Wigilia", 0, 0.5, 5), ("merry", "Wesołych Świąt", 2, 0.4, 5)], "graphics": [("star", 0, 0.5, 5), ("divider", 2, 0.8, 5)]}],
+              "titles": [("evening", "Wigilia", 0, 0.5, 5), ("merry", "Wesołych Świąt", 2, 0.4, 5)], "graphics": [("star", 0, 0.5, 5), ("divider", 2, 0.8, 5, 0, 0.17, 0.4)]}],
 }
 
 
@@ -388,11 +404,14 @@ def details(name: str) -> dict:
     def move(entrance, loop="none", exit="fade", length=0.5, strength=1) -> dict:
         return {"entrance": entrance, "loop": loop, "exit": exit, "length": length, "strength": strength}
 
-    base = name.split("_")[0]
+    base = name.split("_")[1 if name.startswith("fine_") else 0]
     result: dict = {"animation": move("pop")}
     if name == "progress":
         return {"animation": move("none", "progress", "none"), "isWholeFilm": True, "scale": 1, "y": 0.565, "tags": ["postęp", "czas", "pasek", "linia"]}
     if name == "loading": result["animation"] = move("none", "progress")
+    if name.startswith("fine_"):
+        entrance = {"fine_arrow_left": "drawLeft", "fine_ring": "drawAround", "fine_check": "drawAround", "fine_cross": "drawAround", "fine_brace": "drawUp"}.get(name, "drawRight")
+        result["animation"] = move(entrance, length=0.45)
     if name in DRAWN: result["animation"] = move("drawLeft" if name == "arrow_left" else "drawAround" if name == "circle" else "drawRight", "wiggle", strength=0.6)
     if name in ("arrow_red", "arrow_yellow"): result["animation"] = move("slideLeft", "pulse")
     if base in ("divider", "hazard", "ruler", "callout", "strip", "plate", "tape", "stripes", "branch"): result["animation"] = move("drawRight", length=0.6)
@@ -415,7 +434,7 @@ def details(name: str) -> dict:
     if base in ("stamp",): result["animation"] = move("grow", length=0.25)
     if base in ("garland", "bauble", "gift", "candle", "hazard", "fir", "vinyl", "cassette", "sunburst", "stripes", "mountains", "tree", "window", "tile", "sheet", "photo", "film", "battery", "toggle", "versus", "spotlight", "on", "map", "paper", "card"):
         result["isColorful"] = True
-    words = {"arrow": "wskaż pokaż kierunek", "circle": "kółko zaznacz okrąg", "ring": "kółko zaznacz okrąg", "underline": "podkreśl linia", "double": "podkreśl linia", "check": "ptaszek tak ok zgoda", "cross": "krzyżyk nie błąd iks", "strip": "etykieta tło", "plate": "etykieta tło podpis belka lower third",
+    words = {"arrow": "wskaż pokaż kierunek", "circle": "kółko zaznacz okrąg", "ring": "kółko zaznacz okrąg", "underline": "podkreśl linia", "double": "podkreśl linia", "check": "ptaszek tak ok zgoda", "cross": "krzyżyk nie błąd iks", "link": "połączenie schemat diagram", "brace": "nawias grupa razem", "marker": "podkreśl zaznacz tło", "strip": "etykieta tło", "plate": "etykieta tło podpis belka lower third",
              "bubble": "rozmowa czat komentarz", "corners": "celownik zaznacz szczegół", "sheet": "papier notatka zeszyt", "sticky": "papier notatka", "number": "cyfra krok etap punkt", "gear": "mechanizm ustawienia", "ruler": "miara długość linijka", "callout": "część opis szczegół", "warning": "uwaga wykrzyknik",
              "quote": "cytat zdanie", "divider": "ornament", "star": "błysk", "candle": "światło ogień", "book": "czytanie książka pismo", "arch": "okno ramka", "route": "mapa droga linia podróż", "pin": "mapa miejsce", "compass": "kierunek podróż", "vinyl": "muzyka jazz gramofon", "cassette": "muzyka taśma", "note": "muzyka jazz dźwięk",
              "wave": "muzyka głos podcast", "microphone": "podcast głos muzyka", "tile": "aplikacja ikona program", "window": "program komputer ekran", "cursor": "myszka klik", "versus": "porównanie kontra", "split": "porównanie podział", "burst": "gwiazdka promocja naklejka", "spotlight": "winieta przyciemnienie", "photo": "polaroid zdjęcie",
@@ -428,4 +447,4 @@ def template(item: dict) -> dict:
     return {"id": item["id"], "name": item["name"], "about": item["about"], **({"aspect": item["aspect"]} if "aspect" in item else {}), "styleID": item["styleID"],
             "scenes": [{"hint": hint, "duration": seconds} for hint, seconds in item["scenes"]],
             "titles": [{"titleID": i, "text": t, "scene": s, "offset": o, "duration": d} for i, t, s, o, d in item["titles"]],
-            "graphics": [{"graphicID": i, "scene": s, "offset": o, "duration": d} for i, s, o, d in item["graphics"]]}
+            "graphics": [{"graphicID": i, "scene": s, "offset": o, "duration": d, **({"x": place[0], "y": place[1], "scale": place[2]} if place else {})} for i, s, o, d, *place in item["graphics"]]}

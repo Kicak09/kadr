@@ -47,15 +47,15 @@ extension AppState {
                 let titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform) }
                 box.origin.y += CGFloat(CaptionRenderer.measuring.evasion(of: cue, style: document.captionStyle, titles: titles, at: now, canvasWidth: document.aspect.canvasWidth, canvasHeight: document.aspect.canvasHeight, aspect: document.aspect))
             }
-            front.append(CanvasElement(selection: .captions, box: box, transform: document.captionTransform ?? .identity, pivot: (0.5, document.captionStyle.verticalPosition), aspect: aspect))
+            front.append(CanvasElement(selection: .captions, box: box, transform: document.captionTransform ?? .identity, pivot: document.captionStyle.pivot(in: document.aspect), aspect: aspect))
         }
         for title in document.titles.reversed() where now >= title.start && now < title.start + title.duration {
             guard let box = textBox(title.cue, title.style) else { continue }
-            let element = CanvasElement(selection: .title(title.id), box: box, transform: title.transform.value(at: now - title.start), pivot: (0.5, title.style.verticalPosition), aspect: aspect)
+            let element = CanvasElement(selection: .title(title.id), box: box, transform: title.transform.value(at: now - title.start), pivot: title.style.pivot(in: document.aspect), aspect: aspect)
             if title.style.animation == .behindSpeakerChapter { back.append(element) } else { front.append(element) }
         }
         let canvas = CGSize(width: document.aspect.canvasWidth, height: document.aspect.canvasHeight)
-        for clip in document.overlays.reversed() where now >= clip.start && now < clip.end {
+        for clip in document.overlays.reversed() where now >= clip.start && now < clip.end && clip.needsFilm != true {
             guard let item = document.media[clip.mediaID], item.width > 0, item.height > 0 else { continue }
             let source = clip.crop?.ratio(source: item.width / item.height) ?? item.width / item.height
             let rect = RenderPipeline.overlayRect(layout: clip.layout, scale: clip.frame.scale, sourceAspect: source, canvas: canvas, insets: document.aspect.safeInsets)

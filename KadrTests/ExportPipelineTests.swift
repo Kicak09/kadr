@@ -403,7 +403,7 @@ final class ExportPipelineTests: XCTestCase {
         let document = try await Self.sampleProject()
         state.edit { $0 = document }
         // As after "add title"
-        await state.protectTexts(key: "colors")
+        await state.protectTexts()
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent).statusBarHidden())

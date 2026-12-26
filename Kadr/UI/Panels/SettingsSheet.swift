@@ -50,10 +50,10 @@ struct SettingsSheet: View {
 
     var body: some View {
         @Bindable var state = state
-        NavigationStack {
+        StudioSheet(title: L.Settings.title, done: (L.Common.done, { dismiss() })) {
             StudioForm {
                 Section(L.Project.list) {
-                    Button { state.newProject(); dismiss() } label: { Label(L.Project.new, systemImage: "plus") }
+                    Button { state.newProject(); dismiss() } label: { Label(L.Project.new, systemImage: "plus") }.buttonStyle(.studio)
                     ForEach(state.projectList) { project in
                         HStack(spacing: 4) {
                             Button { state.openProject(project.id); dismiss() } label: {
@@ -79,27 +79,27 @@ struct SettingsSheet: View {
                     if !damaged.isEmpty {
                         Text(L.Project.damaged(damaged.count)).font(.footnote).foregroundStyle(StudioTheme.danger)
                         ForEach(damaged, id: \.self) { id in if !AppState.versions(of: id).isEmpty { versions(id, L.Project.olderOfDamaged) } }
-                        Button(L.Project.deleteDamaged, role: .destructive) { asksAboutDamaged = true }
+                        Button(L.Project.deleteDamaged, role: .destructive) { asksAboutDamaged = true }.buttonStyle(.studio)
                     }
                     if let unused, unused > 0 {
-                        Button(L.Project.unused(Self.size(unused)), role: .destructive) { asksAboutUnused = true }
+                        Button(L.Project.unused(Self.size(unused)), role: .destructive) { asksAboutUnused = true }.buttonStyle(.studio)
                     } else {
                         Text(unused == 0 ? L.Project.allUsed : !damaged.isEmpty ? L.Project.damagedStorage : L.Project.unknownStorage).font(.footnote).foregroundStyle(StudioTheme.secondary)
                     }
-                    if ofUndo > 0 { Button(L.Project.undoSize(Self.size(ofUndo)), role: .destructive) { asksAboutUndo = true }.disabled(state.isWorking) }
+                    if ofUndo > 0 { Button(L.Project.undoSize(Self.size(ofUndo)), role: .destructive) { asksAboutUndo = true }.buttonStyle(.studio).disabled(state.isWorking) }
                     if exported > 0 {
                         ForEach(state.finished.filter { $0.isFilm && !$0.isSaved }) { file in
                             HStack {
                                 Text(file.url.lastPathComponent).lineLimit(1)
                                 Spacer()
-                                Button(L.Export.saveToPhotos) { Task { await state.storeInPhotos(file.id) } }.buttonStyle(.borderless)
+                                Button(L.Export.saveToPhotos) { Task { await state.storeInPhotos(file.id) } }.buttonStyle(.studio)
                             }
                             if let problem = file.problem { Text(problem).font(.footnote).foregroundStyle(StudioTheme.danger); if problem == L.Export.photosDenied { OpenSettingsButton() } }
                         }
-                        Button(L.Project.exports(Self.size(exported)), role: .destructive) { asksAboutExports = true }.disabled(state.isWorking)
+                        Button(L.Project.exports(Self.size(exported)), role: .destructive) { asksAboutExports = true }.buttonStyle(.studio).disabled(state.isWorking)
                         Text(L.Project.exportsHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
                     }
-                    if ofVersions > 0 { Button(L.Project.versionsSize(Self.size(ofVersions)), role: .destructive) { asksAboutVersions = true }.disabled(state.isWorking) }
+                    if ofVersions > 0 { Button(L.Project.versionsSize(Self.size(ofVersions)), role: .destructive) { asksAboutVersions = true }.buttonStyle(.studio).disabled(state.isWorking) }
                 }
                 PackSettings()
                 Section(L.Settings.transcription) {
@@ -112,20 +112,17 @@ struct SettingsSheet: View {
                     let isReady = modelRevision >= 0 && WhisperKitService.downloadedFolder(state.whisperModel) != nil
                     Text(isReady ? L.Transcript.modelReady : L.Transcript.modelNotReady).font(.footnote).foregroundStyle(StudioTheme.secondary)
                     if isReady {
-                        Button(L.Transcript.modelDelete, role: .destructive) { asksAboutModel = true }
+                        Button(L.Transcript.modelDelete, role: .destructive) { asksAboutModel = true }.buttonStyle(.studio)
                     }
                     VStack(alignment: .leading) {
                         Text(L.Transcript.fillerList).font(.footnote).foregroundStyle(StudioTheme.secondary)
                         TextField(L.Transcript.fillerList, text: $fillers, axis: .vertical).textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
                 }
-                Section { NavigationLink(L.Scan.title) { ScanView() } }
+                Section { Button { state.sheet = .scan } label: { Label(L.Scan.title, systemImage: "waveform.path.ecg") }.buttonStyle(.studio) }
                 Section(L.Settings.shortcuts) { Text(L.Settings.shortcutsList).font(.footnote) }
                 Section { Text(L.Settings.privacy).font(.footnote).foregroundStyle(StudioTheme.secondary) }
             }
-            .navigationTitle(L.Settings.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L.Common.done) { dismiss() } } }
         }
         .onAppear {
             state.save()

@@ -33,6 +33,7 @@ struct CanvasLayer: View {
                 if let element {
                     outline(element, size)
                     handle(element, size)
+                    leaderPoint(size)
                 }
             }
         }
@@ -74,6 +75,23 @@ struct CanvasLayer: View {
                 .onEnded { _ in finish() })
     }
 
+    /// The end of a line from a title: it is put on the object with a finger.
+    @ViewBuilder private func leaderPoint(_ size: CGSize) -> some View {
+        if case .title(let id) = state.selection, let leader = state.document.titles.first(where: { $0.id == id })?.style.leader {
+            ZStack {
+                Circle().strokeBorder(StudioTheme.accent, lineWidth: 2).frame(width: 22, height: 22)
+                Circle().fill(StudioTheme.accent).frame(width: 6, height: 6)
+            }
+            .frame(width: 44, height: 44).contentShape(Rectangle())
+            .position(x: leader.x * size.width, y: leader.y * size.height)
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("canvas")).onChanged { drag in
+                state.edit("leader-\(id)") { document in
+                    document.titles.update(id) { $0.style.leader = CalloutLeader(x: min(max(Double(drag.location.x / size.width), 0), 1), y: min(max(Double(drag.location.y / size.height), 0), 1)) }
+                }
+            })
+        }
+    }
+
     @ViewBuilder private func guides(_ size: CGSize) -> some View {
         if isCenteredX { Rectangle().fill(StudioTheme.playhead).frame(width: 1, height: size.height).offset(x: size.width / 2).allowsHitTesting(false) }
         if isCenteredY { Rectangle().fill(StudioTheme.playhead).frame(width: size.width, height: 1).offset(y: size.height / 2).allowsHitTesting(false) }
@@ -89,6 +107,8 @@ struct CanvasLayer: View {
             if !isOnSelected || isFilmSelected, let hit = elements.first(where: { $0.contains(point) }), !hit.isFilm { state.selection = hit.selection }
         }
         guard let element = state.canvasElements.first(where: { $0.selection == state.selection }) else { return }
+        // One finger does not reframe the film by accident; two fingers and the settings always do.
+        guard !element.isFilm || state.dragsShots else { return }
         // Where the middle lies without any shift.
         let rest = CGPoint(x: element.center.x - element.transform.x, y: element.center.y - element.transform.y)
         change { value, start in

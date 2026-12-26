@@ -3,38 +3,30 @@ import SwiftUI
 /// The sound library: listen, mark favourites, add. Ambient and music are sorted by mood.
 struct SoundBrowser: View {
     @Environment(AppState.self) private var state
-    @State private var lane = AudioLane.ambient
-    @State private var onlyFavorites = false
     @State private var isImporting = false
     @State private var chosen: [URL] = []
     @State private var asksForLane = false
-    @State private var query = ""
-    @State private var mood: String?
 
     var body: some View {
+        @Bindable var state = state
         let library = state.audioLibrary
+        let (lane, mood, onlyFavorites) = (state.panels.soundLane, state.panels.soundMood, state.panels.onlyFavorites)
         let all = library.sounds.filter { $0.lane == lane }
         let moods = unique(all.compactMap(\.mood))
         let sounds = all.filter { sound in
             (!onlyFavorites || library.favorites.contains(sound.id)) && (mood == nil || sound.mood == mood)
-                && (query.isEmpty || [sound.asset.title, sound.category, sound.mood ?? ""].contains { $0.localizedStandardContains(query) })
         }
         VStack(spacing: 0) {
-            VStack(spacing: 8) {
-                Segments(selection: $lane, options: AudioLane.allCases, label: L.Audio.lane)
-                HStack(spacing: 4) {
-                    TextField(L.Audio.search, text: $query)
-                        .textFieldStyle(.plain).font(StudioTheme.ui(13)).submitLabel(.done)
-                        .padding(.horizontal, 8).frame(height: 32)
-                        .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
-                    Button { onlyFavorites.toggle() } label: { Image(systemName: onlyFavorites ? "star.fill" : "star") }
-                        .buttonStyle(.tool(active: onlyFavorites)).accessibilityLabel(L.Audio.favorites)
+            // One row of choices, so that the list gets the room. The field at the top of the panel searches the sounds too.
+            Segments(selection: $state.panels.soundLane, options: AudioLane.allCases, label: L.Audio.lane).padding(.horizontal, 10).padding(.top, 8)
+            HStack(spacing: 4) {
+                if moods.isEmpty { Spacer() } else {
+                    MenuRow(title: L.Audio.mood, selection: $state.panels.soundMood, options: [nil] + moods.map(Optional.some)) { $0 ?? L.Audio.allMoods }
                 }
-                if !moods.isEmpty {
-                    MenuRow(title: L.Audio.mood, selection: $mood, options: [nil] + moods.map(Optional.some)) { $0 ?? L.Audio.allMoods }
-                }
+                Button { state.panels.onlyFavorites.toggle() } label: { Image(systemName: onlyFavorites ? "star.fill" : "star") }
+                    .buttonStyle(.tool(active: onlyFavorites)).accessibilityLabel(L.Audio.favorites)
             }
-            .padding(10)
+            .padding(.leading, 10).padding(.trailing, 2)
             if sounds.isEmpty {
                 Text(all.isEmpty ? L.Audio.empty : L.Audio.noResults).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
                     .multilineTextAlignment(.center).padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -47,10 +39,11 @@ struct SoundBrowser: View {
                                 .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading).background(StudioTheme.bar)
                             ForEach(sounds.filter { section($0) == name }) { SoundRow(sound: $0) }
                         }
+                        importButton
                     }
                 }
             }
-            Button { isImporting = true } label: { Text(L.Audio.importFiles).frame(maxWidth: .infinity) }.buttonStyle(.studio).padding(10)
+            if sounds.isEmpty { importButton }
         }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
@@ -61,13 +54,17 @@ struct SoundBrowser: View {
                 Button(L.Audio.lane(kind)) {
                     do {
                         try library.importSounds(chosen, lane: kind)
-                        lane = kind
+                        state.panels.soundLane = kind
                     } catch { state.message = error.localizedDescription }
                 }
             }
         }
-        .onChange(of: lane) { mood = nil }
+        .onChange(of: lane) { state.panels.soundMood = nil }
         .onDisappear { library.stopPlayback() }
+    }
+
+    private var importButton: some View {
+        Button { isImporting = true } label: { Text(L.Audio.importFiles).frame(maxWidth: .infinity) }.buttonStyle(.studio).padding(10)
     }
 
     /// Effects and imported files have no mood, so they are grouped by category.

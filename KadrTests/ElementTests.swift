@@ -186,6 +186,66 @@ final class ElementTests: XCTestCase {
         XCTAssertNil(film.parked)
     }
 
+    func testAnInsertComesBackHoweverItsSentenceWasCut() {
+        var film = ProjectDocument(name: "Test")
+        var item = MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: 20)
+        item.transcript = (0..<3).map { TranscriptWord(text: "słowo", start: 4 + Double($0) * 2, end: 6 + Double($0) * 2) }
+        let picture = MediaItem(kind: .image, fileName: "p.png", title: "p")
+        film.media = [item.id: item, picture.id: picture]
+        film.clips = [VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: 20)]
+        film.overlays = [OverlayClip(mediaID: picture.id, start: 4.2, duration: 5.6)]
+        // Word by word, as somebody does with a finger.
+        for word in item.transcript { film.setCut(true, words: [word.id], in: item.id) }
+        XCTAssertTrue(film.overlays.isEmpty)
+        XCTAssertEqual(film.parked?.count, 1)
+        // Only the end of the sentence returns: the picture returns over it.
+        film.setCut(false, words: [item.transcript[2].id], in: item.id)
+        XCTAssertNil(film.parked)
+        XCTAssertEqual(film.overlays.count, 1)
+        film.setCut(false, words: Set(item.transcript.map(\.id)), in: item.id)
+        XCTAssertEqual(film.overlays[0].start, 4.2, accuracy: 0.05)
+        XCTAssertEqual(film.overlays[0].duration, 5.6, accuracy: 0.05)
+    }
+
+    func testLinesOfATitleAreEven() {
+        let widths = [3.0, 3, 3, 1]
+        let lines = TextRules.lines(count: 4, room: 9.5) { widths[$0].reduce(0, +) }
+        XCTAssertEqual(lines, [0..<2, 2..<4], "not three words above a lonely one")
+        XCTAssertEqual(TextRules.lines(count: 4, room: 20) { widths[$0].reduce(0, +) }, [0..<4])
+    }
+
+    func testAReelTakesItsPicturesAlong() {
+        var film = ProjectDocument(name: "Test")
+        let item = MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: 40)
+        let picture = MediaItem(kind: .image, fileName: "p.png", title: "p")
+        film.media = [item.id: item, picture.id: picture]
+        film.clips = [VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: 40)]
+        film.overlays = [OverlayClip(mediaID: picture.id, start: 12, duration: 3), OverlayClip(mediaID: picture.id, start: 30, duration: 3)]
+        let reel = film.reel(from: Highlight(span: TimeSpan(start: 10, end: 20), duration: 10, title: "a", score: 50, reasons: []), of: item, name: "r")
+        XCTAssertEqual(reel.overlays.count, 1)
+        XCTAssertEqual(reel.overlays.first?.start ?? 0, 2.12, accuracy: 0.05)
+        XCTAssertNotNil(reel.media[picture.id])
+    }
+
+    func testAProgressBarEndsWithTheFilm() {
+        var film = ProjectDocument(name: "Test")
+        let item = MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: 20)
+        film.media = [item.id: item]
+        film.clips = [VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: 20)]
+        var bar = OverlayClip(mediaID: UUID(), start: 0, duration: 20)
+        bar.fillsFilm = true
+        film.overlays = [bar]
+        var old = film
+        film.editTimeline { $0.clips[0].sourceEnd = 12 }
+        film.stretchWholeFilm(since: old)
+        XCTAssertEqual(film.overlays[0].duration, 12, accuracy: 0.01)
+        old = film
+        film.overlays[0].duration = 5
+        film.stretchWholeFilm(since: old)
+        XCTAssertNil(film.overlays[0].fillsFilm, "trimmed by hand")
+        XCTAssertEqual(film.overlays[0].duration, 5)
+    }
+
     func testOneLayoutForAllInserts() {
         var film = ProjectDocument(name: "Test")
         var arrow = OverlayClip(mediaID: UUID(), start: 0, duration: 1)

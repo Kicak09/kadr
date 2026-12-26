@@ -3,34 +3,21 @@ import SwiftUI
 
 struct StudioWorkspaceView: View {
     @Environment(AppState.self) private var state
+    /// Height of the keyboard on the screen. A hardware keyboard only shows a thin bar.
+    @State private var keyboard: CGFloat = 0
 
     var body: some View {
         @Bindable var state = state
         GeometryReader { proxy in
             let size = proxy.size
-            let isWide = size.width >= 1000
+            // The keyboard takes the room of the timeline, or that of the picture while something is written below it.
+            let isTyping = keyboard > 200 && state.sheet == nil
             // Upright there is room below the timeline for both panels.
             let isUpright = size.height > size.width * 1.1
-            if isUpright { upright(size) } else { VStack(spacing: 0) {
-                TopBar(isWide: isWide)
-                HStack(spacing: 0) {
-                    if isWide, !state.isPreviewLarge {
-                        BrowserPanelView().frame(width: min(max(size.width * 0.205, 236), 280))
-                        StudioTheme.separator.frame(width: 1)
-                    }
-                    PreviewArea()
-                    if !state.isPreviewLarge {
-                        StudioTheme.separator.frame(width: 1)
-                        Group {
-                            if isWide || !state.showsBrowser { InspectorPanelView() } else { BrowserPanelView() }
-                        }
-                        .frame(width: min(max(size.width * 0.25, 292), 340))
-                    }
-                }
-                TransportBar(isWide: isWide)
-                if !state.isPreviewLarge { BottomPanel().frame(height: state.bottomMode == .transcript ? max(size.height * 0.5, 300) : min(max(size.height * 0.36, 280), 390)) }
-            } }
+            if isUpright { upright(size, isTyping) } else { wide(size, isTyping) }
         }
+        .ignoresSafeArea(.keyboard)
+        .modifier(KeyboardReader(height: $keyboard))
         .background(StudioTheme.background.ignoresSafeArea())
         .foregroundStyle(StudioTheme.text)
         .background { KeyboardShortcuts() }
@@ -60,25 +47,60 @@ struct StudioWorkspaceView: View {
             Button(L.Transcript.againAll, role: .destructive) { state.transcribe(again: true, all: true) }
             if state.speechSources.count > 1, let item = state.transcriptItem { Button(L.Transcript.againOne(item.title), role: .destructive) { state.transcribe(again: true) } }
         } message: { if state.document.hasWords { Text(L.Transcript.againText) } }
+        .background {
+            Color.clear.confirmationDialog(L.Transcript.againNarration, isPresented: Binding(get: { state.asksAboutNarration != nil }, set: { if !$0 { state.asksAboutNarration = nil } }), titleVisibility: .visible) {
+                if let id = state.asksAboutNarration { Button(L.Transcript.againAll, role: .destructive) { state.captionNarration(id, again: true) } }
+            }
+        }
     }
 
     /// Picture, timeline, and below them both panels side by side.
-    private func upright(_ size: CGSize) -> some View {
+    private func wide(_ size: CGSize, _ isTyping: Bool) -> some View {
+        let isWide = size.width >= 1000
+        return VStack(spacing: 0) {
+            TopBar(isWide: isWide)
+            HStack(spacing: 0) {
+                if isWide, !state.isPreviewLarge {
+                    BrowserPanelView().frame(width: min(max(size.width * 0.205, 236), 280))
+                    StudioTheme.separator.frame(width: 1)
+                }
+                PreviewArea()
+                if !state.isPreviewLarge {
+                    StudioTheme.separator.frame(width: 1)
+                    Group {
+                        if isWide || !state.showsBrowser { InspectorPanelView() } else { BrowserPanelView() }
+                    }
+                    .frame(width: min(max(size.width * 0.25, 292), 340))
+                }
+            }
+            TransportBar(isWide: isWide)
+            if !state.isPreviewLarge { BottomPanel().frame(height: bottomHeight(size, isTyping)).clipped() }
+        }
+        .padding(.bottom, isTyping ? keyboard : 0)
+    }
+
+    private func bottomHeight(_ size: CGSize, _ isTyping: Bool) -> CGFloat {
+        if isTyping { return state.writesBelow ? max(160, size.height - keyboard - 108) : 0 }
+        return state.bottomMode == .transcript ? max(size.height * 0.5, 300) : min(max(size.height * 0.36, 280), 390)
+    }
+
+    private func upright(_ size: CGSize, _ isTyping: Bool) -> some View {
         VStack(spacing: 0) {
             TopBar(isWide: false, isUpright: true)
             PreviewArea()
             TransportBar(isWide: false, isUpright: true)
             if !state.isPreviewLarge {
-                BottomPanel().frame(height: size.height * (state.bottomMode == .transcript ? 0.32 : 0.25))
+                BottomPanel().frame(height: isTyping && !state.writesBelow ? 0 : size.height * (state.bottomMode == .transcript ? 0.32 : 0.25)).clipped()
                 StudioTheme.separator.frame(height: 1)
                 HStack(spacing: 0) {
                     BrowserPanelView()
                     StudioTheme.separator.frame(width: 1)
                     InspectorPanelView()
                 }
-                .frame(height: size.height * 0.31)
+                .frame(height: isTyping && state.writesBelow ? 0 : size.height * 0.31).clipped()
             }
         }
+        .padding(.bottom, isTyping ? keyboard : 0)
     }
 }
 
@@ -261,5 +283,20 @@ private struct KeyboardShortcuts: View {
         }
         .opacity(0)
         .accessibilityHidden(true)
+    }
+}
+
+/// How much of the screen the keyboard covers
+private struct KeyboardReader: ViewModifier {
+    @Binding var height: CGFloat
+
+    func body(content: Content) -> some View {
+        content.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            // A floating keyboard covers nothing on purpose.
+            let screen = UIScreen.main.bounds
+            let covered = frame.width >= screen.width - 1 ? max(0, screen.height - frame.minY) : 0
+            withAnimation(StudioTheme.spring) { height = covered }
+        }
     }
 }

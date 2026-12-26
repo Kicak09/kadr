@@ -109,10 +109,10 @@ enum LookPreset: String, Codable, CaseIterable, Sendable, Identifiable {
                            saturation: 0.84, vignette: 0.18, halation: 0.06, bloom: 0.08, grain: 0.08,
                            acesMix: 0.20, shadowWarmth: -0.12, highlightWarmth: 0.16)
         case .goldenCottage:
-            LookParameters(exposureEV: 0.08, temperature: 0.24, tint: 0.03, highlights: -0.20,
-                           shadows: 0.14, contrast: 0.98, saturation: 1.02, vignette: 0.18,
-                           halation: 0.20, bloom: 0.32, grain: 0.16, acesMix: 0.20,
-                           shadowWarmth: 0.10, highlightWarmth: 0.22)
+            LookParameters(exposureEV: 0.12, temperature: 0.26, tint: 0.02, highlights: -0.24,
+                           shadows: 0.22, contrast: 0.92, saturation: 1.0, vignette: 0.18,
+                           halation: 0.14, bloom: 0.38, grain: 0.10, acesMix: 0.12,
+                           shadowWarmth: 0.16, highlightWarmth: 0.20)
         case .analogDesk:
             LookParameters(temperature: 0.02, highlights: -0.12, shadows: -0.04, contrast: 1.12,
                            saturation: 0.86, vignette: 0.16, halation: 0.10, bloom: 0.08, grain: 0.12,
@@ -122,10 +122,10 @@ enum LookPreset: String, Codable, CaseIterable, Sendable, Identifiable {
                            saturation: 0.80, bloom: 0.06, grain: 0.05,
                            shadowWarmth: 0.12, highlightWarmth: 0.04)
         case .nostalgia35:
-            LookParameters(exposureEV: 0.06, temperature: 0.20, tint: 0.05, highlights: -0.18,
-                           shadows: 0.12, contrast: 1.08, saturation: 1.10, vignette: 0.22,
+            LookParameters(exposureEV: 0.04, temperature: 0.03, tint: -0.07, highlights: -0.16,
+                           shadows: 0.04, contrast: 1.20, saturation: 1.12, vignette: 0.12,
                            halation: 0.42, bloom: 0.20, grain: 0.34, grainChroma: 0.35, acesMix: 0.30,
-                           shadowWarmth: 0.20, highlightWarmth: 0.16)
+                           shadowWarmth: -0.16, highlightWarmth: 0.18)
         case .noir:
             LookParameters(highlights: -0.06, shadows: -0.18, contrast: 1.34, saturation: 0.0,
                            vignette: 0.32, halation: 0.0, bloom: 0.10, grain: 0.24, grainChroma: 0,
@@ -135,10 +135,10 @@ enum LookPreset: String, Codable, CaseIterable, Sendable, Identifiable {
                            contrast: 1.0, saturation: 1.14, bloom: 0.14, grain: 0.03,
                            shadowWarmth: -0.08, highlightWarmth: 0.10)
         case .nightLamp:
-            LookParameters(exposureEV: -0.06, temperature: 0.16, highlights: -0.24, shadows: -0.10,
-                           contrast: 1.10, saturation: 0.92, vignette: 0.34, halation: 0.24,
-                           bloom: 0.24, grain: 0.20, acesMix: 0.28, shadowWarmth: -0.06,
-                           highlightWarmth: 0.26)
+            LookParameters(exposureEV: -0.22, temperature: -0.04, highlights: -0.26, shadows: -0.20,
+                           contrast: 1.16, saturation: 0.84, vignette: 0.42, halation: 0.24,
+                           bloom: 0.24, grain: 0.20, acesMix: 0.28, shadowWarmth: -0.34,
+                           highlightWarmth: 0.34)
         }
     }
 }

@@ -21,11 +21,18 @@ struct LibraryResults: View {
         let builtIn = LookPreset.allCases.filter { search.matches([L.Color.lookName($0), L.Packs.looks]) }
         let styles = state.recipes.filter { search.matches([$0.name, $0.summary, L.Packs.styles]) }
         let sounds = state.audioLibrary.sounds.filter { search.matches([$0.asset.title, $0.category, $0.mood ?? "", L.Audio.lane($0.lane)]) }
+        let functions = AppFunction.all.filter { search.matches([$0.name, $0.words]) }
         let templates = state.packs.map { pack in (pack: pack, found: pack.templates.filter { search.matches([$0.name, $0.about, pack.name, L.Templates.title]) }) }.filter { !$0.found.isEmpty }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
-                if templates.isEmpty, titles.isEmpty, graphics.isEmpty, effects.isEmpty, looks.isEmpty, builtIn.isEmpty, styles.isEmpty, sounds.isEmpty {
+                if functions.isEmpty, templates.isEmpty, titles.isEmpty, graphics.isEmpty, effects.isEmpty, looks.isEmpty, builtIn.isEmpty, styles.isEmpty, sounds.isEmpty {
                     Text(L.Search.none).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).padding(.vertical, 20)
+                }
+                if !functions.isEmpty {
+                    header(L.Search.functions)
+                    ForEach(functions, id: \.name) { function in
+                        Button { function.open(state) } label: { Label(function.name, systemImage: function.symbol).frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(.studio)
+                    }
                 }
                 if !templates.isEmpty {
                     header(L.Templates.title)
@@ -92,5 +99,41 @@ struct LibrarySearchField: View {
         .padding(.horizontal, 8).frame(height: 36)
         .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
         .padding(.horizontal, 10).padding(.vertical, 6)
+    }
+}
+
+/// Something the app can do, found by the words people look for, with the way to its place
+@MainActor
+private struct AppFunction {
+    let name: String
+    let words: String
+    let symbol: String
+    let open: (AppState) -> Void
+
+    static var all: [AppFunction] {
+        /// Settings of the shot under the playhead
+        func shot(_ state: AppState) {
+            state.page = .edit
+            if let id = state.edl.source(at: state.preview.currentTime)?.clipID { state.selection = .clip(id) } else { state.message = L.Errors.emptyTimeline }
+        }
+        func film(_ page: WorkspacePage, _ tab: InspectorTab) -> (AppState) -> Void { { state in state.page = page; state.selection = nil; state.inspectorTab = tab } }
+        return [
+            AppFunction(name: L.Speed.title, words: L.Search.speedWords, symbol: "speedometer", open: shot),
+            AppFunction(name: L.Tracking.stabilization, words: L.Search.steadyWords, symbol: "gyroscope", open: shot),
+            AppFunction(name: L.Cutout.title, words: L.Search.cutoutWords, symbol: "person.crop.rectangle", open: shot),
+            AppFunction(name: L.Timeline.transition, words: L.Search.transitionWords, symbol: "arrow.right.arrow.left", open: film(.edit, .motion)),
+            AppFunction(name: L.Crop.title, words: L.Search.cropWords, symbol: "crop") { $0.beginCrop() },
+            AppFunction(name: L.Captions.title, words: L.Search.captionWords, symbol: "captions.bubble", open: film(.text, .captions)),
+            AppFunction(name: L.Transcript.pauses, words: L.Search.pauseWords, symbol: "scissors", open: film(.text, .captions)),
+            AppFunction(name: L.Audio.ducking, words: L.Search.duckingWords, symbol: "speaker.wave.1", open: film(.sound, .audio)),
+            AppFunction(name: L.Audio.voice, words: L.Search.voiceWords, symbol: "waveform", open: film(.sound, .audio)),
+            AppFunction(name: L.Audio.narration, words: L.Search.narrationWords, symbol: "mic", open: film(.sound, .audio)),
+            AppFunction(name: L.Audio.external, words: L.Search.externalWords, symbol: "mic.badge.plus", open: film(.sound, .audio)),
+            AppFunction(name: L.Audio.beats, words: L.Search.beatWords, symbol: "metronome", open: film(.sound, .audio)),
+            AppFunction(name: L.Motion.reframe, words: L.Search.reframeWords, symbol: "person.fill.viewfinder", open: film(.edit, .motion)),
+            AppFunction(name: L.Color.basic, words: L.Search.colorWords, symbol: "slider.horizontal.3", open: film(.color, .color)),
+            AppFunction(name: L.Highlights.title, words: L.Search.reelWords, symbol: "rectangle.portrait", open: { $0.page = .reel }),
+            AppFunction(name: L.Export.title, words: L.Search.exportWords, symbol: "square.and.arrow.up", open: { $0.sheet = .export })
+        ]
     }
 }

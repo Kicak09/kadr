@@ -9,42 +9,36 @@ struct TranscriptImportSheet: View {
 
     var body: some View {
         let canUse = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && state.transcriptItem != nil && state.job == nil
-        NavigationStack {
+        StudioSheet(title: L.Transcript.importOrPaste, cancel: (L.Common.cancel, { dismiss() })) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if let item = state.transcriptItem { Text("\(L.Transcript.source): \(item.title)").font(.footnote).foregroundStyle(StudioTheme.secondary) }
+                    if let item = state.transcriptItem { Text("\(L.Transcript.source): \(item.title)").font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
                     Button { isPickingFile = true } label: { Label(L.Transcript.file, systemImage: "doc.text").frame(maxWidth: .infinity) }.buttonStyle(.studio)
-                    Text(L.Transcript.fileHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
-                    Divider().padding(.vertical, 6)
+                    Text(L.Transcript.fileHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
+                    StudioTheme.hairline.frame(height: 1).padding(.vertical, 6)
                     HStack {
-                        Text(L.Transcript.paste).font(.headline)
+                        Text(L.Transcript.paste).font(StudioTheme.ui(14, weight: .semibold))
                         Spacer()
-                        PasteButton(payloadType: String.self) { strings in
-                            let pasted = strings.joined(separator: "\n")
-                            Task { @MainActor in text = pasted }
-                        }
-                        .labelStyle(.titleAndIcon)
+                        Button { text = UIPasteboard.general.string ?? text } label: { Label(L.Common.paste, systemImage: "doc.on.clipboard") }.buttonStyle(.studio)
                     }
-                    Text(L.Transcript.pasteHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                    Text(L.Transcript.pasteHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
                     TextEditor(text: $text)
                         .scrollContentBackground(.hidden)
                         .padding(8)
+                        .font(StudioTheme.ui(14))
                         .frame(minHeight: 220)
-                        .background(StudioTheme.raised, in: RoundedRectangle(cornerRadius: 8))
+                        .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
                         .accessibilityLabel(L.Transcript.paste)
                     HStack {
                         Button(L.Transcript.align) { start(precise: false) }.buttonStyle(.studioPrimary).disabled(!canUse)
                         Button(L.Transcript.refine) { start(precise: true) }.buttonStyle(.studio)
                             .disabled(!canUse || WhisperKitService.downloadedFolder(state.whisperModel) == nil)
                     }
-                    Text(L.Transcript.refineHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                    Text(L.Transcript.refineHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
                 }
                 .padding(20)
             }
             .background(StudioTheme.panel)
-            .navigationTitle(L.Transcript.importOrPaste)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L.Common.cancel) { dismiss() } } }
         }
         .fileImporter(isPresented: $isPickingFile, allowedContentTypes: Self.types) { result in
             guard case .success(let url) = result else { return }

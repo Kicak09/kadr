@@ -12,7 +12,7 @@ struct BeforeAfterCompareView: View {
                 .accessibilityLabel(L.Preview.compare)
             Text(isHolding ? L.Preview.before : "\(L.Preview.before) / \(L.Preview.after)")
                 .font(StudioTheme.ui(12, weight: .medium)).lineLimit(1).fixedSize()
-                .foregroundStyle(isHolding ? StudioTheme.accent : StudioTheme.secondary)
+                .foregroundStyle(isHolding ? StudioTheme.accent : StudioTheme.text)
                 .padding(.horizontal, 6)
                 .frame(minHeight: 40)
                 .contentShape(Rectangle())

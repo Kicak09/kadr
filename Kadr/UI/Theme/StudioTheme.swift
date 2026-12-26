@@ -71,7 +71,7 @@ struct StudioButtonStyle: ButtonStyle {
             .lineLimit(1)
             .padding(.horizontal, kind == .tool ? 0 : 11)
             .frame(minWidth: kind == .tool ? 38 : 0, minHeight: kind == .tool ? 44 : 36)
-            .foregroundStyle(foreground)
+            .foregroundStyle(configuration.role == .destructive ? StudioTheme.danger : foreground)
             .background(fill, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : kind == .primary ? 0.8 : 0.35)
             // Reaches a little beyond what is drawn: 44 points for a finger.
@@ -171,24 +171,42 @@ struct Segments<Value: Hashable>: View {
 /// Titled group in the inspector.
 struct InspectorSection<Content: View>: View {
     let title: String
-    var hint: String?
-    @ViewBuilder let content: Content
+    let hint: String?
+    let content: Content
+    /// Closed or open, remembered under its name
+    @AppStorage private var isClosed: Bool
+
+    /// - Parameter startsClosed: for what is needed rarely
+    init(title: String, hint: String? = nil, startsClosed: Bool = false, @ViewBuilder content: () -> Content) {
+        (self.title, self.hint, self.content) = (title, hint, content())
+        _isClosed = AppStorage(wrappedValue: startsClosed, "section." + title)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(StudioTheme.ui(12, weight: .semibold)).foregroundStyle(StudioTheme.text).lineLimit(1)
+            Button { withAnimation(StudioTheme.spring) { isClosed.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Text(title).font(StudioTheme.ui(12, weight: .semibold)).foregroundStyle(StudioTheme.text).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.down").font(StudioTheme.ui(10, weight: .semibold)).foregroundStyle(StudioTheme.secondary).rotationEffect(.degrees(isClosed ? -90 : 0))
+                }
                 .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
                 .background(StudioTheme.bar)
-            VStack(alignment: .leading, spacing: 8) {
-                if let hint { Text(hint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
-                content
+                .contentShape(Rectangle().inset(by: -5))
             }
-            .padding(.horizontal, 12)
+            .buttonStyle(.plain)
+            .accessibilityValue(isClosed ? L.Common.closed : L.Common.opened)
+            if !isClosed {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let hint { Text(hint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
+                    content
+                }
+                .padding(.horizontal, 12)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.bottom, 14)
+        .padding(.bottom, isClosed ? 2 : 14)
     }
 }
 
@@ -217,7 +235,8 @@ struct ParameterSlider: View {
                         value = min(max(dragStart + share * (range.upperBound - range.lowerBound), range.lowerBound), range.upperBound)
                     }, onReset: { if let neutral { value = neutral } })
                 }
-            Text(format(value))
+            // Polish numbers have a comma.
+            Text(format(value).replacingOccurrences(of: ".", with: ","))
                 .font(StudioTheme.number(11)).foregroundStyle(StudioTheme.text)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .padding(.horizontal, 5)
@@ -263,6 +282,35 @@ struct SliderTrack: View {
     }
 }
 
+/// Head of every sheet: the same buttons and corners as in the studio.
+struct StudioSheet<Content: View>: View {
+    let title: String
+    var cancel: (name: String, action: () -> Void)?
+    var done: (name: String, action: () -> Void)?
+    var isReady = true
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                Text(title).font(StudioTheme.ui(15, weight: .semibold)).foregroundStyle(StudioTheme.text).lineLimit(1).padding(.horizontal, 130)
+                    .accessibilityAddTraits(.isHeader)
+                HStack {
+                    if let cancel { Button(cancel.name, action: cancel.action).buttonStyle(.studio).keyboardShortcut(.cancelAction) }
+                    Spacer()
+                    if let done { Button(done.name, action: done.action).buttonStyle(.studioPrimary).disabled(!isReady) }
+                }
+            }
+            .padding(.horizontal, 14).frame(height: 56)
+            .background(StudioTheme.bar)
+            .overlay(alignment: .bottom) { StudioTheme.separator.frame(height: 1) }
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(StudioTheme.panel)
+        .foregroundStyle(StudioTheme.text)
+    }
+}
+
 /// Rows of a sheet in the colours and corners of the studio instead of those of the system settings.
 struct StudioForm<Content: View>: View {
     @ViewBuilder let content: Content
@@ -274,8 +322,6 @@ struct StudioForm<Content: View>: View {
             .background(StudioTheme.panel)
             .font(StudioTheme.ui(14))
             .tint(StudioTheme.text)
-            .toolbarBackground(StudioTheme.bar, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
     }
 }
 
