@@ -103,6 +103,9 @@ final class AudioDuckingAndSyncTests: XCTestCase {
         var spoken = item
         spoken.transcript = [TranscriptWord(text: "dalej", start: 2.9, end: 3.3)]
         XCTAssertEqual(BeatDetector.snap(clips: short, media: [item.id: spoken], beats: beats)[0].sourceEnd, 2.85, accuracy: 0.36)
+        // A beat in the middle of the last word does not take it away.
+        spoken.transcript.append(TranscriptWord(text: "koniec", start: 2.2, end: 2.84))
+        XCTAssertEqual(BeatDetector.snap(clips: short, media: [item.id: spoken], beats: [2.6])[0].sourceEnd, short[0].sourceEnd)
         XCTAssertLessThanOrEqual(BeatDetector.snap(clips: short, media: [item.id: spoken], beats: beats)[0].sourceEnd, 2.851)
     }
 

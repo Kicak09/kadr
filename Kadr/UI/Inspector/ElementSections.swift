@@ -31,7 +31,8 @@ struct FilmSwatches: View {
                             .padding(4).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(title)
+                    .accessibilityLabel("\(title): \(L.Colors.name(swatch))")
+                    .accessibilityAddTraits(swatch == color ? .isSelected : [])
                 }
             }
         }

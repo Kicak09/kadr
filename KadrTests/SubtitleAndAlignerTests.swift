@@ -229,6 +229,62 @@ final class SubtitleAndAlignerTests: XCTestCase {
         XCTAssertTrue(item.effectiveCuts.isEmpty)
     }
 
+    func testALongSilentSceneSurvivesACutHesitation() {
+        var item = MediaItem(kind: .video, fileName: "a.mov", title: "A", duration: 60)
+        item.transcript = [TranscriptWord(text: "a", start: 0.2, end: 0.8), TranscriptWord(text: "yyy", start: 1.1, end: 1.4, isCut: true), TranscriptWord(text: "b", start: 41.4, end: 42)]
+        item.closeJoints()
+        XCTAssertEqual(item.effectiveCuts.reduce(0) { $0 + $1.duration }, 0.3, accuracy: 0.001)
+    }
+
+    func testShotsStayInOrderUnderALongTransition() {
+        var (document, mediaID) = makeProject()
+        // A last piece of 0.35 s at the very end of the file, then a long dissolve.
+        document.media[mediaID]?.transcript = []
+        document.media[mediaID]?.pauseCuts = [TimeSpan(start: 8, end: 9.65)]
+        document.clips = [VideoClip(mediaID: mediaID, sourceStart: 3, sourceEnd: 10), VideoClip(mediaID: mediaID, sourceStart: 2, sourceEnd: 7, transition: ClipTransition(kind: .filmDissolve, duration: 0.8))]
+        let segments = document.edl.segments
+        XCTAssertEqual(segments.count, 3)
+        for (a, b) in zip(segments, segments.dropFirst()) {
+            XCTAssertGreaterThan(b.start, a.start)
+            XCTAssertGreaterThanOrEqual(b.end, a.end)
+        }
+    }
+
+    func testAnEdgeStepsOverCutWords() {
+        var (document, mediaID) = makeProject()
+        document.clips[0].sourceEnd = 6
+        let last = Set(document.media[mediaID]!.transcript[4...5].map(\.id))
+        document.setCut(true, words: last, in: mediaID)
+        let before = document.edl.duration
+        document.moveEdge(of: document.clips[0].id, isStart: false, by: 0.3)
+        XCTAssertGreaterThan(document.edl.duration, before)
+        document.setCut(false, words: last, in: mediaID)
+        XCTAssertGreaterThanOrEqual(document.edl.duration, 6)
+    }
+
+    func testADeletedOpeningDoesNotMoveItsTitle() {
+        var (document, mediaID) = makeProject()
+        document.clips = [VideoClip(mediaID: mediaID, sourceStart: 5, sourceEnd: 8), VideoClip(mediaID: mediaID, sourceStart: 0, sourceEnd: 10)]
+        document.titles = [TitleClip(text: "Haczyk", start: 0.5, duration: 1, style: document.titleStyle)]
+        document.editTimeline { $0.clips.removeFirst() }
+        XCTAssertTrue(document.titles.isEmpty)
+        XCTAssertEqual(document.parked?.count, 1)
+        document.editTimeline { $0.clips[0].sourceEnd = 9 }
+        XCTAssertTrue(document.titles.isEmpty)
+    }
+
+    func testTwoPiecesOfMusicMeetAgain() {
+        var (document, mediaID) = makeProject()
+        let song = AudioAssetRef(origin: .bundled, path: "a.m4a", title: "A")
+        document.audioClips = [AudioClip(lane: .music, asset: song, duration: 5), AudioClip(lane: .music, asset: song, start: 5, duration: 3)]
+        let words = Set(document.media[mediaID]!.transcript[4...5].map(\.id))
+        document.setCut(true, words: words, in: mediaID)
+        document.setCut(false, words: words, in: mediaID)
+        XCTAssertEqual(document.audioClips[0].duration ?? 0, 5, accuracy: 0.001)
+        XCTAssertEqual(document.audioClips[1].start, 5, accuracy: 0.001)
+        XCTAssertEqual(document.audioClips[1].duration ?? 0, 3, accuracy: 0.001)
+    }
+
     func testChaptersThatYouTubeAccepts() {
         var document = ProjectDocument(name: "Test")
         document.titles = [TitleClip(text: "A", start: 0, style: document.titleStyle), TitleClip(text: "B", start: 20, style: document.titleStyle)]

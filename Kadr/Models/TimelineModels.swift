@@ -114,7 +114,9 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
     /// Chosen by hand: the sound of the place instead of a voice
     var isAmbience: Bool?
     /// Its sound is treated and mixed as a voice
-    var isVoice: Bool { !(isAmbience ?? (hasNoSpeech == true && transcript.isEmpty)) }
+    var isVoice: Bool { !(isAmbience ?? ((hasNoSpeech == true || soundsLikePlace == true) && transcript.isEmpty)) }
+    /// The sound classifier heard nobody speak; `nil` = not listened to yet
+    var soundsLikePlace: Bool?
     var transcript: [TranscriptWord] = []
     var pauseCuts: [TimeSpan] = []
     /// Breaths around cut words that would add up to a hole
@@ -139,6 +141,8 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
             guard first > 0, index < transcript.count else { continue }
             let (before, after) = (transcript[first - 1].end, transcript[index].start)
             let (left, right) = (max(0, transcript[first].start - before), max(0, after - transcript[index - 1].end))
+            // A long silence is work in front of the camera, not a breath.
+            guard max(left, right) <= 2 else { continue }
             let breath = min(max(left, right), 0.5)
             guard left + right > breath + 0.04 else { continue }
             var kept = (left: min(left, breath / 2), right: 0.0)

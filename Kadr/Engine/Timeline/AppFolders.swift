@@ -13,6 +13,8 @@ enum AppFolders {
     static let packs = make(documents, "Packs")
     /// Finished films: iPadOS empties the temporary folder whenever it likes, so they are kept with the documents.
     static let exports = make(documents, "Exports")
+    /// Styles and scans on their way to the share sheet
+    static let shared = make(FileManager.default.temporaryDirectory, "Shared")
     static let models = make(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0], "WhisperKit")
     static let audioCache = make(FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0], "Audio")
 

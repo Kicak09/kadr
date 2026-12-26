@@ -170,6 +170,7 @@ final class AppState {
             if let last = UserDefaults.standard.string(forKey: "project.last"), Self.damagedProjects().contains(where: { $0.uuidString == last }) { message = L.Project.lastDamaged }
             document.apply(.igMinimal, catalog: audioLibrary.catalog)
         }
+        Self.removeOldExports()
         finished = Self.keptExports()
         reloadRecipes()
         loadLUT()
@@ -372,13 +373,24 @@ final class AppState {
     /// Masters the voice in the background and swaps it in when it is ready.
     private func startMastering() {
         masteringTask?.cancel()
-        let pending = CompositionBuilder.pendingMastering(document)
-        guard !pending.isEmpty else { return }
+        let used = Set(document.clips.map(\.mediaID))
+        let unheard = document.media.values.filter { used.contains($0.id) && $0.hasAudio && !$0.isMissing && $0.externalAudio == nil && $0.transcript.isEmpty && $0.soundsLikePlace == nil && $0.isAmbience == nil }
+        guard !CompositionBuilder.pendingMastering(document).isEmpty || !unheard.isEmpty else { return }
         let voice = document.voice
         masteringTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(700))
             guard !Task.isCancelled else { return }
             var hasNewFiles = false
+            // First of all: is this a voice at all? The sound of a place is left as it is.
+            for item in unheard {
+                guard let isSpoken = await SpeechPresence.isSpoken(AppFolders.media.appendingPathComponent(item.fileName)) else { continue }
+                guard !Task.isCancelled, let self else { return }
+                self.document.media[item.id]?.soundsLikePlace = !isSpoken
+                hasNewFiles = hasNewFiles || !isSpoken
+                self.scheduleSave()
+            }
+            guard let document = self?.document else { return }
+            let pending = CompositionBuilder.pendingMastering(document)
             for url in pending where (try? await AudioMasteringEngine.shared.master(url, preset: voice.preset, settings: voice.mastering)) != nil {
                 hasNewFiles = true
             }
@@ -436,6 +448,15 @@ final class AppState {
         }
     }
 
+    /// Files come in while captions or an export are being made.
+    private func beside(_ title: String, _ operation: @escaping @MainActor (@escaping @Sendable (Double?, String) -> Void) async throws -> Void) {
+        guard job != nil else { run(title, operation); return }
+        let film = document.id
+        Task {
+            do { if film == document.id { try await operation { _, _ in } } } catch is CancellationError {} catch { message = error.localizedDescription }
+        }
+    }
+
     /// `true` while something runs that opening another film would destroy.
     private func isBusy() -> Bool {
         // A commentary that is still being recorded belongs to the open film.
@@ -462,8 +483,10 @@ final class AppState {
     /// One unreadable file does not stop the others. Inserts follow one another.
     private func importAll<Source>(_ sources: [Source], to target: ImportTarget, name: @escaping (Source) -> String, load: @escaping @MainActor (Source) async throws -> MediaItem) {
         guard !sources.isEmpty else { return }
-        run(L.Jobs.importing, waits: true) { report in
-            var time = self.preview.currentTime
+        // The place that was on screen when the files were chosen
+        let chosen = preview.currentTime
+        beside(L.Jobs.importing) { report in
+            var time = chosen
             var failed: [String] = []
             var reason = ""
             for (index, source) in sources.enumerated() {
@@ -664,7 +687,7 @@ final class AppState {
 
     /// Temporary .kadrpreset file for the share sheet.
     func exportRecipe(_ recipe: EditingRecipePreset) -> URL? {
-        let url = AppFolders.exports.appendingPathComponent(AppFolders.fileName(recipe.name)).appendingPathExtension(EditingRecipePreset.fileExtension)
+        let url = AppFolders.shared.appendingPathComponent(AppFolders.fileName(recipe.name)).appendingPathExtension(EditingRecipePreset.fileExtension)
         return (try? Self.encoder.encode(recipe).write(to: url)) == nil ? nil : url
     }
 
@@ -712,6 +735,20 @@ final class AppState {
         guard let item = currentVideo else { throw KadrError.emptyTimeline }
         return try await AutoLookAnalyzer().analyze(url: AppFolders.media.appendingPathComponent(item.fileName), range: TimeSpan(start: 0, end: item.duration),
                                                     colorFormat: item.colorFormat, isCinematic: item.isCinematic, isLog: item.isLog == true)
+    }
+
+    /// The shot in which a word is heard: the one under the playhead, or the first one.
+    func shot(with word: TranscriptWord, of media: UUID) -> UUID? {
+        let shots = document.clips.filter { $0.mediaID == media && word.start >= $0.sourceStart - 0.01 && word.start < $0.sourceEnd }
+        let current = edl.source(at: preview.currentTime)?.clipID
+        return (shots.first { $0.id == current } ?? shots.first)?.id
+    }
+
+    /// To the joint before or after the playhead
+    func jumpToCut(_ direction: Int) {
+        let now = preview.currentTime
+        let joints = edl.segments.map { $0.start + $0.transition.duration / 2 } + [edl.duration]
+        if let target = direction > 0 ? joints.first(where: { $0 > now + 0.02 }) : joints.last(where: { $0 < now - 0.02 }) { preview.seek(to: target) }
     }
 
     // MARK: Transcript
@@ -956,12 +993,19 @@ final class AppState {
             }
             beats.sort()
             let found = beats
+            // Where pauses were shortened somebody speaks, with or without a text.
+            var speech: [UUID: [TimeSpan]] = [:]
+            for item in self.speechSources where item.transcript.isEmpty && !item.pauseCuts.isEmpty {
+                speech[item.id] = try? await AudioAnalyzer.shared.speech(in: AppFolders.media.appendingPathComponent(item.fileName))
+            }
+            let spoken = speech
             var note = L.Audio.beatsFound(found.count)
             self.edit { document in
                 if snapCuts {
                     let before = document.clips
                     let markers = document.markers
-                    document.editTimeline { $0.clips = BeatDetector.snap(clips: $0.clips, media: $0.media, beats: found, usesHandles: $0.usesHandles == true) }
+                    document.editTimeline { $0.clips = BeatDetector.snap(clips: $0.clips, media: $0.media, beats: found, usesHandles: $0.usesHandles == true, speech: spoken) }
+                    document.cutsFollowBeat = true
                     // The cuts come to the music, so the music and its beats stay.
                     for song in songs { document.audioClips.update(song.id) { ($0.start, $0.duration) = (song.start, song.duration) } }
                     document.markers = document.markers.map { marker in marker.isBeat == true ? markers.first { $0.id == marker.id } ?? marker : marker }
@@ -1258,7 +1302,7 @@ final class AppState {
             return false
         }
         func date(_ file: URL) -> Date { (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast }
-        return files.sorted { date($0) > date($1) }.map { FinishedFile(url: $0, isSaved: saved.contains($0.lastPathComponent)) }
+        return files.filter { ["mp4", "mov", "srt", "vtt", "fcpxml"].contains($0.pathExtension) }.sorted { date($0) > date($1) }.map { FinishedFile(url: $0, isSaved: saved.contains($0.lastPathComponent)) }
     }
 
     /// Films that are in Photos are kept here for one more day. Everything else stays until it is deleted by hand.
@@ -1315,6 +1359,27 @@ final class AppState {
         var kept = used
         for step in undoStack + redoStack { kept.formUnion(step.usedFileNames) }
         for name in all.subtracting(kept) { try? FileManager.default.removeItem(at: AppFolders.media.appendingPathComponent(name)) }
+    }
+
+    /// What only "Cofnij" still needs
+    func bytesOfUndo() -> Int {
+        guard var used = Self.filesInUse() else { return 0 }
+        used.formUnion(document.usedFileNames)
+        let old = (undoStack + redoStack).reduce(into: Set<String>()) { $0.formUnion($1.usedFileNames) }.subtracting(used)
+        return Self.size(of: old.map { AppFolders.media.appendingPathComponent($0) })
+    }
+
+    func forgetUndo() {
+        guard job == nil else { return }
+        (undoStack, redoStack, canUndo, canRedo) = ([], [], false, false)
+        deleteUnusedFiles()
+    }
+
+    /// A film whose file cannot be read. Its older copies go too.
+    func deleteDamaged(_ id: UUID) {
+        try? FileManager.default.removeItem(at: Self.projectURL(id))
+        try? FileManager.default.removeItem(at: Self.versionFolder(id))
+        reloadProjects()
     }
 
     /// Takes a recording that is on no track out of the project.

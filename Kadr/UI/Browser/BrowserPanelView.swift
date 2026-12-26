@@ -147,7 +147,7 @@ private struct StyleBrowser: View {
                     ForEach(EditingRecipePreset.builtIn) { card($0) }
                     ForEach(state.packs.flatMap(\.styles)) { card($0) }
                     ForEach(state.userRecipes) { recipe in
-                        card(recipe).contextMenu {
+                        card(recipe).ownActions(true) {
                             if let url = state.exportRecipe(recipe) { ShareLink(item: url) { Label(L.Common.share, systemImage: "square.and.arrow.up") } }
                             Button(L.Common.delete, systemImage: "trash", role: .destructive) { state.deleteRecipe(recipe) }
                         }

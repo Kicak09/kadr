@@ -123,6 +123,20 @@ enum CompositionBuilder {
             guard item.hasAudio || item.externalAudio != nil else { continue }
             activity[item.id] = await speech(of: item)
         }
+        // A commentary pushes the music back like the voice in the film does.
+        var speech = DuckingEnvelope.timelineSpeech(spans: voiceSpans, activity: activity)
+        for clip in document.audioClips where clip.lane == .narration && clip.volume > 0 {
+            guard let url = AudioLibraryManager.url(for: clip.asset), let spans = try? await AudioAnalyzer.shared.speech(in: url) else { continue }
+            speech += spans.map { TimeSpan(start: clip.start + $0.start - clip.sourceStart, end: min(clip.start + $0.end - clip.sourceStart, clip.duration.map { clip.start + $0 } ?? .infinity)) }
+                .filter { $0.end > max($0.start, clip.start) }
+        }
+        speech = TimeSpan.union(speech)
+        func ducking(_ reduction: Double) -> GainCurve {
+            guard document.ducking.isEnabled else { return GainCurve(constant: 1) }
+            return DuckingEnvelope.curve(speech: speech, duration: edl.duration, reductionDB: reduction,
+                                         attackMs: document.ducking.attackMs, releaseMs: document.ducking.releaseMs)
+        }
+        let placeDucking = ducking(document.ducking.ambientReductionDB)
         for span in voiceSpans where span.volume > 0 {
             try Task.checkCancellation()
             guard let item = document.media[span.mediaID], !item.isMissing else { continue }
@@ -130,8 +144,10 @@ enum CompositionBuilder {
                 guard let track = voice.entry.audio else { continue }
                 let gain = GainCurve.fades(start: voice.span.start, end: voice.span.end, fadeIn: voice.span.fadeIn, fadeOut: voice.span.fadeOut,
                                            volume: voice.span.volume * document.voice.volume)
+                // The sea goes back when the narrator speaks.
+                let full = item.isVoice ? gain : gain.multiplied(by: placeDucking, from: voice.span.start, to: voice.span.end)
                 try mixer.add(track, sourceEnd: voice.entry.audioEnd, map: voice.span.map.shifted(bySource: voice.offset),
-                              start: voice.span.start, gain: gain)
+                              start: voice.span.start, gain: full)
             }
         }
 
@@ -158,19 +174,6 @@ enum CompositionBuilder {
         }
 
         // Music, ambient, SFX
-        // A commentary pushes the music back like the voice in the film does.
-        var speech = DuckingEnvelope.timelineSpeech(spans: voiceSpans, activity: activity)
-        for clip in document.audioClips where clip.lane == .narration && clip.volume > 0 {
-            guard let url = AudioLibraryManager.url(for: clip.asset), let spans = try? await AudioAnalyzer.shared.speech(in: url) else { continue }
-            speech += spans.map { TimeSpan(start: clip.start + $0.start - clip.sourceStart, end: min(clip.start + $0.end - clip.sourceStart, clip.duration.map { clip.start + $0 } ?? .infinity)) }
-                .filter { $0.end > max($0.start, clip.start) }
-        }
-        speech = TimeSpan.union(speech)
-        func ducking(_ reduction: Double) -> GainCurve {
-            guard document.ducking.isEnabled else { return GainCurve(constant: 1) }
-            return DuckingEnvelope.curve(speech: speech, duration: edl.duration, reductionDB: reduction,
-                                         attackMs: document.ducking.attackMs, releaseMs: document.ducking.releaseMs)
-        }
         let curves: [AudioLane: GainCurve] = [.music: ducking(document.ducking.musicReductionDB),
                                               .ambient: ducking(document.ducking.ambientReductionDB), .sfx: GainCurve(constant: 1), .narration: GainCurve(constant: 1)]
         for clip in document.audioClips where clip.start < edl.duration && clip.volume > 0 {

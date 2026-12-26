@@ -201,7 +201,7 @@ struct ParameterSlider: View {
                 .frame(width: 60, height: 22, alignment: .trailing)
                 .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: 2))
         }
-        .frame(height: 38)
+        .frame(height: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)

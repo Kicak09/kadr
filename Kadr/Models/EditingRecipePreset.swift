@@ -243,7 +243,7 @@ extension EditingRecipePreset {
                                defaultTransition: ClipTransition(kind: .whipPan, duration: 0.25)),
         pauses: PauseSettings(threshold: 0.26, padding: 0.05),
         ambientSound: nil, ambientVolume: 0.12, musicSound: nil, ducking: DuckingSettings(),
-        sfx: AutoSFXSettings(isEnabled: true, overlaySound: "swipe", titleSound: "soft_hit", volume: 0.2),
+        sfx: AutoSFXSettings(isEnabled: true, overlaySound: "swipe", titleSound: "soft_hit", transitionSound: "fast_whoosh", volume: 0.2),
         overlayFrame: OverlayFrameStyle(cornerRadius: 0.02, shadow: 0.3, scale: 0.9),
         slots: slots(hook: "Trzy słowa, które zatrzymają palec.", idea: "Mów energicznie, po jednym zdaniu na ujęcie.",
                      insert: "Duże zdjęcie albo zbliżenie.", close: "Jedno zdanie do zapamiętania.",

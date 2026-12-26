@@ -129,7 +129,7 @@ enum BeatDetector {
     }
 
     /// Moves the cuts to the nearest beat. A shot is only extended when the recording goes on and nobody speaks there.
-    static func snap(clips: [VideoClip], media: [UUID: MediaItem], beats: [Double], usesHandles: Bool = true, maximumTrim: Double = 0.35) -> [VideoClip] {
+    static func snap(clips: [VideoClip], media: [UUID: MediaItem], beats: [Double], usesHandles: Bool = true, speech: [UUID: [TimeSpan]] = [:], maximumTrim: Double = 0.35) -> [VideoClip] {
         var result = clips
         for index in result.indices.dropLast() {
             let edl = EditDecisionList(clips: result, media: media, usesHandles: usesHandles)
@@ -138,16 +138,22 @@ enum BeatDetector {
             // The visual cut sits in the middle of a transition.
             let cut = next.start + next.transition.duration / 2
             let near = beats.filter { abs($0 - cut) <= maximumTrim }.sorted { abs($0 - cut) < abs($1 - cut) }
+            let item = media[result[index].mediaID]
+            // Nobody loses a syllable for a beat.
+            let words = (item?.transcript ?? []).filter { !$0.isCut }.map { TimeSpan(start: $0.start, end: $0.end) }
+            let spoken = words.isEmpty ? speech[result[index].mediaID] ?? [] : words
             for beat in near where abs(beat - cut) > 0.001 || beat == near.first {
                 let change = beat - cut
                 if change <= 0.001 {
                     guard last.duration + change > 0.4 else { continue }
-                    result[index].trim(end: last.map.source(at: last.duration - last.tail + change))
+                    let end = last.map.source(at: last.duration - last.tail + change)
+                    guard change > -0.001 || !spoken.contains(where: { $0.end > end + 0.02 && $0.start < last.sourceEnd - 0.02 }) else { continue }
+                    result[index].trim(end: end)
                 } else {
                     let clip = result[index]
                     let end = clip.sourceEnd + change * last.map.tailRate
                     guard let item = media[clip.mediaID], end <= item.duration, abs(last.sourceEnd - clip.sourceEnd) < 0.001, clip.speed.curve.isEmpty,
-                          !item.transcript.contains(where: { $0.end > clip.sourceEnd - 0.05 && $0.start < end + 0.05 }) else { continue }
+                          !spoken.contains(where: { $0.end > clip.sourceEnd - 0.05 && $0.start < end + 0.05 }) else { continue }
                     result[index].trim(end: end)
                 }
                 break

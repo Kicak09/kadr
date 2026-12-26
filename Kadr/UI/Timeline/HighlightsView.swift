@@ -37,6 +37,8 @@ private struct HighlightsView: View {
     @State private var highlights: [Highlight] = []
     @State private var selected: Set<Double> = []
     @State private var withTitle = false
+    /// Opening texts written by hand
+    @State private var titles: [Double: String] = [:]
 
     var body: some View {
         let item = state.transcriptItem
@@ -47,7 +49,7 @@ private struct HighlightsView: View {
                 Button { find() } label: { Text(L.Highlights.find) }.buttonStyle(.studio).disabled(!hasWords)
                 Spacer(minLength: 4)
                 ToggleRow(title: L.Highlights.withTitle, isOn: $withTitle).fixedSize()
-                Button { state.createReels(highlights.filter { selected.contains($0.id) }, withTitle: withTitle) { state.sheet = .export } } label: { Text(L.Highlights.create(selected.count)) }
+                Button { state.createReels(highlights.filter { selected.contains($0.id) }, withTitle: withTitle, titles: titles) { state.sheet = .export } } label: { Text(L.Highlights.create(selected.count)) }
                     .buttonStyle(.studioPrimary).disabled(selected.isEmpty)
             }
             if !hasWords {
@@ -70,6 +72,7 @@ private struct HighlightsView: View {
     private func find() {
         state.findHighlights(length: length.range) { found in
             highlights = found
+            titles = [:]
             selected = Set(found.prefix(3).map(\.id))
         }
     }
@@ -90,7 +93,13 @@ private struct HighlightsView: View {
                 Spacer()
                 Text("\(TimeFormat.ruler(highlight.span.start)) · \(Int(highlight.duration.rounded())) s").font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary)
             }
-            Text(highlight.title).font(StudioTheme.ui(14, weight: .medium)).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
+            if withTitle, isSelected {
+                TextField(L.Highlights.opening, text: Binding(get: { titles[highlight.id] ?? highlight.title }, set: { titles[highlight.id] = $0 }), axis: .vertical)
+                    .font(StudioTheme.ui(14, weight: .medium)).lineLimit(1...3).padding(6)
+                    .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: 2))
+            } else {
+                Text(highlight.title).font(StudioTheme.ui(14, weight: .medium)).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
+            }
             Text(highlight.reasons.map(L.Highlights.reason).joined(separator: ", ")).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(2)
             Spacer(minLength: 0)
             HStack(spacing: 6) {

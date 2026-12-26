@@ -15,7 +15,6 @@ struct KadrApp: App {
                 .tint(StudioTheme.accent)
                 .onOpenURL { state.open($0) }
                 .task {
-                    AppState.removeOldExports()
                     state.installStarterPack()
                 }
         }

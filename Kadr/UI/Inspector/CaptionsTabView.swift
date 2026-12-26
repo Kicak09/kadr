@@ -91,6 +91,8 @@ struct CaptionsTabView: View {
 private struct CaptionTextField: View {
     @Environment(AppState.self) private var state
     @State private var text = ""
+    /// The caption the typed text belongs to
+    @State private var editing: CaptionCue?
     @FocusState private var isFocused: Bool
 
     private var cue: CaptionCue? {
@@ -106,16 +108,23 @@ private struct CaptionTextField: View {
                     .font(StudioTheme.ui(14)).autocorrectionDisabled()
                     .padding(8).background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
                     .focused($isFocused)
-                    .onSubmit { save(cue) }
+                    .onSubmit { save() }
             }
-            .onAppear { text = cue.text }
-            .onChange(of: cue.text) { _, new in text = new }
-            .onChange(of: isFocused) { _, focused in if !focused { save(cue) } }
+            .onAppear { (editing, text) = (cue, cue.text) }
+            // Another caption, or none during playback: what was typed belongs to the one before.
+            .onChange(of: cue) { old, new in
+                if old.id != new.id { save() }
+                (editing, text) = (new, new.text)
+            }
+            .onChange(of: isFocused) { _, focused in if !focused { save() } }
+            .onDisappear { save() }
         }
     }
 
-    private func save(_ cue: CaptionCue) {
-        guard text != cue.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        state.edit { $0.rewrite(cue, as: text) }
+    private func save() {
+        guard let cue = editing, text != cue.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let new = text
+        editing = nil
+        state.edit { $0.rewrite(cue, as: new) }
     }
 }

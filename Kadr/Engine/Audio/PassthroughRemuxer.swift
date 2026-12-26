@@ -28,6 +28,17 @@ enum PassthroughRemuxer {
         let from = max(0, link?.cameraTime(of: 0) ?? 0)
         let to = min(picture.videoEnd, link?.cameraTime(of: sound.audioEnd) ?? sound.audioEnd)
         guard to > from else { throw KadrError.syncFailed }
+        // Where the recorder was off the camera is heard. Only the treated sounds have the same format.
+        let own = link != nil && item.hasAudio && voice.masteringEnabled && item.isVoice
+            ? try await cache.entry(for: AudioMasteringEngine.shared.master(camera, preset: voice.preset, settings: voice.mastering)) : nil
+        func fill(_ gap: TimeSpan) throws {
+            guard let own, let track = own.audio else { return }
+            let end = min(gap.end, own.audioEnd)
+            guard end - gap.start > 0.05 else { return }
+            try audio.insertTimeRange(CMTimeRange(start: .timeline(gap.start), duration: .timeline(end - gap.start)), of: track, at: .timeline(gap.start))
+        }
+        // In the order of the film: whatever is inserted pushes later sound back.
+        try fill(TimeSpan(start: 0, end: from))
         let step = (link?.drift ?? 0) == 0 ? to - from : 30
         var place = from
         while place < to - 0.001 {
@@ -36,6 +47,8 @@ enum PassthroughRemuxer {
             try audio.insertTimeRange(CMTimeRange(start: .timeline(start), duration: .timeline(min(length, sound.audioEnd - start))), of: audioTrack, at: .timeline(place))
             place += length
         }
+
+        try fill(TimeSpan(start: to, end: picture.videoEnd))
 
         try? FileManager.default.removeItem(at: url)
         guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {

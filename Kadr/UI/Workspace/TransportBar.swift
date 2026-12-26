@@ -40,10 +40,12 @@ private struct Playback: View {
         let preview = state.preview
         let rate = state.document.frameRate
         HStack(spacing: 2) {
+            Button { state.jumpToCut(-1) } label: { Image(systemName: "backward.end") }.buttonStyle(.tool).accessibilityLabel(L.Preview.previousCut)
             step("backward.frame", L.Preview.previousFrame, -1)
             Button { preview.togglePlayback() } label: { Image(systemName: preview.isPlaying ? "pause.fill" : "play.fill").font(StudioTheme.ui(19)).frame(width: 46) }
                 .buttonStyle(.tool).accessibilityLabel(L.Preview.play)
             step("forward.frame", L.Preview.nextFrame, 1)
+            Button { state.jumpToCut(1) } label: { Image(systemName: "forward.end") }.buttonStyle(.tool).accessibilityLabel(L.Preview.nextCut)
             Text(TimeFormat.timecode(preview.currentTime, frameRate: rate)).font(StudioTheme.number(17)).foregroundStyle(StudioTheme.text).padding(.leading, 8)
             Text(TimeFormat.timecode(preview.duration, frameRate: rate)).font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary).padding(.leading, 8)
         }

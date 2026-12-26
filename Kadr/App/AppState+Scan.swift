@@ -25,7 +25,7 @@ extension AppState {
             notes: UserDefaults.standard.string(forKey: Self.notesKey) ?? "", finished: Guide.finished,
             journal: DiagnosticLog.shared.text(), crashes: DiagnosticMonitor.shared.crashReports, privateNames: privateNames)
         let stamp = Date().formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits)-\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)", locale: Locale(identifier: "en_US_POSIX"), timeZone: .current, calendar: Calendar(identifier: .gregorian)))
-        let url = AppFolders.exports.appendingPathComponent("kadr-skan-\(stamp).txt")
+        let url = AppFolders.shared.appendingPathComponent("kadr-skan-\(stamp).txt")
         do {
             try Data(report.text().utf8).write(to: url, options: .atomic)
             return url

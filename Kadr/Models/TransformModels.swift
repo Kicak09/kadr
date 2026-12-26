@@ -118,6 +118,11 @@ struct TransformTrack: Codable, Sendable, Equatable {
     }
 
     mutating func removeKeys() { keys = [] }
+    /// The same moves in a shot of another length
+    mutating func scaleKeys(by factor: Double) {
+        for index in keys.indices { keys[index].time *= factor }
+    }
+
     mutating func shiftKeys(by seconds: Double) { for index in keys.indices { keys[index].time += seconds } }
 }
 

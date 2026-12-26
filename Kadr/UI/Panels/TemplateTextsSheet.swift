@@ -8,6 +8,7 @@ struct TemplateTextsSheet: View {
     @State private var texts: [UUID: String] = [:]
     @State private var wantsCaptions = false
     @State private var wantsShortPauses = false
+    @State private var wantsBeat = false
 
     var body: some View {
         NavigationStack {
@@ -25,11 +26,12 @@ struct TemplateTextsSheet: View {
                         }
                     }
                 } header: { Text(L.Templates.texts) } footer: { Text(L.Templates.textsHint) } }
-                if state.speechSources.contains(where: \.transcript.isEmpty) {
-                    Section {
+                Section {
+                    if state.speechSources.contains(where: \.transcript.isEmpty) {
                         Toggle(L.Templates.captions, isOn: $wantsCaptions)
                         Toggle(L.Templates.pauses, isOn: $wantsShortPauses)
                     }
+                    if state.document.clips.count > 1, state.document.audioClips.contains(where: { $0.lane == .music }) { Toggle(L.Templates.beat, isOn: $wantsBeat) }
                 }
             }
             .scrollContentBackground(.hidden)
@@ -40,6 +42,11 @@ struct TemplateTextsSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button(L.Templates.later) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(L.Common.done) { apply() } }
             }
+        }
+        .onAppear {
+            // Next week's film gets the same treatment as this one.
+            guard let template = state.usedTemplate else { return }
+            (wantsShortPauses, wantsBeat) = (template.shortensPauses == true, state.currentRecipe.syncsCutsToBeat || template.recipe?.syncsCutsToBeat == true)
         }
     }
 
@@ -76,7 +83,8 @@ struct TemplateTextsSheet: View {
         }
         dismiss()
         if wantsShortPauses { state.applyPauses() }
-        if wantsCaptions { state.transcribe(waits: wantsShortPauses) }
+        if wantsBeat { state.detectBeats(snapCuts: true, isQuiet: true) }
+        if wantsCaptions { state.transcribe(waits: wantsShortPauses || wantsBeat) }
     }
 }
 

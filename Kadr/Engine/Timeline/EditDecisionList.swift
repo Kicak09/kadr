@@ -98,12 +98,15 @@ struct EditDecisionList: Sendable, Equatable {
                 var map = clip.speed.map(span, in: clip.sourceRange)
                 if offset == 0, let previous = result.last, clip.transition.kind != .cut {
                     // Leave the previous segment its own head transition, plus some still image.
+                    let room = max(0, (previous.duration - previous.transition.duration) * 0.9)
+                    let own = map.duration
                     if usesHandles, clip.transition.duration >= 0.06, let before = clips.first(where: { $0.id == previous.clipID }), before.speed.curve.isEmpty, clip.speed.curve.isEmpty {
                         // The picture is often a few frames shorter than the sound, so the very end stays out of it.
                         let spare = (media[previous.mediaID]?.duration ?? 0) - 0.1 - previous.sourceEnd
                         let half = clip.transition.duration / 2
-                        let tail = min(half, max(0, spare / previous.map.tailRate), previous.duration * 0.9)
-                        head = min(half, span.start / map.headRate, map.duration * 0.45)
+                        // The other shot has to be long enough to lie below it.
+                        let tail = min(half, max(0, spare / previous.map.tailRate), map.duration * 0.45)
+                        head = min(half, span.start / map.headRate, room)
                         if tail < 0.06 { result[result.count - 1].tail = 0 } else {
                             result[result.count - 1].map = previous.map.window(0, previous.duration + tail)
                             result[result.count - 1].tail = tail
@@ -112,8 +115,8 @@ struct EditDecisionList: Sendable, Equatable {
                         if head < 0.06 { head = 0 } else { map = map.window(-head, map.duration) }
                     }
                     // What is missing comes out of the shots themselves.
-                    let borrowed = head + result[result.count - 1].tail
-                    let available = borrowed + min((previous.duration - previous.transition.duration) * 0.9, (map.duration - head) * 0.45)
+                    let tail = result[result.count - 1].tail
+                    let available = head + tail + max(0, min(room - head, own * 0.45 - tail))
                     let length = min(clip.transition.duration, available)
                     if length >= 0.06 {
                         transition = ClipTransition(kind: clip.transition.kind, duration: length)
@@ -165,8 +168,12 @@ struct EditDecisionList: Sendable, Equatable {
     }
 
     /// Timeline time of a source moment, `nil` when it is cut out.
-    func keptTime(of position: SourcePosition) -> Double? {
-        let found = segments.filter { $0.mediaID == position.mediaID && position.time >= $0.map.sourceStart && position.time < $0.map.sourceEnd }
+    /// - Parameter before: the film before the edit. Another shot that already showed the moment there is not its new place.
+    func keptTime(of position: SourcePosition, before: EditDecisionList? = nil) -> Double? {
+        func shows(_ segment: TimelineSegment) -> Bool { segment.mediaID == position.mediaID && position.time >= segment.map.sourceStart && position.time < segment.map.sourceEnd }
+        let found = segments.filter { segment in
+            shows(segment) && (segment.clipID == position.clipID || !(before?.segments.contains { $0.clipID == segment.clipID && shows($0) } ?? false))
+        }
         return (found.first { $0.clipID == position.clipID } ?? found.first).map { $0.start + $0.map.time(ofSource: position.time) }
     }
 
@@ -176,7 +183,11 @@ struct EditDecisionList: Sendable, Equatable {
             // After the end of the film: keep the distance to the end.
             return max(0, time - duration + other.duration)
         }
-        return other.timelineTime(of: position) ?? min(time, other.duration)
+        if let kept = other.keptTime(of: position, before: self) { return kept }
+        if other.segments.contains(where: { $0.clipID == position.clipID }) { return other.timelineTime(of: position) ?? min(time, other.duration) }
+        // The whole shot is gone: the next one that is left takes its place.
+        let next = segments.first { segment in segment.start > time && other.segments.contains { $0.clipID == segment.clipID } }
+        return next.flatMap { next in other.segments.first { $0.clipID == next.clipID }?.start } ?? other.duration
     }
 
     // MARK: Voice

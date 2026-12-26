@@ -19,7 +19,7 @@ extension AppState {
 
     /// Saves every part as a vertical project of its own with the current style. The open project does not change.
     /// - Parameter withTitle: the first words stand large over the opening seconds
-    func createReels(_ highlights: [Highlight], withTitle: Bool, completion: @escaping @MainActor () -> Void) {
+    func createReels(_ highlights: [Highlight], withTitle: Bool, titles: [Double: String], completion: @escaping @MainActor () -> Void) {
         guard let item = transcriptItem, !highlights.isEmpty else { return }
         let base = document
         run(L.Jobs.reels) { report in
@@ -36,9 +36,9 @@ extension AppState {
                     reel.media[item.id]?.reframePath = keys
                 }
                 if withTitle {
-                    var title = TitleClip(text: highlight.title.trimmingCharacters(in: CharacterSet(charactersIn: ".… ")), start: 0.1, style: reel.titleStyle)
+                    var title = TitleClip(text: (titles[highlight.id] ?? highlight.title).trimmingCharacters(in: CharacterSet(charactersIn: ".… ")), start: 0.1, style: reel.titleStyle)
                     title.duration = min(3, reel.edl.duration)
-                    reel.titles = [title]
+                    if !title.text.isEmpty { reel.titles = [title] }
                 }
                 reel.refreshAutoSFX(catalog: self.audioLibrary.catalog)
                 try Self.encoder.encode(reel).write(to: Self.projectURL(reel.id), options: .atomic)
@@ -92,7 +92,13 @@ extension ProjectDocument {
         reel.aspect = .reels
         reel.media = [item.id: item]
         // A breath before the first word and after the last one.
-        reel.clips = [VideoClip(mediaID: item.id, sourceStart: max(0, highlight.span.start - 0.12), sourceEnd: min(item.duration, highlight.span.end + 0.3))]
+        // The shot it comes from brings its colour, volume and speed along; frame and movement were made for another format.
+        var clip = clips.first { $0.mediaID == item.id && highlight.span.start >= $0.sourceStart - 0.2 && highlight.span.start < $0.sourceEnd } ?? VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: item.duration)
+        (clip.id, clip.crop, clip.transform, clip.transition, clip.audioOffset) = (UUID(), nil, TransformTrack(), ClipTransition(), 0)
+        (clip.sourceStart, clip.sourceEnd) = (max(0, highlight.span.start - 0.12), min(item.duration, highlight.span.end + 0.3))
+        if !clip.speed.curve.isEmpty { clip.speed = ClipSpeed() }
+        if let picture = clip.backdrop.pictureID { reel.media[picture] = media[picture] }
+        reel.clips = [clip]
         reel.overlays = []
         reel.titles = []
         reel.markers = []

@@ -15,6 +15,7 @@ struct TranscriptCutEditorView: View {
     /// Words that wait for a picture over them
     @State private var covered: [UUID] = []
     @State private var picksCover = false
+    @State private var asksForCover = false
     @State private var cover: PhotosPickerItem?
 
     var body: some View {
@@ -35,6 +36,12 @@ struct TranscriptCutEditorView: View {
             Button(L.Common.cancel, role: .cancel) {}
         }
         .photosPicker(isPresented: $picksCover, selection: $cover, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
+        .confirmationDialog(L.Transcript.coverWith, isPresented: $asksForCover, titleVisibility: .visible) {
+            Button(L.Common.fromPhotos) { picksCover = true }
+            if let item = state.transcriptItem {
+                ForEach(state.coverChoices(besides: item.id).prefix(12)) { choice in Button(choice.title) { state.cover(covered, of: item.id, with: choice) } }
+            }
+        }
         .onChange(of: cover) { _, photo in
             if let photo, let item = state.transcriptItem { state.cover(covered, of: item.id, with: photo) }
             cover = nil
@@ -182,7 +189,7 @@ struct TranscriptCutEditorView: View {
         return Menu {
             Button(L.Transcript.cutSentence, systemImage: "scissors") { state.setWordsCut(true, ids, in: item.id) }
             Button(L.Transcript.cutFromHere, systemImage: "scissors.badge.ellipsis") { state.setWordsCut(true, Set(item.transcript.prefix { $0.id != sentence.id }.map(\.id)), in: item.id) }
-            Button(L.Transcript.coverSentence, systemImage: "photo.on.rectangle") { covered = sentence.words.map(\.id); picksCover = true }
+            Button(L.Transcript.coverSentence, systemImage: "photo.on.rectangle") { chooseCover(for: sentence.words.map(\.id), item) }
             Button(L.Transcript.restoreSentence, systemImage: "arrow.uturn.backward") { state.setWordsCut(false, ids, in: item.id) }
         } label: {
             Text(TimeFormat.short(sentence.words[0].start)).font(.caption2).monospacedDigit().foregroundStyle(StudioTheme.secondary)
@@ -221,7 +228,7 @@ struct TranscriptCutEditorView: View {
         case .range, .cover:
             guard let start = rangeStart, let from = item.transcript.firstIndex(where: { $0.id == start }), let to = item.transcript.firstIndex(where: { $0.id == word.id }) else { rangeStart = word.id; return }
             let ids = item.transcript[min(from, to)...max(from, to)].map(\.id)
-            if tool == .cover { covered = ids; picksCover = true } else { state.setWordsCut(true, Set(ids), in: item.id) }
+            if tool == .cover { chooseCover(for: ids, item) } else { state.setWordsCut(true, Set(ids), in: item.id) }
             rangeStart = nil
         case .cut: state.setWordsCut(!word.isCut, [word.id], in: item.id)
         case .emphasize: state.edit { $0.media[item.id]?.transcript.update(word.id) { $0.isEmphasized.toggle() } }
@@ -230,8 +237,14 @@ struct TranscriptCutEditorView: View {
     }
 
     private func seek(_ word: TranscriptWord, _ item: MediaItem) {
-        let clipID = state.document.clips.first { $0.mediaID == item.id && word.start >= $0.sourceStart && word.start < $0.sourceEnd }?.id
+        let clipID = state.shot(with: word, of: item.id)
         if let time = state.edl.timelineTime(of: SourcePosition(mediaID: item.id, clipID: clipID ?? UUID(), time: word.start)) { state.preview.seek(to: time) }
+    }
+
+    /// Material of the project first; the same photo does not have to be copied twice.
+    private func chooseCover(for words: [UUID], _ item: MediaItem) {
+        covered = words
+        if state.coverChoices(besides: item.id).isEmpty { picksCover = true } else { asksForCover = true }
     }
 
     private func saveWord() {

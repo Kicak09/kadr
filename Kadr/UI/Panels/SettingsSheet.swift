@@ -11,6 +11,8 @@ struct SettingsSheet: View {
     @State private var unused: Int?
     @State private var exported = 0
     @State private var ofVersions = 0
+    @State private var ofUndo = 0
+    @State private var asksAboutDamaged = false
     @State private var asksAboutExports = false
     @State private var asksAboutVersions = false
     @State private var asksAboutUnused = false
@@ -18,6 +20,12 @@ struct SettingsSheet: View {
     private static func details(_ project: AppState.ProjectSummary) -> String {
         let date = project.modifiedAt.formatted(.dateTime.day().month().hour().minute())
         return "\(TimeFormat.ruler(project.duration)) · \(date) · \(size(project.bytes))"
+    }
+
+    private static func day(_ file: URL) -> String {
+        let name = file.deletingPathExtension().lastPathComponent
+        guard let date = try? Date(name, strategy: .iso8601.year().month().day()) else { return name }
+        return date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "pl_PL")))
     }
 
     private static func size(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
@@ -32,7 +40,7 @@ struct SettingsSheet: View {
     private func versions(_ id: UUID, _ title: String) -> some View {
         let files = AppState.versions(of: id)
         return Menu(title) {
-            ForEach(files, id: \.self) { file in Button(file.deletingPathExtension().lastPathComponent) { state.openVersion(file); dismiss() } }
+            ForEach(files, id: \.self) { file in Button(Self.day(file)) { state.openVersion(file); dismiss() } }
         }
         .disabled(files.isEmpty)
     }
@@ -68,13 +76,22 @@ struct SettingsSheet: View {
                     if !damaged.isEmpty {
                         Text(L.Project.damaged(damaged.count)).font(.footnote).foregroundStyle(StudioTheme.danger)
                         ForEach(damaged, id: \.self) { id in if !AppState.versions(of: id).isEmpty { versions(id, L.Project.olderOfDamaged) } }
+                        Button(L.Project.deleteDamaged, role: .destructive) { asksAboutDamaged = true }
                     }
                     if let unused, unused > 0 {
                         Button(L.Project.unused(Self.size(unused)), role: .destructive) { asksAboutUnused = true }
                     } else {
                         Text(unused == 0 ? L.Project.allUsed : !damaged.isEmpty ? L.Project.damagedStorage : L.Project.unknownStorage).font(.footnote).foregroundStyle(StudioTheme.secondary)
                     }
+                    if ofUndo > 0 { Button(L.Project.undoSize(Self.size(ofUndo)), role: .destructive) { state.forgetUndo(); ofUndo = state.bytesOfUndo() }.disabled(state.job != nil) }
                     if exported > 0 {
+                        ForEach(state.finished.filter { $0.isFilm && !$0.isSaved }) { file in
+                            HStack {
+                                Text(file.url.lastPathComponent).lineLimit(1)
+                                Spacer()
+                                Button(L.Export.saveToPhotos) { Task { await state.storeInPhotos(file.id) } }.buttonStyle(.borderless)
+                            }
+                        }
                         Button(L.Project.exports(Self.size(exported)), role: .destructive) { asksAboutExports = true }.disabled(state.job != nil)
                         Text(L.Project.exportsHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
                     }
@@ -118,6 +135,7 @@ struct SettingsSheet: View {
             unused = state.unusedFiles()?.bytes
             exported = AppState.size(of: AppState.exportedFiles())
             ofVersions = state.bytesOfVersions()
+            ofUndo = state.bytesOfUndo()
             fillers = state.document.fillerWords.joined(separator: ", ")
         }
         .confirmationDialog(L.Project.unusedQuestion, isPresented: $asksAboutUnused, titleVisibility: .visible) {
@@ -130,6 +148,13 @@ struct SettingsSheet: View {
             Button(L.Common.delete, role: .destructive) {
                 state.deleteExports()
                 exported = AppState.size(of: AppState.exportedFiles())
+            }
+        }
+        .confirmationDialog(L.Project.deleteDamagedQuestion, isPresented: $asksAboutDamaged, titleVisibility: .visible) {
+            Button(L.Common.delete, role: .destructive) {
+                damaged.forEach(state.deleteDamaged)
+                damaged = AppState.damagedProjects()
+                unused = state.unusedFiles()?.bytes
             }
         }
         .confirmationDialog(L.Project.versionsQuestion, isPresented: $asksAboutVersions, titleVisibility: .visible) {

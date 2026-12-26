@@ -6,6 +6,8 @@ struct SoundBrowser: View {
     @State private var lane = AudioLane.ambient
     @State private var onlyFavorites = false
     @State private var isImporting = false
+    @State private var chosen: [URL] = []
+    @State private var asksForLane = false
     @State private var query = ""
     @State private var mood: String?
 
@@ -52,7 +54,17 @@ struct SoundBrowser: View {
         }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
-            do { try library.importSounds(urls, lane: lane) } catch { state.message = error.localizedDescription }
+            (chosen, asksForLane) = (urls, true)
+        }
+        .confirmationDialog(L.Audio.whatIsIt, isPresented: $asksForLane, titleVisibility: .visible) {
+            ForEach([AudioLane.music, .narration, .ambient, .sfx], id: \.self) { kind in
+                Button(L.Audio.lane(kind)) {
+                    do {
+                        try library.importSounds(chosen, lane: kind)
+                        lane = kind
+                    } catch { state.message = error.localizedDescription }
+                }
+            }
         }
         .onChange(of: lane) { mood = nil }
         .onDisappear { library.stopPlayback() }
@@ -92,15 +104,16 @@ struct SoundRow: View {
             .accessibilityLabel("\(L.Preview.play): \(sound.asset.title)")
             Button { library.toggleFavorite(sound) } label: { Image(systemName: isFavorite ? "star.fill" : "star").font(StudioTheme.ui(13)).frame(width: 32) }
                 .buttonStyle(.tool(active: isFavorite)).accessibilityLabel(L.Audio.favorites)
+            if sound.asset.origin == .user {
+                Button { asks = true } label: { Image(systemName: "trash").font(StudioTheme.ui(13)).frame(width: 32) }
+                    .buttonStyle(.tool).accessibilityLabel("\(L.Common.delete): \(sound.asset.title)")
+            }
             Button { state.addSound(sound) } label: { Image(systemName: "plus").font(StudioTheme.ui(14)).frame(width: 32) }
                 .buttonStyle(.tool).accessibilityLabel("\(L.Common.add): \(sound.asset.title)")
         }
         .padding(.leading, 8)
         .frame(height: 44)
         .overlay(alignment: .bottom) { StudioTheme.separator.frame(height: 1) }
-        .contextMenu {
-            if sound.asset.origin == .user { Button(L.Common.delete, systemImage: "trash", role: .destructive) { asks = true } }
-        }
         .confirmationDialog(L.Audio.deleteQuestion(sound.asset.title), isPresented: $asks, titleVisibility: .visible) {
             Button(L.Common.delete, role: .destructive) { library.delete(sound) }
         }

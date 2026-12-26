@@ -52,6 +52,7 @@ struct StudioWorkspaceView: View {
         }
         .alert(state.message ?? "", isPresented: Binding(get: { state.message != nil && state.sheet == nil }, set: { if !$0 { state.message = nil } })) {
             Button(L.Common.done) { state.message = nil }
+            if state.message == L.Audio.noMicrophone || state.message == L.Export.photosDenied { OpenSettingsButton() }
         }
         .confirmationDialog(state.speechSources.contains { !$0.transcript.isEmpty } ? L.Transcript.againTitle : L.Transcript.noSpeechTitle, isPresented: $state.asksForNewTranscript, titleVisibility: .visible) {
             Button(L.Transcript.againAll, role: .destructive) { state.transcribe(again: true, all: true) }
@@ -199,6 +200,15 @@ private struct RecordingCapsule: View {
     }
 }
 
+/// Straight to the permissions of Kadr
+struct OpenSettingsButton: View {
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button(L.Settings.openSystem) { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+    }
+}
+
 private extension View {
     func capsulePanel() -> some View {
         padding(.leading, 18).padding(.trailing, 8).padding(.vertical, 6)
@@ -221,6 +231,8 @@ private struct KeyboardShortcuts: View {
             Button("") { state.addMarker() }.keyboardShortcut("m", modifiers: [])
             Button("") { state.undo() }.keyboardShortcut("z", modifiers: .command)
             Button("") { state.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])
+            Button("") { state.jumpToCut(-1) }.keyboardShortcut(.upArrow, modifiers: [])
+            Button("") { state.jumpToCut(1) }.keyboardShortcut(.downArrow, modifiers: [])
             Button("") { state.preview.seek(to: state.preview.currentTime - 1 / Double(state.document.frameRate)) }.keyboardShortcut(.leftArrow, modifiers: [])
             Button("") { state.preview.seek(to: state.preview.currentTime + 1 / Double(state.document.frameRate)) }.keyboardShortcut(.rightArrow, modifiers: [])
         }

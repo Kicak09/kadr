@@ -55,6 +55,8 @@ struct FilmTemplate: Codable, Sendable, Equatable, Identifiable {
     /// `nil` = only the music of the style
     var sounds: [SoundPlace]?
     var captionTransform: FrameTransform?
+    /// The film it was made from had its pauses shortened
+    var shortensPauses: Bool?
 }
 
 extension FilmTemplate {
@@ -66,7 +68,12 @@ extension FilmTemplate {
             let scene = starts.lastIndex { $0 <= time + 0.05 } ?? 0
             return (scene, max(0, time - (starts.indices.contains(scene) ? starts[scene] : 0)))
         }
-        let lengths = document.clips.map(\.map.duration)
+        // As long as it is seen: shortened pauses and cut words do not count.
+        let lengths = document.clips.map { clip -> Double in
+            let pieces = edl.segments.filter { $0.clipID == clip.id }
+            guard let first = pieces.first, let last = pieces.last else { return clip.map.duration }
+            return last.end - first.start
+        }
         /// Somebody speaks for most of the shot. Next week the sentence has another length.
         func isSpoken(_ clip: VideoClip) -> Bool {
             let words = (document.media[clip.mediaID]?.transcript ?? []).filter { !$0.isCut && $0.start >= clip.sourceStart && $0.end <= clip.sourceEnd }
@@ -90,17 +97,21 @@ extension FilmTemplate {
             },
             styleID: nil, recipe: document.makeRecipe(named: name),
             sounds: document.audioClips.filter { $0.lane != .narration && ($0.lane.isBed || !$0.isAutomatic) }.map { sound in
+                var sound = sound
+                // What plays to the end does so in a longer film as well.
+                if sound.lane.isBed, let length = sound.duration, sound.start + length >= edl.duration - 0.3 { sound.duration = nil }
                 let at = sound.lane.isBed && sound.start < 0.05 ? (scene: 0, offset: 0) : place(sound.start)
                 return SoundPlace(clip: sound, scene: at.scene, offset: at.offset)
             },
-            captionTransform: document.captionTransform)
+            captionTransform: document.captionTransform,
+            shortensPauses: document.media.values.contains { !$0.pauseCuts.isEmpty } ? true : nil)
     }
 
     /// Keyframes are counted from the start of the shot. What was made for one recording alone stays out.
     private static func prototype(_ clip: VideoClip) -> VideoClip {
         var result = clip
         result.transform.shiftKeys(by: -clip.sourceStart)
-        (result.sourceStart, result.sourceEnd, result.stabilization, result.color, result.backdrop.pictureID) = (0, 0, Stabilization(), nil, nil)
+        (result.sourceStart, result.sourceEnd, result.stabilization, result.color, result.backdrop.pictureID) = (0, clip.sourceEnd - clip.sourceStart, Stabilization(), nil, nil)
         return result
     }
 
@@ -121,6 +132,8 @@ extension FilmTemplate {
             if let made = scene.clip {
                 clip = made
                 (clip.id, clip.mediaID, clip.sourceStart, clip.sourceEnd) = (UUID(), item.id, 0, item.duration)
+                // A slow move over the whole shot takes the whole shot again.
+                if scene.duration == 0, made.sourceEnd > 0.5 { clip.transform.scaleKeys(by: item.duration / made.sourceEnd) }
             }
             if scene.duration > 0 {
                 // Seconds on the timeline that one second of the recording takes, with the whole speed curve.

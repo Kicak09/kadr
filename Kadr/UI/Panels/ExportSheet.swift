@@ -13,12 +13,12 @@ struct ExportSheet: View {
             Form {
                 if let job = state.job {
                     Section(job.title) {
-                        ProgressView(value: job.progress ?? 0)
-                        Text(L.Export.keepOpen).font(.footnote).foregroundStyle(StudioTheme.secondary)
+                        if let progress = job.progress { ProgressView(value: progress) } else { ProgressView() }
+                        Text(job.title == L.Jobs.exporting ? L.Export.keepOpen : job.detail).font(.footnote).foregroundStyle(StudioTheme.secondary)
                         Button(L.Common.cancel, role: .cancel) { state.cancelJob() }
                     }
                 }
-                if let message = state.message { Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(StudioTheme.danger) } }
+                if let message = state.message { Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(StudioTheme.danger); if message == L.Export.photosDenied { OpenSettingsButton() } } }
                 if !state.finished.isEmpty {
                     Section(L.Export.ready) {
                         ForEach(state.finished) { FinishedFileRow(file: $0) }
@@ -74,8 +74,10 @@ struct ExportSheet: View {
                     textRow(L.Export.srt, "srt")
                     textRow(L.Export.vtt, "vtt")
                     textRow(L.Export.fcpxml, "fcpxml")
+                    Text(L.Export.fcpxmlHint).font(.footnote).foregroundStyle(StudioTheme.secondary)
                     if state.document.titles.count > 1 {
                         Button(L.Export.chapters) { UIPasteboard.general.string = state.document.chapters; chapterNote = state.document.chapterProblem ?? L.Export.chaptersCopied }
+                        Text(state.document.chapters).font(.footnote.monospacedDigit()).foregroundStyle(StudioTheme.secondary).lineLimit(8)
                         if let chapterNote { Text(chapterNote).font(.footnote).foregroundStyle(StudioTheme.secondary) }
                     }
                 }

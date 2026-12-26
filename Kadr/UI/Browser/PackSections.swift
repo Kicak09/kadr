@@ -63,7 +63,7 @@ struct PackSections: View {
             header(L.Packs.titles)
             CardGrid {
                 ForEach(pack.titles) { title in
-                    TitleCard(title: title).contextMenu { ownMenu(.title(title.id), title.name) }
+                    TitleCard(title: title).ownActions(pack.id == PackLibrary.ownID) { ownMenu(.title(title.id), title.name) }
                 }
             }
         }
@@ -71,7 +71,7 @@ struct PackSections: View {
             header(L.Packs.graphics)
             CardGrid {
                 ForEach(pack.visibleGraphics) { graphic in
-                    GraphicCard(graphic: graphic, pack: pack).contextMenu { ownMenu(.graphic(graphic.id), graphic.name) }
+                    GraphicCard(graphic: graphic, pack: pack).ownActions(pack.id == PackLibrary.ownID) { ownMenu(.graphic(graphic.id), graphic.name) }
                 }
             }
         }
@@ -83,7 +83,7 @@ struct PackSections: View {
                         BrowserCard(image: gallery.pictures[Self.pictureID(look, pack)], title: look.name, isActive: state.document.look == look.look) { EmptyView() }
                     }
                     .buttonStyle(.plain)
-                    .contextMenu { ownMenu(.look(look.id), look.name) }
+                    .ownActions(pack.id == PackLibrary.ownID) { ownMenu(.look(look.id), look.name) }
                 }
             }
         }
@@ -227,4 +227,20 @@ struct PackSettings: View {
 
 extension UTType {
     static let kadrPack = UTType(exportedAs: "pl.kadr.pack", conformingTo: .data)
+}
+
+extension View {
+    /// Actions behind a visible button, and behind a long press for those who know it.
+    @ViewBuilder func ownActions(_ isOwn: Bool, @ViewBuilder _ actions: () -> some View) -> some View {
+        if isOwn {
+            contextMenu(menuItems: actions).overlay(alignment: .topTrailing) {
+                Menu(content: actions) {
+                    Image(systemName: "ellipsis").font(StudioTheme.ui(13, weight: .semibold)).foregroundStyle(StudioTheme.text)
+                        .frame(width: 32, height: 26).background(StudioTheme.background.opacity(0.75), in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+                        .padding(4).contentShape(Rectangle())
+                }
+                .menuStyle(.button).buttonStyle(.plain).accessibilityLabel(L.Project.more)
+            }
+        } else { self }
+    }
 }

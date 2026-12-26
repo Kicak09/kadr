@@ -118,7 +118,7 @@ extension AppState {
 
     /// The sound around a word and the cut next to it
     func listen(to word: TranscriptWord, of media: UUID) {
-        let clip = document.clips.first { $0.mediaID == media && word.start >= $0.sourceStart - 0.01 && word.start < $0.sourceEnd }?.id
+        let clip = shot(with: word, of: media)
         guard let time = edl.timelineTime(of: SourcePosition(mediaID: media, clipID: clip ?? UUID(), time: word.start)) else { return }
         preview.play(from: max(0, time - 1.2), to: time + word.end - word.start + 1.2)
     }
@@ -190,7 +190,7 @@ extension AppState {
         }
         guard let place = document.clips.firstIndex(where: { $0.id == id }) else { return }
         let pieces = edl.segments.filter { $0.clipID == document.clips[place].id }
-        if let first = pieces.first, let last = pieces.last { preview.showAfterBuild(isStart ? first.start : max(first.start, last.end - 1 / Double(max(1, document.frameRate)))) }
+        if let first = pieces.first, let last = pieces.last { preview.showAfterBuild(isStart ? first.start + first.head : max(first.start, last.end - last.tail - 1 / Double(max(1, document.frameRate)))) }
     }
 
     // MARK: Inserts
@@ -244,10 +244,20 @@ extension AppState {
         let shots = document.clips.filter { clip in clip.mediaID == mediaID && spoken.contains { $0.start < clip.sourceEnd && $0.end > clip.sourceStart } }
         let current = edl.source(at: preview.currentTime)?.clipID
         let shot = shots.first { $0.id == current } ?? shots.first
-        let times = spoken.filter { word in shot.map { word.start < $0.sourceEnd && word.end > $0.sourceStart } ?? false }
-        guard let shot, let start = times.first?.start, let end = times.last?.end,
-              let from = edl.timelineTime(of: SourcePosition(mediaID: mediaID, clipID: shot.id, time: max(start, shot.sourceStart))),
-              let to = edl.timelineTime(of: SourcePosition(mediaID: mediaID, clipID: shot.id, time: min(end, shot.sourceEnd) - 0.001)), to > from
+        guard let shot, let place = document.clips.firstIndex(where: { $0.id == shot.id }) else { message = L.Transcript.nothingToCover; return }
+        // A shot that was split for a step closer is still one sentence.
+        var (left, right) = (place, place)
+        func continues(_ a: Int, _ b: Int) -> Bool {
+            guard document.clips.indices.contains(a), document.clips.indices.contains(b) else { return false }
+            return document.clips[b].mediaID == mediaID && document.clips[a].mediaID == mediaID && document.clips[b].sourceStart >= document.clips[a].sourceEnd - 0.05
+        }
+        while continues(left - 1, left), spoken.contains(where: { $0.start < document.clips[left - 1].sourceEnd - 0.01 }) { left -= 1 }
+        while continues(right, right + 1), spoken.contains(where: { $0.end > document.clips[right + 1].sourceStart + 0.01 }) { right += 1 }
+        let (opening, closing) = (document.clips[left], document.clips[right])
+        let times = spoken.filter { $0.start < closing.sourceEnd && $0.end > opening.sourceStart }
+        guard let start = times.first?.start, let end = times.last?.end,
+              let from = edl.timelineTime(of: SourcePosition(mediaID: mediaID, clipID: opening.id, time: max(start, opening.sourceStart))),
+              let to = edl.timelineTime(of: SourcePosition(mediaID: mediaID, clipID: closing.id, time: min(end, closing.sourceEnd) - 0.001)), to > from
         else { message = L.Transcript.nothingToCover; return }
         let first = (start: from, end: to)
         let length = max(first.end - first.start, 0.5)
@@ -261,6 +271,12 @@ extension AppState {
         }
         selection = .overlay(added.id)
         preview.seek(to: added.start)
+    }
+
+    /// Photos and films of this project that can lie over a sentence
+    func coverChoices(besides mediaID: UUID) -> [MediaItem] {
+        let drawings = Set(document.overlays.filter { !$0.isInsert }.map(\.mediaID))
+        return document.media.values.filter { $0.id != mediaID && !$0.isMissing && !drawings.contains($0.id) }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
     private func statistics(_ mediaID: UUID, from start: Double, to end: Double) async -> LookStatistics? {

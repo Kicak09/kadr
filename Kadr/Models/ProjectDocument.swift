@@ -25,6 +25,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var slots: [ReelSlot] = []
     /// Transitions use trimmed picture. Older films keep their length and their timing.
     var usesHandles: Bool? = true
+    /// The cuts were moved to the beat; a style made from this film does the same
+    var cutsFollowBeat: Bool?
 
     var look: LookParameters
     /// 0...1, strength of the look as a whole
@@ -187,7 +189,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             ambientSound: ambient?.asset.catalogID, ambientVolume: ambient?.volume ?? 0.2,
             musicSound: music?.asset.catalogID, musicVolume: music?.volume ?? 0.3,
             ducking: ducking, sfx: sfx, overlayFrame: overlayFrame, overlayLayout: overlayLayout,
-            slots: emptySlots)
+            syncsCutsToBeat: cutsFollowBeat == true, slots: emptySlots)
     }
 
     /// No cuts, texts or inserts yet: a style may still set the pace.
@@ -267,7 +269,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         let after = edl
         guard before != after, before.duration > 0 else { return }
         func moved(_ time: Double) -> Double { before.remap(time, to: after) }
-        let back = returned(in: after)
+        let back = returned(in: after, from: before)
         park(from: before, to: after)
         var known = Dictionary((displaced ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         /// - Parameter shrinks: loses the time that is cut out below it
@@ -278,10 +280,10 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             let length = old?.length ?? duration
             guard let from = old?.from ?? before.source(at: start), start < before.duration else { return (moved(start), duration) }
             let to = old?.to ?? (start + length < before.duration ? before.source(at: start + length) : nil)
-            let newStart = after.keptTime(of: from) ?? (old == nil ? moved(start) : after.timelineTime(of: from) ?? moved(start))
+            let newStart = after.keptTime(of: from, before: before) ?? (old == nil ? moved(start) : after.timelineTime(of: from) ?? moved(start))
             var newLength = length
             if shrinks, let to, let end = after.timelineTime(of: to), end > newStart { newLength = min(length, max(end - newStart, min(length, 0.5))) }
-            if after.keptTime(of: from) == nil || newLength < length - 0.001 {
+            if after.keptTime(of: from, before: before) == nil || newLength < length - 0.001 {
                 known[id] = DisplacedElement(id: id, from: from, to: to, length: length, start: newStart, duration: newLength)
             }
             return (newStart, newLength)
@@ -302,12 +304,23 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         // Music from the first frame on stays; what starts later belongs to its scene.
         for index in audioClips.indices {
             let clip = audioClips[index]
-            if !clip.lane.isBed || clip.start > 0.05 { audioClips[index].start = place(clip.id, clip.start, clip.duration ?? 1, shrinks: false).start }
-            // The end of a bed belongs to a scene too. Otherwise two halves would play at once.
-            if clip.lane.isBed, let length = clip.duration { 
-                let end = moved(clip.start + length)
-                // Scenes that changed places can put the end in front of the start; then the length counts.
-                audioClips[index].duration = end > audioClips[index].start + 0.3 ? end - audioClips[index].start : length
+            guard clip.lane.isBed, let shown = clip.duration else {
+                if !clip.lane.isBed || clip.start > 0.05 { audioClips[index].start = place(clip.id, clip.start, clip.duration ?? 1, shrinks: false).start }
+                continue
+            }
+            // Both ends of a bed belong to a scene, and both remember theirs. Otherwise two halves would play at once.
+            let old = known[clip.id].flatMap { abs($0.start - clip.start) < 0.001 && abs($0.duration - shown) < 0.001 ? $0 : nil }
+            known[clip.id] = nil
+            guard let from = old?.from ?? before.source(at: clip.start) else { continue }
+            let last = old?.to ?? (clip.start + shown < before.duration ? before.source(at: clip.start + shown) : nil)
+            let length = old?.length ?? shown
+            func kept(_ position: SourcePosition, _ time: Double) -> Double { after.keptTime(of: position, before: before) ?? moved(time) }
+            let start = clip.start > 0.05 ? kept(from, clip.start) : clip.start
+            let end = last.map { kept($0, clip.start + shown) } ?? moved(clip.start + shown)
+            // Scenes that changed places can put the end in front of the start; then the length counts.
+            (audioClips[index].start, audioClips[index].duration) = (start, end > start + 0.3 ? end - start : length)
+            if after.keptTime(of: from, before: before) == nil || last.map({ after.keptTime(of: $0, before: before) == nil }) ?? false || end <= start + 0.3 {
+                known[clip.id] = DisplacedElement(id: clip.id, from: from, to: last, length: length, start: start, duration: audioClips[index].duration ?? length)
             }
         }
         displaced = known.isEmpty ? nil : known.values.sorted { $0.id.uuidString < $1.id.uuidString }
@@ -325,7 +338,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
                 guard let position = before.source(at: start + (end - start) * (Double(step) + 0.5) / 9) else { return nil }
                 // Another recording in the same shot keeps its texts.
                 if let clip = clips.first(where: { $0.id == position.clipID }), clip.mediaID != position.mediaID { return nil }
-                if after.keptTime(of: position) != nil { return nil }
+                if after.keptTime(of: position, before: before) != nil { return nil }
             }
             return before.source(at: (start + end) / 2)
         }
@@ -343,12 +356,12 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     }
 
     /// Takes the elements whose scene is in the film again out of the waiting list.
-    private mutating func returned(in after: EditDecisionList) -> [ParkedElement] {
+    private mutating func returned(in after: EditDecisionList, from before: EditDecisionList) -> [ParkedElement] {
         guard let list = parked else { return [] }
         var back: [ParkedElement] = []
         var waiting: [ParkedElement] = []
         for var element in list {
-            guard let middle = after.keptTime(of: element.place) else { waiting.append(element); continue }
+            guard let middle = after.keptTime(of: element.place, before: before) else { waiting.append(element); continue }
             element.overlay?.start = max(0, middle - element.lead)
             element.title?.start = max(0, middle - element.lead)
             element.audio?.start = max(0, middle - element.lead)
@@ -381,15 +394,30 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         let pieces = edl.segments.filter { $0.clipID == id }
         let (from, to) = (pieces.first?.sourceStart ?? shot.sourceStart, pieces.last?.sourceEnd ?? shot.sourceEnd)
         func moved(_ edge: Double) -> Double { shot.map.source(at: shot.map.time(ofSource: edge) + seconds) }
-        let target = isStart ? min(max(0, moved(from)), to - 0.2) : max(min(item.duration, moved(to)), from + 0.2)
+        let isLonger = isStart ? seconds < 0 : seconds > 0
+        var target = isStart ? min(max(0, moved(from)), to - 0.2) : max(min(item.duration, moved(to)), from + 0.2)
+        if isLonger {
+            // Words that were cut stay cut: the edge steps over them.
+            var words = item
+            (words.pauseCuts, words.joinCuts) = ([], nil)
+            var wanted = abs(target - (isStart ? from : to))
+            let free = isStart ? Array(TimeSpan(start: 0, end: from).subtracting(words.effectiveCuts).reversed()) : TimeSpan(start: to, end: item.duration).subtracting(words.effectiveCuts)
+            for span in free where wanted > 0.0001 {
+                let step = min(wanted, span.duration)
+                target = isStart ? span.end - step : span.start + step
+                wanted -= step
+            }
+        }
         editTimeline { document in
             let opened = isStart ? TimeSpan(start: target, end: from) : TimeSpan(start: to, end: target)
-            if opened.duration > 0 {
+            if isLonger, opened.duration > 0 {
                 // What comes into the shot is wanted, silent or not.
                 document.media[shot.mediaID]?.pauseCuts = item.pauseCuts.flatMap { $0.subtracting([opened]) }
                 document.media[shot.mediaID]?.joinCuts = item.joinCuts?.flatMap { $0.subtracting([opened]) }
             }
-            document.clips.update(id) { if isStart { $0.trim(start: target) } else { $0.trim(end: target) } }
+            // What is only hidden stays in the shot, so that it can come back.
+            let edge = isStart ? (isLonger ? min(shot.sourceStart, target) : target) : (isLonger ? max(shot.sourceEnd, target) : target)
+            document.clips.update(id) { if isStart { $0.trim(start: edge) } else { $0.trim(end: edge) } }
         }
     }
 
