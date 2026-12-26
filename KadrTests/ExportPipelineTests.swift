@@ -336,8 +336,31 @@ final class ExportPipelineTests: XCTestCase {
             print("CHECK \(Date().formatted(date: .omitted, time: .standard)) \(result.state) \(result.title): \(result.detail)")
         }
         XCTAssertGreaterThan(log.results.count, 9)
+        for line in DiagnosticLog.shared.text().split(separator: "\n").suffix(12) { print("CHECK LOG \(line)") }
         let failed = log.results.filter { $0.state == .failed && $0.title != L.Audio.isolation }  // the simulator may lack sound isolation
         XCTAssertTrue(failed.isEmpty, failed.map { "\($0.title): \($0.detail)" }.joined(separator: "; "))
+    }
+
+    /// Ninety quiet seconds end an export at a normal pace, but not one that needs a quarter of a minute for every picture.
+    func testAStalledExportIsNoticedAtItsOwnPace() async {
+        func quietChecks(picturesPerCheck: Int, checksPerPicture: Int) async -> Int {
+            let watch = ExportWatch()
+            var answer = 0
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                watch.add(ResumeOnce(continuation))
+                for check in 0..<60 {
+                    if check % checksPerPicture == 0 { for _ in 0..<picturesPerCheck { watch.count(isPicture: true) } }
+                    XCTAssertFalse(watch.hasStalled())
+                }
+                while !watch.hasStalled(), answer < 500 { answer += 1 }
+                watch.stop()
+            }
+            return answer
+        }
+        let (fast, slow) = await (quietChecks(picturesPerCheck: 150, checksPerPicture: 1), quietChecks(picturesPerCheck: 1, checksPerPicture: 3))
+        XCTAssertLessThan(fast, 20)
+        XCTAssertGreaterThan(slow, 50)
+        XCTAssertLessThan(slow, 125)
     }
 
     /// The isolated track keeps the length and the start of the original.

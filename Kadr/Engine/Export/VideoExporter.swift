@@ -134,6 +134,8 @@ enum VideoExporter {
             while !Task.isCancelled {
                 try await Task.sleep(for: .seconds(5))
                 if watch.hasStalled() {
+                    let (reader, writer) = session.value
+                    DiagnosticLog.shared.add("STALL", "\(watch.summary), reader \(reader.status.rawValue), writer \(writer.status.rawValue), encoder takes more: \(frames.value.input.isReadyForMoreMediaData)")
                     session.value.reader.cancelReading()
                     watch.stop()
                     return
@@ -206,7 +208,7 @@ enum VideoExporter {
                         let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
                         limiter?.process(sample)
                         guard input.value.append(sample) else { return false }
-                        watch.count()
+                        watch.count(isPicture: limiter == nil)
                         onSample(time)
                         return true
                     }
@@ -266,18 +268,32 @@ final class ExportWatch: @unchecked Sendable {
     private var lastSamples = -1
     private var quietChecks = 0
     private var stalled = false
+    private var pictures = 0
+    private var checks = 0
+
+    /// For the log
+    var summary: String { lock.withLock { "\(pictures) pictures and \(samples - pictures) pieces of sound in \(checks) checks, the last \(quietChecks) without any" } }
 
     var isStalled: Bool { lock.withLock { stalled } }
     func add(_ once: ResumeOnce) { lock.withLock { waiting.append(once) } }
-    func count() { lock.withLock { samples += 1 } }
+    func count(isPicture: Bool) {
+        lock.withLock {
+            samples += 1
+            if isPicture { pictures += 1 }
+        }
+    }
 
     /// Counts checks, not the clock: while the iPad holds the app nothing is expected to move.
-    /// - Parameter limit: checks without a single new sample
+    /// An encoder collects several pictures before it writes them, so a slow film gets more patience: the time of 20 pictures at its own pace, at most ten minutes.
+    /// - Parameter limit: checks without a single new sample that are always allowed
     func hasStalled(limit: Int = 18) -> Bool {
         lock.withLock {
             quietChecks = samples == lastSamples ? quietChecks + 1 : 0
             lastSamples = samples
-            if quietChecks >= limit, waiting.contains(where: { !$0.isDone }) { stalled = true }
+            checks += 1
+            let pace = pictures > 0 ? Double(checks - quietChecks) / Double(pictures) : 0
+            let patience = max(limit, min(120, Int(pace * 20)))
+            if quietChecks >= patience, waiting.contains(where: { !$0.isDone }) { stalled = true }
             return stalled
         }
     }
