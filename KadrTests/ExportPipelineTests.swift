@@ -343,7 +343,7 @@ final class ExportPipelineTests: XCTestCase {
 
     /// Ninety quiet seconds end an export at a normal pace, but not one that needs a quarter of a minute for every picture.
     func testAStalledExportIsNoticedAtItsOwnPace() async {
-        func quietChecks(picturesPerCheck: Int, checksPerPicture: Int) async -> Int {
+        func quietChecks(picturesPerCheck: Int, checksPerPicture: Int, isEncoderBusy: Bool = false) async -> Int {
             let watch = ExportWatch()
             var answer = 0
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
@@ -352,7 +352,7 @@ final class ExportPipelineTests: XCTestCase {
                     if check % checksPerPicture == 0 { for _ in 0..<picturesPerCheck { watch.count(isPicture: true) } }
                     XCTAssertFalse(watch.hasStalled())
                 }
-                while !watch.hasStalled(), answer < 500 { answer += 1 }
+                while !watch.hasStalled(isEncoderBusy: isEncoderBusy), answer < 500 { answer += 1 }
                 watch.stop()
             }
             return answer
@@ -361,6 +361,8 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertLessThan(fast, 20)
         XCTAssertGreaterThan(slow, 50)
         XCTAssertLessThan(slow, 125)
+        let busy = await quietChecks(picturesPerCheck: 150, checksPerPicture: 1, isEncoderBusy: true)
+        XCTAssertTrue((110...125).contains(busy))
     }
 
     /// The isolated track keeps the length and the start of the original.

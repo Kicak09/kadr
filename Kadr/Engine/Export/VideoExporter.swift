@@ -133,7 +133,9 @@ enum VideoExporter {
         let guardian = Task.detached(priority: .utility) {
             while !Task.isCancelled {
                 try await Task.sleep(for: .seconds(5))
-                if watch.hasStalled() {
+                // Everything rendered so far waits for the encoder: it is slow, not stuck. In a film that is stuck one side waits for samples.
+                let isEncoderBusy = !frames.value.input.isReadyForMoreMediaData && sound.value?.input.isReadyForMoreMediaData != true
+                if watch.hasStalled(isEncoderBusy: isEncoderBusy) {
                     let (reader, writer) = session.value
                     DiagnosticLog.shared.add("STALL", "\(watch.summary), reader \(reader.status.rawValue), writer \(writer.status.rawValue), encoder takes more: \(frames.value.input.isReadyForMoreMediaData)")
                     session.value.reader.cancelReading()
@@ -285,14 +287,15 @@ final class ExportWatch: @unchecked Sendable {
 
     /// Counts checks, not the clock: while the iPad holds the app nothing is expected to move.
     /// An encoder collects several pictures before it writes them, so a slow film gets more patience: the time of 20 pictures at its own pace, at most ten minutes.
+    /// - Parameter isEncoderBusy: the encoder has work and takes nothing new; it always gets the ten minutes
     /// - Parameter limit: checks without a single new sample that are always allowed
-    func hasStalled(limit: Int = 18) -> Bool {
+    func hasStalled(isEncoderBusy: Bool = false, limit: Int = 18) -> Bool {
         lock.withLock {
             quietChecks = samples == lastSamples ? quietChecks + 1 : 0
             lastSamples = samples
             checks += 1
             let pace = pictures > 0 ? Double(checks - quietChecks) / Double(pictures) : 0
-            let patience = max(limit, min(120, Int(pace * 20)))
+            let patience = isEncoderBusy ? 120 : max(limit, min(120, Int(pace * 20)))
             if quietChecks >= patience, waiting.contains(where: { !$0.isDone }) { stalled = true }
             return stalled
         }
