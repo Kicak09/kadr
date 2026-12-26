@@ -158,12 +158,12 @@ enum VideoExporter {
         if watch.isStalled { throw KadrError.exportFailed(L.Errors.stalled) }
 
         if reader.status == .failed || writer.status == .failed {
-            let reason = (reader.error ?? writer.error)?.localizedDescription ?? "?"
+            let reason = (reader.error ?? writer.error).map(L.Errors.plain) ?? "?"
             writer.cancelWriting()
             throw KadrError.exportFailed(reason)
         }
         await writer.finishWriting()
-        guard writer.status == .completed else { throw KadrError.exportFailed(writer.error?.localizedDescription ?? "?") }
+        guard writer.status == .completed else { throw KadrError.exportFailed(writer.error.map(L.Errors.plain) ?? "?") }
         progress(1)
         return limiter.loudness
     }

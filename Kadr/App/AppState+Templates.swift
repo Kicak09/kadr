@@ -39,7 +39,7 @@ extension AppState {
             film.apply(self.recipe(of: template, pack) ?? .igMinimal, catalog: self.audioLibrary.catalog)
             for shot in shots { film.media[shot.id] = shot }
             self.fill(&film, with: shots, template, pack, pictures, speech)
-            self.openNew(film)
+            guard self.openNew(film) else { return }
             self.usedTemplate = template
             self.isTemplateFresh = true
             self.templateSource = (pack, pictures)

@@ -203,15 +203,17 @@ extension AppState {
         if let first = pieces.first, let last = pieces.last { preview.showAfterBuild(isStart ? first.start + first.head : max(first.start, last.end - last.tail - 1 / Double(max(1, document.frameRate)))) }
     }
 
+    /// How long a sound can last from its start: a commentary or an effect ends with its file, only a bed goes on to the end of the film.
+    func soundRoom(_ clip: AudioClip) -> Double {
+        guard !(clip.lane.isBed && clip.loops), let url = AudioLibraryManager.url(for: clip.asset), let file = try? AVAudioFile(forReading: url) else { return .infinity }
+        return max(0.1, Double(file.length) / file.processingFormat.sampleRate - clip.sourceStart)
+    }
+
     /// The same single frames for a sound
     func stepSound(_ id: UUID, isStart: Bool, frames: Int) {
         let seconds = Double(frames) / Double(max(1, document.frameRate))
         let film = edl.duration
-        // A commentary or an effect ends with its file; only a bed goes on to the end of the film.
-        var room = Double.infinity
-        if let clip = document.audioClips.first(where: { $0.id == id }), !(clip.lane.isBed && clip.loops), let url = AudioLibraryManager.url(for: clip.asset), let file = try? AVAudioFile(forReading: url) {
-            room = max(0.1, Double(file.length) / file.processingFormat.sampleRate - clip.sourceStart)
-        }
+        let room = document.audioClips.first { $0.id == id }.map(soundRoom) ?? .infinity
         edit("sound-edge-\(id)-\(isStart)") { document in
             document.audioClips.update(id) { clip in
                 let length = min(clip.duration ?? film - clip.start, room)
@@ -251,7 +253,7 @@ extension AppState {
             }
         case .audio(let id):
             guard let clip = document.audioClips.first(where: { $0.id == id }) else { return }
-            guard time > clip.start + 0.05, time < min(edl.duration, clip.duration.map { clip.start + $0 } ?? .infinity) - 0.05 else { message = L.Timeline.trimOutside; return }
+            guard time > clip.start + 0.05, time < min(edl.duration, clip.start + min(clip.duration ?? .infinity, soundRoom(clip))) - 0.05 else { message = L.Timeline.trimOutside; return }
             edit { document in
                 document.audioClips.update(id) { new in
                     if isStart {

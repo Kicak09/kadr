@@ -327,11 +327,12 @@ struct MultiTrackTimelineView: View {
                 }
             case .audio(let id):
                 guard let original = drag.base.audioClips.first(where: { $0.id == id }) else { return }
+                let room = state.soundRoom(original)
                 document.audioClips.update(id) { clip in
                     let head = max(shift, -original.sourceStart)
                     (clip.sourceStart, clip.start, clip.loopStart) = (original.sourceStart, original.start, original.loopStart)
                     clip.moveStart(by: head)
-                    clip.duration = end - clip.start
+                    clip.duration = max(0.1, min(end, original.start + room) - clip.start)
                     clip.isAutomatic = false
                 }
             case .captions: break

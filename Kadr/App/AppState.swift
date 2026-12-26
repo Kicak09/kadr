@@ -112,6 +112,7 @@ final class AppState {
     /// Which elements the last change has hidden
     @ObservationIgnored private var hiddenNote: String?
     @ObservationIgnored private var dragNote: String?
+    @ObservationIgnored private var saveFailed = false
     @ObservationIgnored private var dragNoteTask: Task<Void, Never>?
     /// A finger holds something on the timeline; the whole movement is one step back.
     @ObservationIgnored var isDragging = false {
@@ -169,8 +170,6 @@ final class AppState {
     var templateSpeech: [UUID: [TimeSpan]] = [:]
     /// The template the open film was just made from
     var usedTemplate: FilmTemplate?
-    /// Waits for the answer whether a text may be replaced
-    var replacesText: (@MainActor () -> Void)?
     /// Its finishing steps, like shorter pauses, have not been done yet.
     var isTemplateFresh = false
     /// Film whose captions are made when the last recording has arrived
@@ -225,6 +224,7 @@ final class AppState {
             undoStack = Self.savedUndo(saved)
             canUndo = !undoStack.isEmpty
             keepDailyCopy(of: saved)
+            if let missing = saved.missingMedia.first { message = KadrError.missingFile(missing.title).localizedDescription }
         } else {
             if let last = UserDefaults.standard.string(forKey: "project.last"), Self.damagedProjects().contains(where: { $0.uuidString == last }) { message = L.Project.lastDamaged }
             document.apply(.igMinimal, catalog: audioLibrary.catalog)
@@ -1082,29 +1082,17 @@ final class AppState {
         guard let item = transcriptItem else { message = L.Errors.emptyTimeline; return }
         do {
             let words = try TranscriptEngine.importFile(url, limit: item.duration)
-            askBeforeReplacing(item) { self.setTranscript(words, for: item.id) }
+            setTranscript(words, for: item.id)
         } catch { message = error.localizedDescription }
     }
 
     func alignPastedText(_ text: String, precise: Bool) {
         guard let item = transcriptItem else { message = L.Errors.emptyTimeline; return }
         let model = whisperModel
-        askBeforeReplacing(item) {
-            self.run(L.Jobs.aligning) { report in
-                let words = precise ? try await TranscriptEngine.refine(text, item: item, model: model) { report(nil, String($0.suffix(60))) }
-                                    : try await TranscriptEngine.align(text, to: item)
-                self.setTranscript(words, for: item.id)
-            }
-        }
-    }
-
-    /// Corrected words are not replaced without a question.
-    private func askBeforeReplacing(_ item: MediaItem, _ action: @escaping @MainActor () -> Void) {
-        guard !item.transcript.isEmpty else { action(); return }
-        Task {
-            // The sheet with the text has to be gone first.
-            try? await Task.sleep(for: .milliseconds(600))
-            replacesText = action
+        run(L.Jobs.aligning) { report in
+            let words = precise ? try await TranscriptEngine.refine(text, item: item, model: model) { report(nil, String($0.suffix(60))) }
+                                : try await TranscriptEngine.align(text, to: item)
+            self.setTranscript(words, for: item.id)
         }
     }
 
@@ -1487,7 +1475,7 @@ final class AppState {
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
-            if !Task.isCancelled { self?.save() }
+            if !Task.isCancelled { self?.save(isAutomatic: true) }
         }
     }
 
@@ -1519,13 +1507,16 @@ final class AppState {
 
     /// - Returns: `false` when the film is not on disk; then it has to stay open
     @discardableResult
-    func save() -> Bool {
+    func save(isAutomatic: Bool = false) -> Bool {
         do {
             try Self.encoder.encode(document).write(to: Self.projectURL(document.id), options: .atomic)
             UserDefaults.standard.set(document.id.uuidString, forKey: "project.last")
+            saveFailed = false
             return true
         } catch {
-            message = L.Errors.notSaved
+            // Every edit saves the film; the same sentence after each of them would only be in the way.
+            if !isAutomatic || !saveFailed { message = L.Errors.notSaved }
+            saveFailed = true
             return false
         }
     }
@@ -1584,12 +1575,14 @@ final class AppState {
     }
 
     /// Saves the open film and shows a new one.
-    func openNew(_ project: ProjectDocument) {
+    @discardableResult
+    func openNew(_ project: ProjectDocument) -> Bool {
         finishRecording()
-        guard save() else { return }
+        guard save() else { return false }
         // The running import made this film, so it must not be cancelled.
         jobTask = nil
         open(project)
+        return true
     }
 
     private func open(_ project: ProjectDocument) {
@@ -1762,7 +1755,7 @@ final class AppState {
     /// Opens an older version as a film of its own, so the current one stays.
     func openVersion(_ file: URL) {
         if isBusy() { return }
-        save()
+        guard save() else { return }
         guard var old = try? JSONDecoder().decode(ProjectDocument.self, from: Data(contentsOf: file)) else { message = L.Project.cannotOpen; return }
         old.id = UUID()
         old.name = "\(old.name) (\(file.deletingPathExtension().lastPathComponent))"

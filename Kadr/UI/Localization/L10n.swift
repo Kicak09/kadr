@@ -12,7 +12,14 @@ enum L {
     }
 
     enum Errors {
-        static var notSaved: String { tr("errors.notSaved", "Nie udało się zapisać filmu, więc zostaje otwarty. Najczęściej brakuje miejsca na iPadzie: zwolnij je i spróbuj jeszcze raz.") }
+        static var notSaved: String { tr("errors.notSaved", "Nie udało się zapisać filmu, więc zostaje otwarty. Najczęściej brakuje miejsca na iPadzie: zwolnij je w Projekty → Miejsce na iPadzie. Kadr zapisze film przy następnej zmianie.") }
+        /// A full disk in plain words; the rest as the system says it
+        static func plain(_ error: Error) -> String {
+            let all = [error as NSError, (error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError].compactMap { $0 }
+            let full = ["\(NSCocoaErrorDomain) \(NSFileWriteOutOfSpaceError)", "\(NSPOSIXErrorDomain) 28", "AVFoundationErrorDomain -11807"]
+            let isFull = all.contains { full.contains("\($0.domain) \($0.code)") }
+            return isFull ? tr("errors.full", "Na iPadzie brakuje miejsca. Zwolnij je w Projekty → Miejsce na iPadzie i spróbuj jeszcze raz.") : error.localizedDescription
+        }
         static var otherKind: String { tr("errors.otherKind", "W miejsce filmu potrzebny jest film, a w miejsce zdjęcia zdjęcie.") }
         static var interruptedCaptions: String { tr("errors.interruptedCaptions", "Tworzenie napisów się przerwało, bo iPad zatrzymał Kadr w tle. Zostaw Kadr otwarty i naciśnij „Generuj napisy” jeszcze raz. Gotowe nagrania nie będą słuchane drugi raz.") }
         static func missingSound(_ name: String) -> String { tr("errors.missingSound", "Brakuje dźwięku „%@”. Usuń go z osi czasu albo dodaj jeszcze raz w zakładce Dźwięki.", name) }

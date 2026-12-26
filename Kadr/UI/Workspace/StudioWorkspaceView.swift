@@ -52,11 +52,6 @@ struct StudioWorkspaceView: View {
                 if let id = state.asksAboutNarration { Button(L.Transcript.againNarrationYes, role: .destructive) { state.captionNarration(id, again: true) } }
             }
         }
-        .background {
-            Color.clear.confirmationDialog(L.Transcript.replaceTitle, isPresented: Binding(get: { state.replacesText != nil }, set: { if !$0 { state.replacesText = nil } }), titleVisibility: .visible) {
-                Button(L.Transcript.replaceYes, role: .destructive) { state.replacesText?(); state.replacesText = nil }
-            }
-        }
     }
 
     /// Picture, timeline, and below them both panels side by side.

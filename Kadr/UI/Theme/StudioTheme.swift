@@ -159,7 +159,7 @@ struct Segments<Value: Hashable>: View {
                         .font(StudioTheme.ui(12, weight: .medium))
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .padding(.horizontal, 3)
-                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
                         .background(isActive ? StudioTheme.raised : StudioTheme.well)
                         .contentShape(Rectangle())
@@ -436,7 +436,7 @@ struct ToggleRow: View {
                     .background(isOn ? StudioTheme.accent : StudioTheme.well, in: RoundedRectangle(cornerRadius: 2))
                     .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(isOn ? StudioTheme.accent : StudioTheme.edge))
             }
-            .frame(minHeight: 40)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

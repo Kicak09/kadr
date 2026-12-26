@@ -81,6 +81,8 @@ struct EditDecisionList: Sendable, Equatable {
     private let mediaDurations: [UUID: Double]
     /// Recordings in which nobody speaks
     private let places: Set<UUID>
+    /// Recordings whose recorder runs faster or slower: every piece has its own offset
+    private let drifting: Set<UUID>
 
     /// - Parameter usesHandles: transitions first use the picture that was trimmed away, so the film loses nothing
     init(clips: [VideoClip], media: [UUID: MediaItem], usesHandles: Bool = true) {
@@ -136,6 +138,7 @@ struct EditDecisionList: Sendable, Equatable {
         self.clips = clips
         mediaDurations = media.mapValues(\.duration)
         places = Set(media.values.filter { !$0.isVoice }.map(\.id))
+        drifting = Set(media.values.filter { ($0.externalAudio?.drift ?? 0) != 0 }.map(\.id))
     }
 
     // MARK: Conversions
@@ -227,7 +230,7 @@ struct EditDecisionList: Sendable, Equatable {
                 }
                 let continues = spans[last].mediaID == span.mediaID && abs(spans[last].sourceEnd - span.sourceStart) < 0.0005 && abs(spans[last].end - span.start) < 0.0005
                     // Two stretched pieces do not meet in the same wave.
-                    && spans[last].map.isRealTime && span.map.isRealTime && spans[last].volume == span.volume && (clip?.audioOffset ?? 0) == 0
+                    && spans[last].map.isRealTime && span.map.isRealTime && !drifting.contains(span.mediaID) && spans[last].volume == span.volume && (clip?.audioOffset ?? 0) == 0
                 // A split shot is still one recording: no dip in the middle of a word.
                 if continues { (fadeOut, fadeIn) = (0, 0) }
                 span.fadeIn = fadeIn

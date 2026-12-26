@@ -21,7 +21,7 @@ struct LibraryResults: View {
         let builtIn = LookPreset.allCases.filter { search.matches([L.Color.lookName($0), L.Packs.looks]) }
         let styles = state.recipes.filter { search.matches([$0.name, $0.summary, L.Packs.styles]) }
         let sounds = state.audioLibrary.sounds.filter { search.matches([$0.asset.title, $0.category, $0.mood ?? "", L.Audio.lane($0.lane)]) }
-        let functions = AppFunction.all.filter { search.matches([$0.name, $0.words]) }
+        let functions = AppFunction.all.filter { $0.name != query && search.matches([$0.name, $0.words]) }
         let templates = state.packs.map { pack in (pack: pack, found: pack.templates.filter { search.matches([$0.name, $0.about, pack.name, L.Templates.title]) }) }.filter { !$0.found.isEmpty }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {

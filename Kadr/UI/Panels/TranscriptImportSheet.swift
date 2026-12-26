@@ -6,6 +6,8 @@ struct TranscriptImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var isPickingFile = false
+    /// Waits for the answer whether the corrected words may go
+    @State private var replacement: (@MainActor () -> Void)?
 
     var body: some View {
         let canUse = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && state.transcriptItem != nil && state.job == nil
@@ -42,15 +44,27 @@ struct TranscriptImportSheet: View {
         }
         .fileImporter(isPresented: $isPickingFile, allowedContentTypes: Self.types) { result in
             guard case .success(let url) = result else { return }
-            state.importTranscript(url)
-            dismiss()
+            replace {
+                state.importTranscript(url)
+                dismiss()
+            }
         }
+        // Asked here, so that a pasted text is still there after "Anuluj".
+        .confirmationDialog(L.Transcript.replaceTitle, isPresented: Binding(get: { replacement != nil }, set: { if !$0 { replacement = nil } }), titleVisibility: .visible) {
+            Button(L.Transcript.replaceYes, role: .destructive) { replacement?(); replacement = nil }
+        }
+    }
+
+    private func replace(_ action: @escaping @MainActor () -> Void) {
+        if state.transcriptItem?.transcript.isEmpty ?? true { action() } else { replacement = action }
     }
 
     private static let types: [UTType] = ["srt", "vtt"].compactMap { UTType(filenameExtension: $0) } + [.json, .plainText, .text]
 
     private func start(precise: Bool) {
-        state.alignPastedText(text, precise: precise)
-        dismiss()
+        replace {
+            state.alignPastedText(text, precise: precise)
+            dismiss()
+        }
     }
 }

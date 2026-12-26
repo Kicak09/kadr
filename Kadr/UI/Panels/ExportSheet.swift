@@ -158,7 +158,7 @@ enum PhotoSaver {
         do {
             try await save(url)
             return nil
-        } catch { return error.localizedDescription }
+        } catch { return L.Errors.plain(error) }
     }
 
     /// Outside of the main actor, because Photos runs the change block on its own queue.
