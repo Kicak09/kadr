@@ -149,6 +149,8 @@ struct TitleClip: Codable, Sendable, Equatable, Identifiable {
     var isChapter: Bool?
     /// Placed by a film template; the next one replaces it.
     var isFromTemplate: Bool?
+    /// Number of its place in that template
+    var templatePlace: Int?
 
     /// A title behaves like a cue whose words appear at once.
     var cue: CaptionCue {

@@ -222,18 +222,19 @@ enum CompositionBuilder {
 
     private static func voiceSources(for item: MediaItem, span: VoiceSpan, document: ProjectDocument, requiresMastering: Bool) async throws -> [VoiceSource] {
         let cache = MediaAssetCache.shared
-        func load(_ url: URL) async throws -> MediaAssetCache.Entry {
+        func load(_ url: URL, isRecorder: Bool = false) async throws -> MediaAssetCache.Entry {
             let voice = document.voice
+            let (preset, settings) = voice.treatment(isRecorder: isRecorder)
             // The sea or a street raised to the loudness of a voice would drown it.
             guard voice.masteringEnabled, item.isVoice else { return try await cache.entry(for: url) }
             if requiresMastering {
-                return try await cache.entry(for: AudioMasteringEngine.shared.master(url, preset: voice.preset, settings: voice.mastering))
+                return try await cache.entry(for: AudioMasteringEngine.shared.master(url, preset: preset, settings: settings))
             }
-            return try await cache.entry(for: AudioMasteringEngine.finishedURL(for: url, preset: voice.preset, settings: voice.mastering) ?? url)
+            return try await cache.entry(for: AudioMasteringEngine.finishedURL(for: url, preset: preset, settings: settings) ?? url)
         }
         let camera = AppFolders.media.appendingPathComponent(item.fileName)
         guard let link = item.externalAudio else { return item.hasAudio ? [VoiceSource(entry: try await load(camera), offset: 0, span: span)] : [] }
-        let recorder = try await load(AppFolders.media.appendingPathComponent(link.fileName))
+        let recorder = try await load(AppFolders.media.appendingPathComponent(link.fileName), isRecorder: true)
         let covered = TimeSpan(start: link.cameraTime(of: 0), end: link.cameraTime(of: recorder.audioEnd))
         // Outside of the external recording the camera sound takes over.
         var sources: [VoiceSource] = []
@@ -245,16 +246,18 @@ enum CompositionBuilder {
     }
 
     /// Voice files that still have to be mastered for this project.
-    static func pendingMastering(_ document: ProjectDocument) -> [URL] {
+    static func pendingMastering(_ document: ProjectDocument) -> [(url: URL, isRecorder: Bool)] {
         guard document.voice.masteringEnabled else { return [] }
         let used = document.heardMedia
-        let narration = document.audioClips.filter { $0.lane == .narration }.compactMap { AudioLibraryManager.url(for: $0.asset) }
-        return (document.media.values.filter { used.contains($0.id) && !$0.isMissing && $0.isVoice }.flatMap { item -> [URL] in
-            var files: [String] = []
-            if let link = item.externalAudio { files.append(link.fileName) }
-            if item.hasAudio, item.externalAudio.map({ $0.covered.start > 0.05 || $0.covered.end < item.duration - 0.05 }) ?? true { files.append(item.fileName) }
-            return files.map { AppFolders.media.appendingPathComponent($0) }
-        } + narration).filter { AudioMasteringEngine.finishedURL(for: $0, preset: document.voice.preset, settings: document.voice.mastering) == nil }
+        var files = document.audioClips.filter { $0.lane == .narration }.compactMap { AudioLibraryManager.url(for: $0.asset) }.map { (url: $0, isRecorder: false) }
+        for item in document.media.values where used.contains(item.id) && !item.isMissing && item.isVoice {
+            if let link = item.externalAudio { files.append((AppFolders.media.appendingPathComponent(link.fileName), true)) }
+            if item.hasAudio, item.externalAudio.map({ $0.covered.start > 0.05 || $0.covered.end < item.duration - 0.05 }) ?? true { files.append((AppFolders.media.appendingPathComponent(item.fileName), false)) }
+        }
+        return files.filter { file in
+            let (preset, settings) = document.voice.treatment(isRecorder: file.isRecorder)
+            return AudioMasteringEngine.finishedURL(for: file.url, preset: preset, settings: settings) == nil
+        }
     }
 
     // MARK: Rendering description

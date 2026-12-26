@@ -88,6 +88,18 @@ final class AudioLibraryManager {
         return sounds.filter { $0.asset.origin == .user && paths.contains($0.asset.path) }
     }
 
+    /// A finished recording is moved, not copied: that works on a full iPad as well.
+    func keepRecording(_ url: URL) throws -> LibrarySound? {
+        let folder = AppFolders.userAudio.appendingPathComponent(AudioLane.narration.rawValue)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var target = folder.appendingPathComponent(url.lastPathComponent)
+        if FileManager.default.fileExists(atPath: target.path) { target = folder.appendingPathComponent("\(UUID().uuidString.prefix(4)) \(url.lastPathComponent)") }
+        try FileManager.default.moveItem(at: url, to: target)
+        reload()
+        let path = AudioLane.narration.rawValue + "/" + target.lastPathComponent
+        return sounds.first { $0.asset.origin == .user && $0.asset.path == path }
+    }
+
     func delete(_ sound: LibrarySound) {
         guard sound.asset.origin == .user, let url = Self.url(for: sound.asset) else { return }
         try? FileManager.default.removeItem(at: url)

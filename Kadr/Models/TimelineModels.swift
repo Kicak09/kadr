@@ -80,7 +80,7 @@ struct ReframeKey: Codable, Sendable, Equatable {
 }
 
 enum FrameRate {
-    static let common = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60]
+    static let common = [23.976, 24, 25, 29.97, 30, 47.952, 48, 50, 59.94, 60]
 
     /// A screen recording leaves out frames in which nothing moves. Its average says nothing about its motion.
     static func of(average: Double, shortestFrame: Double) -> Double {
@@ -299,6 +299,8 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var isGraphic: Bool? = false
     /// Placed by a film template; the next one replaces it.
     var isFromTemplate: Bool?
+    /// Number of its place in that template
+    var templatePlace: Int?
     /// Correction of this insert alone
     var color: ClipColor?
     var speed = ClipSpeed()

@@ -56,7 +56,7 @@ extension AppState {
             let place = template.scene(ofClip: index, count: film.clips.count)
             if template.scenes.indices.contains(place), template.scenes[place].transition == nil, template.scenes[place].clip == nil { film.clips[index].transition = film.motion.defaultTransition }
         }
-        template.decorate(&film, pack: pack, media: pictures) { AudioLibraryManager.url(for: $0).map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+        template.decorate(&film, pack: pack, media: pictures) { Self.hasSound($0) }
         film.refreshAutoSFX(catalog: audioLibrary.catalog)
     }
 
@@ -66,14 +66,30 @@ extension AppState {
         var shots = document.clips.compactMap { document.media[$0.mediaID] }
         guard shots.count == document.clips.count else { return }
         shots.swapAt(index, index + offset)
-        let (words, speech) = (document.titles.filter { $0.isFromTemplate == true }.map(\.text), templateSpeech)
+        let speech = templateSpeech
+        let count = shots.count
+        func start(_ item: MediaItem) -> Double? { speech[item.id]?.first?.start }
+        // Whole or shortened: a choice made by hand goes along with its recording.
+        var choices = document.clips.enumerated().map { index, clip -> Bool? in
+            guard let item = document.media[clip.mediaID] else { return nil }
+            let isWhole = clip.sourceEnd - clip.sourceStart >= item.duration - 0.05
+            let made = template.clips(for: Array(repeating: item, count: count), speech: speech.compactMapValues { $0.first?.start })[index]
+            return isWhole == (made.sourceEnd - made.sourceStart >= item.duration - 0.05) ? nil : isWhole
+        }
+        choices.swapAt(index, index + offset)
+        let kept = choices
         edit { document in
-            fill(&document, with: shots, template, source.pack, source.pictures, speech)
-            // What was typed stays in its place.
-            let new = document.titles.indices.filter { document.titles[$0].isFromTemplate == true }
-            if new.count == words.count { for (title, text) in zip(new, words) { document.titles[title].text = text } }
+            template.refill(&document, pack: source.pack, media: source.pictures, hasSound: Self.hasSound) { fill(&$0, with: shots, template, source.pack, source.pictures, speech) }
+            document.editTimeline { document in
+                for index in document.clips.indices {
+                    guard kept.indices.contains(index), let isWhole = kept[index], let item = document.media[document.clips[index].mediaID] else { continue }
+                    document.clips[index].show(template.range(of: item, at: index, count: count, isWhole: isWhole, speech: start(item)))
+                }
+            }
         }
     }
+
+    private static func hasSound(_ asset: AudioAssetRef) -> Bool { AudioLibraryManager.url(for: asset).map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
 
     /// Puts style, texts and graphics over the film that is open. Shots keep their length.
     func applyTemplate(_ template: FilmTemplate, of pack: AssetPack) {
@@ -84,7 +100,7 @@ extension AppState {
             self.edit { document in
                 if let recipe { document.editTimeline { $0.apply(recipe, catalog: self.audioLibrary.catalog) } }
                 if let aspect = template.aspect { document.aspect = aspect }
-                template.decorate(&document, pack: pack, media: pictures) { AudioLibraryManager.url(for: $0).map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+                template.decorate(&document, pack: pack, media: pictures) { Self.hasSound($0) }
             }
             self.usedTemplate = nil
             if !template.titles.isEmpty { self.sheet = .templateTexts }
@@ -93,42 +109,28 @@ extension AppState {
 
     /// The whole recording in its place, or as long as the template wants it.
     func setWhole(_ isWhole: Bool, _ id: UUID) {
-        guard let index = document.clips.firstIndex(where: { $0.id == id }), let item = document.media[document.clips[index].mediaID] else { return }
-        let count = document.clips.count
-        let made = usedTemplate.map { template in template.clips(for: Array(repeating: item, count: count), speech: templateSpeech.compactMapValues { $0.first?.start })[index] }
-        let place = usedTemplate.map { $0.scenes[$0.scene(ofClip: index, count: count)] }
-        let length = place?.duration == 0 ? place?.length : nil
-        edit { document in
-            document.editTimeline { document in
-                document.clips.update(id) { clip in
-                    var made = made
-                    // A place for a whole statement: as long as last time, when somebody asks for it.
-                    if let length, let shot = made {
-                        let from = max(0, min((templateSpeech[shot.mediaID]?.first?.start ?? 0) - 0.15, item.duration - length))
-                        made?.sourceStart = from
-                        made?.sourceEnd = min(item.duration, from + length)
-                    }
-                    let (start, end) = isWhole ? (0, item.duration) : (made?.sourceStart ?? clip.sourceStart, made?.sourceEnd ?? clip.sourceEnd)
-                    clip.transform.shiftKeys(by: start - clip.sourceStart)
-                    (clip.sourceStart, clip.sourceEnd) = (start, end)
-                }
-            }
-        }
+        guard let index = document.clips.firstIndex(where: { $0.id == id }), let item = document.media[document.clips[index].mediaID], let template = usedTemplate else { return }
+        let span = template.range(of: item, at: index, count: document.clips.count, isWhole: isWhole, speech: templateSpeech[item.id]?.first?.start)
+        edit { $0.editTimeline { $0.clips.update(id) { $0.show(span) } } }
     }
 
     /// Keeps the build of the open film. The same name replaces.
     func saveFilmTemplate(named name: String) {
         guard !document.clips.isEmpty else { message = L.Errors.emptyTimeline; return }
-        Task {
+        // Another film may be open before all recordings have been heard.
+        let film = document
+        let silent = speechSources.filter { $0.transcript.isEmpty && $0.isVoice && !$0.isMissing }
+        guard !silent.isEmpty else { save(film, as: name, speech: [:]); return }
+        run(L.Templates.saving, waits: true) { _ in
             var speech: [UUID: [TimeSpan]] = [:]
-            for item in speechSources where item.transcript.isEmpty && item.isVoice && !item.isMissing {
+            for item in silent {
                 speech[item.id] = try? await AudioAnalyzer.shared.speech(in: TranscriptEngine.audioSource(of: item).url).map { item.cameraSpan(of: $0) }
             }
-            saveFilmTemplate(named: name, speech: speech)
+            self.save(film, as: name, speech: speech)
         }
     }
 
-    private func saveFilmTemplate(named name: String, speech: [UUID: [TimeSpan]]) {
+    private func save(_ film: ProjectDocument, as name: String, speech: [UUID: [TimeSpan]]) {
         save { pack in
             pack.templates.removeAll { $0.name == name }
             // Pictures that only older versions of the template used are not needed any more.
@@ -138,7 +140,7 @@ extension AppState {
 
             var known: [UUID: String] = [:]
             // Pictures, and light effects; ordinary inserts belong to one film only.
-            for item in document.media.values where document.overlays.contains(where: { $0.mediaID == item.id && (item.kind == .image || $0.blend == .screen) }) {
+            for item in film.media.values where film.overlays.contains(where: { $0.mediaID == item.id && (item.kind == .image || $0.blend == .screen) }) {
                 let source = AppFolders.media.appendingPathComponent(item.fileName)
                 let id = UUID().uuidString.lowercased()
                 let file = "graphics/\(id).\(source.pathExtension)"
@@ -146,9 +148,9 @@ extension AppState {
                 pack.graphics.append(AssetPack.Graphic(id: id, name: item.title, file: file, isHidden: true))
                 known[item.id] = id
             }
-            pack.templates.insert(FilmTemplate(from: document, name: name, about: L.Templates.own, speech: speech) { known[$0.mediaID] }, at: 0)
+            pack.templates.insert(FilmTemplate(from: film, name: name, about: L.Templates.own, speech: speech) { known[$0.mediaID] }, at: 0)
         }
-        let left = document.overlays.filter { document.media[$0.mediaID]?.kind == .video && $0.blend != .screen }.count
+        let left = film.overlays.filter { film.media[$0.mediaID]?.kind == .video && $0.blend != .screen }.count
         if left > 0 { message = L.Templates.leftOut(left) }
     }
 

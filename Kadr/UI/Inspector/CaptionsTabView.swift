@@ -36,8 +36,8 @@ struct CaptionsTabView: View {
             if titleID == nil {
                 CaptionGenerator()
                 CaptionTextField()
-                if self.state.document.media.values.contains(where: { $0.transcript.contains { $0.isHidden == true } }) {
-                    Button { self.state.edit { $0.hideWords(Set($0.media.values.flatMap(\.transcript).map(\.id)), false) } } label: { Text(L.Captions.showHidden).frame(maxWidth: .infinity) }.buttonStyle(.studio)
+                if self.state.document.hidesWords {
+                    Button { self.state.edit { $0.hideWords(Set($0.allWords.map(\.id)), false) } } label: { Text(L.Captions.showHidden).frame(maxWidth: .infinity) }.buttonStyle(.studio)
                 }
                 ToggleRow(title: L.Captions.visible, isOn: state.binding(\.captionsVisible))
                 @Bindable var state = state

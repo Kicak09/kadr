@@ -134,9 +134,12 @@ final class AppState {
     var templateSpeech: [UUID: [TimeSpan]] = [:]
     /// The template the open film was just made from
     var usedTemplate: FilmTemplate?
+    /// Film whose captions are made when the last recording has arrived
+    var captionsWaitFor: UUID?
+    var narrationTextID: UUID?
     @ObservationIgnored var templateSource: (pack: AssetPack, pictures: [String: MediaItem])?
     /// Proposed reels of every recording, with the opening texts written for them
-    var foundReels: [UUID: (list: [Highlight], chosen: Set<Double>, titles: [Double: String])] = [:]
+    var foundReels: [UUID: (list: [Highlight], chosen: Set<Double>, titles: [Double: String], withTitle: Bool)] = [:]
     /// Asks before a text that has already been worked on is made again.
     var asksForNewTranscript = false
     var recorder: NarrationRecorder?
@@ -396,7 +399,7 @@ final class AppState {
             guard !Task.isCancelled else { return }
             guard let document = self?.document else { return }
             let pending = CompositionBuilder.pendingMastering(document)
-            for url in pending where (try? await AudioMasteringEngine.shared.master(url, preset: voice.preset, settings: voice.mastering)) != nil {
+            for (url, isRecorder) in pending where (try? await AudioMasteringEngine.shared.master(url, preset: voice.treatment(isRecorder: isRecorder).preset, settings: voice.treatment(isRecorder: isRecorder).settings)) != nil {
                 hasNewFiles = true
             }
             guard !Task.isCancelled, hasNewFiles, let self else { return }
@@ -447,7 +450,6 @@ final class AppState {
         jobTask = Task { [weak self] in
             // A locked iPad stops downloads and exports.
             UIApplication.shared.isIdleTimerDisabled = true
-            defer { if self?.importJob == nil { UIApplication.shared.isIdleTimerDisabled = false } }
             // A short look at another app does not stop the work yet.
             let background = BackgroundTime()
             defer { background.end() }
@@ -470,6 +472,7 @@ final class AppState {
             }
             DiagnosticLog.shared.add("JOB", "\(ending) after \(String(format: "%.1f", Date().timeIntervalSince(started))) s: \(title)")
             self?.job = nil
+            if self?.importJob == nil { UIApplication.shared.isIdleTimerDisabled = false }
             if let self, !self.waitingJobs.isEmpty { self.waitingJobs.removeFirst()() }
         }
     }
@@ -667,6 +670,18 @@ final class AppState {
         showElement(startingAt: time, duration: title.duration)
     }
 
+    /// A chapter for YouTube where a sentence begins, named with its first words
+    func addChapter(_ words: [TranscriptWord], of mediaID: UUID) {
+        guard let first = words.first(where: { !$0.isCut }) else { return }
+        let shot = shot(with: first, of: mediaID) ?? UUID()
+        guard let time = edl.timelineTime(of: SourcePosition(mediaID: mediaID, clipID: shot, time: first.start)) else { return }
+        let text = words.filter { !$0.isCut }.prefix(5).map(\.text).joined(separator: " ").trimmingCharacters(in: .punctuationCharacters)
+        preview.seek(to: time)
+        addTitle(text, behindSpeaker: false)
+        if case .title(let id) = selection { edit { $0.titles.update(id) { ($0.start, $0.isChapter) = (time, true) } } }
+        inspectorTab = .captions
+    }
+
     func moveClip(_ id: UUID, by offset: Int) {
         edit { document in
             document.editTimeline { document in
@@ -713,7 +728,22 @@ final class AppState {
         // Pauses are only part of the style while nothing has been cut or placed yet.
         let isUntouched = document.isUntouched
         edit { document in document.editTimeline { $0.apply(recipe, catalog: self.audioLibrary.catalog) } }
-        guard isUntouched, !isWorking else { return }
+        guard isUntouched else { return }
+        // The recordings that are still coming get the same treatment.
+        if importTask != nil { afterImport { if self.document.isUntouched, self.document.recipeID == recipe.id { self.finishStyle(recipe) } } } else if !isWorking { finishStyle(recipe) }
+    }
+
+    /// Does something with all recordings, not only with the first ones that arrived.
+    private func afterImport(_ action: @escaping @MainActor () -> Void) {
+        guard let importTask else { action(); return }
+        let film = document.id
+        Task {
+            await importTask.value
+            if document.id == film, !document.clips.isEmpty { action() }
+        }
+    }
+
+    private func finishStyle(_ recipe: EditingRecipePreset) {
         // Both belong to choosing the style, so one step back undoes everything.
         applyPauses(isPartOfStyle: true)
         if recipe.syncsCutsToBeat, document.clips.count > 1 { detectBeats(snapCuts: true, isQuiet: true) }
@@ -809,6 +839,22 @@ final class AppState {
 
     // MARK: Transcript
 
+    /// The commentary whose words are on the text page: the chosen one, or the first one when the recordings say nothing.
+    var shownNarration: AudioClip? {
+        let spoken = document.audioClips.filter { $0.lane == .narration && $0.transcript?.isEmpty == false }.sorted { $0.start < $1.start }
+        if let chosen = spoken.first(where: { $0.id == narrationTextID }) { return chosen }
+        guard let item = transcriptItem else { return nil }
+        return item.transcript.isEmpty && (transcriptMediaID == nil || item.hasNoSpeech == true || !item.isVoice || !item.hasAudio) ? spoken.first : nil
+    }
+
+    /// The text page shows what is being looked at.
+    func followText() {
+        guard bottomMode == .transcript, narrationTextID == nil else { return }
+        var id = edl.source(at: preview.currentTime)?.mediaID
+        if case .clip(let clip) = selection { id = document.clips.first { $0.id == clip }?.mediaID ?? id }
+        if let id, id != transcriptMediaID, document.media[id]?.transcript.isEmpty == false { transcriptMediaID = id }
+    }
+
     var transcriptItem: MediaItem? {
         let id = transcriptMediaID.flatMap { document.media[$0] } != nil ? transcriptMediaID : document.clips.first?.mediaID
         return id.flatMap { document.media[$0] }
@@ -836,14 +882,12 @@ final class AppState {
     func captionNarration(_ id: UUID) { transcribe(again: true, all: false, waits: false, only: id) }
 
     private func transcribe(again: Bool, all: Bool, waits: Bool, only narration: UUID?) {
-        if let importTask, narration == nil {
-            // Otherwise only the first recordings would get captions.
-            let film = document.id
+        if importTask != nil, narration == nil {
+            // Otherwise only the first recordings would get captions. A second tap does not ask for them twice.
+            guard captionsWaitFor != document.id else { return }
+            captionsWaitFor = document.id
             message = L.Jobs.captionsWait
-            Task {
-                await importTask.value
-                if document.id == film, !document.clips.isEmpty { transcribe(again: again, all: all, waits: true, only: nil) }
-            }
+            afterImport { self.captionsWaitFor = nil; self.transcribe(again: again, all: all, waits: true, only: nil) }
             return
         }
         guard !document.clips.isEmpty else { message = L.Errors.emptyTimeline; return }
@@ -941,6 +985,7 @@ final class AppState {
 
     /// Finds pauses in every clip on the main track and shortens those over the limit.
     func applyPauses(isPartOfStyle: Bool = false) {
+        if importTask != nil, !isPartOfStyle { message = L.Jobs.pausesWait; afterImport { self.applyPauses() }; return }
         let used = Set(document.clips.map(\.mediaID))
         let items = document.media.values.filter { used.contains($0.id) && ($0.hasAudio || $0.externalAudio != nil) }
         guard !items.isEmpty else { return }
@@ -1018,8 +1063,6 @@ final class AppState {
                     document.media[id]?.hasNoSpeech = nil
                     document.media[id]?.soundsLikePlace = nil
                 }
-                document.voice.preset = .externalMic
-                document.voice.mastering = VoicePreset.externalMic.settings
             }
             if items.count > 1 { self.message = L.Audio.syncedSeveral(links.count, items.count) } else if let link = links.values.first {
                 self.message = L.Audio.synced(link.offset, Int(link.confidence * 100))
@@ -1051,11 +1094,11 @@ final class AppState {
         run(L.Jobs.beats, waits: isQuiet, isQuiet: isQuiet) { _ in
             // Read now: earlier work may have moved the music.
             let songs = currentSongs()
-            var beats: [Double] = []
+            var beats: [Beat] = []
             for (index, clip) in songs.enumerated() {
             guard let url = AudioLibraryManager.url(for: clip.asset) else { continue }
             let envelope = try await AudioAnalyzer.shared.envelope(of: url)
-            let source = BeatDetector.beats(in: envelope).filter { $0 >= clip.sourceStart }
+            let source = BeatDetector.beats(in: envelope).filter { $0.time >= clip.sourceStart }
             // Each song counts for as long as it is heard and no other one has begun.
             let next = index + 1 < songs.count ? songs[index + 1].start : self.edl.duration
             let end = min(clip.duration.map { clip.start + $0 } ?? self.edl.duration, next, self.edl.duration)
@@ -1064,9 +1107,9 @@ final class AppState {
             // The same passes as in the mix, so beats stay right after the loop point.
             let passes = LoopPlanner.passes(start: clip.start, end: end, sourceStart: clip.sourceStart,
                                             sourceDuration: envelope.duration, loops: clip.loops, loopStart: clip.loopStart)
-            beats += passes.flatMap { pass in source.filter { $0 - clip.sourceStart < min(pass.duration, length) }.map { pass.start + $0 - clip.sourceStart } }.filter { $0 < end }
+            beats += passes.flatMap { pass in source.filter { $0.time - clip.sourceStart < min(pass.duration, length) }.map { Beat(time: pass.start + $0.time - clip.sourceStart, strength: $0.strength) } }.filter { $0.time < end }
             }
-            beats.sort()
+            beats.sort { $0.time < $1.time }
             let found = beats
             // Somebody speaks, with or without a text: then no cut may touch a word.
             if snapCuts { await self.listen(for: self.unheardMedia) }
@@ -1088,7 +1131,7 @@ final class AppState {
                     note = L.Audio.cutsMoved(zip(before, document.clips).filter { $0 != $1 }.count, max(before.count - 1, 0))
                 } else {
                     document.markers.removeAll { $0.title == L.Audio.beat }
-                    document.markers += found.map { TimelineMarker(time: $0, title: L.Audio.beat, isBeat: true) }
+                    document.markers += found.map { TimelineMarker(time: $0.time, title: L.Audio.beat, isBeat: true) }
                 }
             }
             if !isQuiet || reports { self.message = note }

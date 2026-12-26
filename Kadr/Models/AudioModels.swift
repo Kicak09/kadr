@@ -93,4 +93,14 @@ struct VoiceSettings: Codable, Sendable, Equatable {
     var preset: VoicePreset = .iphone
     var mastering: MasteringSettings = VoicePreset.iphone.settings
     var volume: Double = 1
+
+    /// A recorder close to the mouth needs less cleaning than the iPhone across the room. Settings changed by hand count for both.
+    func treatment(isRecorder: Bool) -> (preset: VoicePreset, settings: MasteringSettings) {
+        var plain = VoicePreset.iphone.settings
+        plain.isolation = mastering.isolation
+        guard isRecorder, preset == .iphone, mastering == plain else { return (preset, mastering) }
+        var settings = VoicePreset.externalMic.settings
+        settings.isolation = mastering.isolation
+        return (.externalMic, settings)
+    }
 }

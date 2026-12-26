@@ -22,13 +22,17 @@ struct TranscriptCutEditorView: View {
         VStack(spacing: 0) {
             toolbar
             searchRow
-            if let item = state.transcriptItem, !item.transcript.isEmpty {
+            if let clip = state.shownNarration {
+                NarrationText(clip: clip) { editedText = $0.text; editedWord = $0 }
+            } else if let item = state.transcriptItem, !item.transcript.isEmpty {
                 words(item)
             } else {
                 empty
             }
             PauseBar()
         }
+        .onChange(of: state.selection) { state.followText() }
+        .onChange(of: state.preview.isPlaying) { _, isPlaying in if !isPlaying { state.followText() } }
         .alert(L.Transcript.editWord, isPresented: Binding(get: { editedWord != nil }, set: { if !$0 { editedWord = nil } })) {
             TextField("", text: $editedText)
             Button(L.Common.save) { saveWord() }
@@ -62,17 +66,12 @@ struct TranscriptCutEditorView: View {
             }
             .frame(maxWidth: 470)
             .onChange(of: tool) { rangeStart = nil }
-            let sources = mediaInOrder
-            if sources.count > 1 {
-                MenuPicker(title: L.Transcript.source, selection: Binding(get: { state.transcriptItem?.id }, set: { state.transcriptMediaID = $0 }),
-                           options: sources.map { Optional($0.id) }) { id in sources.first { $0.id == id }?.title ?? "" }
-                .frame(maxWidth: 160)
-            }
+            SourcePicker()
             Spacer(minLength: 4)
             FillerMenu()
             Button(L.Takes.title) { state.sheet = .takes }.disabled(state.transcriptItem?.transcript.isEmpty ?? true)
             Button { state.sheet = .transcriptImport } label: { Text(L.Transcript.importOrPaste) }
-            Button { state.transcribe() } label: { Label(L.Transcript.transcribe, systemImage: "waveform.badge.mic") }
+            Button { state.transcribe() } label: { Label(L.Transcript.transcribe, systemImage: "waveform.badge.mic") }.disabled(state.captionsWaitFor != nil)
         }
         .buttonStyle(.studio)
         .disabled(state.document.clips.isEmpty)
@@ -189,6 +188,7 @@ struct TranscriptCutEditorView: View {
             Button(L.Transcript.cutSentence, systemImage: "scissors") { state.setWordsCut(true, ids, in: item.id) }
             Button(L.Transcript.cutFromHere, systemImage: "scissors.badge.ellipsis") { state.setWordsCut(true, Set(item.transcript.prefix { $0.id != sentence.id }.map(\.id)), in: item.id) }
             Button(L.Transcript.coverSentence, systemImage: "photo.on.rectangle") { chooseCover(for: sentence.words.map(\.id), item) }
+            Button(L.Transcript.chapterHere, systemImage: "bookmark") { state.addChapter(sentence.words, of: item.id) }
             Button(L.Transcript.putFirst, systemImage: "text.line.first.and.arrowtriangle.forward") { state.putFirst(ids, of: item.id) }
             Button(L.Transcript.restoreSentence, systemImage: "arrow.uturn.backward") { state.setWordsCut(false, ids, in: item.id) }
         } label: {
@@ -249,8 +249,72 @@ struct TranscriptCutEditorView: View {
 
     private func saveWord() {
         let text = editedText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let word = editedWord, let item = state.transcriptItem, !text.isEmpty else { return }
-        state.edit { $0.media[item.id]?.transcript.update(word.id) { $0.text = text } }
+        guard let word = editedWord, !text.isEmpty else { return }
+        state.edit { document in
+            for id in document.media.keys { document.media[id]?.transcript.update(word.id) { $0.text = text } }
+            for index in document.audioClips.indices { document.audioClips[index].transcript?.update(word.id) { $0.text = text } }
+        }
+    }
+}
+
+/// Whose words are shown: a recording or a commentary
+private struct SourcePicker: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        let names: [(id: UUID, name: String)] = sources
+        if names.count > 1 {
+            MenuPicker(title: L.Transcript.source, selection: choice, options: names.map { Optional($0.id) }) { id in names.first { $0.id == id }?.name ?? "" }
+        }
+    }
+
+    private var comments: [AudioClip] { state.document.audioClips.filter { $0.lane == .narration && $0.transcript?.isEmpty == false } }
+
+    private var sources: [(id: UUID, name: String)] {
+        let films: [(id: UUID, name: String)] = state.speechSources.map { ($0.id, $0.title) }
+        let own: [(id: UUID, name: String)] = comments.map { ($0.id, "\(L.Audio.narration): \($0.asset.title)") }
+        return films + own
+    }
+
+    private var choice: Binding<UUID?> {
+        Binding(get: { state.shownNarration?.id ?? state.transcriptItem?.id }, set: { id in
+            let isComment = comments.contains { $0.id == id }
+            state.narrationTextID = isComment ? id : nil
+            if !isComment { state.transcriptMediaID = id }
+        })
+    }
+}
+
+/// The words of a commentary. They are corrected here; the recording itself is cut on the timeline.
+private struct NarrationText: View {
+    let clip: AudioClip
+    let edit: (TranscriptWord) -> Void
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        let time = state.preview.currentTime - clip.start + clip.sourceStart
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(L.Transcript.narrationHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
+                WordFlow(spacing: 2) {
+                    ForEach(clip.transcript ?? []) { word in
+                        let isActive = time >= word.start && time < word.end
+                        Button { edit(word) } label: {
+                            Text(word.text).font(StudioTheme.ui(18))
+                                .foregroundStyle(word.isHidden == true ? StudioTheme.secondary : word.isEmphasized ? StudioTheme.accent : StudioTheme.text)
+                                .padding(.horizontal, 5).frame(minWidth: 26, minHeight: 36)
+                                .background(isActive ? StudioTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 2)).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button(L.Transcript.toolSeek, systemImage: "arrow.right.to.line") { state.preview.seek(to: max(0, clip.start + word.start - clip.sourceStart)) }
+                            Button(L.Transcript.toolEmphasize, systemImage: "sparkle") { state.edit { $0.audioClips.update(clip.id) { $0.transcript?.update(word.id) { $0.isEmphasized.toggle() } } } }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 8)
+        }
     }
 }
 
@@ -285,12 +349,14 @@ struct CaptionGenerator: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        let words = state.speechSources.reduce(0) { $0 + $1.transcript.count }
+        let words = state.document.allWords.count
         VStack(alignment: .leading, spacing: 6) {
             Button { state.transcribe() } label: { Label(L.Transcript.transcribe, systemImage: "captions.bubble").frame(maxWidth: .infinity) }
                 .buttonStyle(.studioPrimary)
-                .disabled(state.document.clips.isEmpty || state.job != nil)
-            if let job = state.job {
+                .disabled(state.document.clips.isEmpty || state.job != nil || state.captionsWaitFor != nil)
+            if state.captionsWaitFor != nil {
+                Text(L.Jobs.captionsWait).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.accent)
+            } else if let job = state.job {
                 Text(job.detail.isEmpty ? job.title : job.detail).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary)
             } else if let problem = state.transcriptProblem {
                 Label(problem, systemImage: "exclamationmark.triangle").font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.danger)

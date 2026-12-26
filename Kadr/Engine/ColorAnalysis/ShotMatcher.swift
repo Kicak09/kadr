@@ -8,7 +8,7 @@ extension ClipColor {
         // The shader moves red against blue by 1.25 stops per unit, and green against both by 0.53.
         color.temperature = limited((model.warmth - own.warmth) / 1.25 + adjusted.temperature, 0.8)
         color.tint = limited((own.greenness - model.greenness) / 0.53 + adjusted.tint, 0.6)
-        color.saturation = min(max(model.meanSaturation / max(own.meanSaturation, 0.05), 0.7), 1.4) * adjusted.saturation
+        color.saturation = min(max(model.saturation(temperature: adjusted.temperature, tint: adjusted.tint) / max(own.saturation(temperature: color.temperature, tint: color.tint), 0.05), 0.7), 1.4) * adjusted.saturation
         color.contrast = adjusted.contrast
         return color
     }

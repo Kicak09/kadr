@@ -101,14 +101,20 @@ enum AudioWaveformSync {
 }
 
 /// Onsets of the music, used for markers and for cuts in rhythm.
+struct Beat: Sendable, Equatable {
+    var time: Double
+    /// How clearly it stands out
+    var strength = 1.0
+}
+
 enum BeatDetector {
-    static func beats(in envelope: EnergyEnvelope, minimumInterval: Double = 0.28) -> [Double] {
+    static func beats(in envelope: EnergyEnvelope, minimumInterval: Double = 0.28) -> [Beat] {
         let values = envelope.rms.map { log(1 + 100 * Double($0)) }
         guard values.count > 20 else { return [] }
         var flux = [Double](repeating: 0, count: values.count)
         for index in 2..<values.count { flux[index] = max(0, values[index] - values[index - 2]) }
         let window = max(4, Int(0.4 / envelope.hop))
-        var beats: [(time: Double, strength: Double)] = []
+        var beats: [Beat] = []
         var sum = flux.prefix(window).reduce(0, +)
         for index in flux.indices {
             if index + window < flux.count { sum += flux[index + window] }
@@ -120,16 +126,16 @@ enum BeatDetector {
             guard isPeak else { continue }
             let time = Double(index) * envelope.hop
             if let last = beats.last, time - last.time < minimumInterval {
-                if flux[index] > last.strength { beats[beats.count - 1] = (time, flux[index]) }
+                if flux[index] > last.strength { beats[beats.count - 1] = Beat(time: time, strength: flux[index]) }
             } else {
-                beats.append((time, flux[index]))
+                beats.append(Beat(time: time, strength: flux[index]))
             }
         }
-        return beats.map(\.time)
+        return beats
     }
 
-    /// Moves the cuts to the nearest beat. A shot is only extended when the recording goes on and nobody speaks there.
-    static func snap(clips: [VideoClip], media: [UUID: MediaItem], beats: [Double], usesHandles: Bool = true, speech: [UUID: [TimeSpan]] = [:], maximumTrim: Double = 0.35) -> [VideoClip] {
+    /// Moves the cuts to the beat that is heard most clearly nearby: a drum counts more than a breath of the guitar beside the cut. A shot is only extended when the recording goes on and nobody speaks there.
+    static func snap(clips: [VideoClip], media: [UUID: MediaItem], beats: [Beat], usesHandles: Bool = true, speech: [UUID: [TimeSpan]] = [:], maximumTrim: Double = 0.35) -> [VideoClip] {
         var result = clips
         for index in result.indices.dropLast() {
             let edl = EditDecisionList(clips: result, media: media, usesHandles: usesHandles)
@@ -137,7 +143,8 @@ enum BeatDetector {
                   let last = edl.segments.last(where: { $0.clipID == result[index].id }) else { continue }
             // The visual cut sits in the middle of a transition.
             let cut = next.start + next.transition.duration / 2
-            let near = beats.filter { abs($0 - cut) <= maximumTrim }.sorted { abs($0 - cut) < abs($1 - cut) }
+            func weight(_ beat: Beat) -> Double { beat.strength * (1 - 0.6 * abs(beat.time - cut) / maximumTrim) }
+            let near = beats.filter { abs($0.time - cut) <= maximumTrim }.sorted { weight($0) > weight($1) }.map(\.time)
             let item = media[result[index].mediaID]
             // Nobody loses a syllable for a beat.
             let words = (item?.transcript ?? []).filter { !$0.isCut }.map { TimeSpan(start: $0.start, end: $0.end) }

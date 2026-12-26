@@ -388,6 +388,91 @@ final class SubtitleAndAlignerTests: XCTestCase {
         }
     }
 
+    func testAPartOfASceneBringsItsInsertBackOverThatPart() {
+        var (document, mediaID) = makeProject()
+        let words = document.media[mediaID]!.transcript
+        let whole = document
+        for part in [[2, 3], [5, 6]] {
+            document = whole
+            document.overlays = [OverlayClip(mediaID: UUID(), start: words[2].start, duration: 4.9)]
+            document.setCut(true, words: Set(words[2...6].map(\.id)), in: mediaID)
+            XCTAssertTrue(document.overlays.isEmpty)
+            document.setCut(false, words: Set(part.map { words[$0].id }), in: mediaID)
+            XCTAssertEqual(document.overlays.count, 1)
+            guard let clip = document.overlays.first else { return }
+            let shown = document.edl.captionWords(media: document.media).filter { word in part.contains { words[$0].id == word.id } }
+            XCTAssertEqual(clip.start, shown[0].start, accuracy: 0.3, "\(part)")
+            XCTAssertEqual(clip.start + clip.duration, shown[shown.count - 1].end, accuracy: 0.5, "\(part)")
+            document.setCut(false, words: Set(words[2...6].map(\.id)), in: mediaID)
+            XCTAssertEqual(document.overlays[0].start, words[2].start, accuracy: 0.001)
+            XCTAssertEqual(document.overlays[0].duration, 4.9, accuracy: 0.001)
+        }
+    }
+
+    func testTwoDeletedShotsInARowShortenTheInsert() {
+        var (document, mediaID) = makeProject()
+        document.clips = [(0.0, 3.0), (3, 5), (5, 7), (7, 10)].map { VideoClip(mediaID: mediaID, sourceStart: $0.0, sourceEnd: $0.1) }
+        document.overlays = [OverlayClip(mediaID: UUID(), start: 1, duration: 5)]
+        document.editTimeline { $0.clips.remove(at: 2) }
+        document.editTimeline { $0.clips.remove(at: 1) }
+        XCTAssertEqual(document.overlays[0].start, 1, accuracy: 0.01)
+        XCTAssertEqual(document.overlays[0].duration, 2, accuracy: 0.05)
+    }
+
+    func testAnOpeningLookAtTheWorkStaysInTheTemplate() {
+        var document = ProjectDocument(name: "A")
+        let item = MediaItem(kind: .video, fileName: "a.mov", title: "A", duration: 30, hasAudio: true)
+        document.media[item.id] = item
+        document.clips = [VideoClip(mediaID: item.id, sourceStart: 10, sourceEnd: 12), VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: 20)]
+        XCTAssertEqual(FilmTemplate(from: document, name: "A", about: "") { _ in nil }.scenes.count, 2)
+    }
+
+    func testAStepCloserSurvivesInTheTemplate() {
+        var (document, _) = makeProject()
+        document.editTimeline { _ = $0.split(at: 5) }
+        document.clips[1].transform.base.scale = 1.3
+        let template = FilmTemplate(from: document, name: "A", about: "") { _ in nil }
+        XCTAssertEqual(template.scenes.count, 1)
+        XCTAssertEqual(template.scenes[0].clip?.transform.value(at: 2).scale ?? 0, 1, accuracy: 0.001)
+        XCTAssertEqual(template.scenes[0].clip?.transform.value(at: 8).scale ?? 0, 1.3, accuracy: 0.001)
+        XCTAssertFalse(template.scenes[0].hint.isEmpty)
+    }
+
+    func testRefillKeepsWhatWasDoneByHand() {
+        let shots = [6.0, 40, 5].map { MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: $0) }
+        var film = ProjectDocument(name: "A")
+        for shot in shots { film.media[shot.id] = shot; film.clips.append(VideoClip(mediaID: shot.id, sourceStart: 0, sourceEnd: shot.duration)) }
+        film.titles = [0.5, 10, 47].map { TitleClip(text: "\($0)", start: $0, duration: 3, style: CaptionStyle()) }
+        let template = FilmTemplate(from: film, name: "B", about: "") { _ in nil }
+        let pack = AssetPack(id: "x", name: "x", version: 1, about: "", looks: [], styles: [], fonts: [], sounds: [], effects: [], titles: [], graphics: [], templates: [template])
+        film.titles = []
+        template.decorate(&film, pack: pack, media: [:])
+        film.titles.removeAll { $0.templatePlace == 1 }
+        film.titles[0].text = "Moje"
+        template.refill(&film, pack: pack, media: [:]) { film in
+            film.clips = template.clips(for: [shots[2], shots[1], shots[0]])
+            template.decorate(&film, pack: pack, media: [:])
+        }
+        XCTAssertEqual(film.titles.map(\.text), ["Moje", "47.0"])
+    }
+
+    func testARecorderGetsItsOwnTreatment() {
+        var voice = VoiceSettings()
+        XCTAssertEqual(voice.treatment(isRecorder: true).preset, .externalMic)
+        XCTAssertEqual(voice.treatment(isRecorder: false).preset, .iphone)
+        voice.mastering.noiseReduction = 0.9
+        XCTAssertEqual(voice.treatment(isRecorder: true).settings.noiseReduction, 0.9)
+    }
+
+    func testACastIsNotColour() throws {
+        // Dull colours under warm light against the same ones in neutral light
+        let plain = (0..<600).map { index -> SIMD3<Float> in let v = Float(index % 50) / 80 + 0.06; let s = Float(index % 3) * 0.12; return SIMD3(v, v * (1 - s), v * (1 - s * 0.5)) }
+        let gain = SIMD3<Float>(Float(exp2(0.22)), 1, Float(exp2(-0.28)))
+        let model = try XCTUnwrap(LookStatistics(linearPixels: plain))
+        let warm = try XCTUnwrap(LookStatistics(linearPixels: plain.map { $0 * gain }))
+        XCTAssertEqual(ClipColor.matching(warm, to: model, adjusted: ClipColor()).saturation, 1, accuracy: 0.1)
+    }
+
     func testADeletedShotDoesNotSendItsInsertToTheHook() {
         var (document, mediaID) = makeProject()
         document.clips = [VideoClip(mediaID: mediaID, sourceStart: 8, sourceEnd: 10), VideoClip(mediaID: mediaID, sourceStart: 0, sourceEnd: 4), VideoClip(mediaID: mediaID, sourceStart: 4, sourceEnd: 7), VideoClip(mediaID: mediaID, sourceStart: 7, sourceEnd: 8)]

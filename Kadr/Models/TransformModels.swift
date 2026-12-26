@@ -11,6 +11,10 @@ struct FrameTransform: Codable, Sendable, Equatable {
     var opacity = 1.0
 
     static let identity = FrameTransform()
+    /// The same to the eye: a slider pulled back by hand rarely ends exactly where it was.
+    func isClose(to other: FrameTransform) -> Bool {
+        abs(x - other.x) < 0.01 && abs(y - other.y) < 0.01 && abs(scale - other.scale) < 0.02 * max(scale, 0.1) && abs(rotation - other.rotation) < 0.5 && abs(opacity - other.opacity) < 0.02
+    }
     var movesPicture: Bool { x != 0 || y != 0 || scale != 1 || rotation != 0 }
 
     fileprivate static let components: [WritableKeyPath<FrameTransform, Double> & Sendable] = [\.x, \.y, \.scale, \.rotation, \.opacity]
@@ -130,7 +134,7 @@ struct TransformTrack: Codable, Sendable, Equatable {
             var end = first + 1
             if end < keys.count, keys[end].value != keys[first].value {
                 // A step closer and back again is one gesture, with the time between.
-                let back = keys.indices.first { $0 > end && keys[$0].value == keys[first].value && keys[$0].time - keys[first].time <= old * 0.5 }
+                let back = keys.indices.first { $0 > end && keys[$0].value.isClose(to: keys[first].value) && keys[$0].time - keys[first].time <= old * 0.5 }
                 // Otherwise a move ends where the picture stands still.
                 if let back { end = back + 1 } else { while end < keys.count, keys[end].value != keys[end - 1].value { end += 1 } }
             }

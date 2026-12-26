@@ -98,6 +98,7 @@ enum L {
 
     enum Jobs {
         static var importFirst: String { tr("jobs.importFirst", "Nagrania jeszcze się dodają. Eksport ruszy dopiero z całym filmem.") }
+        static var pausesWait: String { tr("jobs.pausesWait", "Pauzy wytnę, gdy dodadzą się wszystkie nagrania.") }
         static var captionsWait: String { tr("jobs.captionsWait", "Napisy powstaną, gdy dodadzą się wszystkie nagrania.") }
         static func oneOf(_ index: Int, _ count: Int) -> String { tr("jobs.oneOf", "%ld z %ld", index, count) }
         static func photo(_ number: Int) -> String { tr("jobs.photo", "Zdjęcie %ld", number) }
@@ -137,7 +138,7 @@ enum L {
     }
 
     enum Bar {
-        static var safeZones: String { tr("bar.safeZones", "Strefy przycisków") }
+        static var safeZones: String { tr("bar.safeZones", "Miejsce na przyciski aplikacji") }
         static var autoLook: String { tr("bar.autoLook", "Dobierz filtr automatycznie") }
         static var export: String { tr("bar.export", "Eksport") }
         static var undo: String { tr("bar.undo", "Cofnij") }
@@ -411,6 +412,10 @@ enum L {
         static var title: String { tr("templates.title", "Szablony filmów") }
         static var newFilm: String { tr("templates.newFilm", "Nowy film z moich nagrań") }
         static var apply: String { tr("templates.apply", "Nałóż na otwarty film") }
+        static var speaking: String { tr("templates.speaking", "Mówienie do kamery") }
+        static var detail: String { tr("templates.detail", "Zbliżenie albo detal") }
+        static var saving: String { tr("templates.saving", "Zapisuję szablon") }
+        static func deleteQuestion(_ name: String) -> String { tr("templates.deleteQuestion", "Usunąć szablon „%@”? Tego nie można cofnąć. Filmy zrobione z niego zostają.", name) }
         static var save: String { tr("templates.save", "Zapisz ten film jako szablon") }
         static var own: String { tr("templates.own", "Układ zapisany z Twojego filmu") }
         static func shots(_ count: Int) -> String { String(format: tr("templates.shots", "Ujęcia: %ld"), count) }
@@ -549,6 +554,8 @@ enum L {
     }
 
     enum Transcript {
+        static var chapterHere: String { tr("transcript.chapterHere", "Rozdział od tego zdania") }
+        static var narrationHint: String { tr("transcript.narrationHint", "To słowa lektora. Dotknij słowa, żeby je poprawić. Samo nagranie przytniesz na osi czasu.") }
         static func modelQuestion(_ megabytes: Int) -> String { tr("transcript.modelQuestion", "Usunąć model mowy? Nowe napisy będą wymagały internetu i ponownego pobrania %ld MB.", megabytes) }
         static var putFirst: String { tr("transcript.putFirst", "Daj też na początek filmu") }
         static var isFirst: String { tr("transcript.isFirst", "To zdanie otwiera teraz film. W środku też zostało.") }
@@ -768,7 +775,7 @@ enum L {
         static var curve: String { tr("motion.curve", "Krzywa prędkości") }
         static var curveHint: String { tr("motion.curveHint", "Przeciągnij uchwyty palcem lub Apple Pencil.") }
         static var transitions: String { tr("motion.transitions", "Domyślne przejście") }
-        static var applyToAll: String { tr("motion.applyToAll", "Ustaw między wszystkimi klipami") }
+        static var applyToAll: String { tr("motion.applyToAll", "Ustaw między wszystkimi ujęciami") }
         static var optional: String { tr("motion.optional", "dynamiczne") }
         static var reframe: String { tr("motion.reframe", "Śledź mówcę w kadrze") }
         static var reframeHint: String { tr("motion.reframeHint", "Dla poziomych nagrań w formacie 9:16.") }
@@ -871,7 +878,7 @@ enum L {
     }
 
     enum Export {
-        static var fcpxmlHint: String { tr("export.fcpxmlHint", "Plik przenosi cięcia, wstawki i głośność. Ściszanie muzyki pod głosem, wygaszenia i przesunięty dźwięk trzeba tam ustawić jeszcze raz.") }
+        static var fcpxmlHint: String { tr("export.fcpxmlHint", "Plik przenosi cięcia, nakładki i głośność. Ściszanie muzyki pod głosem, wygaszenia i przesunięty dźwięk trzeba tam ustawić jeszcze raz.") }
         static func fewChapters(_ count: Int) -> String { tr("export.fewChapters", "Skopiowane, ale YouTube potrzebuje co najmniej trzech rozdziałów, a jest: %ld. Rozdział robi się z tytułu.", count) }
         static func skippedChapters(_ count: Int) -> String { tr("export.skippedChapters", "Skopiowane. Pominięte tytuły: %ld, bo rozdział musi trwać co najmniej 10 sekund.", count) }
         static func someFailed(_ count: Int, _ all: Int, _ list: String) -> String { tr("export.someFailed", "Nie udało się wyeksportować %ld z %ld filmów. Pozostałe są gotowe.\n%@", count, all, list) }
@@ -903,7 +910,7 @@ enum L {
         static var vtt: String { tr("export.vtt", "Napisy .vtt") }
         static var fcpxml: String { tr("export.fcpxml", "Lista cięć .fcpxml") }
         static var passthrough: String { tr("export.passthrough", "Podmień tylko dźwięk w nagraniu") }
-        static var passthroughHint: String { tr("export.passthroughHint", "Podmienia tylko dźwięk w oryginalnym klipie. Obraz bez ponownej kompresji, Dolby Vision zostaje.") }
+        static var passthroughHint: String { tr("export.passthroughHint", "Podmienia tylko dźwięk w oryginalnym nagraniu. Obraz bez ponownej kompresji, Dolby Vision zostaje.") }
         static var saveToPhotos: String { tr("export.saveToPhotos", "Zapisz w Zdjęciach") }
         static var savedToPhotos: String { tr("export.savedToPhotos", "Zapisano w Zdjęciach.") }
         static var ready: String { tr("export.ready", "Plik gotowy") }
@@ -916,7 +923,7 @@ enum L {
         static var privacy: String { tr("settings.privacy", "Kadr działa w 100% na iPadzie. Sieć służy tylko do jednorazowego pobrania modelu mowy.") }
         static var shortcuts: String { tr("settings.shortcuts", "Skróty klawiszowe") }
         static var shortcutsList: String { tr("settings.shortcutsList", "Spacja: odtwórz · S: podziel · X lub Backspace: usuń · M: znacznik · ⌘Z / ⇧⌘Z: cofnij i ponów · ← / →: klatka · ↑ / ↓: poprzednie i następne cięcie") }
-        static var transcription: String { tr("settings.transcription", "Transkrypcja") }
+        static var transcription: String { tr("settings.transcription", "Napisy z mowy") }
     }
 
     enum Format {
@@ -991,9 +998,9 @@ enum L {
             case .cutWords: tr("guide.cutWords.how", "W Tekście wybierz Wytnij i dotknij słów, potem użyj Wytnij pauzy.")
             case .look: tr("guide.look.how", "Zakładka Kolor, wybierz filtr z lewej strony i przytrzymaj Przed / Po.")
             case .sound: tr("guide.sound.how", "Zakładka Dźwięk, lista z lewej strony.")
-            case .cutout: tr("guide.cutout.how", "Dotknij klipu na osi czasu, z prawej wybierz Ruch, potem Wytnij osobę. Sprawdź włosy i dłonie.")
+            case .cutout: tr("guide.cutout.how", "Dotknij ujęcia na osi czasu, z prawej wybierz Ruch, potem Wytnij osobę. Sprawdź włosy i dłonie.")
             case .steady: tr("guide.steady.how", "W tym samym miejscu włącz Uspokój obraz.")
-            case .speed: tr("guide.speed.how", "Też w zakładce Ruch, przy zaznaczonym klipie.")
+            case .speed: tr("guide.speed.how", "Też w zakładce Ruch, przy zaznaczonym ujęciu.")
             case .reels: tr("guide.reels.how", "Gdy film ma napisy: zakładka Rolka, Znajdź najlepsze fragmenty.")
             case .export: tr("guide.export.how", "Przycisk Eksport w prawym górnym rogu. Obejrzyj gotowy plik w Zdjęciach.")
             }

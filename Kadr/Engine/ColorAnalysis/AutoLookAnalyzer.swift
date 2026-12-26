@@ -20,6 +20,20 @@ struct LookStatistics: Sendable, Equatable {
     /// log2(G / sqrt(R * B)) of the neutral pixels: > 0 green, < 0 magenta
     var greenness: Double
 
+    /// Some of the pixels, to see what a correction would make of them
+    private var sample: [SIMD3<Float>] = []
+
+    /// Mean saturation after a white balance, with the gains of the renderer. A cast is not colour.
+    func saturation(temperature: Double, tint: Double) -> Double {
+        guard !sample.isEmpty else { return meanSaturation }
+        let gain = SIMD3<Float>(Float(exp2(0.55 * temperature + 0.18 * tint)), Float(exp2(-0.35 * tint)), Float(exp2(-0.70 * temperature + 0.18 * tint)))
+        return sample.reduce(0.0) { sum, pixel in
+            let new = pixel * gain
+            let high = max(new.x, new.y, new.z)
+            return sum + (high > 0.001 ? Double((high - min(new.x, new.y, new.z)) / high) : 0)
+        } / Double(sample.count)
+    }
+
     var contrastRange: Double { p95 - p5 }
     /// Judged by ratio, because a dark scene always has a small range in linear light.
     var isFlat: Bool { p95 < (p5 + 0.01) * 4 }
@@ -47,6 +61,7 @@ struct LookStatistics: Sendable, Equatable {
                 neutralWeight += weight
             }
         }
+        sample = stride(from: 0, to: pixels.count, by: max(1, pixels.count / 1500)).map { pixels[$0] }
         lumas.sort()
         func quantile(_ q: Double) -> Double { Double(lumas[Int(q * Double(lumas.count - 1))]) }
         medianLuma = quantile(0.5)

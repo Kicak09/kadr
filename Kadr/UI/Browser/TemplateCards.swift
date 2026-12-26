@@ -11,6 +11,7 @@ struct TemplateList: View {
     @State private var picked: [PhotosPickerItem] = []
     @State private var renamed: FilmTemplate?
     @State private var newName = ""
+    @State private var deleted: FilmTemplate?
 
     var body: some View {
         VStack(spacing: 8) {
@@ -21,11 +22,14 @@ struct TemplateList: View {
                     if pack.id == PackLibrary.ownID {
                         Divider()
                         Button(L.Packs.rename, systemImage: "pencil") { (renamed, newName) = (template, template.name) }
-                        Button(L.Common.delete, systemImage: "trash", role: .destructive) { state.changeOwn(.template(template.id), name: nil) }
+                        Button(L.Common.delete, systemImage: "trash", role: .destructive) { deleted = template }
                     }
                 } label: { TemplateCard(template: template) }
                 .buttonStyle(.plain)
             }
+        }
+        .confirmationDialog(L.Templates.deleteQuestion(deleted?.name ?? ""), isPresented: Binding(get: { deleted != nil }, set: { if !$0 { deleted = nil } }), titleVisibility: .visible) {
+            Button(L.Common.delete, role: .destructive) { if let deleted { state.changeOwn(.template(deleted.id), name: nil) } }
         }
         .photosPicker(isPresented: $isPicking, selection: $picked, maxSelectionCount: 30, selectionBehavior: .ordered, matching: .videos, preferredItemEncoding: .current)
         .onChange(of: picked) {

@@ -72,7 +72,7 @@ extension AppState {
 
     /// Builds the file for the share sheet.
     func exportOwnPack() {
-        do { ownPackFile = try PackLibrary.exportOwn(styles: userRecipes) } catch { message = L.Packs.nothingToShare }
+        do { ownPackFile = try PackLibrary.exportOwn(styles: userRecipes) } catch is AssetPack.Failure { message = L.Packs.nothingToShare } catch { message = L.Packs.notSaved(L.Jobs.reason(error)) }
     }
 
     func toggleOwnColor(_ color: RGBAColor) {

@@ -89,13 +89,16 @@ final class AudioDuckingAndSyncTests: XCTestCase {
         for beat in stride(from: 50, to: 1000, by: 50) { for i in 0..<8 { rms[beat + i] = 0.5 / Float(i + 1) } }
         let beats = BeatDetector.beats(in: EnergyEnvelope(hop: 0.01, rms: rms))
         XCTAssertEqual(beats.count, 19)
-        XCTAssertEqual(beats[0], 0.5, accuracy: 0.03)
+        XCTAssertEqual(beats[0].time, 0.5, accuracy: 0.03)
 
         let item = MediaItem(kind: .video, fileName: "a.mov", title: "A", duration: 20)
         let clips = [VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: 3.2), VideoClip(mediaID: item.id, sourceStart: 5, sourceEnd: 9)]
         let snapped = BeatDetector.snap(clips: clips, media: [item.id: item], beats: beats)
         XCTAssertEqual(snapped[0].sourceEnd, 3, accuracy: 0.03)
         XCTAssertEqual(snapped[1], clips[1])
+
+        // The drum wins over a quiet sound closer to the cut.
+        XCTAssertEqual(BeatDetector.snap(clips: clips, media: [item.id: item], beats: [Beat(time: 3, strength: 2), Beat(time: 3.15, strength: 0.4)])[0].sourceEnd, 3, accuracy: 0.03)
 
         // The beat after the cut: the shot gets longer, but never into the next word.
         let short = [VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: 2.85), clips[1]]
@@ -105,7 +108,7 @@ final class AudioDuckingAndSyncTests: XCTestCase {
         XCTAssertEqual(BeatDetector.snap(clips: short, media: [item.id: spoken], beats: beats)[0].sourceEnd, 2.85, accuracy: 0.36)
         // A beat in the middle of the last word does not take it away.
         spoken.transcript.append(TranscriptWord(text: "koniec", start: 2.2, end: 2.84))
-        XCTAssertEqual(BeatDetector.snap(clips: short, media: [item.id: spoken], beats: [2.6])[0].sourceEnd, short[0].sourceEnd)
+        XCTAssertEqual(BeatDetector.snap(clips: short, media: [item.id: spoken], beats: [Beat(time: 2.6)])[0].sourceEnd, short[0].sourceEnd)
         XCTAssertLessThanOrEqual(BeatDetector.snap(clips: short, media: [item.id: spoken], beats: beats)[0].sourceEnd, 2.851)
     }
 

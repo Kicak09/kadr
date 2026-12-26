@@ -54,10 +54,10 @@ struct StudioWorkspaceView: View {
             Button(L.Common.done) { state.message = nil }
             if state.message == L.Audio.noMicrophone || state.message == L.Export.photosDenied { OpenSettingsButton() }
         }
-        .confirmationDialog(state.speechSources.contains { !$0.transcript.isEmpty } ? L.Transcript.againTitle : L.Transcript.noSpeechTitle, isPresented: $state.asksForNewTranscript, titleVisibility: .visible) {
+        .confirmationDialog(state.document.hasWords ? L.Transcript.againTitle : L.Transcript.noSpeechTitle, isPresented: $state.asksForNewTranscript, titleVisibility: .visible) {
             Button(L.Transcript.againAll, role: .destructive) { state.transcribe(again: true, all: true) }
             if state.speechSources.count > 1, let item = state.transcriptItem { Button(L.Transcript.againOne(item.title), role: .destructive) { state.transcribe(again: true) } }
-        } message: { if state.speechSources.contains(where: { !$0.transcript.isEmpty }) { Text(L.Transcript.againText) } }
+        } message: { if state.document.hasWords { Text(L.Transcript.againText) } }
     }
 }
 

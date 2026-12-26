@@ -200,12 +200,14 @@ struct MultiTrackTimelineView: View {
     }
 
     /// Snaps to the playhead, cuts and markers within 8 points, otherwise to whole frames.
-    private func snapped(_ time: Double, _ drag: DragState, except own: Double? = nil) -> Double {
+    private func snapped(_ time: Double, _ drag: DragState, except own: Double? = nil, joints: [Double] = []) -> Double {
         // The film before the gesture: its cuts do not move away while the finger moves.
         var targets: [Double] = [0, drag.startTime]
-        targets += drag.base.edl.segments.map(\.start)
+        // The visible cut lies in the middle of a transition.
+        targets += drag.base.edl.segments.map { $0.start + $0.transition.duration / 2 }
         targets += drag.base.markers.map(\.time)
         if let own { targets.removeAll { abs($0 - own) <= 0.001 } }
+        targets.removeAll { joints.contains($0) }
         let rate = Double(max(1, state.document.frameRate))
         let nearest: Double = targets.min { abs($0 - time) < abs($1 - time) } ?? 0
         return abs(nearest - time) * pointsPerSecond < 8 ? nearest : (time * rate).rounded() / rate
@@ -227,11 +229,14 @@ struct MultiTrackTimelineView: View {
         let origin = isStart ? bar.start : bar.end
         // Beside a transition the bar reaches further than the shot; what snaps is the shot itself.
         var handle = 0.0
+        var joints: [Double] = []
         if case .clip(let id) = bar.selection {
             let pieces = drag.base.edl.segments.filter { $0.clipID == id }
+            let next = pieces.last.flatMap { last in drag.base.edl.segments.first { $0.start > last.start && $0.clipID != id } }
+            joints = [isStart ? pieces.first : next].compactMap { $0 }.map { $0.start + $0.transition.duration / 2 }
             handle = isStart ? pieces.first?.head ?? 0 : -(pieces.last?.tail ?? 0)
         }
-        let edge = snapped(origin + handle + seconds, drag, except: origin + handle) - handle
+        let edge = snapped(origin + handle + seconds, drag, except: origin + handle, joints: joints) - handle
         let start = isStart ? min(max(0, edge), bar.end - 0.15) : bar.start
         let end = isStart ? bar.end : max(edge, bar.start + 0.15)
         let shift = start - bar.start

@@ -113,7 +113,7 @@ struct ExportSheet: View {
         Button(title) {
             state.exportText(type)
         }
-        .disabled(type != "fcpxml" && !state.document.media.values.contains { !$0.transcript.isEmpty })
+        .disabled(type != "fcpxml" && !state.document.hasWords)
     }
 }
 

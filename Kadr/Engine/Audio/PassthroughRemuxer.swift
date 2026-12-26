@@ -11,8 +11,9 @@ enum PassthroughRemuxer {
 
         let soundFile = item.externalAudio.map { AppFolders.media.appendingPathComponent($0.fileName) } ?? camera
         let link = item.externalAudio
+        let (preset, settings) = voice.treatment(isRecorder: link != nil)
         let sound = voice.masteringEnabled && item.isVoice
-            ? try await cache.entry(for: AudioMasteringEngine.shared.master(soundFile, preset: voice.preset, settings: voice.mastering))
+            ? try await cache.entry(for: AudioMasteringEngine.shared.master(soundFile, preset: preset, settings: settings))
             : try await cache.entry(for: soundFile)
         guard let audioTrack = sound.audio else { throw KadrError.noAudioTrack }
 

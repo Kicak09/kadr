@@ -89,7 +89,7 @@ extension AppState {
     func occurrences(of text: String) -> Int? {
         let wanted = Self.bare(text)
         guard !wanted.core.isEmpty else { return nil }
-        return document.media.values.reduce(0) { $0 + $1.transcript.filter { Self.bare($0.text).core.lowercased() == wanted.core.lowercased() }.count }
+        return document.allWords.filter { Self.bare($0.text).core.lowercased() == wanted.core.lowercased() }.count
     }
 
     /// A name that was misheard once was misheard every time.
@@ -97,18 +97,27 @@ extension AppState {
         let (wanted, fresh) = (Self.bare(old).core.lowercased(), Self.bare(new).core)
         guard !wanted.isEmpty, !fresh.isEmpty else { return }
         edit { document in
-            for id in document.media.keys {
-                for index in (document.media[id]?.transcript ?? []).indices {
-                    guard let word = document.media[id]?.transcript[index] else { continue }
+            func corrected(_ words: [TranscriptWord]) -> [TranscriptWord] {
+                words.map { word in
+                    var word = word
                     let parts = Self.bare(word.text)
-                    if parts.core.lowercased() == wanted { document.media[id]?.transcript[index].text = parts.lead + fresh + parts.tail }
+                    if parts.core.lowercased() == wanted { word.text = parts.lead + fresh + parts.tail }
+                    return word
                 }
+            }
+            for id in Array(document.media.keys) {
+                let words = corrected(document.media[id]?.transcript ?? [])
+                document.media[id]?.transcript = words
+            }
+            for index in document.audioClips.indices {
+                let words = document.audioClips[index].transcript.map(corrected)
+                document.audioClips[index].transcript = words
             }
         }
     }
 
     /// The word without the punctuation around it
-    private static func bare(_ text: String) -> (lead: String, core: String, tail: String) {
+    private nonisolated static func bare(_ text: String) -> (lead: String, core: String, tail: String) {
         let isSign: (Character) -> Bool = { !$0.isLetter && !$0.isNumber }
         let lead = String(text.prefix(while: isSign))
         let rest = text.dropFirst(lead.count)
@@ -319,8 +328,7 @@ extension AppState {
             preview.player.isMuted = false
             guard let url = recorder.stop() else { return false }
             do {
-                guard let sound = try audioLibrary.importSounds([url], lane: .narration).first else { return false }
-                try? FileManager.default.removeItem(at: url)
+                guard let sound = try audioLibrary.keepRecording(url) else { return false }
                 var clip = AudioClip(lane: .narration, asset: sound.asset, start: recorder.start)
                 clip.volume = 1
                 let added = clip

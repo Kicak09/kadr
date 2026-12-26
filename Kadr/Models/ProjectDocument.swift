@@ -252,6 +252,11 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         }
     }
 
+    /// Somebody's words are known, from a recording or from a commentary.
+    var hasWords: Bool { media.values.contains { !$0.transcript.isEmpty } || audioClips.contains { $0.transcript?.isEmpty == false } }
+    var hidesWords: Bool { media.values.contains { $0.transcript.contains { $0.isHidden == true } } || audioClips.contains { $0.transcript?.contains { $0.isHidden == true } ?? false } }
+    var allWords: [TranscriptWord] { media.values.flatMap(\.transcript) + audioClips.flatMap { $0.transcript ?? [] } }
+
     // MARK: Structural edits
 
     /// Another picture in shots of the same length: everything above stays where it is.
@@ -329,6 +334,23 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             }
         }
         for element in short { known[element.id] = element }
+        // The shot of a remembered place was deleted: the place is now where the next shot begins. The next edit would not find it any more.
+        let shots = Set(clips.map(\.id))
+        func settled(_ position: SourcePosition) -> SourcePosition? {
+            guard !shots.contains(position.clipID), after.keptTime(of: position, before: before) == nil, let time = after.place(after: position, in: before) else { return position }
+            return time < after.duration - 0.001 ? after.source(at: time) : nil
+        }
+        func settle(_ element: DisplacedElement) -> DisplacedElement {
+            var element = element
+            if let from = settled(element.from) { element.from = from }
+            if let to = element.to {
+                element.to = settled(to)
+                // It ends with the film now.
+                if element.to == nil { element.length = min(element.length, element.duration) }
+            }
+            return element
+        }
+        for id in Array(known.keys) { known[id] = known[id].map(settle) }
         displaced = known.isEmpty ? nil : known.values.sorted { $0.id.uuidString < $1.id.uuidString }
         audioClips += back.compactMap(\.audio)
         overlays += back.compactMap(\.overlay)
@@ -351,6 +373,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         /// An earlier cut may have moved and shortened it already. Its own place and length come back, not what was left of them.
         func original(_ id: UUID, _ start: Double, _ duration: Double) -> DisplacedElement? {
             displaced?.first { $0.id == id && abs($0.start - start) < 0.001 && abs($0.duration - duration) < 0.001 }
+                ?? before.source(at: start).map { DisplacedElement(id: id, from: $0, to: start + duration < before.duration ? before.source(at: start + duration) : nil, length: duration, start: start, duration: duration) }
         }
         var list = parked ?? []
         for clip in overlays { if let at = place(clip.start, clip.duration) { list.append(ParkedElement(place: at, lead: clip.duration / 2, overlay: clip, original: original(clip.id, clip.start, clip.duration))) } }
@@ -375,18 +398,20 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         for var element in list {
             let first = element.original.flatMap { after.keptTime(of: $0.from, before: before) }
             let middle = after.keptTime(of: element.place, before: before)
-            guard first != nil || middle != nil else { waiting.append(element); continue }
-            let start = max(0, first ?? (middle ?? 0) - element.lead)
+            // Any part of what it covered brings it back, over that part.
+            let hasPart = element.original.map { old -> Bool in
+                guard let to = old.to, to.clipID == old.from.clipID, to.time > old.from.time else { return false }
+                return (0...8).contains { after.keptTime(of: SourcePosition(mediaID: to.mediaID, clipID: to.clipID, time: old.from.time + (to.time - old.from.time) * (Double($0) + 0.5) / 9), before: before) != nil }
+            } ?? false
+            guard first != nil || middle != nil || hasPart else { waiting.append(element); continue }
+            let start = max(0, first ?? element.original.flatMap { later($0.from) } ?? (middle ?? 0) - element.lead)
             element.overlay?.start = start
             element.title?.start = start
             element.audio?.start = start
             if var old = element.original {
-                var length = element.overlay?.duration ?? old.length
-                if first != nil {
-                    length = old.length
-                    if element.overlay?.isInsert == true, let to = old.to, let end = later(to), end > start { length = min(length, max(end - start, min(length, 0.5))) }
-                    element.overlay?.duration = length
-                }
+                var length = old.length
+                if element.overlay?.isInsert == true, let to = old.to, let end = later(to), end > start { length = min(length, max(end - start, min(length, 0.5))) }
+                element.overlay?.duration = length
                 if first == nil || length < old.length - 0.001 {
                     (old.start, old.duration) = (start, length)
                     short.append(old)
