@@ -205,8 +205,13 @@ extension AppState {
 
     /// How long a sound can last from its start: a commentary or an effect ends with its file, only a bed goes on to the end of the film.
     func soundRoom(_ clip: AudioClip) -> Double {
-        guard !(clip.lane.isBed && clip.loops), let url = AudioLibraryManager.url(for: clip.asset), let file = try? AVAudioFile(forReading: url) else { return .infinity }
-        return max(0.1, Double(file.length) / file.processingFormat.sampleRate - clip.sourceStart)
+        guard !(clip.lane.isBed && clip.loops), let url = AudioLibraryManager.url(for: clip.asset) else { return .infinity }
+        // Asked at every step of a drag, so every file is opened once.
+        if let known = soundLengths[url] { return max(0.1, known - clip.sourceStart) }
+        guard let file = try? AVAudioFile(forReading: url) else { return .infinity }
+        let length = Double(file.length) / file.processingFormat.sampleRate
+        soundLengths[url] = length
+        return max(0.1, length - clip.sourceStart)
     }
 
     /// The same single frames for a sound

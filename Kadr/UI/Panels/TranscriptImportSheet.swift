@@ -44,9 +44,13 @@ struct TranscriptImportSheet: View {
         }
         .fileImporter(isPresented: $isPickingFile, allowedContentTypes: Self.types) { result in
             guard case .success(let url) = result else { return }
-            replace {
-                state.importTranscript(url)
-                dismiss()
+            Task {
+                // The file picker has to be gone before a question can appear.
+                try? await Task.sleep(for: .milliseconds(600))
+                replace {
+                    state.importTranscript(url)
+                    dismiss()
+                }
             }
         }
         // Asked here, so that a pasted text is still there after "Anuluj".

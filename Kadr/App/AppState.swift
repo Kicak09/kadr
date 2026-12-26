@@ -113,6 +113,7 @@ final class AppState {
     @ObservationIgnored private var hiddenNote: String?
     @ObservationIgnored private var dragNote: String?
     @ObservationIgnored private var saveFailed = false
+    @ObservationIgnored var soundLengths: [URL: Double] = [:]
     @ObservationIgnored private var dragNoteTask: Task<Void, Never>?
     /// A finger holds something on the timeline; the whole movement is one step back.
     @ObservationIgnored var isDragging = false {
@@ -356,6 +357,7 @@ final class AppState {
         after.stretchWholeFilm(since: before)
         Self.settleBadges(in: &after, since: before)
         syncAutoSFX(&after)
+        hiddenNote = nil
         guard after != before else { return }
         // All files of one import are one step back.
         let isImport = key?.hasPrefix(Self.importKey) == true
@@ -1351,8 +1353,11 @@ final class AppState {
         guard importJob == nil else { message = L.Jobs.importFirst; return }
         finishRecording()
         preview.pause()
-        let document = self.document
-        run(L.Jobs.exporting) { report in _ = try await self.export(document, settings) { report($0, "") } }
+        run(L.Jobs.exporting) { report in
+            // The last change may not have been looked at yet.
+            await self.protectTexts()
+            _ = try await self.export(self.document, settings) { report($0, "") }
+        }
     }
 
     /// Several films one after another, for example all reels of one recording.
@@ -1376,8 +1381,10 @@ final class AppState {
         }
     }
 
-    private func export(_ document: ProjectDocument, _ settings: ExportSettings, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
-        let lut = document.look.lutFileName.flatMap(PackLibrary.lut)
+    private func export(_ film: ProjectDocument, _ settings: ExportSettings, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
+        let lut = film.look.lutFileName.flatMap(PackLibrary.lut)
+        let document = await Self.protected(film, lut)
+        try Task.checkCancellation()
         let name = AppFolders.fileName(document.name) + (settings.is4K ? " 4K" : "")
         let type = settings.codec.fileExtension
         DiagnosticLog.shared.add("EXPORT", "\(settings.codec.rawValue), 4K \(settings.is4K), film \(String(format: "%.1f", document.edl.duration)) s")

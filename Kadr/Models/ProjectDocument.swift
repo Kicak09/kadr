@@ -1,27 +1,28 @@
 import Foundation
 
-/// The whole project. A value type, so undo is a stack of copies.
 /// One caption that was looked at in the finished picture
 struct CaptionTry: Codable, Sendable, Equatable {
-    var clipID: UUID
-    /// Seconds in the recording, so that it stays true when the film before it gets shorter
+    /// What it lies on: an insert, a recording, or a shot that looks different from the rest of its recording
+    var surface: UUID
+    /// Seconds in that insert or recording, so that it stays true when the film before it gets shorter
     var time: Double
     /// Readable without the automatic shade
     var isClear: Bool
 
-    /// Numbers of the captions worth looking at: the first one of every shot, then others spread over the film.
-    /// - Parameter shots: the shot of every caption
-    static func choice(shots: [UUID?], limit: Int) -> [Int] {
+    /// Numbers of the captions worth looking at: the first one on every surface, then others spread over the film.
+    /// - Parameter surfaces: what every caption lies on
+    static func choice(surfaces: [UUID?], usual: Int = 24, most: Int = 60) -> [Int] {
         var seen: Set<UUID> = []
-        let firsts = shots.indices.filter { index in shots[index].map { seen.insert($0).inserted } ?? false }
-        guard firsts.count < limit else { return (0..<limit).map { firsts[$0 * firsts.count / limit] } }
+        let firsts = surfaces.indices.filter { index in surfaces[index].map { seen.insert($0).inserted } ?? false }
+        guard firsts.count <= most else { return (0..<most).map { firsts[$0 * firsts.count / most] } }
         var chosen = Set(firsts)
-        let room = limit - firsts.count
-        for step in 0..<room where !shots.isEmpty { chosen.insert(step * shots.count / room) }
+        let room = max(0, usual - firsts.count)
+        for step in 0..<room where !surfaces.isEmpty { chosen.insert(step * surfaces.count / room) }
         return chosen.sorted()
     }
 }
 
+/// The whole project. A value type, so undo is a stack of copies.
 struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var id = UUID()
     var name: String
@@ -717,13 +718,28 @@ extension Array where Element: Identifiable {
 }
 
 extension ProjectDocument {
-    /// Captions that need no automatic shade. In a shot nobody has looked at they keep it.
+    /// Inserts that hide the shot below them, or a part of it
+    var covering: [OverlayClip] { overlays.filter { $0.isGraphic != true && $0.needsFilm != true && $0.blend == nil } }
+
+    /// What every caption lies on, and where in it.
+    func surfaces(of cues: [CaptionCue], edl: EditDecisionList) -> [(id: UUID, time: Double)?] {
+        let inserts = covering
+        // One recording cut into many pieces is still one picture, unless a piece got something of its own.
+        let own = Set(clips.filter { $0.look != nil || $0.color != nil || $0.crop != nil || $0.backdrop != Backdrop() || $0.cutout != Cutout() }.map(\.id))
+        return cues.map { cue in
+            let middle = (cue.start + cue.end) / 2
+            if let insert = inserts.last(where: { middle >= $0.start && middle < $0.end }) { return (insert.id, middle - insert.start) }
+            return edl.source(at: middle).map { (own.contains($0.clipID) ? $0.clipID : $0.mediaID, $0.time) }
+        }
+    }
+
+    /// Captions that need no automatic shade. On a surface nobody has looked at they keep it.
     func clearCaptions(among cues: [CaptionCue]) -> Set<UUID> {
         guard let captionTries, captionTries.contains(where: \.isClear) else { return [] }
-        let (tries, edl) = (Dictionary(grouping: captionTries, by: \.clipID), self.edl)
-        return Set(cues.filter { cue in
-            guard let place = edl.source(at: (cue.start + cue.end) / 2), let near = tries[place.clipID]?.min(by: { abs($0.time - place.time) < abs($1.time - place.time) }) else { return false }
-            return near.isClear
-        }.map(\.id))
+        let tries = Dictionary(grouping: captionTries, by: \.surface)
+        return Set(zip(cues, surfaces(of: cues, edl: edl)).compactMap { cue, place in
+            guard let place, let near = tries[place.id]?.min(by: { abs($0.time - place.time) < abs($1.time - place.time) }) else { return nil }
+            return near.isClear ? cue.id : nil
+        })
     }
 }

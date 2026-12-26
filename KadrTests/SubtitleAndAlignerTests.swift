@@ -198,13 +198,20 @@ final class SubtitleAndAlignerTests: XCTestCase {
         document.captionStyle.maxWordsPerCue = 1
         let cues = document.captionCues(using: document.edl)
         XCTAssertTrue(document.clearCaptions(among: cues).isEmpty)
-        let id = document.clips[0].id
-        document.captionTries = [CaptionTry(clipID: id, time: 1, isClear: true), CaptionTry(clipID: id, time: 9, isClear: false)]
+        let id = document.clips[0].mediaID
+        document.captionTries = [CaptionTry(surface: id, time: 1, isClear: true), CaptionTry(surface: id, time: 9, isClear: false)]
         let clear = document.clearCaptions(among: cues)
         XCTAssertTrue(clear.contains(cues[0].id))
         XCTAssertFalse(clear.contains(cues[cues.count - 1].id))
-        // A shot nobody has looked at
-        document.captionTries = [CaptionTry(clipID: UUID(), time: 1, isClear: true)]
+        // An insert nobody has looked at keeps the shade, and becomes clear once it was seen.
+        let insert = OverlayClip(mediaID: UUID(), start: 0, duration: 2, layout: .fullscreen)
+        document.overlays = [insert]
+        XCTAssertFalse(document.clearCaptions(among: cues).contains(cues[0].id))
+        document.captionTries?.append(CaptionTry(surface: insert.id, time: 0.5, isClear: true))
+        XCTAssertTrue(document.clearCaptions(among: cues).contains(cues[0].id))
+        // A shot with a look of its own is a surface of its own.
+        document.overlays = []
+        document.clips[0].color = ClipColor(exposure: 1)
         XCTAssertTrue(document.clearCaptions(among: cues).isEmpty)
     }
 

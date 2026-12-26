@@ -468,13 +468,13 @@ final class ElementTests: XCTestCase {
     }
 
     func testEveryNumberOfShotsGetsItsCaptionsLookedAt() {
-        for shots in [0, 1, 11, 12, 13, 23, 24, 25, 60] {
+        for shots in [0, 1, 11, 12, 13, 23, 24, 25, 59, 60, 61, 200] {
             let ids = (0..<shots).map { _ in UUID() }
             let cues: [UUID?] = ids.flatMap { [$0, $0, $0] } + (shots > 0 ? [nil] : [])
-            let chosen = CaptionTry.choice(shots: cues, limit: 24)
-            XCTAssertLessThanOrEqual(chosen.count, 24)
+            let chosen = CaptionTry.choice(surfaces: cues)
+            XCTAssertLessThanOrEqual(chosen.count, 60)
             XCTAssertTrue(chosen.allSatisfy(cues.indices.contains))
-            XCTAssertEqual(Set(chosen.compactMap { cues[$0] }).count, min(shots, 24))
+            XCTAssertEqual(Set(chosen.compactMap { cues[$0] }).count, min(shots, 60))
         }
     }
 

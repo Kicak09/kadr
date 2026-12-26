@@ -198,9 +198,11 @@ struct MultiTrackTimelineView: View {
         let row = layout.row(.video)
         guard point.y >= row.y, point.y < row.y + row.height else { return nil }
         let starts = state.edl.segments.filter(\.isClipStart)
-        for (before, segment) in zip(starts, starts.dropFirst()) {
+        for (index, segment) in starts.enumerated().dropFirst() {
+            let before = starts[index - 1]
+            let end = index + 1 < starts.count ? starts[index + 1].start : state.edl.duration
             let x = layout.x(segment.start + segment.transition.duration / 2)
-            guard abs(point.x - x) < 11, x - layout.x(before.start) > 50 else { continue }
+            guard abs(point.x - x) < 11, x - layout.x(before.start) > 50, layout.x(end) - x > 40 else { continue }
             return Joint(id: segment.clipID, place: CGRect(x: x - 11, y: row.y, width: 22, height: row.height))
         }
         return nil
