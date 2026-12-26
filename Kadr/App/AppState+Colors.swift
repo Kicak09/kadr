@@ -174,8 +174,14 @@ extension AppState {
         guard cues.count > 12 else {
             // One long recording has a single shot, but not a single light.
             let all = captionCues
-            let more = all.count > cues.count ? (0..<(12 - cues.count)).map { all[$0 * all.count / (12 - cues.count)] } : []
-            return cues + more.filter { cue in !cues.contains { $0.id == cue.id } }
+            var result: [CaptionCue] = cues
+            var known = Set(cues.map(\.id))
+            let room: Int = 12 - cues.count
+            for step in 0..<room where !all.isEmpty {
+                let cue: CaptionCue = all[step * all.count / room]
+                if known.insert(cue.id).inserted { result.append(cue) }
+            }
+            return result
         }
         return (0..<12).map { cues[$0 * cues.count / 12] }
     }
