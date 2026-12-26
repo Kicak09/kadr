@@ -541,6 +541,7 @@ enum L {
         static var replaceInsert: String { tr("timeline.replaceInsert", "Zamień zdjęcie lub film") }
         static var overview: String { tr("timeline.overview", "Cały film. Przesuń, żeby przejść do innego miejsca.") }
         static func position(_ start: String, _ end: String) -> String { tr("timeline.position", "od %@ do %@", start, end) }
+        static func jerkyRates(_ rates: String) -> String { tr("timeline.jerkyRates", "Nagrania z %@ kl./s mogą przy tym ustawieniu lekko szarpać.", rates) }
         static func rates(_ clip: Int, _ film: Int) -> String { tr("timeline.rates", "To nagranie ma %ld kl./s, a film %ld. Ruch może lekko szarpać. Klatki na sekundę zmienisz w Eksporcie.", clip, film) }
         static var place: String { tr("timeline.place", "Miejsce") }
         static func placeNumber(_ number: Int) -> String { tr("timeline.placeNumber", "Jako ujęcie %ld", number) }
@@ -877,6 +878,13 @@ enum L {
     enum Audio {
         static var camera: String { tr("audio.camera", "Kamera") }
         static var recorder: String { tr("audio.recorder", "Rejestrator") }
+        static func voiceKind(_ kind: VoiceKind) -> String {
+            switch kind {
+            case .camera: camera
+            case .recorder: recorder
+            case .commentary: tr("audio.commentary", "Lektor")
+            }
+        }
         static var voiceReduction: String { tr("audio.voiceReduction", "Rozmówca pod lektorem") }
         static var recorderPreset: String { tr("audio.recorderPreset", "Dźwięk z rejestratora") }
         static var recorderNoise: String { tr("audio.recorderNoise", "Szum rejestratora") }

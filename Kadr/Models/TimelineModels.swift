@@ -247,6 +247,16 @@ struct ClipColor: Codable, Sendable, Equatable {
     var tint = 0.0
     var contrast = 1.0
     var saturation = 1.0
+    /// -1...1; absent in films saved before they existed
+    private var lift: Double?
+    private var top: Double?
+
+    var shadows: Double { get { lift ?? 0 } set { lift = newValue == 0 ? nil : newValue } }
+    var highlights: Double { get { top ?? 0 } set { top = newValue == 0 ? nil : newValue } }
+
+    init(exposure: Double = 0, temperature: Double = 0, tint: Double = 0, contrast: Double = 1, saturation: Double = 1) {
+        (self.exposure, self.temperature, self.tint, self.contrast, self.saturation) = (exposure, temperature, tint, contrast, saturation)
+    }
 }
 
 enum OverlayLayout: String, Codable, CaseIterable, Sendable, Identifiable {

@@ -38,6 +38,8 @@ struct ExportSheet: View {
                     }
                     MenuRow(title: L.Export.resolution, selection: $settings.is4K, options: [false, true]) { $0 ? "4K" : "1080p" }
                     MenuRow(title: L.Export.frameRate, selection: state.binding(\.frameRate), options: [24, 25, 30, 60]) { "\($0)" }
+                    let jerky = state.document.jerkyRates
+                    if !jerky.isEmpty { Text(L.Timeline.jerkyRates(jerky.map(String.init).joined(separator: ", "))).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) }
                     if settings.codec != .master { ParameterSlider(title: L.Export.quality, value: $settings.quality, range: 6...40, neutral: 16) { String(format: "%.0f", $0) } }
                     Text(L.Export.size(ByteCountFormatter.string(fromByteCount: settings.size(of: state.document), countStyle: .file))).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                     let waiting = state.document.overlays.filter { $0.needsFilm == true }.count

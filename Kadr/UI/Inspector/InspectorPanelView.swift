@@ -257,6 +257,8 @@ private struct SelectionInspector: View {
             ParameterSlider(title: L.Timeline.fadeIn, value: manual(audio, \.fadeIn), range: 0...6, neutral: 0, format: ParameterSlider.seconds)
             ParameterSlider(title: L.Timeline.fadeOut, value: manual(audio, \.fadeOut), range: 0...6, neutral: 0, format: ParameterSlider.seconds)
             if audio.lane == .narration { Button { state.captionNarration(audio.id) } label: { Label(L.Audio.captionNarration, systemImage: "captions.bubble").frame(maxWidth: .infinity) }.buttonStyle(.studio).disabled(state.job != nil) }
+            FrameSteps(title: L.Timeline.edgeStart) { state.stepSound(audio.id, isStart: true, frames: $0) }
+            FrameSteps(title: L.Timeline.edgeEnd) { state.stepSound(audio.id, isStart: false, frames: $0) }
             if audio.lane.isBed { ToggleRow(title: L.Timeline.loop, isOn: manual(audio, \.loops)) }
         }
     }

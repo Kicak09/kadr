@@ -2,13 +2,6 @@
 
 // MARK: Primary correction
 
-static float3 shadowsAndHighlights(float3 c, float shadows, float highlights) {
-    float y = sqrt(saturate(luminance(c)));  // roughly perceptual
-    float shadowMask = 1.0 - smoothstep(0.0, 0.55, y);
-    float highlightMask = smoothstep(0.45, 1.0, y);
-    return c * pow(2.0, shadows * 1.6 * shadowMask + highlights * 1.2 * highlightMask);
-}
-
 static float3 splitTone(float3 c, float shadowWarmth, float highlightWarmth) {
     float y = sqrt(saturate(luminance(c)));
     float amount = shadowWarmth * (1.0 - smoothstep(0.0, 0.6, y)) + highlightWarmth * smoothstep(0.4, 1.0, y);

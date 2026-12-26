@@ -482,7 +482,7 @@ final class AppState {
             guard !Task.isCancelled else { return }
             guard let document = self?.document else { return }
             let pending = CompositionBuilder.pendingMastering(document)
-            for (url, isRecorder) in pending where (try? await AudioMasteringEngine.shared.master(url, preset: voice.treatment(isRecorder: isRecorder).preset, settings: voice.treatment(isRecorder: isRecorder).settings)) != nil {
+            for (url, kind) in pending where (try? await AudioMasteringEngine.shared.master(url, preset: voice.treatment(kind).preset, settings: voice.treatment(kind).settings)) != nil {
                 hasNewFiles = true
             }
             guard !Task.isCancelled, hasNewFiles, let self else { return }
@@ -1235,16 +1235,15 @@ final class AppState {
             for (index, clip) in songs.enumerated() {
             guard let url = AudioLibraryManager.url(for: clip.asset) else { continue }
             let envelope = try await AudioAnalyzer.shared.envelope(of: url)
-            let source = BeatDetector.beats(in: envelope).filter { $0.time >= clip.sourceStart }
+            let source = BeatDetector.beats(in: envelope)
             // Each song counts for as long as it is heard and no other one has begun.
             let next = index + 1 < songs.count ? songs[index + 1].start : self.edl.duration
             let end = min(clip.duration.map { clip.start + $0 } ?? self.edl.duration, next, self.edl.duration)
             guard end > clip.start + 0.1 else { continue }
-            let length = envelope.duration - clip.sourceStart
             // The same passes as in the mix, so beats stay right after the loop point.
             let passes = LoopPlanner.passes(start: clip.start, end: end, sourceStart: clip.sourceStart,
                                             sourceDuration: envelope.duration, loops: clip.loops, loopStart: clip.loopStart)
-            beats += passes.flatMap { pass in source.filter { $0.time - clip.sourceStart < min(pass.duration, length) }.map { Beat(time: pass.start + $0.time - clip.sourceStart, strength: $0.strength) } }.filter { $0.time < end }
+            beats += passes.flatMap { pass in source.filter { $0.time >= pass.sourceStart && $0.time < pass.sourceStart + pass.duration }.map { Beat(time: pass.start + $0.time - pass.sourceStart, strength: $0.strength) } }.filter { $0.time < end }
             }
             beats.sort { $0.time < $1.time }
             if UserDefaults.standard.bool(forKey: Self.strongBeatsKey) {

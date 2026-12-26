@@ -202,6 +202,13 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             && !media.values.contains { $0.transcript.contains(where: \.isCut) || !$0.pauseCuts.isEmpty }
     }
 
+    /// Rates of used recordings that do not divide evenly into the rate of the film
+    var jerkyRates: [Int] {
+        let used = Set(clips.map(\.mediaID) + overlays.map(\.mediaID))
+        let rates = media.values.filter { used.contains($0.id) && $0.kind == .video }.map { Int($0.frameRate.rounded()) }
+        return Set(rates.filter { $0 > 0 && $0 % frameRate != 0 && frameRate % $0 != 0 }).sorted()
+    }
+
     /// Used anywhere in the film, visible or waiting for its scene
     func isPlaced(_ id: UUID) -> Bool {
         clips.contains { $0.mediaID == id || $0.backdrop.pictureID == id } || overlays.contains { $0.mediaID == id }

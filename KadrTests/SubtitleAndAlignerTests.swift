@@ -458,13 +458,30 @@ final class SubtitleAndAlignerTests: XCTestCase {
 
     func testARecorderGetsItsOwnTreatment() {
         var voice = VoiceSettings()
-        XCTAssertEqual(voice.treatment(isRecorder: true).preset, .externalMic)
-        XCTAssertEqual(voice.treatment(isRecorder: false).preset, .iphone)
+        XCTAssertEqual(voice.treatment(.recorder).preset, .externalMic)
+        XCTAssertEqual(voice.treatment(.camera).preset, .iphone)
         voice.mastering.noiseReduction = 0.9
-        XCTAssertEqual(voice.treatment(isRecorder: false).settings.noiseReduction, 0.9)
-        XCTAssertEqual(voice.treatment(isRecorder: true).settings.noiseReduction, VoicePreset.externalMic.settings.noiseReduction, "The camera sound is cleaned, the recorder is left alone")
+        XCTAssertEqual(voice.treatment(.camera).settings.noiseReduction, 0.9)
+        XCTAssertEqual(voice.treatment(.recorder).settings.noiseReduction, VoicePreset.externalMic.settings.noiseReduction, "The camera sound is cleaned, the recorder is left alone")
         voice.recorderPreset = .reverberant
-        XCTAssertEqual(voice.treatment(isRecorder: true).settings, VoicePreset.reverberant.settings)
+        XCTAssertEqual(voice.treatment(.recorder).settings, VoicePreset.reverberant.settings)
+    }
+
+    func testCommentaryFollowsTheCameraUntilItIsChosen() {
+        var voice = VoiceSettings()
+        voice.mastering.noiseReduction = 0.9
+        XCTAssertEqual(voice.treatment(.commentary).settings, voice.mastering)
+        voice.set(\.noiseReduction, to: 0.1, for: .commentary)
+        XCTAssertEqual(voice.treatment(.commentary).settings.noiseReduction, 0.1)
+        XCTAssertEqual(voice.mastering.noiseReduction, 0.9)
+    }
+
+    func testOlderShotColoursStillOpen() throws {
+        let old = Data(#"{"exposure":0.5,"temperature":0,"tint":0,"contrast":1,"saturation":1}"#.utf8)
+        var color = try JSONDecoder().decode(ClipColor.self, from: old)
+        XCTAssertEqual(color, ClipColor(exposure: 0.5))
+        color.shadows = 0.4
+        XCTAssertEqual(try JSONDecoder().decode(ClipColor.self, from: JSONEncoder().encode(color)).shadows, 0.4)
     }
 
     func testACastIsNotColour() throws {

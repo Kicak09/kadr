@@ -132,6 +132,7 @@ private struct ClipColorSection: View {
 
     var body: some View {
         InspectorSection(title: title, startsClosed: state.page != .color) {
+            ScopeView()
             if let match {
                 Button { match() } label: { Label(matchTitle, systemImage: "eyedropper.halffull").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             }
@@ -143,6 +144,8 @@ private struct ClipColorSection: View {
                 Button { sameRecording() } label: { Label(L.Timeline.sameRecording, systemImage: "square.on.square").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             }
             ParameterSlider(title: L.Color.exposure, value: bind(\.exposure), range: -2...2, neutral: 0) { String(format: "%+.2f", $0) }
+            ParameterSlider(title: L.Color.highlights, value: bind(\.highlights), range: -1...1, neutral: 0) { String(format: "%+.0f", $0 * 100) }
+            ParameterSlider(title: L.Color.shadows, value: bind(\.shadows), range: -1...1, neutral: 0) { String(format: "%+.0f", $0 * 100) }
             ParameterSlider(title: L.Color.temperature, value: bind(\.temperature), range: -1...1, neutral: 0) { String(format: "%+.0f", $0 * 100) }
             ParameterSlider(title: L.Color.tint, value: bind(\.tint), range: -1...1, neutral: 0) { String(format: "%+.0f", $0 * 100) }
             ParameterSlider(title: L.Color.contrast, value: bind(\.contrast), range: 0.6...1.6, neutral: 1, format: ParameterSlider.percent)

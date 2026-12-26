@@ -72,6 +72,7 @@ kernel void decodeFrame(texture2d<float, access::sample> plane0 [[texture(0)]],
         // Before the highlights are compressed, so darkening an HDR shot brings the sky back.
         linear *= pow(2.0, u.correction.x);
         linear = whiteBalance(linear, u.correction.y, u.correction.z);
+        linear = shadowsAndHighlights(linear, u.clipTones.x, u.clipTones.y);
         linear = contrastAroundGrey(linear, u.correction.w);
         linear = max(mix(float3(luminance(linear)), linear, u.clipSaturation), 0.0);
     }

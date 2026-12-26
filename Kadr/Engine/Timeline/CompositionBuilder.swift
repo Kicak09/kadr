@@ -192,8 +192,7 @@ enum CompositionBuilder {
         for clip in document.audioClips where clip.start < edl.duration && clip.volume > 0 {
             guard var url = AudioLibraryManager.url(for: clip.asset) else { continue }
             if clip.lane == .narration, document.voice.masteringEnabled {
-                // The commentary gets the same treatment as the voice of the film.
-                let (preset, settings) = (document.voice.preset, document.voice.mastering)
+                let (preset, settings) = document.voice.treatment(.commentary)
                 if requiresMastering { url = (try? await AudioMasteringEngine.shared.master(url, preset: preset, settings: settings)) ?? url } else {
                     url = AudioMasteringEngine.finishedURL(for: url, preset: preset, settings: settings) ?? url
                 }
@@ -228,7 +227,7 @@ enum CompositionBuilder {
         let cache = MediaAssetCache.shared
         func load(_ url: URL, isRecorder: Bool = false) async throws -> MediaAssetCache.Entry {
             let voice = document.voice
-            let (preset, settings) = voice.treatment(isRecorder: isRecorder)
+            let (preset, settings) = voice.treatment(isRecorder ? .recorder : .camera)
             // The sea or a street raised to the loudness of a voice would drown it.
             guard voice.masteringEnabled, item.isVoice else { return try await cache.entry(for: url) }
             if requiresMastering {
@@ -250,16 +249,16 @@ enum CompositionBuilder {
     }
 
     /// Voice files that still have to be mastered for this project.
-    static func pendingMastering(_ document: ProjectDocument) -> [(url: URL, isRecorder: Bool)] {
+    static func pendingMastering(_ document: ProjectDocument) -> [(url: URL, kind: VoiceKind)] {
         guard document.voice.masteringEnabled else { return [] }
         let used = document.heardMedia
-        var files = document.audioClips.filter { $0.lane == .narration }.compactMap { AudioLibraryManager.url(for: $0.asset) }.map { (url: $0, isRecorder: false) }
+        var files = document.audioClips.filter { $0.lane == .narration }.compactMap { AudioLibraryManager.url(for: $0.asset) }.map { (url: $0, kind: VoiceKind.commentary) }
         for item in document.media.values where used.contains(item.id) && !item.isMissing && item.isVoice {
-            if let link = item.externalAudio { files.append((AppFolders.media.appendingPathComponent(link.fileName), true)) }
-            if item.hasAudio, item.externalAudio.map({ $0.covered.start > 0.05 || $0.covered.end < item.duration - 0.05 }) ?? true { files.append((AppFolders.media.appendingPathComponent(item.fileName), false)) }
+            if let link = item.externalAudio { files.append((AppFolders.media.appendingPathComponent(link.fileName), .recorder)) }
+            if item.hasAudio, item.externalAudio.map({ $0.covered.start > 0.05 || $0.covered.end < item.duration - 0.05 }) ?? true { files.append((AppFolders.media.appendingPathComponent(item.fileName), .camera)) }
         }
         return files.filter { file in
-            let (preset, settings) = document.voice.treatment(isRecorder: file.isRecorder)
+            let (preset, settings) = document.voice.treatment(file.kind)
             return AudioMasteringEngine.finishedURL(for: file.url, preset: preset, settings: settings) == nil
         }
     }

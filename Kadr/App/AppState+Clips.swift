@@ -202,6 +202,21 @@ extension AppState {
         if let first = pieces.first, let last = pieces.last { preview.showAfterBuild(isStart ? first.start + first.head : max(first.start, last.end - last.tail - 1 / Double(max(1, document.frameRate)))) }
     }
 
+    /// The same single frames for a sound
+    func stepSound(_ id: UUID, isStart: Bool, frames: Int) {
+        let seconds = Double(frames) / Double(max(1, document.frameRate))
+        let film = edl.duration
+        edit("sound-edge-\(id)-\(isStart)") { document in
+            document.audioClips.update(id) { clip in
+                let length = clip.duration ?? film - clip.start
+                if isStart {
+                    clip.moveStart(by: min(max(seconds, -clip.sourceStart, -clip.start), length - 0.1))
+                } else { clip.duration = max(0.1, length + seconds) }
+                clip.isAutomatic = false
+            }
+        }
+    }
+
     /// Begins or ends the chosen element where the playhead stands.
     func trimToPlayhead(isStart: Bool) {
         let time = preview.currentTime

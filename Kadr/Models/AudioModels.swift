@@ -102,6 +102,9 @@ struct MasteringSettings: Codable, Sendable, Equatable, Hashable {
     var isolation = VoiceIsolation()
 }
 
+/// Three microphones, three rooms
+enum VoiceKind: CaseIterable, Hashable, Sendable { case camera, recorder, commentary }
+
 struct VoiceSettings: Codable, Sendable, Equatable {
     var masteringEnabled = true
     var preset: VoicePreset = .iphone
@@ -111,27 +114,38 @@ struct VoiceSettings: Codable, Sendable, Equatable {
     /// Sound that comes from a separate recorder. `nil` = not chosen yet
     var recorderPreset: VoicePreset?
     var recorderMastering: MasteringSettings?
+    /// `nil` = like the camera
+    var commentaryPreset: VoicePreset?
+    var commentaryMastering: MasteringSettings?
 
     /// A recorder close to the mouth needs less cleaning than the iPhone across the room, so both have settings of their own.
-    func treatment(isRecorder: Bool) -> (preset: VoicePreset, settings: MasteringSettings) {
-        guard isRecorder else { return (preset, mastering) }
+    func treatment(_ kind: VoiceKind) -> (preset: VoicePreset, settings: MasteringSettings) {
+        if kind == .commentary { return (commentaryPreset ?? preset, commentaryMastering ?? mastering) }
+        guard kind == .recorder else { return (preset, mastering) }
         let chosen = recorderPreset ?? (preset == .iphone ? .externalMic : preset)
         var settings = recorderMastering ?? chosen.settings
         if recorderMastering == nil { settings.isolation = mastering.isolation }
         return (chosen, settings)
     }
 
-    mutating func choose(_ preset: VoicePreset, isRecorder: Bool) {
+    mutating func choose(_ preset: VoicePreset, for kind: VoiceKind) {
         // Taking the room away is a choice of its own, no preset undoes it.
         var settings = preset.settings
-        settings.isolation = treatment(isRecorder: isRecorder).settings.isolation
-        if isRecorder { (recorderPreset, recorderMastering) = (preset, settings) } else { (self.preset, mastering) = (preset, settings) }
+        settings.isolation = treatment(kind).settings.isolation
+        switch kind {
+        case .camera: (self.preset, mastering) = (preset, settings)
+        case .recorder: (recorderPreset, recorderMastering) = (preset, settings)
+        case .commentary: (commentaryPreset, commentaryMastering) = (preset, settings)
+        }
     }
 
-    mutating func set(_ path: WritableKeyPath<MasteringSettings, Double>, to value: Double, isRecorder: Bool) {
-        guard isRecorder else { mastering[keyPath: path] = value; return }
-        let now = treatment(isRecorder: true)
-        (recorderPreset, recorderMastering) = (now.preset, now.settings)
-        recorderMastering?[keyPath: path] = value
+    mutating func set(_ path: WritableKeyPath<MasteringSettings, Double>, to value: Double, for kind: VoiceKind) {
+        var now = treatment(kind)
+        now.settings[keyPath: path] = value
+        switch kind {
+        case .camera: mastering = now.settings
+        case .recorder: (recorderPreset, recorderMastering) = (now.preset, now.settings)
+        case .commentary: (commentaryPreset, commentaryMastering) = (now.preset, now.settings)
+        }
     }
 }

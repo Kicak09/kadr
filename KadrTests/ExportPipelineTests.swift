@@ -170,6 +170,18 @@ final class ExportPipelineTests: XCTestCase {
         try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .h264), to: url) { _ in }
         let after = try await Self.brightness(of: url, at: 0.8)
         XCTAssertLessThan(after, before * 0.9)
+
+        // A look on the first shot alone: that one gets darker, the last one stays.
+        for index in document.clips.indices { document.clips[index].color = nil }
+        let end = document.edl.duration - 0.3
+        try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .h264), to: url) { _ in }
+        let last = try await Self.brightness(of: url, at: end)
+        document.clips[0].look = LookParameters(exposureEV: -1.5)
+        try await VideoExporter.export(document, lut: nil, settings: ExportSettings(codec: .h264), to: url) { _ in }
+        let dark = try await Self.brightness(of: url, at: 0.8)
+        XCTAssertLessThan(dark, before * 0.8)
+        let same = try await Self.brightness(of: url, at: end)
+        XCTAssertEqual(same, last, accuracy: 0.03)
     }
 
     /// The master: ProRes with uncompressed sound and more than 8 bits, and the same picture as the film for the web.

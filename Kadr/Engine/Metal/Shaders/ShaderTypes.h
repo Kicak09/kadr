@@ -29,6 +29,7 @@ typedef struct {
     KadrUInt isCorrected;       // 1 = the next two values are used
     float clipSaturation;
     simd_float4 correction;     // of one shot: stops, temperature, tint, contrast
+    simd_float2 clipTones;      // of one shot: shadows, highlights
 } KadrDecodeUniforms;
 
 typedef struct {

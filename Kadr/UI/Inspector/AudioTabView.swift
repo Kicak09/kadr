@@ -4,7 +4,7 @@ struct AudioTabView: View {
     @Environment(AppState.self) private var state
     @AppStorage(AppState.strongBeatsKey) private var strongBeats = false
     /// Whose settings are open
-    @State private var showsRecorder = false
+    @State private var shownVoice = VoiceKind.camera
     @State private var isPickingMic = false
     @State private var isPickingNarration = false
     /// Middle of the slider for the manual correction: it stays while the slider moves.
@@ -38,29 +38,35 @@ struct AudioTabView: View {
                 .buttonStyle(.studio).disabled(state.job != nil || state.document.clips.isEmpty)
             ToggleRow(title: L.Audio.mastering, isOn: state.binding(\.voice.masteringEnabled))
             if state.document.voice.masteringEnabled {
-                let hasRecorder = state.document.media.values.contains { $0.externalAudio != nil }
                 // A microphone close to the mouth is another sound than that of the camera: the same settings, once for each.
-                if hasRecorder { Segments(selection: $showsRecorder, options: [false, true]) { $0 ? L.Audio.recorder : L.Audio.camera } }
-                let isRecorder = hasRecorder && showsRecorder
-                MenuRow(title: L.Audio.preset, selection: Binding(get: { state.document.voice.treatment(isRecorder: isRecorder).preset }, set: { preset in
-                    state.edit { $0.voice.choose(preset, isRecorder: isRecorder) }
-                }), options: VoicePreset.allCases, label: L.Audio.presetName)
-                if VoiceIsolator.isAvailable, state.document.voice.treatment(isRecorder: isRecorder).preset != .vocalGuitar {
-                    ParameterSlider(title: L.Audio.isolation, value: voice(\.isolation.amount, isRecorder), range: 0...1, neutral: 0, format: ParameterSlider.percent)
+                let kinds = VoiceKind.allCases.filter { kind in
+                    switch kind {
+                    case .camera: true
+                    case .recorder: state.document.media.values.contains { $0.externalAudio != nil }
+                    case .commentary: state.document.audioClips.contains { $0.lane == .narration }
+                    }
                 }
-                ParameterSlider(title: L.Audio.noise, value: voice(\.noiseReduction, isRecorder), range: 0...1, format: ParameterSlider.percent)
-                ParameterSlider(title: L.Audio.deEss, value: voice(\.deEss, isRecorder), range: 0...1, format: ParameterSlider.percent)
-                ParameterSlider(title: L.Audio.ratio, value: voice(\.compressorRatio, isRecorder), range: 1...6) { String(format: "%.1f:1", $0) }
-                ParameterSlider(title: L.Audio.presence, value: voice(\.presenceDB, isRecorder), range: -3...6, neutral: 0) { String(format: "%+.1f dB", $0) }
-                ParameterSlider(title: L.Audio.highPass, value: voice(\.highPassHz, isRecorder), range: 20...160) { String(format: "%.0f Hz", $0) }
+                if kinds.count > 1 { Segments(selection: $shownVoice, options: kinds, label: L.Audio.voiceKind) }
+                let kind = kinds.contains(shownVoice) ? shownVoice : .camera
+                MenuRow(title: L.Audio.preset, selection: Binding(get: { state.document.voice.treatment(kind).preset }, set: { preset in
+                    state.edit { $0.voice.choose(preset, for: kind) }
+                }), options: VoicePreset.allCases, label: L.Audio.presetName)
+                if VoiceIsolator.isAvailable, state.document.voice.treatment(kind).preset != .vocalGuitar {
+                    ParameterSlider(title: L.Audio.isolation, value: voice(\.isolation.amount, kind), range: 0...1, neutral: 0, format: ParameterSlider.percent)
+                }
+                ParameterSlider(title: L.Audio.noise, value: voice(\.noiseReduction, kind), range: 0...1, format: ParameterSlider.percent)
+                ParameterSlider(title: L.Audio.deEss, value: voice(\.deEss, kind), range: 0...1, format: ParameterSlider.percent)
+                ParameterSlider(title: L.Audio.ratio, value: voice(\.compressorRatio, kind), range: 1...6) { String(format: "%.1f:1", $0) }
+                ParameterSlider(title: L.Audio.presence, value: voice(\.presenceDB, kind), range: -3...6, neutral: 0) { String(format: "%+.1f dB", $0) }
+                ParameterSlider(title: L.Audio.highPass, value: voice(\.highPassHz, kind), range: 20...160) { String(format: "%.0f Hz", $0) }
             }
             ParameterSlider(title: L.Common.volume, value: state.binding(\.voice.volume), range: 0...1.5, neutral: 1, format: ParameterSlider.percent)
         }
     }
 
-    private func voice(_ path: WritableKeyPath<MasteringSettings, Double>, _ isRecorder: Bool) -> Binding<Double> {
-        Binding(get: { state.document.voice.treatment(isRecorder: isRecorder).settings[keyPath: path] },
-                set: { value in state.edit("voice-\(isRecorder)-\(String(describing: path))") { $0.voice.set(path, to: value, isRecorder: isRecorder) } })
+    private func voice(_ path: WritableKeyPath<MasteringSettings, Double>, _ kind: VoiceKind) -> Binding<Double> {
+        Binding(get: { state.document.voice.treatment(kind).settings[keyPath: path] },
+                set: { value in state.edit("voice-\(kind)-\(String(describing: path))") { $0.voice.set(path, to: value, for: kind) } })
     }
 
     private func offsetRange(_ offset: Double, _ id: UUID) -> ClosedRange<Double> {

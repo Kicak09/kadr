@@ -517,8 +517,9 @@ final class RenderPipeline {
                                     canvas: canvas, insets: snapshot.aspect.safeInsets)
         let placement = clip.transform.value(at: time - clip.start)
         // Content is decoded at one size for the whole movement, so it is not resampled every frame.
-        let detail = min(max(clip.transform.largestScale, 1), 2)
-        let content = try makeTexture(Int((rect.width * detail).rounded()), Int((rect.height * detail).rounded()))
+        // Smaller ones as well: a large picture reduced in one step would shimmer.
+        let detail = min(max(clip.transform.largestScale, 0.05), 2)
+        let content = try makeTexture(max(2, Int((rect.width * detail).rounded(.up))), max(2, Int((rect.height * detail).rounded(.up))))
         let uv = overlay.geometry.textureTransform(aspect: rect.width / rect.height, fits: false)
         var mask: (any MTLTexture)?
         var maskMap = Affine2D.identity
@@ -749,6 +750,7 @@ extension KadrDecodeUniforms {
         guard let color, color != ClipColor() else { return }
         isCorrected = 1
         clipSaturation = Float(color.saturation)
+        clipTones = SIMD2(Float(color.shadows), Float(color.highlights))
         correction = SIMD4(Float(color.exposure), Float(color.temperature), Float(color.tint), Float(color.contrast))
     }
 }
