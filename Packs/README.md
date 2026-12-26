@@ -4,15 +4,15 @@
 
 | Paczka | Co w niej jest | Szablony | Napisy | Grafiki | Filtry | Style | Czcionki | Efekty |
 |---|---|---|---|---|---|---|---|---|
-| [Nauka i praca](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/nauka.kadrpack) | strzałki, zakreślenia, kartki, numery | 2 | 13 | 27 | 4 | 3 | 7 | 2 |
-| [Warsztat](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/warsztat.kadrpack) | taśma ostrzegawcza, wskaźniki części, wymiary, iskry i dym | 2 | 13 | 29 | 4 | 2 | 8 | 3 |
+| [Nauka i praca](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/nauka.kadrpack) | strzałki, zakreślenia, kartki, numery | 2 | 13 | 23 | 4 | 3 | 7 | 2 |
+| [Warsztat](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/warsztat.kadrpack) | taśma ostrzegawcza, wskaźniki części, wymiary, iskry i dym | 2 | 13 | 27 | 4 | 2 | 8 | 3 |
 | [Światło i cisza](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/swiatlo.kadrpack) | ozdobne linie, łuki, świeca, księga, smugi światła | 2 | 13 | 23 | 4 | 3 | 7 | 4 |
 | [Zima i święta](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/zima.kadrpack) | girlanda, bombki, śnieżynki, prezenty, śnieg i lampki | 2 | 13 | 23 | 4 | 2 | 8 | 4 |
 | [Technologia i AI](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/technologia.kadrpack) | kafelki aplikacji, okna z kodem, kursor, neonowa siatka | 2 | 13 | 24 | 4 | 2 | 6 | 3 |
 | [Rozmowa i podcast](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/rozmowa.kadrpack) | podpisy osób, cytaty, fala dźwięku, mikrofon | 2 | 11 | 24 | 4 | 2 | 6 | 2 |
 | [Retro i muzyka](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/retro.kadrpack) | płyty, kasety, promienie z plakatu, taśma wideo | 2 | 13 | 24 | 4 | 2 | 8 | 3 |
-| [Mocne otwarcia](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/miniatury.kadrpack) | wielkie tytuły z obrysem, czerwone strzałki, VS, linia przed i po | 2 | 13 | 28 | 3 | 2 | 7 | 3 |
-| [Podróże i przyroda](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/podroze.kadrpack) | trasa na mapie, pinezki, kompas, stemple, deszcz | 2 | 13 | 26 | 4 | 2 | 7 | 3 |
+| [Mocne otwarcia](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/miniatury.kadrpack) | wielkie tytuły z obrysem, czerwone strzałki, VS, linia przed i po | 2 | 13 | 24 | 3 | 2 | 7 | 3 |
+| [Podróże i przyroda](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/podroze.kadrpack) | trasa na mapie, pinezki, kompas, stemple, deszcz | 2 | 13 | 25 | 4 | 2 | 7 | 3 |
 
 Każda paczka z tabeli ma zestaw cienkich linii (strzałki, zaznaczenie, znaki dobrze i źle, klamra, linia łącząca, zakreślacz), podpis osoby z rolą, listę pokazywaną po kolei, opis z linią do punktu w obrazie i cytat z autorem.
 
