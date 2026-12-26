@@ -17,6 +17,7 @@ enum L {
         static func missingSound(_ name: String) -> String { tr("errors.missingSound", "Brakuje dźwięku „%@”. Usuń go z osi czasu albo dodaj jeszcze raz w zakładce Dźwięki.", name) }
         static func missingFile(_ name: String) -> String { tr("errors.missingFile", "Brakuje pliku „%@”. W zakładce Media dotknij go i wybierz „Wskaż plik ponownie”.", name) }
         static func diskFull(_ size: String) -> String { tr("errors.diskFull", "Za mało miejsca na iPadzie. Film zajmie około %@. Usuń coś albo wybierz niższą jakość.", size) }
+        static var stalled: String { tr("errors.stalled", "przez półtorej minuty nic się nie posunęło. Zamknij inne aplikacje i spróbuj jeszcze raz") }
         static var interrupted: String { tr("errors.interrupted", "Eksport się przerwał, bo Kadr zniknął z ekranu. Uruchom go jeszcze raz i zostaw aplikację otwartą.") }
         static var subtitleFormat: String { tr("errors.subtitleFormat", "Nie rozpoznaję tego formatu napisów. Obsługiwane: .srt, .vtt i .json z Whispera.") }
         static var subtitleEmpty: String { tr("errors.subtitleEmpty", "W pliku nie ma żadnych napisów z czasem.") }

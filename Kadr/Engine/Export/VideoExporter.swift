@@ -128,19 +128,34 @@ enum VideoExporter {
         let frames = Unchecked((output: videoOutput, input: videoInput))
         let limiter = MasterLimiter()
         let sound = Unchecked(audio)
+        let watch = ExportWatch()
+        // An export that stands still ends with a message instead of a bar that never moves.
+        let guardian = Task.detached(priority: .utility) {
+            while !Task.isCancelled {
+                try await Task.sleep(for: .seconds(5))
+                if watch.hasStalled() {
+                    session.value.reader.cancelReading()
+                    watch.stop()
+                    return
+                }
+            }
+        }
+        defer { guardian.cancel() }
         try await withTaskCancellationHandler {
-            async let video: Void = pump(Unchecked(frames.value.output), into: Unchecked(frames.value.input), label: "kadr.export.video") { time in
+            async let video: Void = pump(Unchecked(frames.value.output), into: Unchecked(frames.value.input), label: "kadr.export.video", watch: watch) { time in
                 progress(min(time / max(total, 0.01), 1))
             }
             async let audio: Void = {
                 guard let tracks = sound.value else { return }
-                await pump(Unchecked(tracks.output), into: Unchecked(tracks.input), label: "kadr.export.audio", limiter: limiter) { _ in }
+                await pump(Unchecked(tracks.output), into: Unchecked(tracks.input), label: "kadr.export.audio", watch: watch, limiter: limiter) { _ in }
             }()
             _ = await (video, audio)
             try Task.checkCancellation()
         } onCancel: {
             session.value.reader.cancelReading()
+            watch.stop()
         }
+        if watch.isStalled { throw KadrError.exportFailed(L.Errors.stalled) }
 
         if reader.status == .failed || writer.status == .failed {
             let reason = (reader.error ?? writer.error)?.localizedDescription ?? "?"
@@ -178,11 +193,12 @@ enum VideoExporter {
         }.value
     }
 
-    private static func pump(_ output: Unchecked<some AVAssetReaderOutput>, into input: Unchecked<AVAssetWriterInput>, label: String, limiter: MasterLimiter? = nil,
+    private static func pump(_ output: Unchecked<some AVAssetReaderOutput>, into input: Unchecked<AVAssetWriterInput>, label: String, watch: ExportWatch, limiter: MasterLimiter? = nil,
                              onSample: @escaping @Sendable (Double) -> Void) async {
         let queue = DispatchQueue(label: label, qos: .userInitiated)
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let once = ResumeOnce(continuation)
+            watch.add(once)
             input.value.requestMediaDataWhenReady(on: queue) {
                 while input.value.isReadyForMoreMediaData {
                     let isActive = autoreleasepool { () -> Bool in
@@ -190,6 +206,7 @@ enum VideoExporter {
                         let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
                         limiter?.process(sample)
                         guard input.value.append(sample) else { return false }
+                        watch.count()
                         onSample(time)
                         return true
                     }
@@ -239,6 +256,33 @@ final class MasterLimiter: @unchecked Sendable {
             CMBlockBufferReplaceDataBytes(with: base, blockBuffer: block, offsetIntoDestination: 0, dataLength: bytes.count)
         }
     }
+}
+
+/// Notices when neither picture nor sound moves on, and can end the waiting from outside.
+final class ExportWatch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting: [ResumeOnce] = []
+    private var samples = 0
+    private var lastSamples = -1
+    private var quietChecks = 0
+    private var stalled = false
+
+    var isStalled: Bool { lock.withLock { stalled } }
+    func add(_ once: ResumeOnce) { lock.withLock { waiting.append(once) } }
+    func count() { lock.withLock { samples += 1 } }
+
+    /// Counts checks, not the clock: while the iPad holds the app nothing is expected to move.
+    /// - Parameter limit: checks without a single new sample
+    func hasStalled(limit: Int = 18) -> Bool {
+        lock.withLock {
+            quietChecks = samples == lastSamples ? quietChecks + 1 : 0
+            lastSamples = samples
+            if quietChecks >= limit, waiting.contains(where: { !$0.isDone }) { stalled = true }
+            return stalled
+        }
+    }
+
+    func stop() { for once in lock.withLock({ waiting }) { _ = once.finish() } }
 }
 
 /// Resumes a continuation exactly once.
