@@ -1107,13 +1107,18 @@ final class AppState {
         guard let current = currentVideo else { message = L.Errors.emptyTimeline; return }
         // The other recordings that are too wide for this film as well
         var seen: Set<UUID> = [current.id]
-        let others = document.clips.compactMap { seen.insert($0.mediaID).inserted ? document.media[$0.mediaID] : nil }
-            .filter { $0.kind == .video && !$0.isMissing && $0.reframePath.isEmpty && $0.width / max($0.height, 1) > self.document.aspect.ratio * 1.2 }
-        let items = [current] + others
+        let widest = document.aspect.ratio * 1.2
+        var items: [MediaItem] = [current]
+        for clip in document.clips where seen.insert(clip.mediaID).inserted {
+            guard let item = document.media[clip.mediaID], item.kind == .video, !item.isMissing, item.reframePath.isEmpty else { continue }
+            let shape: Double = item.width / max(item.height, 1)
+            if shape > widest { items.append(item) }
+        }
         run(L.Jobs.reframing) { report in
             var paths: [UUID: [ReframeKey]] = [:]
             for (index, item) in items.enumerated() {
-                paths[item.id] = try await AutoReframer().analyze(url: AppFolders.media.appendingPathComponent(item.fileName), duration: item.duration) { report((Double(index) + $0) / Double(items.count), item.title) }
+                let (before, count) = (Double(index), Double(items.count))
+                paths[item.id] = try await AutoReframer().analyze(url: AppFolders.media.appendingPathComponent(item.fileName), duration: item.duration) { part in report((before + part) / count, item.title) }
             }
             let found = paths.filter { !$0.value.isEmpty }
             self.edit { document in
