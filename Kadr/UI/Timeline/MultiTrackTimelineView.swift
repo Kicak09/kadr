@@ -482,8 +482,9 @@ private struct TimelineCanvas: View {
         if isPicture { inner.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 14)), with: .color(.black.opacity(0.55))) }
         let name = inner.resolve(Text(bar.title).font(StudioTheme.ui(10.5, weight: .medium)).foregroundStyle(StudioTheme.text))
         // The handle of the chosen neighbour stands on the beginning of this one.
-        let isBehindHandle = bars.contains { $0.selection == selection && $0.lane == bar.lane && $0.id != bar.id && abs(layout.rect($0).maxX - rect.minX) < 8 }
-        let place = CGPoint(x: max(rect.minX, layout.headerWidth) + (isBehindHandle ? 13 : 5), y: isPicture ? rect.minY + 7 : rect.midY)
+        let handle = bars.first { $0.selection == selection && $0.lane == bar.lane && $0.id != bar.id }.map { layout.rect($0).maxX + 8 } ?? 0
+        let isBehindHandle = handle > rect.minX && handle < rect.minX + 70
+        let place = CGPoint(x: max(isBehindHandle ? handle : rect.minX, layout.headerWidth) + 5, y: isPicture ? rect.minY + 7 : rect.midY)
         if case .audio = bar.selection {
             // The wave does not run through the letters.
             let size = name.measure(in: CGSize(width: 1000, height: rect.height))

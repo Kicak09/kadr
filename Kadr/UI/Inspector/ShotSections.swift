@@ -45,7 +45,7 @@ struct FrameSteps: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(title).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).lineLimit(1).minimumScaleFactor(0.75)
-            Spacer(minLength: 4)
+                .frame(width: min(StudioTheme.scaled(58), 80), alignment: .leading)
             button(-10, "−10")
             button(-1, "−1")
             button(1, "+1")
@@ -54,7 +54,7 @@ struct FrameSteps: View {
     }
 
     private func button(_ frames: Int, _ text: String) -> some View {
-        Button { step(frames) } label: { Text(text).font(StudioTheme.number(12)).frame(width: 30) }
+        Button { step(frames) } label: { Text(text).font(StudioTheme.number(12)).frame(maxWidth: .infinity).padding(.horizontal, -7) }
             .buttonStyle(.studio).buttonRepeatBehavior(.enabled)
             .accessibilityLabel("\(title), \(abs(frames)) \(frames < 0 ? L.Timeline.frameEarlier : L.Timeline.frameLater)")
     }

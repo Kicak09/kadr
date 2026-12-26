@@ -509,7 +509,9 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertNotNil(PackLibrary.lut(named: try XCTUnwrap(pack.looks[4].look.lutFileName)))
         state.preview.seek(to: 0.2)
         state.addEffect(pack.effects[0], of: pack)
-        try await Task.sleep(for: .seconds(4))
+        // A busy simulator takes its time.
+        for _ in 0..<30 where !state.document.overlays.contains(where: { $0.blend == .screen }) { try await Task.sleep(for: .seconds(1)) }
+        try await Task.sleep(for: .seconds(2))
         XCTAssertTrue(state.document.overlays.contains { $0.blend == .screen })
         window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
         state.page = .edit

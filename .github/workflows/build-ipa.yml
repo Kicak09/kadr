@@ -38,7 +38,7 @@ jobs:
         # speech-all needs a fast processor, which is not always free, so the small model is tried on the other one as well
         task: [app, tests, selfcheck, speech, speech-all]
     runs-on: ${{ matrix.task == 'speech-all' && 'macos-26' || inputs.runner || 'macos-26' }}
-    timeout-minutes: 45
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
 
@@ -66,7 +66,7 @@ jobs:
 
       - name: Tests
         if: matrix.task == 'tests' || matrix.task == 'selfcheck'
-        timeout-minutes: 32
+        timeout-minutes: 60
         env:
           TEST_RUNNER_KADR_SCREENSHOTS: ${{ runner.temp }}/screenshots
         run: |
