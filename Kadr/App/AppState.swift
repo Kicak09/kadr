@@ -65,7 +65,8 @@ struct PanelState {
     var textQuery = ""
     var textTool = TranscriptCutEditorView.Tool.fix
     var rangeStart: UUID?
-    var soundLane = AudioLane.ambient
+    var soundShelf = SoundShelf.music
+    var soundCategory: String?
     var soundMood: String?
     var onlyFavorites = false
     var reelMode = ReelPageView.Mode.highlights
@@ -384,6 +385,7 @@ final class AppState {
         after.stretchWholeFilm(since: before)
         Self.settleBadges(in: &after, since: before)
         Self.settleWords(in: &after, since: before)
+        after.settleEffects(since: before)
         syncAutoSFX(&after)
         hiddenNote = nil
         guard after != before else { return }
@@ -477,6 +479,7 @@ final class AppState {
         var audio: [AudioClip]
         var voice: VoiceSettings
         var ducking: DuckingSettings
+        var ends: FilmEnds?
     }
 
     private static func structure(_ document: ProjectDocument) -> Structure {
@@ -489,8 +492,8 @@ final class AppState {
                 item.title = ""
                 return item
             },
-            overlays: document.overlays.map { var clip = $0; clip.layout = .framed; clip.frame = OverlayFrameStyle(); clip.transform = TransformTrack(); clip.crop = nil; clip.isMirrored = nil; clip.cutout = Cutout(); clip.color = nil; clip.tint = nil; clip.colors = nil; return clip },
-            audio: document.audioClips.map(stripped), voice: document.voice, ducking: document.ducking)
+            overlays: document.overlays.map { var clip = $0; clip.layout = .framed; clip.frame = OverlayFrameStyle(); clip.transform = TransformTrack(); clip.crop = nil; clip.isMirrored = nil; clip.cutout = Cutout(); clip.color = nil; clip.tint = nil; clip.colors = nil; clip.effect = clip.effect.map { FilmEffect($0.kind) }; return clip },
+            audio: document.audioClips.map(stripped), voice: document.voice, ducking: document.ducking, ends: document.ends)
     }
 
     private static func stripped(_ clip: AudioClip) -> AudioClip {

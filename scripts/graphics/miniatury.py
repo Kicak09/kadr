@@ -27,6 +27,8 @@ def fresh() -> str:
 
 def sticker(body, size=9, color=WHITE) -> str:
     """The rounded border of the pack: the silhouette of the body, wider on every side."""
+    # A wide white edge looks like a sticker for children; a narrow one only keeps the thing apart from the film.
+    if color == WHITE: size *= .45
     name, value = fresh(), [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     return (f'<filter id="{name}" filterUnits="userSpaceOnUse" x="-400" y="-400" width="1800" height="1500" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="{size}"/>'
             f'<feColorMatrix values="0 0 0 0 {value[0]:.3f} 0 0 0 0 {value[1]:.3f} 0 0 0 0 {value[2]:.3f} 0 0 0 14 -1.1"/></filter><g filter="url(#{name})">{body}</g>{body}')
@@ -650,33 +652,6 @@ def coin(x, y, r, wide=1.0) -> str:
     return ellipse(x + r * .12, y + r * .1, r * wide, r, "#A87400") + ellipse(x, y, r * wide, r, OCHRE) + ellipse(x, y, r * .8 * wide, r * .8, YELLOW) + (group(star(0, 0, r * .42, OCHRE, soft=3), x, y, stretch=(wide, 1)) if wide > .3 else "")
 
 
-@graphic("piggy_bank_break", "Rozbita skarbonka", "objects", "once", 1.4, tags="skarbonka oszczędności monety pęka rozbić wydatki", scale=.32, x=.27)
-def piggy_bank_break(t):
-    q = seg(t, .32, .78); apart = out(q)
-    shake = 6 * sin(70 * t) * bump(t, .04, .34)
-    body = path("M196 398V470Q196 484 212 484H250Q264 484 264 470V410ZM396 410V470Q396 484 412 484H450Q464 484 464 470V398Z", ROSE) + path("M520 250q46 -8 40 -40q-8 -26 -32 -12q-16 14 6 26q26 8 40 -10", None, ROSE, 13)
-    body += path("M236 170L222 96Q222 84 236 88L312 142Z", ROSE) + path("M150 262L96 270Q80 274 80 292V330Q80 346 96 348L160 366Z", BLUSH) + ellipse(332, 296, 206, 152, BLUSH)
-    body += clip(ellipse(332, 296, 206, 152, "#000"), dark(path("M100 380Q340 440 540 210V500H100Z"), .14)) + path("M212 220Q258 164 334 160", None, WHITE, 16, opacity=".65") + path("M292 178L276 92Q276 78 292 84L372 152Z", ROSE) + path("M306 164L296 110L346 150Z", DEEP_ROSE)
-    body += rect(76, 272, 30, 78, 14, ROSE) + ellipse(91, 296, 5, 9, DEEP_ROSE) + ellipse(91, 326, 5, 9, DEEP_ROSE) + (circle(196, 258, 13, BLACK) + circle(191, 253, 4.5, WHITE) if q <= 0 else path("M184 246L208 270M208 246L184 270", None, BLACK, 9)) + path("M132 352Q152 372 184 358" if q <= 0 else "M134 366Q154 346 184 364", None, DEEP_ROSE, 9) + circle(218, 312, 19, ROSE, opacity=".6") + rect(350, 148, 84, 15, 7, DEEP_ROSE, transform="rotate(5 390 154)")
-    edge = [(362, 100), (346, 190), (386, 232), (342, 282), (384, 330), (340, 376), (368, 500)]
-    crack = seg(t, .08, .3)
-    if q <= 0:
-        count = 1 + int(crack * 5.99)
-        body = sticker(body + (path("M" + "L".join(f"{x} {y}" for x, y in edge[1:1 + count]), None, DEEP_ROSE, 9) if count > 1 else ""), 8)
-        if crack > .5: body += path("M386 232L430 246M342 282L296 270L280 284" if crack > .75 else "M386 232L430 246", None, DEEP_ROSE, 7)
-        return svg(740, 540, group(body, 40 + shake, 14, shake * .3, (330, 484)))
-    left, right = clip(poly([(0, 0), *edge, (0, 600)], "#000"), body), clip(poly([(700, 0), *edge, (700, 600)], "#000"), body)
-    rim = path("M" + "L".join(f"{x} {y}" for x, y in edge[1:-1]), None, DEEP_ROSE, 12)
-    halves = sticker(group(left + rim, -62 * apart, 14, -14 * apart, (230, 484)), 8) + sticker(group(right + rim, 52 * apart, 14, 13 * apart, (430, 484)), 8)
-    pile, noise = "", random.Random(4)
-    spots = [(238, 484), (300, 488), (362, 488), (424, 484), (270, 446), (332, 450), (394, 446), (302, 410), (364, 410), (334, 374), (178, 496), (486, 496)]
-    for i, (x, y) in enumerate(spots):
-        k = seg(q, .02 * i, .5 + .04 * i)
-        px, py = lerp(340, x, k), lerp(300, y, k) - (190 + noise.uniform(-40, 50)) * sin(pi * k) * (1 - .3 * k)
-        pile += coin(px, py, 31, 1 if k >= 1 else cos(2 * pi * k * noise.choice((1, 2))))
-    return svg(740, 540, group(halves + sticker(pile, 6), 40))
-
-
 @graphic("chart_falling", "Wykres w dół", "time", "once", 1.4, ways=("Spada", "Odrabia"), tags="spadek wykres strata kryzys krach statystyka", scale=.3, x=.28)
 def chart_falling(t):
     points = [(70, 132), (152, 104), (222, 214), (290, 172), (366, 318), (430, 278), (536, 516)]
@@ -727,28 +702,6 @@ def face_side(x, y, k, hair, talk=0.0) -> str:
     return group(b, x, y, 0, (160, 160), scale=k)
 
 
-@graphic("whisper_secret", "Szept do ucha", "people", "once", 1.4, tags="szept sekret plotka tajemnica ucho cicho", scale=.36, x=.22)
-def whisper_secret(t):
-    near = inout(seg(t, .02, .3))
-    wide = back(seg(t, .56, .78), 1.4) if t > .56 else 0
-    talk = abs(sin(5 * pi * seg(t, .3, .95))) if t < .95 else 0
-    lean = -16 + 16 * near
-    # The listener looks at us, with one ear to the whisper
-    nod = 3 * sin(pi * seg(t, .5, 1))
-    ear = path("M396 218Q360 196 356 232T396 274Z", SKIN) + path("M388 232Q370 224 372 242T388 256", None, FOLD, 8)
-    head = rect(448, 304, 64, 80, 20, FOLD) + path("M376 210C362 96 440 62 484 62S606 96 588 214Q604 290 574 330H392Q366 290 376 210Z", "#8A3B1E") + ear + ellipse(482, 224, 94, 112, SKIN) + path("M384 214C384 130 432 104 482 104S586 130 582 218Q566 176 520 150Q470 190 402 184Q388 194 384 214Z", "#8A3B1E") + path("M424 104Q452 82 494 80", None, "#C2643C", 12)
-    for s in (-1, 1): head += ellipse(486 + s * 40, 230, 20 + 6 * wide, 20 + 9 * wide, WHITE, BLACK, 6) + circle(486 + s * 40 - 9, 230, 9, BLACK) + path(f"M{486 + s * 40 - 20} {190 - 14 * wide:.1f}q20 {-12 - 6 * wide:.1f} 40 0", None, "#8A3B1E", 9)
-    head += circle(424, 270, 16, "#FF9A5C", opacity=".55") + circle(544, 270, 16, "#FF9A5C", opacity=".55") + path("M480 250q12 10 0 14", None, FOLD, 7)
-    head += path("M462 292q22 14 46 0", None, "#7A2B12", 9) if wide < .05 else ellipse(486, 298, 15 + 5 * wide, 6 + 15 * wide, "#5A1710")
-    listener = path("M352 500C352 410 394 372 446 364H516C580 372 616 412 618 500Z", GREEN) + dark(path("M516 364C580 372 616 412 618 500H560C560 430 550 390 500 364Z")) + path("M438 366Q482 410 526 366", None, WHITE, 18) + group(head, 0, 0, nod, (480, 370))
-    speaker = path("M14 560C20 396 60 340 128 322H214C268 338 296 400 306 560Z", RED) + dark(path("M214 322C268 338 296 400 306 560H246C246 420 230 360 184 322Z")) + path("M126 250H206L214 334Q172 360 128 334Z", FOLD) + path("M112 326Q168 372 222 330", None, WHITE, 18) + face_side(6, 0, 1.0, HAIR, talk)
-    hand = (286, 262)
-    elbow = joint((236, 398), hand, 96, 96, 1)
-    arm = limb([(120, 400), (196, 482), (270, 420), (300, 312)], WINE, 54) + line(300, 318, 303, 306, WHITE, 52) + path("M286 296C272 262 280 214 300 190Q318 178 322 196V292Q312 312 286 296Z", SKIN) + path("M298 196Q288 240 298 286M322 206Q308 240 318 288", None, FOLD, 7) + finger(290, 284, 268, 256, 24, 6)
-    waves = "".join(path(f"M{334 + i * 15} {238 - i * 13}q{10 + i * 4} {13 + i * 13} 0 {26 + i * 26}", None, WHITE, 9, opacity=f"{max(0, sin(2 * pi * (2.5 * seg(t, .3, .95) - .16 * i))):.2f}") for i in range(2)) if .3 < t < .95 else ""
-    return svg(660, 500, sticker(listener, 7) + group(sticker(speaker + arm, 7), 12 * near + 2, 0, lean * .5, (150, 500)) + waves)
-
-
 @graphic("running_person", "Biegnąca osoba", "people", "loop", .9, rest=.06, tags="bieg biegnie osoba pośpiech sport ucieczka", scale=.3, x=.26)
 def running_person(t):
     hip, ground = (262, 352 - 15 * cos(4 * pi * t + .5)), 590
@@ -780,29 +733,6 @@ def running_person(t):
     return svg(520, 640, shadow + back_plate(wind, 6, .45) + sticker(arm(0, WINE, FOLD) + leg(.5, BLACK, "#A98A00", WHITE) + trunk + leg(0, STEEL, YELLOW, WHITE) + head + arm(.5, "#FF5A4E", SKIN), 7))
 
 
-@graphic("head_in_hands", "Złapanie się za głowę", "people", "once", 1.2, tags="głowa rozpacz porażka błąd panika zaskoczenie", scale=.32, x=.27)
-def head_in_hands(t):
-    k = back(seg(t, .08, .42), .9) + antic(t) * 1.5
-    open_ = back(seg(t, .3, .54), 1.5) if t > .3 else 0
-    shake = 7 * sin(9 * pi * seg(t, .5, 1)) * (1 - seg(t, .5, 1)) ** .7
-    body = path("M96 560C98 462 150 420 224 404H336C410 420 462 462 464 560Z", RED) + dark(path("M336 404C410 420 462 462 464 560H404C404 480 376 430 316 404Z")) + path("M222 406Q280 462 338 406", None, WHITE, 20) + rect(242, 340, 76, 88, 30, FOLD)
-    head = path("M168 236C158 120 220 78 280 78S402 120 392 236Q402 268 386 292H174Q158 268 168 236Z", HAIR) + "".join(ellipse(280 + s * 104, 256, 18, 26, SKIN) for s in (-1, 1)) + ellipse(280, 246, 102, 122, SKIN) + path("M176 236C170 140 224 112 280 112S390 140 384 236Q370 186 336 164Q318 196 268 178Q206 174 176 236Z", HAIR) + path("M216 128Q240 104 284 100", None, HAIR_LIGHT, 13)
-    head += "".join(ellipse(280 + s * 44, 250, 22 + 7 * open_, 22 + 11 * open_, WHITE, BLACK, 7) + circle(280 + s * 44, 252, 11 - 2 * open_, BLACK) + path(f"M{280 + s * 24} {208 - 10 * open_:.1f}L{280 + s * 66} {206 + 8 * open_:.1f}", None, HAIR, 11) for s in (-1, 1))
-    head += path("M252 318H308", None, "#7A2B12", 10) if open_ < .08 else ellipse(280, 322, 20 + 9 * open_, 5 + 23 * open_, "#5A1710") + clip(ellipse(280, 322, 20 + 9 * open_, 5 + 23 * open_, "#000"), rect(250, 288, 60, 15, 0, WHITE) + ellipse(280, 352, 22, 15, RED))
-    head += path("M280 270q-12 14 2 18", None, FOLD, 8)
-    arms = ""
-    for s in (-1, 1):
-        shoulder, hand = (280 + s * 142, 470), (280 + s * lerp(170, 118, k), lerp(520, 176, k))
-        elbow = (280 + s * lerp(196, 216, k), lerp(560, 336, k))
-        wrist = (lerp(elbow[0], hand[0], .8), lerp(elbow[1], hand[1], .8))
-        arms += limb([shoulder, elbow, wrist], WINE if s > 0 else "#E02E24", 62) + limb([wrist, (lerp(wrist[0], hand[0], .3), lerp(wrist[1], hand[1], .3))], WHITE, 50)
-        fingers = "".join(finger(-s * (6 + .5 * d), .86 * d - 4, -s * (6 + .5 * d + .86 * long), .86 * d - 4 - .5 * long, 25, 6) for d, long in ((30, 54), (10, 70), (-10, 72), (-30, 58)))
-        arms += group(finger(-s * 2, 26, -s * 26, 58, 26, 6) + fingers + ellipse(s * 4, 4, 30, 38, SKIN), *hand, s * 10 * (1 - k))
-    q = seg(t, .42, .8)
-    marks = "".join(line(*polar(280, 230, 178 + 12 * q, a), *polar(280, 230, 196 + 18 * q, a), YELLOW, 15, opacity=f"{min(1, 2.5 * sin(pi * q)):.2f}") for a in (-114, -90, -66)) if 0 < q < 1 else ""
-    return svg(560, 560, back_plate(marks, 6, .5) * bool(marks) + sticker(group(body, 0, 0) + group(head + arms, shake, 0, shake * .35, (280, 430)), 7))
-
-
 @graphic("views_counter", "Rosnące wyświetlenia", "screens", "once", 1.4, ways=("Rosną", "Maleją"), tags="wyświetlenia film oglądalność licznik widzowie popularność", scale=.38, x=.2)
 def views_counter(t):
     p = seg(t, .06, .88); value = round(1000000 * (p ** 2.2 if p < 1 else 1))
@@ -817,24 +747,6 @@ def views_counter(t):
     q = seg(t, .82, 1)
     sparks = "".join(twinkle(x, y, r * sin(pi * min(1, q * 1.4) / 2 if q < 1 else pi / 2), YELLOW) for x, y, r in ((650, 420, 20), (672, 508, 14))) if q > 0 else ""
     return svg(720, 560, sticker(screen, 7) + play + eye + number_ + sparks)
-
-
-@graphic("follow_button", "Przycisk Obserwuj", "screens", "once", 1.4, rest=.4, tags="obserwuj przycisk kliknij kanał subskrypcja kursor", scale=.4, y=.24)
-def follow_button(t):
-    come, press = inout(seg(t, .02, .34)), bump(t, .38, .58)
-    done = seg(t, .49, .505)
-    face = mix(RED, "#3A4148", done)
-    size = 1 - .07 * press + .05 * bump(t, .56, .74)
-    drop = 14 * press
-    base = rect(44, 74, 672, 170, 85, mix(WINE, BLACK, done)) + rect(44, 54 + drop, 672, 170, 85, face) + light(path(f"M130 {76 + drop:.1f}H630Q650 {76 + drop:.1f} 664 {90 + drop:.1f}H96Q110 {76 + drop:.1f} 130 {76 + drop:.1f}Z"), .28)
-    def words(text, x): return label(x, 170 + drop, text, 84, WHITE)
-    if done < .5: base += group(line(112, 139 + drop, 172, 139 + drop, WHITE, 20) + line(142, 109 + drop, 142, 169 + drop, WHITE, 20)) + words("Obserwuj", 428)
-    else: base += drawn(f"M100 {142 + drop:.1f}L122 {164 + drop:.1f}L162 {116 + drop:.1f}", seg(t, .5, .66), LIME, 20) + label(434, 166 + drop, "Obserwujesz", 68, WHITE)
-    x, y = lerp(660, 560, come), lerp(244, 176, come)
-    arrow = group(path("M0 0V112L27 88L45 130L68 120L50 79H86Z", BLACK, WHITE, 9), x, y + drop, 0, (0, 0), scale=1.35 - .14 * press, opacity=seg(t, 0, .1))
-    q = seg(t, .46, .78)
-    ring = circle(560, 176, 24 + 70 * out(q), None, YELLOW, 13 * (1 - q) + 1, opacity=f"{1 - q:.2f}") if 0 < q < 1 else ""
-    return svg(790, 440, sticker(group(base, about=(380, 150), scale=size), 7) + ring + arrow)
 
 
 @graphic("rocket_launch", "Start rakiety", "travel", "once", 1.4, rest=.8, tags="rakieta start kosmos premiera rozwój odlot", scale=.34, x=.28)
@@ -867,30 +779,6 @@ def rocket_launch(t):
     return svg(500, 710, sticker(pad, 6) + (sticker(smoke, 5) if smoke else "") + group(sticker(blaze + rocket, 7), shake, y))
 
 
-@graphic("falling_crown", "Spadająca korona", "objects", "once", 1.4, ways=("Spada", "Wraca na miejsce"), tags="korona król upadek utrata władza porażka", scale=.32, x=.26)
-def falling_crown(t):
-    slip, fall = inout(seg(t, .06, .3)), seg(t, .26, .62)
-    hop, roll = seg(t, .62, .8), seg(t, .8, .92)
-    gold = "M-104 60L-122 -52Q-122 -62 -112 -56L-62 -8L-8 -92Q0 -102 8 -92L62 -8L112 -56Q122 -62 122 -52L104 60Z"
-    crown = path(gold, YELLOW) + clip(path(gold, "#000"), dark(path("M30 -110H140V80H52Q70 0 30 -110Z")) + path("M-100 -34L-86 30", None, WHITE, 11, opacity=".7")) + rect(-108, 48, 216, 40, 12, OCHRE) + rect(-100, 54, 200, 9, 4, YELLOW) + circle(-118, -58, 15, RED) + circle(0, -98, 17, RED) + circle(118, -58, 15, RED) + "".join(circle(x, 69, 11, c) for x, c in ((-60, "#3B9DE8"), (60, "#3B9DE8")))
-    gone = seg(t, .62, .9)
-    crown += rect(-13, 57, 26, 24, 5, RED if gone <= 0 else "#8A5E00")
-    if fall <= 0: x, y, turn = 176 + 42 * slip, 160 + 12 * slip, 26 * slip
-    else: x, y, turn = lerp(218, 452, min(1, fall)), 172 + 268 * fall ** 2, 26 + 172 * fall
-    if hop > 0: x, y, turn = 452 + 26 * out(hop), 440 - 62 * sin(pi * hop), 198 - 40 * hop
-    if hop >= 1: y, turn = 440 - 12 * sin(pi * roll), 158 - 6 * sin(pi * roll)
-    column = path("M62 254H290V292H62Z", "#DDE1E4") + rect(48, 280, 256, 26, 6, "#B4BBC1") + path("M92 306H260L270 530H82Z", "#E9ECEE") + "".join(rect(108 + i * 36, 318, 15, 204, 6, "#B4BBC1") for i in range(4)) + dark(path("M222 306H260L270 530H226Z")) + rect(54, 526, 244, 30, 6, "#B4BBC1")
-    sag = 8 * (1 - slip)
-    cushion = path(f"M62 246Q46 226 64 206Q120 {212 + sag:.1f} 176 {210 + sag:.1f}T288 206Q306 226 290 246Q176 268 62 246Z", RED) + path("M66 244Q176 266 286 244Q300 252 176 262Q60 254 66 244Z", WINE) + "".join(circle(px, py, 11, YELLOW) for px, py in ((58, 226), (294, 226))) + path("M92 220Q130 226 156 224", None, WHITE, 9, opacity=".5")
-    body = sticker(column + cushion, 7)
-    gem = ""
-    if gone > 0:
-        gx, gy = 440 - 88 * out(gone), 538 - 110 * abs(sin(pi * gone * 1.5)) * (1 - gone)
-        gem = group(poly([(-20, -10), (-10, -22), (10, -22), (20, -10), (0, 16)], RED, RED, 5) + poly([(-10, -22), (10, -22), (0, -8)], "#FF9A8F"), gx, gy, 300 * (1 - gone) * -1)
-    dust = "".join(ellipse(452 + s * (90 + 50 * q), 546 - 14 * q, 26 * (1 - q) + 6, 16 * (1 - q) + 4, "#C9CED2", opacity=f"{1 - q:.2f}") for q in [seg(t, .62, .84)] for s in (-1, 1)) if .62 < t < .84 else ""
-    return svg(650, 580, group(body + dust + sticker(group(crown, x, y, turn) + gem, 7), -14))
-
-
 @graphic("lightning_strike", "Uderzenie pioruna", "nature", "once", 1.2, tags="piorun błyskawica uderzenie moc nagle energia", scale=.32, x=.27)
 def lightning_strike(t):
     hit = seg(t, .06, .2)
@@ -915,7 +803,6 @@ def lightning_strike(t):
     return svg(560, 594, group(sticker(earth, 7) + scar + flash + bolt + bits, 0, 24 + 8 * bump(t, .18, .3)))
 
 
-@graphic("treasure_chest", "Skrzynia skarbów", "objects", "once", 1.4, ways=("Otwiera się", "Zamyka się"), tags="skarb skrzynia złoto nagroda odkrycie bogactwo", scale=.32, x=.27)
 def treasure_chest(t):
     WOOD, BARK = "#A85A24", "#74380F"
     p = back(seg(t, .16, .6), .7) if t > .16 else 0

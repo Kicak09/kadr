@@ -1,16 +1,18 @@
-"""Grounds for words, the pack "Notatki i ramki": ten looks, each with the same ten forms, and plain shapes.
+"""Grounds for words, the pack "Notatki i ramki": ten looks, plain shapes, and the quiet lines and panels of spoken essays.
 
-A form is an outline (points); a look paints any outline and says which letters belong to it. So a card of one look can
-be exchanged for that of another in the film, and the words stay."""
+One unit of a drawing is one pixel of a film of 1080 lines. So corners, lines, margins and shadows are the same in every
+form, and nothing is stretched: what covers the whole picture is drawn again for every format, white lines also in dark."""
 import random
 
 from .kit import *
 
 GRAPHICS, graphic = catalogue()
 
-INK, WHITE, YELLOW = "#1B1C1F", "#FFFFFF", "#FFC93C"
+INK, WHITE, CREAM, ACCENT = "#1B1C1F", "#FFFFFF", "#F4F1EA", "#E8C15A"
 POP = {"entrance": "pop", "loop": "none", "exit": "fade", "length": .4, "strength": 1}
 SOFT, FADE, DRAW = {**POP, "entrance": "soft"}, {**POP, "entrance": "fade"}, {**POP, "entrance": "drawRight", "length": .6}
+MARGIN = 60  # room for the shadow around every form
+TALL = 9 / 16
 
 
 # MARK: Outlines
@@ -31,9 +33,9 @@ def box(x, y, w, h, r, tail=None):
         points += [(cx + r * cos((start + a) * pi / 180), cy + r * sin((start + a) * pi / 180)) for a in range(0, 91, 6)]
         if tail and tail[0] == "bottom" and start == 0:
             at = x + w * tail[1]
-            points += [(at + 46, y + h), (at - 34, y + h + tail[2]), (at - 26, y + h)]
+            points += [(at + 34, y + h), (at - 26, y + h + tail[2]), (at - 18, y + h)]
         if tail and tail[0] == "left" and start == 90:
-            points += [(x, y + h / 2 + 34), (x - tail[2], y + h / 2), (x, y + h / 2 - 34)]
+            points += [(x, y + h / 2 + 20), (x - tail[2], y + h / 2), (x, y + h / 2 - 20)]
     return points
 
 
@@ -44,407 +46,544 @@ def round_line(points):
 
 
 def straight(points): return "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in points) + "Z"
-def moved(points, x, y): return [(a + x, b + y) for a, b in points]
+def moved(points, dx, dy): return [(x + dx, y + dy) for x, y in points]
+def bounds(points): return min(p[0] for p in points), min(p[1] for p in points), max(p[0] for p in points), max(p[1] for p in points)
 
 
-def wobbly(points, seed, size=4.0, step=34):
-    """As drawn by a steady but human hand"""
-    noise = random.Random(seed)
-    return [(x + noise.uniform(-size, size), y + noise.uniform(-size, size)) for x, y in spread(points, step)]
+def wobbly(points, seed, size=2.4):
+    """As drawn by a steady but human hand: long, smooth deviations"""
+    points = spread(points, 12)
+    phase, turn = random.Random(seed).uniform(0, 6), 2 * pi / len(points)
+    return [(x + size * (sin(2 * i * turn + phase) + .6 * sin(5 * i * turn + 2 * phase)), y + size * (cos(3 * i * turn + phase) + .5 * sin(4 * i * turn + phase))) for i, (x, y) in enumerate(points)]
 
 
-def torn(points, seed, size=5.0, sides="bottom"):
-    """Torn edge at the given sides, cut elsewhere"""
-    noise, low, high = random.Random(seed), min(y for _, y in points), max(y for _, y in points)
-    drift, result = 0.0, []
-    for x, y in spread(points, 8):
-        drift = clamp(drift + noise.uniform(-size, size) * .7, -size * 2, size * 2)
-        edge = ("bottom" in sides and y > high - 3) or ("top" in sides and y < low + 3)
-        result.append((x + noise.uniform(-2, 2), y + drift + noise.uniform(-size, size) * .5) if edge else (x, y))
-    return result
+def torn(points, seed):
+    """Two sizes of tears at the lower edge: a long wave and fine fibres. Returns the printed paper and its bare core."""
+    noise, (_, _, _, high) = random.Random(seed), bounds(points)
+    phase, face, core = noise.uniform(0, 6), [], []
+    for x, y in spread(points, 5):
+        if y <= high - 2:
+            face.append((x, y)); core.append((x, y))
+            continue
+        wave_ = 6 * sin(x / 43 + phase) + 4 * sin(x / 17 + 2 * phase)
+        fibre = noise.uniform(-1.6, 1.6)
+        face.append((x, y + wave_ + fibre - 6))
+        core.append((x, y + wave_ + fibre - 6 + max(0, 5 + 6 * sin(x / 61 + 3 * phase))))
+    return face, core
 
 
-# MARK: Forms
-# id: name, width, height, outline, room for the words (x, y, w, h), sample, size, extra style, place and size in the film
+def snipped(points, seed):
+    """Cut out with scissors: straight, but never quite square"""
+    noise, (x0, y0, x1, y1) = random.Random(seed), bounds(points)
+    j = lambda: noise.uniform(-5, 5)
+    return [(x0 + j(), y0 + j()), (lerp(x0, x1, .55), y0 + j() * .6), (x1 + j(), y0 + j()), (x1 + j(), y1 + j()), (lerp(x0, x1, .4), y1 + j() * .6), (x0 + j(), y1 + j())]
 
-LIST = {"side": "leading", "listMark": "dot", "lineDelay": .6, "lineSpacing": 1.35}
+
+# MARK: Material
+
+def soft(body, strength=.15):
+    """The one shadow of all forms: where it touches the ground, and the room around it"""
+    return shade(shade(body, 8, 17, strength), 1.5, 2, .12)
+
+
+_grains = 0
+
+
+def grain(body, amount=.05, scale=.8, tone=.02):
+    """Paper: fine grain and slightly uneven tone, only where the body is"""
+    global _grains
+    _grains += 1
+    return (f'<filter id="grain{_grains}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'
+            f'<feTurbulence type="fractalNoise" baseFrequency="{scale}" numOctaves="3" seed="{_grains}" result="fine"/><feTurbulence type="fractalNoise" baseFrequency=".006" numOctaves="2" seed="{_grains + 7}" result="wide"/>'
+            f'<feColorMatrix in="fine" values="0 0 0 0 .25  0 0 0 0 .2  0 0 0 0 .12  {amount * 5:.3f} 0 0 0 {-amount * 1.9:.3f}" result="dots"/><feColorMatrix in="wide" values="0 0 0 0 .3  0 0 0 0 .22  0 0 0 0 .1  0 {tone * 6:.3f} 0 0 {-tone * 2.4:.3f}" result="tone"/>'
+            f'<feMerge result="all"><feMergeNode in="SourceGraphic"/><feMergeNode in="tone"/><feMergeNode in="dots"/></feMerge><feComposite in="all" in2="SourceAlpha" operator="in"/></filter><g filter="url(#grain{_grains})">{body}</g>')
+
+
+def tape(x, y, turn, w=118, h=32):
+    """Clear tape: one tone, straight ends, a few folds"""
+    folds = "".join(line(at * w, 0, at * w + 3, h, WHITE, 1, stroke_opacity=.28) for at in (.22, .57, .81))
+    return group(shade(rect(0, 0, w, h, 0, "#E9DDB8", fill_opacity=.72), 1, 1.5, .16) + folds, x - w / 2, y - h / 2, turn, (w / 2, h / 2))
+
+
+# MARK: Forms. Sizes of the bare form in pixels of a 1080p film; the drawing has MARGIN around it.
+
+class Form:
+    def __init__(self, name, w, h, room, sample, size, place, x=0.0, y=0.0, radius=28, tail=None, extra=None, second=None, tall=1.0, tall_x=0.0, tall_y=None, tags=""):
+        self.name, self.w, self.h, self.room, self.sample, self.size, self.place = name, w, h, room, sample, size, place
+        self.x, self.y, self.radius, self.tail, self.extra, self.second = x, y, radius, tail, extra or {}, second
+        self.tall, self.tall_x, self.tall_y, self.tags = tall, tall_x, y if tall_y is None else tall_y, tags
+        self.left = MARGIN + (tail[2] if tail and tail[0] == "left" else 0)
+        self.width, self.height = w + self.left + MARGIN, h + 2 * MARGIN + (tail[2] if tail and tail[0] == "bottom" else 0)
+
+    def points(self, factor): return box(self.left, MARGIN, self.w, self.h, self.radius * factor, self.tail)
+
+    def scale(self, wide, high, grown=1.0):
+        result = max(self.width * grown / wide, self.height * grown / high)
+        assert self.height * grown / high <= .62 and result <= .96, (self.name, result, self.height * grown / high)
+        return round(result, 4)
+
+
+LEFT = {"side": "leading"}
+LIST = {**LEFT, "listMark": "dot", "lineDelay": .6, "lineSpacing": 1.1}
+HOLE, COVER = (28, 28, 704, 412), (36, 36, 232, 348)
 FORMS = {
-    "card": ("Karta", 960, 600, box(50, 50, 860, 490, 38), (120, 110, 720, 370), "Twój tekst", .13, {}, dict(scale=.62)),
-    "tall": ("Wysoka kartka", 660, 880, box(50, 50, 560, 770, 34), (110, 130, 440, 610), "Twoja\nnotatka", .12, {}, dict(scale=.34, x=.26)),
-    "bar": ("Pasek tytułu", 1240, 270, box(50, 50, 1140, 160, 28), (110, 66, 1020, 128), "Tytuł rozdziału", .1, {}, dict(scale=.66, y=.3)),
-    "pill": ("Pigułka", 760, 230, box(50, 50, 660, 120, 60), (110, 62, 540, 96), "Krótkie hasło", .08, {}, dict(scale=.36, y=.3)),
-    "bubble": ("Dymek", 860, 620, box(50, 50, 760, 420, 70, ("bottom", .24, 88)), (120, 100, 620, 320), "Co o tym\nmyślisz?", .11, {}, dict(scale=.42, x=.24, y=-.12)),
-    "quote": ("Cytat", 1060, 640, box(50, 50, 960, 530, 34), (150, 190, 760, 320), "Zdanie, które warto\nzapamiętać", .1, {}, dict(scale=.66)),
-    "list": ("Lista punkt po punkcie", 860, 800, box(50, 50, 760, 690, 38), (130, 130, 610, 530), "Pierwszy punkt\nDrugi punkt\nTrzeci punkt", .085, LIST, dict(scale=.44, x=.22)),
-    "badge": ("Znaczek", 460, 460, box(50, 50, 350, 350, 175), (100, 100, 250, 250), "1", .16, {}, dict(scale=.2, x=-.3, y=-.12)),
-    "photo": ("Ramka na zdjęcie z podpisem", 960, 860, box(50, 50, 860, 750, 26), (110, 666, 740, 104), "Podpis zdjęcia", .07, {}, dict(scale=.5)),
-    "callout": ("Podpis ze strzałką", 800, 270, box(110, 50, 640, 160, 26, ("left", 0, 62)), (150, 66, 560, 128), "Nazwa", .08, {}, dict(scale=.34, x=.2)),
+    "card": Form("Karta", 860, 340, (64, 48, 732, 244), "Jedna spokojna myśl", 88, "cards", tags="karta notatka tło pod tekst"),
+    "quote": Form("Cytat z autorem", 1000, 400, (80, 56, 840, 288), "„Zdanie, które warto zapamiętać”\nautor, tytuł", 74, "cards", extra=LEFT, second=.56, tall=.9, tags="cytat myśl książka"),
+    "list": Form("Lista punkt po punkcie", 720, 420, (64, 52, 600, 316), "Pierwszy punkt\nDrugi punkt\nTrzeci punkt", 66, "cards", x=.18, extra=LIST, tall=1.12, tags="lista punkty kroki"),
+    "tall": Form("Wysoka kartka", 460, 540, (52, 52, 356, 436), "Notatka\nna marginesie filmu", 72, "cards", x=.28, extra=LEFT, second=.56, tall=1.4, tags="notatka kartka pionowa bok"),
+    "number": Form("Duża liczba z opisem", 460, 380, (48, 40, 364, 300), "73%\nkrótkie wyjaśnienie", 170, "numbers", x=-.26, second=.225, tall=1.4, tags="liczba procent wynik dane"),
+    "name": Form("Podpis osoby", 500, 160, (42, 24, 416, 112), "Imię i nazwisko\nrola albo miejsce", 54, "tags", x=-.31, y=.36, extra=LEFT, second=.72, radius=18, tall=1.4, tall_y=.2, tags="podpis osoby imię nazwisko belka dolny"),
+    "bar": Form("Pasek tytułu", 720, 130, (56, 24, 608, 82), "Tytuł rozdziału", 66, "tags", y=.32, radius=18, tall=1.15, tall_y=.2, tags="pasek nagłówek tytuł rozdział"),
+    "pill": Form("Pigułka", 440, 104, (52, 24, 336, 56), "Krótkie hasło", 44, "tags", y=.32, radius=52, tall=1.5, tall_y=.2, tags="etykieta hasło pigułka"),
+    "badge": Form("Znaczek z numerem", 170, 170, (36, 36, 98, 98), "1", 78, "tags", x=-.36, y=-.1, radius=85, tall=1.35, tall_x=-.3, tags="numer krok kółko znaczek"),
+    "bubble": Form("Dymek", 640, 260, (64, 44, 512, 172), "Co o tym myślisz?", 68, "bubbles", x=.22, y=-.14, radius=44, tail=("bottom", .24, 52), tall=1.2, tags="dymek pytanie rozmowa"),
+    "callout": Form("Podpis ze strzałką", 290, 104, (36, 20, 218, 64), "Nazwa", 48, "tags", x=.2, radius=18, tail=("left", 0, 34), tall=1.4, tags="podpis strzałka wskazanie"),
+    "photo": Form("Ramka na zdjęcie z podpisem", 760, 540, (28, 456, 704, 64), "Podpis zdjęcia", 42, "frames", x=.16, extra=LEFT, tall=1.12, tags="ramka zdjęcie zrzut ekranu podpis"),
+    "book": Form("Karta książki albo źródła", 940, 420, (308, 44, 580, 332), "Tytuł książki\nautor, rok", 76, "cards", extra=LEFT, second=.56, tall=.93, tags="książka źródło okładka autor polecenie"),
 }
-HOLE = (96, 96, 768, 540)
 
 
-def mark(x, y, size, color, **more):
-    """Opening quotation mark"""
-    one = "M0 62C0 24 20 4 48 0V20C34 25 26 34 26 46H50V96H0Z"
-    return group(path(one, color, **more) + group(path(one, color, **more), 64), x, y, scale=size / 96)
+def hole(form):
+    """The part of a frame through which the photo below it is seen"""
+    if form not in ("photo", "book"): return None
+    x, y, w, h = HOLE if form == "photo" else COVER
+    return x + MARGIN, y + MARGIN, w, h
 
 
-def tape(x, y, turn, color="#F1DFA8", w=170, h=48):
-    teeth = "".join(f"L{w if i % 2 else w - 7} {h * i / 6:.1f}" for i in range(7)) + "".join(f"L{0 if i % 2 else 7} {h * i / 6:.1f}" for i in range(6, -1, -1))
-    return group(path("M7 0" + teeth + "Z", color, fill_opacity=.86) + rect(8, 0, w - 16, h * .3, 0, "#FFFFFF", fill_opacity=.22), x - w / 2, y - h / 2, turn, (w / 2, h / 2))
-
-
-def holed(d, form, look_radius=12):
-    """The frame for a photo is open in the middle."""
-    if form != "photo": return d, {}
-    x, y, w, h = HOLE
-    return d + straight(box(x, y, w, h, look_radius)[::-1]), {"fill_rule": "evenodd"}
+def opened(d, form, radius=12):
+    place = hole(form)
+    return (d + straight(box(*place, radius)[::-1]), {"fill_rule": "evenodd"}) if place else (d, {})
 
 
 # MARK: Looks
 
-def clean(form, points, w, h):
-    d, rule = holed(round_line(spread(points, 10)), form, 18)
-    body = path(d, WHITE, **rule)
-    if form == "bar": body += clip(path(d, "#000"), rect(50, 50, 22, 160, 0, YELLOW))
-    if form == "card": body += rect(120, 88, 92, 10, 5, YELLOW)
-    if form == "list": body += rect(130, 96, 92, 10, 5, YELLOW)
-    if form == "quote": body += mark(150, 96, 74, YELLOW)
-    if form == "badge": body = path(d, YELLOW)
-    return shade(body, 12, 13, .28)
+def clean(form, points):
+    d, rule = opened(round_line(spread(points, 8)), form)
+    return soft(path(d, WHITE, **rule))
 
 
-def paper(form, points, w, h):
-    noise = random.Random(form)
-    line = torn(points, form, 4, "bottom" if form not in ("bar", "pill", "badge") else "bottom top") if form != "badge" else wobbly(points, form, 3, 16)
-    d, rule = holed(straight(line), form, 4)
-    fibres = "".join(line_piece(noise, w, h) for _ in range(round(w * h / 5200)))
-    ruled = "".join(rect(50, y, w - 100, 2.5, 0, "#C7B48C", fill_opacity=.4) for y in range(150, h - 70, 58)) if form in ("tall", "list") else ""
-    edge = path(straight(moved(line, 0, 7)), "#DCCBA3", **({} if form != "photo" else {}))
-    if form == "photo": edge = ""
-    body = edge + path(d, "#F6ECD6", **rule) + clip(path(d, "#000", clip_rule="evenodd"), fibres + ruled)
-    if form == "quote": body += mark(150, 98, 74, "#B4553A")
-    body = shade(body, 10, 9, .34)
-    if form in ("card", "quote", "photo", "tall"): body += tape(w / 2, 54, -3)
-    if form == "list": body += tape(150, 62, -32, w=150) + tape(w - 150, 62, 30, w=150)
+def night(form, points):
+    d, rule = opened(round_line(spread(points, 8)), form)
+    return soft(path(d, "#14161C", **rule) + clip(path(d, "#000", clip_rule="evenodd"), path(d, None, WHITE, 3, stroke_opacity=.16)), .24)
+
+
+def glass(form, points):
+    d, rule = opened(round_line(spread(points, 8)), form)
+    return path(d, "#14161C", fill_opacity=.58, **rule) + clip(path(d, "#000", clip_rule="evenodd"), path(d, None, WHITE, 4, stroke_opacity=.32))
+
+
+def paper(form, points):
+    (x0, y0, x1, y1), torn_ = bounds(points), form in ("card", "quote", "tall", "list", "number", "book")
+    face, core = torn(points, form) if torn_ else (points, points)
+    d, rule = opened(straight(face), form, 2)
+    under = path(straight(core), "#FBF8F0") if torn_ and form != "book" else ""
+    body = soft(under + grain(path(d, "#EFE6D3", **rule)), .2)
+    if form in ("card", "photo"): body += tape(x1 - 16, y0 + 14, 40)
     return body
 
 
-def line_piece(noise, w, h):
-    x, y, turn, long = noise.uniform(40, w - 40), noise.uniform(40, h - 40), noise.uniform(0, 2 * pi), noise.uniform(6, 26)
-    return line(x, y, x + long * cos(turn), y + long * sin(turn), noise.choice(("#C9B58B", "#FFFFFF", "#B59F74")), 1.6, stroke_opacity=.38)
+def elegant(form, points):
+    gold, (x0, y0, x1, y1) = "#C9A968", bounds(points)
+    d, rule = opened(straight(points), form, 0)
+    body = path(d, "#141B2B", **rule)
+    if form in ("card", "quote", "list", "tall", "number"): body += path(straight(box(x0 + 16, y0 + 16, x1 - x0 - 32, y1 - y0 - 32, 0)), None, gold, 1.5)
+    elif form in ("name", "bar"): body += rect(x0, y0, 5, y1 - y0, 0, gold)
+    return soft(body, .24)
 
 
-def sticky(form, points, w, h, color="#FFE27A", dark="#EBC548"):
-    """Paper that is glued at the top and lifts at the bottom"""
-    if form in ("bubble", "callout", "badge", "pill"):
-        d = straight(points)
-        return shade(path(d, color) + clip(path(d, "#000"), rect(0, 50, w, 26, 0, dark, fill_opacity=.45)), 10, 9, .3)
-    top, bottom, left, right = 50, h - 50, 50, w - 50
-    d = f"M{left} {top}H{right}C{right - 2} {h * .5} {right - 4} {bottom - 60} {right - 10} {bottom - 22}C{w * .72} {bottom - 4} {w * .3} {bottom - 2} {left + 4} {bottom - 6}C{left - 2} {h * .6} {left} {h * .3} {left} {top}Z"
-    under = path(f"M{left + 20} {bottom - 30}C{w * .4} {bottom + 8} {w * .8} {bottom + 16} {right - 2} {bottom + 4}L{right - 24} {bottom - 60}Z", "#000", fill_opacity=.13)
-    global_blur = shade(under, 4, 12, .5) if form != "photo" else ""
-    hole, rule = holed(d, form, 4)
-    corner = path(f"M{right - 10} {bottom - 22}C{right - 60} {bottom - 14} {right - 90} {bottom - 10} {right - 120} {bottom - 9}C{right - 70} {bottom - 30} {right - 34} {bottom - 56} {right - 6} {bottom - 92}Z", dark)
-    body = path(hole, color, **rule) + clip(path(hole, "#000", clip_rule="evenodd"), rect(left, top, w, 54, 0, dark, fill_opacity=.4) + corner)
-    if form == "quote": body += mark(150, 122, 62, "#A87C00")
-    return group(global_blur + shade(body, 5, 5, .22), 0, 0, {"card": -1.5, "tall": 1.6, "list": -1.2, "quote": 1, "photo": -1}.get(form, 0), (w / 2, h / 2))
+def sticky(form, points, color="#F6DE86", dark="#E3C660"):
+    """Paper that is glued at the top and lifts a little at the lower corner"""
+    x0, y0, x1, y1 = bounds(points)
+    d = f"M{x0} {y0}H{x1}C{x1 - 1} {lerp(y0, y1, .5)} {x1 - 2} {y1 - 50} {x1 - 7} {y1 - 13}C{lerp(x0, x1, .7)} {y1 - 2} {lerp(x0, x1, .3)} {y1} {x0 + 2} {y1 - 2}Z"
+    fold = path(f"M{x1 - 7} {y1 - 13}C{x1 - 40} {y1 - 8} {x1 - 60} {y1 - 6} {x1 - 78} {y1 - 5}C{x1 - 46} {y1 - 18} {x1 - 24} {y1 - 34} {x1 - 4} {y1 - 56}Z", dark, fill_opacity=.55)
+    ramp_ = f'<linearGradient id="st" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{dark}" stop-opacity=".5"/><stop offset=".14" stop-color="{dark}" stop-opacity="0"/><stop offset="1" stop-color="#FFFFFF" stop-opacity=".16"/></linearGradient>'
+    lifted = shade(path(f"M{x0 + 14} {y1 - 30}L{x1 - 14} {y1 - 40}L{x1 - 2} {y1 - 4}Q{lerp(x0, x1, .5)} {y1 + 4} {x0 + 8} {y1 - 2}Z", "#000", fill_opacity=.35), 8, 9, .35)
+    return lifted + soft(grain(path(d, color) + ramp_ + path(d, "url(#st)"), .025, .9, .015) + clip(path(d, "#000"), fold), .12)
 
 
-def glass(form, points, w, h):
-    global_id = f"g{form}"
-    d, rule = holed(round_line(spread(points, 10)), form, 18)
-    ramp = f'<linearGradient id="{global_id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".46"/><stop offset=".45" stop-color="#E6EEF8" stop-opacity=".26"/><stop offset="1" stop-color="#FFFFFF" stop-opacity=".36"/></linearGradient>'
-    body = path(d, "#1B2431", fill_opacity=.34, **rule) + ramp + path(d, f"url(#{global_id})", **rule)
-    sweep = path(f"M0 0H{w * .62}L{w * .3} {h}H0Z", WHITE, fill_opacity=.09)
-    body += clip(path(d, "#000", clip_rule="evenodd"), sweep) + path(d, None, WHITE, 3.5, stroke_opacity=.8)
-    if form == "quote": body += mark(150, 96, 74, WHITE, fill_opacity=.85)
-    return body
+def news(form, points):
+    x0, y0, x1, y1 = bounds(points)
+    d, rule = opened(straight(snipped(points, form)), form, 0)
+    rules = ""
+    if form in ("card", "quote", "list", "book"): rules = rect(x0 + 44, y0 + 26, x1 - x0 - 88, 4, 0, "#262421") + rect(x0 + 44, y0 + 34, x1 - x0 - 88, 1.5, 0, "#262421")
+    if form == "book": rules = ""
+    # The scissors have left the first line of what stood below.
+    if form in ("card", "quote"): rules += rect(x0 + 44, y1 - 40, x1 - x0 - 88, 1.5, 0, "#262421") + clip(path(d, "#000"), greek(x0 + 44, y1 - 24, (x1 - x0) / 2 - 62, 2, 20, len(form)) + greek((x0 + x1) / 2 + 18, y1 - 24, (x1 - x0) / 2 - 62, 2, 20, len(form) + 20))
+    return soft(grain(path(d, "#E4DDCB", **rule) + rules, .075, .7, .02), .22)
 
 
-def doodle(form, points, w, h):
-    soft = 60 if form not in ("badge",) else 40
-    first, second = wobbly(points, form + "a", 5, soft), wobbly(points, form + "b", 6, soft + 9)
-    d, rule = holed(round_line(first), form, 4)
-    body = path(d, "#FFFDF6", **rule) + path(round_line(first), None, INK, 7) + path(round_line(second), None, INK, 3.5, stroke_opacity=.75)
-    if form == "photo": body += path(round_line(wobbly(box(*HOLE, 8), "hole", 4, 60)), None, INK, 6)
-    if form == "quote": body += mark(150, 96, 74, "#E4572E")
-    if form == "bar": body += path("M170 226C420 206 700 236 1060 214", None, "#E4572E", 9)
-    if form == "card": body += "".join(line(*a, "#E4572E", 8) for a in ((872, 20, 886, 44), (916, 34, 904, 54), (944, 74, 922, 78)))
-    if form == "badge": body += "".join(line(230 + 188 * cos(a), 230 + 188 * sin(a), 230 + 212 * cos(a), 230 + 212 * sin(a), "#E4572E", 8) for a in (-.95, -.7, -.45))
-    return body
+def pastel(form, points):
+    d, rule = opened(round_line(spread(points, 8)), form)
+    return soft(path(d, "#D9E6DB", **rule), .1)
 
 
-def pastel(form, points, w, h):
-    color, deep = {"card": ("#CFE3D4", "#9CC4A8"), "tall": ("#F9D5C9", "#EBAA96"), "bar": ("#D9D3F0", "#B3A6E0"), "pill": ("#F9D5C9", "#EBAA96"), "bubble": ("#CBDFF2", "#97BEE2"), "quote": ("#F7E3B5", "#E8C46E"),
-                   "list": ("#CBDFF2", "#97BEE2"), "badge": ("#F9D5C9", "#EBAA96"), "photo": ("#D9D3F0", "#B3A6E0"), "callout": ("#CFE3D4", "#9CC4A8")}[form]
-    d, rule = holed(round_line(spread(points, 10)), form, 24)
-    under = holed(round_line(spread(moved(points, 13, 15), 10)), form, 24)[0]
-    body = path(under, deep, **rule) + path(d, color, **rule)
-    if form == "quote": body += mark(150, 96, 74, deep)
-    if form in ("card", "tall", "list"): body += clip(path(d, "#000"), circle(w - 80, 84, 120, deep, fill_opacity=.35) + circle(w - 190, 40, 56, WHITE, fill_opacity=.4))
-    return body
+def doodle(form, points):
+    first = round_line(wobbly(points, form, 1.5 if form in ("badge", "pill") else 2.4))
+    d, rule = opened(first, form, 8)
+    body = path(d, "#FFFDF6", **rule) + path(first, None, INK, 4)
+    place = hole(form)
+    return body + (path(straight(box(*place, 8)), None, INK, 4) if place else "")
 
 
-def elegant(form, points, w, h):
-    navy, gold = "#141B2B", "#D9B875"
-    x0, y0, x1, y1 = min(p[0] for p in points), min(p[1] for p in points), max(p[0] for p in points), max(p[1] for p in points)
-    inner = [(lerp(x, (x0 + x1) / 2, 28 / (x1 - x0)), lerp(y, (y0 + y1) / 2, 28 / (y1 - y0))) for x, y in points]
-    d, rule = holed(straight(points), form, 0)
-    body = path(d, navy, **rule) + path(straight(inner), None, gold, 3)
-    if form == "photo": body += path(straight(box(HOLE[0] - 8, HOLE[1] - 8, HOLE[2] + 16, HOLE[3] + 16, 0)), None, gold, 2.5)
-    if form in ("card", "tall", "quote", "list"):
-        for x, y in ((x0 + 14, y0 + 14), (x1 - 14, y0 + 14), (x1 - 14, y1 - 14), (x0 + 14, y1 - 14)): body += circle(x, y, 19, navy) + path(f"M{x} {y - 13}L{x + 13} {y} {x} {y + 13} {x - 13} {y}Z", gold)
-    if form == "quote": body += mark(w / 2 - 44, 104, 66, gold)
-    return shade(body, 10, 11, .35)
+def bold(form, points):
+    """Seen at once on a phone: heavy letters on one flat colour, nothing more"""
+    d, rule = opened(round_line(spread(points, 6)), form, 6)
+    return path(d, "#FFE27A", **rule)
 
 
-def bold(form, points, w, h):
-    color = {"card": "#FFD23F", "tall": "#7CC6FE", "bar": "#FF6B4A", "pill": "#8CE99A", "bubble": WHITE, "quote": "#FFB3D1", "list": WHITE, "badge": "#FF6B4A", "photo": "#FFD23F", "callout": "#8CE99A"}[form]
-    d, rule = holed(straight(points), form, 0)
-    under = holed(straight(moved(points, 18, 20)), form, 0)[0]
-    body = path(under, INK, **rule) + path(d, color, INK, 9, **rule)
-    if form == "quote": body += mark(150, 96, 74, INK)
-    if form == "list": body += clip(path(d, "#000"), rect(50, 50, 760, 58, 0, "#FFD23F")) + line(50, 108, 810, 108, INK, 9) + "".join(circle(86 + 36 * i, 80, 9, INK) for i in range(3)) + path(d, None, INK, 9)
-    return body
-
-
-def news(form, points, w, h):
-    noise, x0, x1 = random.Random(form + "n"), min(p[0] for p in points), max(p[0] for p in points)
-    line_ = torn(points, form + "n", 6, "bottom top") if form != "badge" else torn(points, form + "n", 5, "")
-    d, rule = holed(straight(line_), form, 0)
-    grain = "".join(rect(noise.uniform(40, w - 40), noise.uniform(40, h - 40), noise.uniform(2, 4), noise.uniform(1.5, 3), 0, "#6E6A60", fill_opacity=.3) for _ in range(round(w * h / 3800)))
-    # What was printed around the cut-out: grey lines at the edge
-    column = "".join(rect(x, y, noise.uniform(20, 34), 6, 0, "#57534A", fill_opacity=.28) for x in (x0 + 6, x1 - 36) for y in range(66, h - 60, 20)) if form in ("card", "quote", "list", "tall") else ""
-    body = path(straight(moved(line_, 0, 6)), "#FFFFFF") if form != "photo" else ""
-    body += path(d, "#E9E4D6", **rule) + clip(path(d, "#000", clip_rule="evenodd"), grain + column)
-    if form == "card": body += rect(120, 92, 720, 5, 0, INK) + rect(120, 101, 720, 2, 0, INK) + rect(120, 496, 720, 3, 0, INK)
-    if form == "bar": body += rect(110, 66, 1020, 4, 0, INK) + rect(110, 192, 1020, 4, 0, INK)
-    if form == "quote": body += mark(150, 96, 74, "#B3261E")
-    return shade(body, 9, 8, .34)
-
-
-def night(form, points, w, h):
-    d, rule = holed(round_line(spread(points, 10)), form, 18)
-    ramp = f'<linearGradient id="n{form}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7C5CFF"/><stop offset=".5" stop-color="#3FA9F5"/><stop offset="1" stop-color="#3DE0C0"/></linearGradient>'
-    body = ramp + path(d, "#14161C", **rule) + path(d, None, f"url(#n{form})", 6)
-    if form in ("card", "list"): body += "".join(circle(100 + 34 * i, 92, 9, c) for i, c in enumerate(("#FF5F57", "#FEBC2E", "#28C840")))
-    if form == "quote": body += mark(150, 96, 74, f"url(#n{form})")
-    if form == "badge": body = ramp + path(d, f"url(#n{form})")
-    return shade(body, 10, 12, .4)
-
-
-# look: painter, name after the form, letters (font, weight, colour, size factor), radius factor, entrance, words that find it
+ALL_FORMS = tuple(FORMS)
+FLAT = ("card", "quote", "list", "tall", "number")
+# look: painter, name after the form, letters (font, weight, colour, size factor), second line (font, weight, colour), radius factor, entrance, words that find it, forms that exist in this material
 LOOKS = {
-    "clean": (clean, "czysta biel", ("Poppins SemiBold", 600, INK, .92), 1, POP, "czysty minimalistyczny biały nowoczesny"),
-    "paper": (paper, "kremowy papier", ("Courier Prime", 600, "#3A2E22", .95), .12, SOFT, "papier kremowy vintage dziennik"),
-    "sticky": (sticky, "żółta karteczka", ("Patrick Hand", 500, "#3A3115", 1.2), .1, POP, "karteczka przyklejana samoprzylepna żółta"),
-    "glass": (glass, "szkło", ("Poppins SemiBold", 600, WHITE, .92), 1.1, FADE, "szkło przezroczysty matowy nowoczesny"),
-    "doodle": (doodle, "rysowane ręcznie", ("Patrick Hand", 500, INK, 1.2), .8, DRAW, "rysowany odręczny szkic flamaster"),
-    "pastel": (pastel, "pastele", ("League Spartan", 700, "#2E3440", 1.05), 1.5, POP, "pastelowy miękki delikatny kolorowy"),
-    "elegant": (elegant, "granat i złoto", ("DM Serif Display", 500, "#F6E9CC", 1), 0, FADE, "elegancki złoty granatowy klasyczny"),
-    "bold": (bold, "mocny kontur", ("Archivo Black", 800, INK, .88), 0, POP, "mocny kontur komiks wyrazisty"),
-    "news": (news, "wycinek z gazety", ("Abril Fatface", 700, INK, .98), 0, SOFT, "gazeta wycinek nagłówek prasa"),
-    "night": (night, "ciemny ekran", ("Montserrat", 700, WHITE, .92), 1, SOFT, "ciemny ekran technologia gradient"),
+    "clean": (clean, "czysta biel", ("Poppins Medium", 500, INK, .94), ("Poppins Medium", 500, "#565960"), 1, SOFT, "czysty minimalistyczny biały nowoczesny", ALL_FORMS),
+    "night": (night, "grafit", ("Poppins Medium", 500, WHITE, .94), ("Poppins Medium", 500, "#A9ADB6"), 1, SOFT, "ciemny grafitowy minimalistyczny nowoczesny", ALL_FORMS),
+    "glass": (glass, "matowe szkło", ("Poppins Medium", 500, WHITE, .94), ("Poppins Medium", 500, "#DCE0E6"), 1, FADE, "szkło przezroczysty matowy rozmyty nowoczesny", ALL_FORMS),
+    "paper": (paper, "kremowy papier", ("DM Serif Display", 400, "#33281B", 1), ("Courier Prime", 400, "#5E4F3A"), .1, SOFT, "papier kremowy vintage dziennik esej", (*FLAT, "name", "bar", "photo", "book", "callout")),
+    "elegant": (elegant, "granat i złoto", ("DM Serif Display", 400, "#F4EBD8", 1), ("DM Serif Display", 400, "#C9A968"), 0, FADE, "elegancki złoty granatowy klasyczny", ALL_FORMS),
+    "news": (news, "wycinek z gazety", ("Playfair Display", 700, "#262421", .96), ("Courier Prime", 400, "#4A463D"), 0, SOFT, "gazeta wycinek nagłówek prasa esej", (*FLAT, "bar", "pill", "photo", "book")),
+    "sticky": (sticky, "żółta karteczka", ("Caveat", 600, "#3A3115", 1.25), ("Caveat", 600, "#5A4710"), 0, POP, "karteczka przyklejana samoprzylepna żółta", FLAT),
+    "pastel": (pastel, "delikatny pastel", ("League Spartan", 600, "#26382E", 1.05), ("League Spartan", 500, "#47604F"), 1.4, POP, "pastelowy miękki delikatny kolorowy", ALL_FORMS),
+    "doodle": (doodle, "rysowane ręcznie", ("Caveat", 700, INK, 1.25), ("Caveat", 600, "#45474C"), 1, DRAW, "rysowany odręczny szkic flamaster", ALL_FORMS),
+    "bold": (bold, "mocne litery do rolek", ("Archivo Black", 400, INK, .98), ("Archivo Black", 400, "#4A3D10"), .5, POP, "mocne duże litery wyrazisty rolka", ALL_FORMS),
 }
-WORDS = {"card": "karta notatka tło pod tekst", "tall": "notatka kartka pionowa", "bar": "pasek nagłówek tytuł rozdział", "pill": "etykieta hasło pigułka", "bubble": "dymek pytanie rozmowa", "quote": "cytat myśl",
-         "list": "lista punkty kroki", "badge": "numer krok kółko znaczek", "photo": "ramka zdjęcie podpis", "callout": "podpis strzałka wskazanie"}
 
 
-PLACE = {"photo": "frames", "bar": "tags", "pill": "tags", "callout": "tags", "badge": "tags", "bubble": "bubbles"}
+def colour(value): return {**{part: int(value[i:i + 2], 16) / 255 for part, i in (("red", 1), ("green", 3), ("blue", 5))}, "alpha": 1}
 
 
-def colour(value):
-    return {**{part: int(value[i:i + 2], 16) / 255 for part, i in (("red", 1), ("green", 3), ("blue", 5))}, "alpha": 1}
-
-
-def words(w, h, room, sample, size, letters, extra, **more):
-    """What the app has to know about the words of a drawing"""
+def words(w, h, room, sample, size, letters, extra=None, second=None, small=None, **more):
+    """What the app has to know about the words of a drawing; size in pixels of a 1080p film"""
     font, weight, color, factor = letters
     x, y, width, height = room
-    style = {"fontID": font, "accentFontID": font, "weight": weight, "textColor": colour(color), "accentColor": colour(color), "size": round(size * factor, 4), "tracking": 0, "lineSpacing": 1.05,
-             "shadowOpacity": 0, "backing": 0, "animation": "fadeLift", "emphasis": "keywords", **extra}
+    style = {"fontID": font, "accentFontID": font, "weight": weight, "textColor": colour(color), "accentColor": colour(color), "size": round(size * factor / 1080, 4), "tracking": 0, "lineSpacing": 1.05,
+             "shadowOpacity": .4 if color == WHITE and more.get("followsTint") else 0, "backing": 0, "animation": "fadeLift", "emphasis": "keywords", **(extra or {})}
+    if second: style["secondLine"] = {"fontID": small[0], "weight": small[1], "scale": round(second, 3), "textColor": colour(small[2])}
     return {"area": {"x": round(x / w, 4), "y": round(y / h, 4), "width": round(width / w, 4), "height": round(height / h, 4)}, "sample": sample, "style": style, **more}
 
 
-def outline(form, factor):
-    """The form with rounder or sharper corners"""
-    x, y, w, h = {"badge": (50, 50, 350, 350), "callout": (110, 50, 640, 160)}.get(form, (50, 50, FORMS[form][1] - 100, {"bubble": 420}.get(form, FORMS[form][2] - 110)))
-    radius = {"card": 38, "tall": 34, "bar": 28, "pill": 60, "bubble": 70, "quote": 34, "list": 38, "badge": 175, "photo": 26, "callout": 26}[form]
-    keeps = form in ("badge", "pill") and factor > 0 or form == "badge"
-    return box(x, y, w, h, radius if keeps else radius * factor, {"bubble": ("bottom", .24, 88), "callout": ("left", 0, 62)}.get(form))
+# How far the thinner materials lie askew
+TURN = {("sticky", "card"): -1.5, ("sticky", "tall"): 1.8, ("sticky", "list"): -1.2, ("sticky", "number"): -2, ("paper", "photo"): -1.2, ("news", "card"): -.8, ("news", "quote"): .7, ("news", "pill"): -1.2}
 
 
-def add(look, form):
-    paint, suffix, letters, factor, entrance, tags = LOOKS[look]
-    name, w, h, _, room, sample, size, extra, place = FORMS[form]
-    points = outline(form, factor)
-    if form == "badge" and look in ("clean", "night"): letters = (*letters[:2], INK if look == "clean" else WHITE, letters[3])
-    if form == "bubble" and look == "elegant": points = outline(form, .3)
-    graphic(f"{look}_{form}", f"{name}: {suffix}", PLACE.get(form, "cards"), animation=entrance, look=suffix, tags=f"{WORDS[form]} {tags}",
-            text=words(w, h, room, sample, size, letters, extra), **place)(lambda t: svg(w, h, paint(form, points, w, h)))
+def add(look, key):
+    paint, suffix, letters, small, factor, entrance, tags, _ = LOOKS[look]
+    form = FORMS[key]
+    w, h = form.width, form.height
+    x, y, rw, rh = form.room
+    if look == "news" and key in ("card", "quote", "list"): y, rh = y + 12, rh - 12
+    if look == "news" and key in ("card", "quote"): y, rh = y - 4, rh - 28
+    if letters[0] == "Caveat" and key in ("card", "bubble"): x, rw = x + 50, rw - 100
+    if look == "clean" and key == "list": form_extra = {"accentColor": colour("#C98A1B")}
+    else: form_extra = {}
+    if letters[0] == "Caveat" and key == "number": x -= 24  # it leans to the right
+    if letters[0] == "Caveat" and key in ("name", "bar", "photo", "badge", "callout", "pill"): letters = (*letters[:3], letters[3] * (1.6 if key == "badge" else 1.32))
+    if (look, key) == ("news", "number"): letters = ("DM Serif Display", 400, letters[2], 1)  # figures of one height
+    room = (x + form.left, y + MARGIN, rw, rh)
+    def text(grown=1.0): return words(w, h, room, form.sample, form.size * grown, letters, {**form.extra, **form_extra}, form.second, small)
+    graphic(f"{look}_{key}", f"{form.name}: {suffix}", form.place, animation=entrance, look=suffix, tags=f"{form.tags} {tags}", text=text(), scale=form.scale(1920, 1080), x=form.x, y=form.y,
+            **({"isFrosted": True} if look == "glass" else {}), **({"turn": TURN[look, key]} if (look, key) in TURN else {}),
+            forms=[{"ratio": TALL, "scale": form.scale(1080, 1920, form.tall), "x": form.tall_x, "y": form.tall_y, "text": text(form.tall)}])(lambda t: svg(w, h, paint(key, form.points(factor))))
 
 
-for form in FORMS:
-    for look in LOOKS: add(look, form)
+for key in FORMS:
+    for look in LOOKS:
+        if key in LOOKS[look][7]: add(look, key)
 
 
-# MARK: More notes to stick on
+# MARK: A single sheet
 
-def note(key, name, color, dark, ink, pin=None, turn=0.0):
-    def draw(t):
-        body = sticky("tall", [], 620, 620, color, dark)
-        if pin == "tape": body += tape(310, 56, -4, "#F4F1E4", 190, 52)
-        if pin == "pin": body += ellipse(318, 84, 26, 9, "#000", fill_opacity=.25) + circle(310, 66, 27, "#D63A2F") + circle(301, 57, 9, WHITE, fill_opacity=.6)
-        if pin == "clip": body += path("M286 112V38a24 24 0 0 1 48 0V128a34 34 0 0 1 -34 0", None, "#8A929C", 9)
-        return svg(620, 620, group(body, 0, 0, turn, (310, 310)))
-    graphic(key, name, "notes", animation=POP, tags="karteczka przyklejana notatka samoprzylepna kolorowa kwadratowa", scale=.3, x=.26, y=-.05,
-            text=words(620, 620, (100, 140, 420, 370), "Zapamiętaj", .13, ("Patrick Hand", 500, ink, 1.1), {}))(draw)
+def sheet(key, name, place, w, h, room, sample, size, letters, body, tags, x=.2, y=0.0, tall=1.3, extra=None, second=None, small=None, turn=0.0, animation=SOFT):
+    form = Form(name, w, h, room, sample, size, place, x, y, extra=extra, second=second, tall=tall)
+    def text(grown=1.0): return words(form.width, form.height, (room[0] + MARGIN, room[1] + MARGIN, *room[2:]), sample, size * grown, letters, extra, second, small)
+    graphic(key, name, place, animation=animation, tags=tags, text=text(), scale=form.scale(1920, 1080), x=x, y=y, **({"turn": turn} if turn else {}),
+            forms=[{"ratio": TALL, "scale": form.scale(1080, 1920, tall), "x": 0.0, "y": y, "text": text(tall)}])(lambda t: svg(form.width, form.height, group(body(), MARGIN, MARGIN)))
 
 
-note("note_pink", "Różowa karteczka", "#FFB5CB", "#E88CA8", "#4A1F2E", None, 1)
-note("note_blue", "Błękitna karteczka z taśmą", "#A9D8F5", "#7CB8DE", "#173247", "tape", -2)
-note("note_green", "Zielona karteczka z pinezką", "#C4E8A6", "#98C776", "#24380F", "pin", 1.5)
-note("note_orange", "Pomarańczowa karteczka", "#FFC58F", "#EDA05C", "#4A2A0A", None, -2.5)
-note("note_white", "Biała karteczka ze spinaczem", "#FBFAF4", "#DEDACB", "#2B2B28", "clip", 1)
+HAND = ("Caveat", 600, INK, 1.25)
+for key, name, color, dark, ink in (("note_rose", "Karteczka: przygaszony róż", "#EFC9C4", "#D9A7A0", "#4A2622"), ("note_sage", "Karteczka: szałwia", "#CBD9C3", "#A9BE9E", "#28351F"), ("note_sky", "Karteczka: jasny błękit", "#C6DAE6", "#9DBBCD", "#1D3340"), ("note_sand", "Karteczka: piasek", "#EADCC2", "#CFBB95", "#3D311C")):
+    sheet(key, name, "notes", 420, 420, (48, 60, 324, 300), "Do zapamiętania", 76, ("Caveat", 600, ink, 1.25), lambda color=color, dark=dark: sticky("note", box(0, 0, 420, 420, 0), color, dark),
+          "karteczka przyklejana notatka samoprzylepna kwadratowa", x=.28, tall=1.6, turn={"note_rose": 1.5, "note_sky": -2, "note_sand": 1}.get(key, -1))
 
 
-@graphic("squared_note", "Kartka z zeszytu w kratkę", "notes", animation=SOFT, tags="zeszyt kratka szkoła notatka kartka pod tekst", scale=.4, x=.2,
-         text=words(760, 900, (150, 130, 510, 640), "Notatka\nz lekcji", .12, ("Caveat Brush", 500, "#23408F", 1.1), {"side": "leading"}))
-def squared_note(t):
-    sheet = straight(torn(box(50, 50, 660, 790, 6), "zeszyt", 4, "bottom"))
-    grid = "".join(line(x, 40, x, 860, "#A9C3E6", 2) for x in range(74, 720, 36)) + "".join(line(40, y, 720, y, "#A9C3E6", 2) for y in range(74, 860, 36))
-    holes = "".join(circle(82, y, 13, "#000") for y in range(110, 800, 76))
-    mask = f'<mask id="holes"><rect width="760" height="900" fill="#fff"/>{holes}</mask>'
-    return svg(760, 900, mask + shade(f'<g mask="url(#holes)">{path(sheet, "#FDFDFB")}{clip(path(sheet, "#000"), grid + line(122, 40, 122, 860, "#E98A8A", 3))}</g>', 9, 9, .32))
+def squared():
+    d = straight(torn(box(0, 0, 500, 540, 4), "zeszyt")[0])
+    grid = "".join(line(x, 0, x, 540, "#9DB7D8", 1.2, stroke_opacity=.6) for x in range(26, 500, 26)) + "".join(line(0, y, 500, y, "#9DB7D8", 1.2, stroke_opacity=.6) for y in range(26, 540, 26))
+    return soft(grain(path(d, "#FCFBF7") + clip(path(d, "#000"), grid + line(78, 0, 78, 540, "#D98C8C", 1.6)), .02, .9, .015), .18)
 
 
-@graphic("index_card", "Fiszka", "notes", animation=SOFT, tags="fiszka nauka linie definicja notatka", scale=.5,
-         text=words(960, 600, (110, 190, 740, 300), "Pojęcie i jego\nkrótkie znaczenie", .09, ("Patrick Hand", 500, INK, 1.15), {}))
-def index_card(t):
-    body = rect(50, 50, 860, 490, 12, "#FFFEFA") + "".join(rect(50, y, 860, 2.5, 0, "#A8C4DC") for y in range(212, 530, 52)) + rect(50, 150, 860, 4, 0, "#E0605A")
-    return svg(960, 600, shade(group(body, 0, 0, -1, (480, 300)), 9, 9, .32))
+def index():
+    return soft(grain(rect(0, 0, 820, 420, 8, "#FDFBF4") + rect(0, 62, 820, 2.4, 0, "#C96A62"), .02, .9, .015), .18)
 
 
-@graphic("clipboard", "Podkładka z klipsem", "notes", animation=SOFT, tags="podkładka klips plan lista zadania", scale=.36, x=.24,
-         text=words(700, 900, (150, 210, 420, 540), "Plan dnia\nZadanie\nZadanie", .09, ("Poppins SemiBold", 600, INK, .9), LIST))
-def clipboard(t):
-    body = rect(50, 70, 600, 770, 34, "#B98350") + rect(50, 70, 600, 770, 34, None, "#8E5F34", 6) + rect(96, 130, 508, 664, 8, "#FDFCF8") + rect(96, 130, 508, 20, 0, "#000", fill_opacity=.1)
-    clamp_ = path("M228 146V104Q228 86 246 86H292C292 34 408 34 408 86H454Q472 86 472 104V146Z", "#5E6670") + rect(228, 128, 244, 22, 6, "#434A53") + circle(350, 80, 16, "#B98350")
-    return svg(700, 900, shade(body + clamp_, 10, 10, .35))
+sheet("squared_note", "Kartka z zeszytu w kratkę", "notes", 500, 540, (104, 50, 350, 440), "Notatka\nna marginesie", 76, ("Caveat", 600, "#23408F", 1.25), squared, "zeszyt kratka szkoła notatka kartka pod tekst", x=.26, tall=1.35, extra=LEFT, second=.62, small=("Caveat", 600, "#4B62A3"), turn=1)
+sheet("index_card", "Fiszka: pojęcie i znaczenie", "notes", 820, 420, (56, 84, 708, 300), "Pojęcie\njego krótkie znaczenie w jednym zdaniu", 60, HAND, index, "fiszka nauka linie definicja notatka", x=0, tall=1.08, extra=LEFT, second=.72, small=("Caveat", 600, "#4A4C52"), turn=-1)
 
 
-@graphic("polaroid_note", "Zdjęcie natychmiastowe z miejscem na podpis", "frames", animation=POP, tags="polaroid zdjęcie ramka podpis wspomnienie", scale=.34, x=.24,
-         text=words(680, 800, (90, 590, 500, 130), "Podpis", .09, ("Marck Script", 500, "#2F3440", 1.1), {}))
-def polaroid_note(t):
-    d = straight(box(50, 50, 580, 690, 10)) + straight(box(90, 90, 500, 490, 2)[::-1])
-    return svg(680, 800, group(shade(path(d, "#FBFAF6", fill_rule="evenodd"), 9, 10, .35) + rect(90, 90, 500, 490, 2, None, "#000", 3, stroke_opacity=.15), 0, 0, -2, (340, 400)))
+def greek(x, y, w, rows, step, seed, color="#3A372F", high=7, strength=.42):
+    """Lines of print too small and too soft to be read"""
+    noise = random.Random(seed)
+    body = ""
+    for i in range(rows):
+        at, end = x, x + w * (noise.uniform(.94, 1) if i % 6 != 5 else noise.uniform(.35, .7))
+        while at < end - high:
+            word = min(noise.uniform(1.4, 7) * high, end - at)
+            body += rect(at, y + i * step, word, high, 1, color, fill_opacity=strength)
+            if noise.random() < .5: body += rect(at + word * noise.uniform(.1, .7), y + i * step - high * .45, high * .35, high * .6, 1, color, fill_opacity=strength)
+            if noise.random() < .3: body += rect(at + word * noise.uniform(.1, .7), y + i * step + high * .8, high * .35, high * .6, 1, color, fill_opacity=strength)
+            at += word + high * .7
+    return f'<filter id="b{seed}"><feGaussianBlur stdDeviation="1.1"/></filter><g filter="url(#b{seed})">{body}</g>'
 
 
-@graphic("film_title_frame", "Ramka tytułowa na cały kadr", "frames", animation=FADE, tags="ramka tytuł kadr linia rozdział", isFullscreen=True,
-         text=words(1600, 900, (300, 330, 1000, 240), "Tytuł rozdziału", .13, ("DM Serif Display", 500, WHITE, 1), {"shadowOpacity": .35}, followsTint=True))
-def film_title_frame(t):
-    return svg(1600, 900, back_plate(rect(70, 70, 1460, 760, 0, None, WHITE, 5) + "".join(line(*a, WHITE, 12) for a in ((70, 70, 170, 70), (70, 70, 70, 170), (1530, 70, 1430, 70), (1530, 70, 1530, 170), (70, 830, 170, 830), (70, 830, 70, 730), (1530, 830, 1430, 830), (1530, 830, 1530, 730))), 6, .3))
+def article():
+    page = straight(torn(box(0, 0, 900, 540, 0), "artykul")[0])
+    body = path(page, "#F7F3E9") + rect(56, 44, 788, 4, 0, INK) + rect(56, 53, 788, 1.5, 0, INK) + greek(56, 78, 520, 2, 26, 4, INK, 13, .6)
+    body += greek(56, 150, 370, 5, 20, 1) + greek(474, 150, 370, 5, 20, 2) + greek(56, 420, 370, 6, 20, 5) + greek(474, 420, 370, 6, 20, 6)
+    return soft(grain(body, .04, .8, .03) + path("M50 296C240 289 540 292 846 287L853 318 847 371C600 377 260 372 54 379L48 340Z", "#F2D15C", fill_opacity=.78), .22)
 
 
-# MARK: Plain shapes
+def document():
+    page = straight(box(0, 0, 420, 540, 0))
+    body = path(page, "#F6F1E4") + greek(48, 52, 150, 2, 20, 7, INK, 8, .5) + greek(48, 116, 324, 6, 22, 8) + greek(48, 396, 324, 6, 22, 9)
+    body += rect(150, 156, 130, 16, 1, "#17171A") + rect(48, 414, 96, 16, 1, "#17171A") + rect(210, 458, 118, 16, 1, "#17171A") + line(0, 272, 420, 270, "#8A7F66", 1.4, stroke_opacity=.3)
+    # One turn of a pen that does not meet its own beginning
+    ring = [(210 + (172 + 9 * i / 46) * cos(a), 316 + (43 + 6 * i / 46) * sin(a)) for i in range(47) for a in [2.5 + 2 * pi * i / 42]]
+    pen = f"M{ring[0][0]:.1f} {ring[0][1]:.1f}" + "".join(f"Q{p[0]:.1f} {p[1]:.1f} {(p[0] + q[0]) / 2:.1f} {(p[1] + q[1]) / 2:.1f}" for p, q in zip(ring[1:], ring[2:]))
+    return soft(grain(body, .04, .8, .035) + path(pen, None, "#B3352B", 4), .22)
 
-def star(n, big, small, turn=-90):
-    return [(300 + (big if i % 2 == 0 else small) * cos((turn + 180 * i / n) * pi / 180), 300 + (big if i % 2 == 0 else small) * sin((turn + 180 * i / n) * pi / 180)) for i in range(2 * n)]
+
+sheet("article_page", "Artykuł z zakreślonym zdaniem", "notes", 900, 540, (72, 284, 756, 92), "Najważniejsze zdanie artykułu", 50, ("Playfair Display", 700, INK, 1), article, "artykuł gazeta źródło prasa zakreślenie dowód esej", x=0, tall=.98, extra=LEFT)
+sheet("document_page", "Dokument z zaznaczonym wierszem", "notes", 420, 540, (60, 286, 300, 60), "ważny fragment", 34, ("Courier Prime", 700, INK, 1), document, "dokument maszynopis akta źródło dowód esej", x=.27, tall=1.5, turn=-1)
 
 
-def many(n, r=236, turn=-90): return [(300 + r * cos((turn + 360 * i / n) * pi / 180), 300 + r * sin((turn + 360 * i / n) * pi / 180)) for i in range(n)]
+def polaroid():
+    d = straight(box(0, 0, 470, 540, 6)) + straight(box(28, 28, 414, 398, 2)[::-1])
+    return soft(path(d, "#FAF8F3", fill_rule="evenodd") + rect(28, 28, 414, 398, 2, None, "#000", 1.5, stroke_opacity=.12), .2)
 
 
-HEART = "M300 520C120 400 60 310 60 214C60 128 126 74 196 74C244 74 282 100 300 138C318 100 356 74 404 74C474 74 540 128 540 214C540 310 480 400 300 520Z"
-CLOUD = "M170 470C90 470 50 416 50 360C50 304 92 262 146 258C146 176 208 126 280 126C340 126 386 158 406 210C484 204 550 256 550 338C550 416 494 470 424 470Z"
-BLOB = round_line([(300 + (232 + 17 * sin(2 * a + .6) + 13 * sin(3 * a)) * cos(a), 300 + (228 + 17 * sin(2 * a + .6) + 13 * sin(3 * a)) * sin(a)) for a in (2 * pi * i / 60 for i in range(60))])
-SHAPES = {
-    "circle": ("Koło", round_line(many(60, 242)), (125, 170, 350, 260)), "square": ("Kwadrat", round_line(box(64, 64, 472, 472, 40)), (110, 110, 380, 380)),
-    "triangle": ("Trójkąt", round_line(spread([(300, 60), (556, 510), (44, 510)], 60)), (190, 300, 220, 170)), "hexagon": ("Sześciokąt", straight(many(6, 246, 0)), (140, 150, 320, 300)),
-    "star": ("Gwiazda pięcioramienna", straight(star(5, 252, 122)), (195, 215, 210, 170)), "burst": ("Gwiaździsta odznaka", straight(star(18, 250, 218)), (130, 170, 340, 260)),
-    "heart": ("Serce", HEART, (150, 160, 300, 190)), "cloud": ("Chmurka", CLOUD, (130, 220, 340, 200)), "blob": ("Miękka plama", BLOB, (120, 170, 350, 260)),
-    "diamond": ("Romb", straight(many(4, 252)), (180, 210, 240, 180)), "shield": ("Tarcza", "M300 48C370 96 450 112 528 112V290C528 420 420 510 300 556C180 510 72 420 72 290V112C150 112 230 96 300 48Z", (130, 170, 340, 230)),
+sheet("polaroid_note", "Zdjęcie natychmiastowe z miejscem na podpis", "frames", 470, 540, (28, 436, 414, 84), "Miejsce, rok", 54, ("Caveat", 600, "#2F3440", 1.2), polaroid, "polaroid zdjęcie ramka podpis wspomnienie", x=.26, tall=1.5, turn=-2, animation=POP)
+
+
+# MARK: Lines that are white on a dark film and dark on a bright one
+
+def readable(body, color):
+    """Lines keep a soft edge of the opposite tone, for the part of the film that is like them."""
+    return shade(shade(body, 0, 4, .4), 0, 12, .5) if color == WHITE else shade(shade(body, 0, 4, .7), 0, 12, .8).replace('flood-color="#000"', 'flood-color="#FFF"')
+
+
+# Falls like light, without an edge
+FALL = [(i / 12, round(math.exp(-4.5 * (i / 12) ** 2) * (1 - (i / 12) ** 4), 3)) for i in range(13)]
+
+
+def dusk(f, kind, color):
+    """The film gets darker where white words will stand, and brighter below dark ones, so gradually that nobody sees where it begins"""
+    tone, strength = ("#0B0D12", .5) if color == WHITE else ("#F3EEE4", .45)
+    stops = lambda values: "".join(f'<stop offset="{at:.3f}" stop-color="{tone}" stop-opacity="{s * strength:.3f}"/>' for at, s in values)
+    if kind == "corner":
+        reach = f.w * (1.1 if f.w <= f.h else .62)
+        return f'<radialGradient id="dusk">{stops(FALL)}</radialGradient>' + ellipse(0, f.low, reach, reach * .62, "url(#dusk)")
+    if kind == "side" and f.w > f.h: return f'<linearGradient id="dusk" x1="0" y1="0" x2="1" y2="0">{stops(FALL)}</linearGradient>' + rect(0, 0, f.w, f.h, 0, "url(#dusk)")
+    # Between two lines a face is right behind it: no wider than needed.
+    reach = 3.4 if kind == "strip" else 2
+    both = [(.5 - at / reach, s) for at, s in reversed(FALL)] + [(.5 + at / reach, s) for at, s in FALL[1:]]
+    return f'<linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1">{stops(both)}</linearGradient>' + rect(0, 0, f.w, f.h, 0, "url(#dusk)")
+
+
+def lined(key, name, place, w, h, body, wide, tall, tags, text=None, animation=DRAW, **more):
+    """A framed element of lines. body(color) → pieces; wide and tall = width in the film in pixels"""
+    def entry(color, grown=1.0): return {"text": text(color, grown)} if text else {}
+    def scale(width, W, H): return round(max(width / W, width * h / w / H), 4)
+    def draw(color): return svg(w, h, readable(body(color), color))
+    forms = [{"ratio": TALL, "scale": scale(tall, 1080, 1920), "x": 0.0, **entry(WHITE, tall / wide)}]
+    for ratio, size in ((16 / 9, scale(wide, 1920, 1080)), (TALL, scale(tall, 1080, 1920))):
+        forms.append({"ratio": ratio, "isDark": True, "scale": size, **({"x": 0.0} if ratio == TALL else {}), **entry(INK, 1 if ratio > 1 else tall / wide), "draw": lambda t: draw(INK), "suffix": "dark"})
+    graphic(key, name, place, animation=animation, isColorful=False, look="cienkie linie", tags=tags, scale=scale(wide, 1920, 1080), forms=forms, **entry(WHITE), **more)(lambda t: draw(WHITE))
+
+
+# MARK: Plain shapes in the quiet proportions of today
+
+SHAPES = {  # name, width, height, outline, room, width in the film
+    "circle": ("Koło", 600, 600, round_line(spread(box(40, 40, 520, 520, 260), 12)), (118, 170, 364, 260), 360), "square": ("Kwadrat", 600, 600, round_line(spread(box(40, 40, 520, 520, 36), 10)), (88, 88, 424, 424), 360),
+    "rectangle": ("Prostokąt", 900, 520, round_line(spread(box(40, 40, 820, 440, 36), 10)), (100, 90, 700, 340), 560), "oval": ("Owal", 900, 520, round_line([(450 + 410 * cos(2 * pi * i / 80), 260 + 220 * sin(2 * pi * i / 80)) for i in range(80)]), (190, 130, 520, 260), 560),
+    "arch": ("Łuk", 600, 760, "M40 720V300A260 260 0 0 1 560 300V720Z", (100, 220, 400, 420), 340), "ring": ("Pigułka", 900, 340, round_line(spread(box(40, 40, 820, 260, 130), 10)), (120, 80, 660, 180), 480),
 }
+for key, (name, w, h, d, room, wide) in SHAPES.items():
+    def filled(grown=1.0, w=w, h=h, room=room): return words(w, h, room, "Tekst", 64 * grown, ("Poppins Medium", 500, INK, 1))
+    size = lambda width, W, H, w=w, h=h: round(max(width / W, width * h / w / H), 4)
+    graphic(f"shape_{key}", name, "shapes", animation=POP, isColorful=False, tags="kształt figura prosty kolor tło pod tekst pełny", scale=size(wide, 1920, 1080), x=.24, text=filled(),
+            forms=[{"ratio": TALL, "scale": size(wide * 1.5, 1080, 1920), "x": 0.0, "text": filled(1.5)}])(lambda t, w=w, h=h, d=d: svg(w, h, path(d, CREAM)))
+    lined(f"outline_{key}", f"{name}: sam kontur", "shapes", w, h, lambda color, d=d, k=w / wide: path(d, None, color, 5 * k), wide, wide * 1.5, "kształt figura prosty kontur obrys linia", x=.24,
+          text=lambda color, grown, w=w, h=h, room=room: words(w, h, room, "Tekst", 64 * grown, ("Poppins Medium", 500, color, 1), {"backing": .6} if color == WHITE else None, followsTint=True))
 
 
-def shape(key, name, d, room, is_filled):
-    def draw(t):
-        body = path(d, "#4F7CFF") if is_filled else back_plate(path(d, None, WHITE, 14), 8, .3)
-        return svg(600, 600, body)
-    graphic(f"shape_{key}" if is_filled else f"outline_{key}", name if is_filled else f"{name}: sam kontur", "shapes", animation=POP if is_filled else DRAW, isColorful=False, tags="kształt figura prosty kolor tło pod tekst " + ("pełny" if is_filled else "kontur obrys linia"),
-            scale=.26, x=.26, y=-.05, text=words(600, 600, room, "Tekst", .1, ("League Spartan", 700, WHITE, 1), {}, **({} if is_filled else {"followsTint": True})))(draw)
-
-
-for key, (name, d, room) in SHAPES.items():
-    shape(key, name, d, room, True)
-    shape(key, name, d, room, False)
-
-
-@graphic("ribbon", "Wstęga na tytuł", "tags", animation=POP, isColorful=False, tags="wstęga szarfa baner tytuł kształt", scale=.5, y=-.2,
-         text=words(1000, 280, (190, 72, 620, 112), "Tytuł", .09, ("League Spartan", 700, WHITE, 1), {}))
-def ribbon(t):
-    tails = path("M40 104H220V244H40L84 174Z", "#3559C9") + path("M960 104H780V244H960L916 174Z", "#3559C9")
-    folds = path("M160 200H220V244Z", "#1F3787") + path("M840 200H780V244Z", "#1F3787")
-    return svg(1000, 280, shade(tails + folds + rect(160, 56, 680, 144, 4, "#4F7CFF"), 7, 7, .3))
-
-
-# MARK: Quiet elements of spoken essays: lines, panels and shades, drawn over the whole picture
+# MARK: Quiet elements of spoken essays: lines, panels and shades, drawn for every format of the film
 
 ESSAY = "esej kino spokojny minimalistyczny"
-SERIF, SANS = ("DM Serif Display", 500, WHITE, 1), ("Poppins SemiBold", 600, WHITE, .92)
-LEFT = {"side": "leading"}
+SERIF, SANS = ("DM Serif Display", 400), ("Poppins Medium", 500)
+FORMATS = {"wide": (1920, 1080), "tall": (1080, 1920), "square": (1080, 1080), "portrait": (1080, 1350), "classic": (1440, 1080), "cinema": (2520, 1080)}
 
 
-def whole(key, name, place, body, room, sample, size, letters, extra=None, tags="", animation=FADE, **more):
-    """An element with its place in the whole picture"""
-    graphic(key, name, place, animation=animation, isFullscreen=True, look="cienkie linie", tags=f"{ESSAY} {tags}", text=words(1600, 900, room, sample, size, letters, {"shadowOpacity": .3, **(extra or {})}, **more))(lambda t: svg(1600, 900, body))
+class Frame:
+    """A film format and the part in which words may stand: a phone covers the edges of an upright film."""
+    def __init__(self, key):
+        self.key, (self.w, self.h) = key, FORMATS[key]
+        self.is_tall = key == "tall"
+        self.left, self.right = (72, 150) if self.is_tall else (110, 110)
+        self.top, self.bottom = (270, 460) if self.is_tall else (100, 90)
+        self.width, self.low = self.w - self.left - self.right, self.h - self.bottom
+        self.middle = (self.left, self.w - self.left - self.right)
+
+
+def whole(key, name, place, body, sample, size, font, color=WHITE, extra=None, tags="", animation=FADE, second=None, small=None, adapts=False, ground=None, title=None, **more):
+    """body(frame, color) → pieces, room for the words, size factor"""
+    def text(frame, ink):
+        _, room, factor = body(frame, ink)
+        return words(frame.w, frame.h, room, sample, size * factor, (*font, ink if adapts else color, 1), extra, second, (*(small or font), (ink if adapts else title or color)) if second else None, **more)
+    def draw(frame, ink):
+        drawn = body(frame, ink)[0]
+        if not adapts: return svg(frame.w, frame.h, drawn)
+        return svg(frame.w, frame.h, (dusk(frame, ground, ink) if ground else "") + readable(drawn, ink))
+    frames = {key: Frame(key) for key in FORMATS}
+    forms = [{"ratio": f.w / f.h, "text": text(f, WHITE), "draw": lambda t, f=f: draw(f, WHITE), "suffix": k} for k, f in frames.items() if k != "wide"]
+    if adapts: forms += [{"ratio": f.w / f.h, "isDark": True, "text": text(f, INK), "draw": lambda t, f=f: draw(f, INK), "suffix": f"{k}_dark"} for k, f in frames.items()]
+    graphic(key, name, place, animation=animation, isFullscreen=True, look="cienkie linie", tags=f"{ESSAY} {tags}", text=text(frames["wide"], WHITE), forms=forms)(lambda t: draw(frames["wide"], WHITE))
 
 
 def ramp(key, stops, x1=0, y1=0, x2=0, y2=1):
-    return f'<linearGradient id="{key}" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}">' + "".join(f'<stop offset="{at}" stop-color="{color}" stop-opacity="{strength}"/>' for at, color, strength in stops) + "</linearGradient>"
+    return f'<linearGradient id="{key}" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}">' + "".join(f'<stop offset="{at}" stop-color="#000" stop-opacity="{strength}"/>' for at, strength in stops) + "</linearGradient>"
 
 
-def thin(*parts): return back_plate("".join(parts), 5, .28)
+# Eased, so that no edge of the shade is seen
+EASED = [(i / 10, round(.82 * (i / 10) ** 2 * (3 - 2 * i / 10), 3)) for i in range(11)]
 
 
-whole("shade_bottom", "Przyciemnienie od dołu", "cinema", ramp("sb", ((0, "#000", 0), (.5, "#000", .3), (1, "#000", .82))) + rect(0, 380, 1600, 520, 0, "url(#sb)"), (160, 640, 1280, 180), "Jedno spokojne zdanie", .07, SERIF, tags="cień gradient napis dół czytelny")
-whole("shade_left", "Przyciemnienie od lewej", "cinema", ramp("sl", ((0, "#000", .85), (.55, "#000", .5), (1, "#000", 0)), 0, 0, 1, 0) + rect(0, 0, 1000, 900, 0, "url(#sl)"), (110, 220, 620, 460), "Myśl obok\nrozmówcy", .1, SERIF, LEFT, tags="cień gradient bok tekst obok twarzy")
-whole("shade_right", "Przyciemnienie od prawej", "cinema", ramp("sr", ((0, "#000", 0), (.45, "#000", .5), (1, "#000", .85)), 0, 0, 1, 0) + rect(600, 0, 1000, 900, 0, "url(#sr)"), (880, 220, 620, 460), "Myśl obok\nrozmówcy", .1, SERIF, LEFT, tags="cień gradient bok tekst obok twarzy")
-whole("dim_all", "Ciemna zasłona na cały kadr", "cinema", rect(0, 0, 1600, 900, 0, "#0B0D12", fill_opacity=.68), (200, 270, 1200, 360), "Najważniejsze\npytanie", .15, SERIF, tags="zasłona przyciemnienie tytuł pytanie")
-whole("letterbox", "Kinowe pasy z napisem", "cinema", rect(0, 0, 1600, 112, 0, "#000") + rect(0, 788, 1600, 112, 0, "#000"), (200, 806, 1200, 76), "Krótki podpis sceny", .045, SERIF, tags="pasy kinowe format czarne panorama")
-whole("line_quote", "Cytat z pionową linią", "marks", thin(rect(190, 270, 8, 360, 4, WHITE)), (236, 270, 1120, 360), "Zdanie, przy którym\nwarto się zatrzymać", .1, SERIF, LEFT, "cytat linia pionowa", DRAW, followsTint=True)
-whole("line_chapter", "Rozdział z cienką linią", "marks", thin(rect(620, 560, 360, 4, 2, WHITE), circle(800, 562, 9, WHITE)), (240, 330, 1120, 190), "Rozdział pierwszy", .12, SERIF, None, "rozdział linia tytuł", FADE, followsTint=True)
-whole("line_lower", "Dolny podpis z linią", "marks", thin(rect(110, 690, 6, 104, 3, YELLOW)), (140, 690, 700, 104), "Imię i nazwisko", .055, SANS, LEFT, "podpis osoby dolny belka imię", SOFT)
-whole("line_two", "Tytuł między dwiema liniami", "marks", thin(rect(420, 300, 760, 3, 1, WHITE), rect(420, 597, 760, 3, 1, WHITE)), (300, 330, 1000, 240), "Pytanie dnia", .13, SERIF, None, "tytuł linie góra dół", DRAW, followsTint=True)
-whole("line_note", "Dopisek z linią do rogu", "marks", thin(path("M1010 330L1120 230H1490", None, WHITE, 4), circle(1010, 330, 11, WHITE)), (1130, 140, 360, 80), "Krótki dopisek", .045, SANS, None, "wskazanie linia opis punkt", DRAW, followsTint=True)
-for key, name, paint, edge, letters in (("white", "biały", "#FFFFFF", None, ("Poppins SemiBold", 600, INK, .92)), ("dark", "ciemny", "#14161C", None, SANS), ("paper", "kremowy", "#F6ECD6", "#DCCBA3", ("DM Serif Display", 500, "#3A2E22", 1))):
-    whole(f"panel_{key}", f"Panel z boku: {name}", "cards", rect(960, 0, 640, 900, 0, paint) + (rect(960, 0, 8, 900, 0, edge) if edge else rect(960, 0, 8, 900, 0, YELLOW)), (1040, 150, 490, 600), "Pierwszy krok\nDrugi krok\nTrzeci krok", .065, letters, {**LIST, "shadowOpacity": 0}, "panel bok pół ekranu lista notatki", SOFT)
-whole("frame_thin", "Cienka ramka na cały kadr", "frames", thin(rect(56, 56, 1488, 788, 0, None, WHITE, 4)), (240, 700, 1120, 90), "Miejsce i czas", .045, SERIF, None, "ramka cienka linia", FADE, followsTint=True)
-for key, name, paint, ink in (("white", "biała", "#FFFFFF", INK), ("cream", "kremowa", "#F3E8D2", "#3A2E22"), ("black", "czarna", "#0F1013", WHITE)):
-    d = "M0 0H1600V900H0Z" + round_line(spread(box(70, 60, 1460, 690, 34), 10)[::-1])
-    whole(f"frame_card_{key}", f"Film w ramce z podpisem: {name}", "frames", path(d, paint, fill_rule="evenodd"), (240, 772, 1120, 96), "Podpis pod filmem", .05, ("DM Serif Display", 500, ink, 1), {"shadowOpacity": 0}, "ramka zaokrąglona film w środku podpis passepartout")
+def shade_bottom(f, _):
+    start = f.h * (.42 if f.is_tall else .45)
+    part = (f.low - start) / (f.h - start) if f.is_tall else 1
+    return ramp("sb", [(at * part, s) for at, s in EASED]) + rect(0, start, f.w, f.h - start, 0, "url(#sb)"), (f.left, f.low - 220, f.width, 220), 1
 
 
-def marker(key, name, body, letters, tags):
-    graphic(key, name, "marks", animation=DRAW, isColorful=False, look="cienkie linie", tags=f"{ESSAY} {tags}", scale=.5, text=words(1000, 260, (90, 50, 820, 140), "ważne słowo", .1, letters, {}))(lambda t: svg(1000, 260, body))
+def shade_side(is_left):
+    def body(f, _):
+        if f.is_tall:  # beside a person there is no room in an upright film: above
+            if is_left: return ramp("st", [(1 - at, s) for at, s in reversed(EASED)]) + rect(0, 0, f.w, f.h * .7, 0, "url(#st)"), (f.left, f.top, f.width, 340), 1
+            return ramp("ss", [(at * .72, s) for at, s in EASED], 0, 0, 1, 0) + rect(0, 0, f.w, f.h, 0, "url(#ss)"), (f.w * .4, f.h * .34, f.w * .6 - f.right, 420), .85
+        reach, room = f.w * .74, f.w * .4 - f.left * .3
+        stops = [(1 - at, s) for at, s in reversed(EASED)] if is_left else EASED
+        return ramp("ss", stops, 0, 0, 1, 0) + rect(0 if is_left else f.w - reach, 0, reach, f.h, 0, "url(#ss)"), (f.left if is_left else f.w - f.left - room, f.h * .28, room, f.h * .44), 1
+    return body
 
 
-marker("word_marker", "Słowo w zakreślaczu", path("M52 62C300 44 700 52 952 46L958 128C955 160 960 182 948 200C700 206 320 198 60 212C46 170 58 110 52 62Z", YELLOW, fill_opacity=.92), ("DM Serif Display", 500, INK, 1), "zakreślacz słowo kluczowe marker wyróżnienie")
-marker("word_underline", "Słowo z podkreśleniem", thin(path("M92 214C320 190 640 192 908 204C700 206 480 212 330 228", None, YELLOW, 11)), ("DM Serif Display", 500, WHITE, 1), "podkreślenie słowo kluczowe linia")
-marker("word_box", "Słowo w ramce", thin(rect(40, 36, 920, 172, 0, None, WHITE, 6)), ("Poppins SemiBold", 600, WHITE, .92), "ramka słowo pojęcie prostokąt")
+def dim_all(f, _): return rect(0, 0, f.w, f.h, 0, "#0B0D12", fill_opacity=.68), (f.left, f.h * .32, f.width, f.h * .34), 1
+
+
+def letterbox(f, _):
+    high = {"tall": 420, "cinema": 80}.get(f.key, f.h * .125)
+    # A phone covers the lower bar, so the words go to the upper one.
+    if f.is_tall: return rect(0, 0, f.w, high, 0, "#000") + rect(0, f.h - high, f.w, high, 0, "#000"), (72, high - 128, f.w - 144, 80), 1.1
+    return rect(0, 0, f.w, high, 0, "#000") + rect(0, f.h - high, f.w, high, 0, "#000"), (f.left, f.h - high + high * .22, f.width, high * .56), 1
+
+
+def line_quote(f, color):
+    high, width = 300, min(f.width - 40, 1180)
+    top = (f.h - high) / 2
+    return rect(f.left, top - 14, 4, high + 28, 0, color), (f.left + 40, top, width, high), 1
+
+
+def line_chapter(f, color):
+    y = f.h * .5
+    return rect(f.left, y + 104, 120, 4, 0, color), (f.left, y - 130, min(f.width, 1000), 200), 1
+
+
+def line_lower(f, color): return rect(f.left, f.low - 116, 4, 116, 0, color), (f.left + 30, f.low - 112, min(760, f.width - 30), 108), 1
+
+
+def line_two(f, color):
+    width = min(f.width, 1000)
+    x, y = f.left + (f.width - width) / 2, f.h * .5
+    return rect(x, y - 140, width, 3, 0, color) + rect(x, y + 137, width, 3, 0, color), (x, y - 108, width, 216), 1
+
+
+def line_note(f, color):
+    width = min(480, f.width * .62)
+    right, y = f.w - f.right, f.h * (.3 if f.is_tall else .26)
+    x = right - width
+    return path(f"M{x - 130} {y + 120}L{x - 10} {y}H{right}", None, color, 3.5) + circle(x - 130, y + 120, 11, color), (x + 4, y - 74, width - 8, 62), 1
+
+
+def frame_thin(f, color):
+    m = 44
+    return rect(m, m, f.w - 2 * m, f.h - 2 * m, 0, None, color, 3), (f.left + (38 if f.is_tall else 0), f.low - 90, 460, 70), 1
+
+
+def panel(paint, material=False):
+    def body(f, _):
+        if f.w / f.h <= 1:  # a narrow film keeps its upper part
+            top = f.h * (.55 if f.is_tall else .56)
+            ground, room = rect(0, top, f.w, f.h - top, 0, paint), (f.left, top + 60, f.width, (f.low if f.is_tall else f.h - 60) - top - 80)
+        else:
+            width = max(f.w * .36, 560)
+            ground, room = rect(f.w - width, 0, width, f.h, 0, paint), (f.w - width + 84, f.h * .22, width - 84 - 72, f.h * .56)
+        return (grain(ground, .035, .8, .008) if material else ground), room, 1.05 if f.is_tall else 1
+    return body
+
+
+def frame_card(paint):
+    def body(f, _):
+        side = 40 if f.is_tall else 60
+        top, low = (100, f.low - 130) if f.is_tall else (54, f.h - 150)
+        d = f"M0 0H{f.w}V{f.h}H0Z" + round_line(spread(box(side, top, f.w - 2 * side, low - top, 28), 8)[::-1])
+        return path(d, paint, fill_rule="evenodd"), (side + 4, low + (36 if f.is_tall else 32), f.w - 2 * side - (f.right if f.is_tall else 8), 72), 1.05 if f.is_tall else 1
+    return body
+
+
+def chapter(paint, material=False):
+    def body(f, _):
+        ground = rect(0, 0, f.w, f.h, 0, paint)
+        return (grain(ground, .035, .8, .008) if material else ground), (f.left, f.h * .5 - 150, min(f.width, 1300), 340), 1
+    return body
+
+
+whole("line_lower", "Podpis osoby z cienką linią", "tags", line_lower, "Imię i nazwisko\nrola albo miejsce", 52, SANS, extra=LEFT, tags="podpis osoby dolny belka imię rola", animation=SOFT, second=.72, ground="corner", adapts=True, followsTint=True)
+whole("line_quote", "Cytat z pionową linią", "marks", line_quote, "Zdanie, przy którym warto się zatrzymać\nautor, tytuł", 92, SERIF, extra=LEFT, tags="cytat linia pionowa", animation=DRAW, ground="side", second=.42, small=SANS, adapts=True, followsTint=True)
+whole("line_chapter", "Rozdział z krótką linią", "marks", line_chapter, "Tytuł rozdziału", 128, SERIF, extra=LEFT, tags="rozdział linia tytuł", ground="side", adapts=True, followsTint=True)
+whole("line_two", "Tytuł między dwiema liniami", "marks", line_two, "Pytanie dnia", 124, SERIF, tags="tytuł linie góra dół", ground="strip", animation=DRAW, adapts=True, followsTint=True)
+whole("line_note", "Dopisek z linią do punktu", "marks", line_note, "Krótki dopisek", 46, SANS, extra=LEFT, tags="wskazanie linia opis punkt", animation=DRAW, adapts=True, followsTint=True)
+whole("chapter_cream", "Plansza rozdziału: krem", "cards", chapter("#F3EEE3", True), "01\nTytuł rozdziału", 76, SERIF, "#98763C", LEFT, "rozdział plansza tytuł numer papier", second=1.8, title="#2A2620")
+whole("chapter_dark", "Plansza rozdziału: grafit", "cards", chapter("#101216"), "01\nTytuł rozdziału", 76, SERIF, ACCENT, LEFT, "rozdział plansza tytuł numer ciemna", second=1.8, title="#F4F1EA")
+whole("shade_bottom", "Przyciemnienie od dołu", "cinema", shade_bottom, "Jedno spokojne zdanie", 78, SERIF, tags="cień gradient napis dół czytelny")
+whole("shade_left", "Przyciemnienie od lewej", "cinema", shade_side(True), "Myśl obok rozmówcy", 104, SERIF, extra=LEFT, tags="cień gradient bok tekst obok twarzy")
+whole("shade_right", "Przyciemnienie od prawej", "cinema", shade_side(False), "Myśl obok rozmówcy", 104, SERIF, extra=LEFT, tags="cień gradient bok tekst obok twarzy")
+whole("dim_all", "Ciemna zasłona na cały kadr", "cinema", dim_all, "Najważniejsze pytanie", 150, SERIF, tags="zasłona przyciemnienie tytuł pytanie")
+whole("letterbox", "Kinowe pasy z napisem", "cinema", letterbox, "Krótki podpis sceny", 46, SERIF, tags="pasy kinowe format czarne panorama")
+for key, name, paint, letters, ink, material in (("white", "biel", "#FFFFFF", SANS, INK, False), ("dark", "grafit", "#14161C", SANS, WHITE, False), ("paper", "krem", "#F3EEE3", SERIF, "#33281B", True)):
+    whole(f"panel_{key}", f"Panel z listą: {name}", "cards", panel(paint, material), "Pierwszy krok\nDrugi krok\nTrzeci krok", 62, letters, ink, {**LIST, "lineSpacing": 1.25}, "panel bok pół ekranu lista notatki", SOFT)
+whole("frame_thin", "Cienka ramka na cały kadr", "frames", frame_thin, "Miejsce i czas", 48, SERIF, extra=LEFT, tags="ramka cienka linia", adapts=True, followsTint=True)
+for key, name, paint, ink in (("white", "biel", "#FFFFFF", INK), ("cream", "krem", "#F3EEE3", "#33281B"), ("black", "grafit", "#0F1013", WHITE)):
+    whole(f"frame_card_{key}", f"Film w ramce z podpisem: {name}", "frames", frame_card(paint), "Podpis pod filmem", 46, SERIF, ink, LEFT, "ramka zaokrąglona film w środku podpis passepartout")
+
+
+# MARK: One word that matters. The letters grow until they fill the mark.
+
+def marked(font, room): return lambda color, grown: words(760, 200, room, "ważne słowo", 128 * grown, (*font, color, 1), followsTint=True)
+
+
+HIGHLIGHT = "M44 38C240 32 540 35 712 30L721 66 713 102 724 165C500 171 240 166 40 173L34 132 42 96Z"
+graphic("word_marker", "Słowo w zakreślaczu", "marks", animation=DRAW, isColorful=False, look="cienkie linie", tags=f"{ESSAY} zakreślacz słowo kluczowe marker wyróżnienie", scale=.33, text=words(760, 200, (52, 24, 656, 150), "ważne słowo", 128, (*SERIF, INK, 1)),
+        forms=[{"ratio": TALL, "scale": .8, "text": words(760, 200, (52, 24, 656, 150), "ważne słowo", 170, (*SERIF, INK, 1))}])(lambda t: svg(760, 200, path(HIGHLIGHT, "#F2D15C", fill_opacity=.9)))
+lined("word_underline", "Słowo z podkreśleniem", "marks", 760, 200, lambda color: path("M70 170C240 160 500 160 690 166", None, color, 7), 630, 860, f"{ESSAY} podkreślenie słowo kluczowe linia", text=marked(SERIF, (52, 16, 656, 136)))
+lined("word_box", "Słowo w ramce", "marks", 760, 200, lambda color: rect(24, 24, 712, 152, 0, None, color, 5), 630, 860, f"{ESSAY} ramka słowo pojęcie prostokąt", text=marked(SANS, (66, 44, 628, 112)))
 
 
 # MARK: Arrows without a style of their own
 
-def arrow(key, name, line_, head, size=(700, 400), width=13):
-    graphic(key, name, "arrows", animation=DRAW, isColorful=False, look="cienkie linie", tags="strzałka wskazanie prosta czysta kierunek", scale=.26, x=.1, y=-.05)(lambda t: svg(*size, thin(path(line_, None, WHITE, width), path(head, None, WHITE, width))))
+def arrow(key, name, line_, head, size=(700, 400)):
+    wide = 330 * size[0] / 700
+    lined(key, name, "arrows", *size, lambda color: path(line_, None, color, 13) + path(head, None, color, 13), wide, wide * 1.35, "strzałka wskazanie prosta czysta kierunek", x=.1, y=-.05)
 
 
-arrow("arrow_clean", "Czysta strzałka", "M60 100H630", "M560 36L632 100 560 164", (700, 200))
-arrow("arrow_curve", "Strzałka łukiem", "M60 330C120 130 360 60 610 150", "M526 68L616 152 500 196")
-arrow("arrow_down", "Strzałka w dół", "M150 50V530", "M70 450L150 532 230 450", (300, 600))
-arrow("arrow_turn", "Strzałka z zakrętem", "M60 70H470Q540 70 540 140V320", "M462 250L540 330 618 250")
-arrow("arrow_back", "Strzałka powrotu", "M620 320V170Q620 100 550 100H90", "M160 34L86 100 160 166")
-arrow("arrow_both", "Strzałka w obie strony", "M66 100H634", "M136 36L64 100 136 164M564 36L636 100 564 164", (700, 200))
-arrow("arrow_loop", "Strzałka z pętlą", "M50 270C180 330 340 300 360 180C374 90 260 80 262 170C266 300 480 300 630 170", "M530 160L634 166 606 266")
+arrow("arrow_clean", "Czysta strzałka", "M60 100H630", "M578 48L632 100 578 152", (700, 200))
+arrow("arrow_curve", "Strzałka łukiem", "M60 330C120 130 360 60 610 150", "M540 82L616 152 522 190")
+arrow("arrow_down", "Strzałka w dół", "M150 50V530", "M90 470L150 532 210 470", (300, 600))
+arrow("arrow_turn", "Strzałka z zakrętem", "M60 70H470Q540 70 540 140V320", "M480 268L540 330 600 268")
+arrow("arrow_back", "Strzałka powrotu", "M620 320V170Q620 100 550 100H90", "M142 48L88 100 142 152")
+arrow("arrow_both", "Strzałka w obie strony", "M66 100H634", "M118 48L64 100 118 152M582 48L636 100 582 152", (700, 200))

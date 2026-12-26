@@ -494,7 +494,8 @@ extension AssetPack.Graphic {
         clip.animation = animation ?? ElementAnimation()
         clip.object = object
         clip.isGraphic = true
-        (clip.transform.base.x, clip.transform.base.y) = (x ?? 0, y ?? 0)
+        clip.isFrosted = isFrosted
+        (clip.transform.base.x, clip.transform.base.y, clip.transform.base.rotation) = (x ?? 0, y ?? 0, turn ?? 0)
         return clip
     }
 }

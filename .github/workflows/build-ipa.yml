@@ -15,10 +15,6 @@ on:
         type: choice
         options: [macos-26, macos-15, macos-26-intel, macos-15-intel]
         default: macos-26
-      regenerate_audio:
-        description: Generate the starter sounds again
-        type: boolean
-        default: false
       images_in_log:
         description: Also print the screenshots as base64 in the log
         type: boolean
@@ -51,13 +47,6 @@ jobs:
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
-
-      - name: Starter audio (optional)
-        if: inputs.regenerate_audio
-        run: |
-          python3 -m venv .venv
-          .venv/bin/pip install --quiet numpy scipy
-          .venv/bin/python scripts/generate_starter_audio.py --force
 
       - name: Tools
         run: |

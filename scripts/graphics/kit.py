@@ -155,9 +155,24 @@ class Drawing:
         category = next((place for place, ids in PLACES.items() if self.id in ids), self.category)
         assert category != "labels", self.id
         entry = {"id": self.id, "name": self.name, "file": f"graphics/{self.id}.png", "category": category, "tags": self.tags, "isColorful": True, "animation": {"entrance": "pop", "loop": "none", "exit": "fade", "length": 0.4, "strength": 1}, **self.more}
+        if "forms" in self.more:
+            entry["forms"] = [{**{k: v for k, v in form.items() if k not in ("draw", "suffix")}, "ratio": round(form["ratio"], 4), **({"file": f"graphics/{self.id}.{form['suffix']}.png"} if "draw" in form else {})} for form in self.more["forms"]]
         if self.play:
             entry["object"] = {"count": self.count, "rate": RATE[self.play], "play": self.play, "rest": round(self.rest, 3), **({"ways": list(self.ways)} if self.ways else {})}
         return entry
+
+
+def with_forms(drawings: list[Drawing]) -> list[Drawing]:
+    """The drawings and, as files of their own, their forms for other formats of the film"""
+    result = []
+    for drawing in drawings:
+        result.append(drawing)
+        seen = set()
+        for form in drawing.more.get("forms", []):
+            if "draw" not in form or form["suffix"] in seen: continue
+            seen.add(form["suffix"])
+            result.append(Drawing(f"{drawing.id}.{form['suffix']}", drawing.name, drawing.category, form["draw"]))
+    return result
 
 
 def catalogue():

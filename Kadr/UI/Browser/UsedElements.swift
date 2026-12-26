@@ -145,7 +145,7 @@ struct ElementPicture: View {
 
     private var picture: some View {
         DrawingPicture(url: AppFolders.media.appendingPathComponent(item.fileName), motion: clip.object?.isOn == false ? nil : clip.object, maximumSize: maximumSize, repeats: repeats,
-                       tint: clip.tint, colors: clip.colors, crop: clip.crop, videoTime: item.kind == .video ? clip.sourceStart + 0.3 : nil, corners: clip.isInsert ? clip.frame.cornerRadius : 0, hasBorder: clip.isInsert && clip.frame.hasBorder, words: words)
+                       tint: clip.tint, colors: clip.colors, crop: clip.crop, videoTime: item.kind == .video ? clip.sourceStart + 0.3 : nil, corners: clip.isInsert ? clip.frame.cornerRadius : 0, hasBorder: clip.isInsert && clip.frame.hasBorder, words: CardWords(words, clip))
             .rotation3DEffect(.degrees(clip.isMirrored == true ? 180 : 0), axis: (x: 0, y: 1, z: 0))
     }
 

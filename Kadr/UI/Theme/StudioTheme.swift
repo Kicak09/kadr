@@ -39,6 +39,7 @@ enum StudioTheme {
         switch lane {
         case .titles: (Color(hex: 0x66558A), Color(hex: 0xCBBDEB))
         case .captions: (Color(hex: 0x5E5029), Color(hex: 0xE6D49C))
+        case .effects: (Color(hex: 0x3F6266), Color(hex: 0xB5DADD))
         case .overlays, .video: (Color(hex: 0x3B3B3B), Color(hex: 0xD0D0D0))
         case .voice: (Color(hex: 0x2B4A39), Color(hex: 0x8FD0A6))
         case .music: (Color(hex: 0x3E3B57), Color(hex: 0xA9A2DA))

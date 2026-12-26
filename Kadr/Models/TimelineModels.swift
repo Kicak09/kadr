@@ -212,7 +212,7 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
 }
 
 enum TransitionKind: String, Codable, CaseIterable, Sendable, Identifiable {
-    case cut, filmDissolve, lumaFade, softFilmFlash, gentleZoom, whipPan
+    case cut, filmDissolve, lumaFade, softFilmFlash, gentleZoom, whipPan, throughBlack, throughBlur
     var id: String { rawValue }
     var shaderIndex: UInt32 { UInt32(Self.allCases.firstIndex(of: self) ?? 0) }
 }
@@ -303,6 +303,8 @@ struct OverlayFrameStyle: Codable, Sendable, Equatable {
 enum OverlayBlend: String, Codable, Sendable {
     /// Black disappears, light is added: light leaks, dust, sparks
     case screen
+    /// White disappears, dark lines stay: marks on paper, scanned drawings
+    case multiply
 }
 
 struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
@@ -328,6 +330,14 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var tint: RGBAColor?
     /// Every colour of the drawing by itself; `nil` = as drawn. `tint` goes before.
     var colors: ElementColors?
+    /// Frosted glass: the film behind it is blurred.
+    var isFrosted: Bool?
+    /// Not a picture but a change of the film below
+    var effect: FilmEffect?
+    /// Higher ones cover lower ones; the later start counts among equals.
+    var level: Int?
+    /// The form with dark lines, for a bright film
+    var isInk: Bool?
     /// A drawing from a pack, not a photo or film of the user
     var isGraphic: Bool? = false
     /// Placed by a film template; the next one replaces it.

@@ -58,12 +58,15 @@ final class PackTests: XCTestCase {
         let folder = FileManager.default.fileExists(atPath: root.path) ? root : URL(fileURLWithPath: "/home/user/kadr/Packs")
         let archive = try ZipArchive(Data(contentsOf: folder.appendingPathComponent("notatki.kadrpack")))
         let pack = try AssetPack.decode(XCTUnwrap(archive.contents(of: "pack.json")))
-        let fonts = Set(pack.fonts.map(\.name))
+        let fonts = Set(pack.fonts.map(\.name)).union(["Caveat", "Playfair Display"])
         XCTAssertGreaterThanOrEqual(pack.graphics.count, 160)
         XCTAssertGreaterThanOrEqual(Dictionary(grouping: pack.graphics.filter { $0.text != nil }, by: \.look).filter { $0.value.count >= 10 }.count, 10)
         for graphic in pack.graphics {
             XCTAssertEqual(graphic.category.flatMap(GraphicCategory.init)?.isPicture, false, graphic.id)
-            XCTAssertNotNil(try archive.contents(of: graphic.file), graphic.id)
+            for file in graphic.files { XCTAssertNotNil(try archive.contents(of: file), file) }
+            for text in (graphic.forms ?? []).compactMap(\.text) { XCTAssertTrue(fonts.contains(text.style.fontID), graphic.id) }
+            // What covers the picture is drawn for a phone and for a square as well.
+            if graphic.isFullscreen == true, graphic.forms != nil { XCTAssertGreaterThanOrEqual(graphic.forms?.count ?? 0, 5, graphic.id) }
             guard let text = graphic.text else { continue }
             XCTAssertTrue(fonts.contains(text.style.fontID), graphic.id)
             XCTAssertLessThanOrEqual(text.area.x + text.area.width, 1, graphic.id)
@@ -73,7 +76,30 @@ final class PackTests: XCTestCase {
         let everyday = GraphicItem.all(in: [pack], shelf: .everyday)
         XCTAssertEqual(everyday.count, pack.graphics.count)
         XCTAssertTrue(GraphicItem.all(in: [pack], shelf: .pictures).isEmpty)
-        XCTAssertEqual(GraphicItem.all(in: [pack], shelf: .everyday, look: "szkło").count, 10)
+        XCTAssertEqual(GraphicItem.all(in: [pack], shelf: .everyday, look: "matowe szkło").count, 13)
+        XCTAssertTrue(pack.graphics.contains { $0.isFrosted == true && $0.look == "matowe szkło" })
+    }
+
+    func testAGraphicTakesTheFormOfTheFilm() {
+        var graphic = AssetPack.Graphic(id: "line", name: "line", file: "line.png", scale: 0.4)
+        graphic.forms = [.init(ratio: 9.0 / 16, file: "line.tall.png", scale: 0.9), .init(ratio: 16.0 / 9, isDark: true, file: "line.dark.png"),
+                         .init(ratio: 9.0 / 16, isDark: true, file: "line.tall.dark.png", scale: 0.9)]
+        XCTAssertEqual(graphic.fitted(to: 16.0 / 9).file, "line.png")
+        XCTAssertEqual(graphic.fitted(to: 9.0 / 16).file, "line.tall.png")
+        XCTAssertEqual(graphic.fitted(to: 9.0 / 16).scale, 0.9)
+        XCTAssertEqual(graphic.fitted(to: 4.0 / 5).file, "line.tall.png")
+        XCTAssertEqual(graphic.fitted(to: 16.0 / 9, isDark: true).file, "line.dark.png")
+        XCTAssertEqual(graphic.fitted(to: 16.0 / 9, isDark: true).scale, 0.4)
+        XCTAssertEqual(graphic.fitted(to: 9.0 / 16, isDark: true).file, "line.tall.dark.png")
+        XCTAssertEqual(graphic.files.count, 4)
+    }
+
+    func testAmbientMusicIsNotASoundOfAPlace() {
+        XCTAssertEqual(SoundShelf(lane: .music, category: "Ambient"), .ambient)
+        XCTAssertEqual(SoundShelf(lane: .music, category: "Lo-fi"), .music)
+        XCTAssertEqual(SoundShelf(lane: .ambient, category: "Morze"), .places)
+        XCTAssertEqual(SoundShelf.ambient.lane, .music)
+        XCTAssertEqual(SoundShelf.places.lane, .ambient)
     }
 
     func testThemedPacksAreComplete() throws {

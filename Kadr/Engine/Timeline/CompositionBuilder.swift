@@ -1,4 +1,5 @@
 import AVFoundation
+import ImageIO
 
 /// Loaded properties of a media file. Loading is asynchronous and slow, so results are kept.
 actor MediaAssetCache {
@@ -82,7 +83,8 @@ enum FilmSampler {
     static func generator(_ document: ProjectDocument, lut: CubeLUT?) async throws -> Unchecked<AVAssetImageGenerator> {
         var bare = document
         (bare.titles, bare.captionsVisible, bare.audioClips) = ([], false, [])
-        bare.overlays.removeAll { $0.isGraphic == true || $0.needsFilm == true }
+        bare.overlays.removeAll { $0.isGraphic == true && $0.effect == nil || $0.needsFilm == true }
+        bare.ends = nil
         for id in Array(bare.media.keys) {
             bare.media[id]?.hasAudio = false
             bare.media[id]?.externalAudio = nil
@@ -98,6 +100,37 @@ enum FilmSampler {
 
     static func picture(_ generator: Unchecked<AVAssetImageGenerator>, at time: Double) async throws -> Unchecked<CGImage> {
         Unchecked(try await generator.value.image(at: CMTime(seconds: time, preferredTimescale: 600)).image)
+    }
+}
+
+extension FilmSampler {
+    /// One picture of the film in its full size.
+    /// - Parameters:
+    ///   - withWords: with everything that is drawn and written on it
+    ///   - withEffects: also what changes the film for a while; a frozen picture gets that from the film above it
+    static func still(_ document: ProjectDocument, lut: CubeLUT?, at time: Double, withWords: Bool, withEffects: Bool = true) async throws -> Unchecked<CGImage> {
+        var film = document
+        film.audioClips = []
+        // A cover is not taken from the black.
+        film.ends = nil
+        if !withWords {
+            (film.titles, film.captionsVisible) = ([], false)
+            film.overlays.removeAll { $0.isGraphic == true && $0.effect == nil }
+        }
+        if !withEffects { film.overlays.removeAll { $0.effect != nil } }
+        let build = try await CompositionBuilder.build(film, requiresMastering: false)
+        let snapshot = CompositionBuilder.snapshot(film, build: build, lut: lut, options: RenderOptions(isFinal: true))
+        let generator = AVAssetImageGenerator(asset: build.composition)
+        generator.videoComposition = CompositionBuilder.videoComposition(build: build, snapshot: snapshot, frameRate: film.frameRate, scale: 1)
+        (generator.requestedTimeToleranceBefore, generator.requestedTimeToleranceAfter) = (.zero, .zero)
+        let last = max(0, build.duration - 1 / Double(max(1, film.frameRate)))
+        return try await picture(Unchecked(generator), at: min(max(0, time), last))
+    }
+
+    static func write(_ picture: CGImage, to url: URL) throws {
+        guard let target = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { throw KadrError.cannotReadFrames }
+        CGImageDestinationAddImage(target, picture, nil)
+        guard CGImageDestinationFinalize(target) else { throw KadrError.cannotReadFrames }
     }
 }
 
@@ -140,7 +173,7 @@ enum CompositionBuilder {
         if missing > 0, missing == segments.count { throw KadrError.missingFile(document.missingMedia.first?.title ?? "") }
 
         // Voice
-        let mixer = AudioMixerAndDucking(composition: composition)
+        let mixer = AudioMixerAndDucking(composition: composition, ends: document.ends?.gain(of: edl.duration))
         let voiceSpans = edl.voiceSpans()
         // An insert that is heard goes through the same mix as a shot.
         let insertSpans = document.overlays.filter { $0.volume > 0 && $0.start < edl.duration && document.media[$0.mediaID]?.kind == .video }.map { clip in
@@ -188,7 +221,11 @@ enum CompositionBuilder {
 
         // Inserts
         var overlays: [TimelineBuild.Overlay] = []
-        for clip in document.overlays.sorted(by: { $0.start < $1.start }) where clip.start < edl.duration && clip.needsFilm != true {
+        for clip in document.overlaysInOrder where clip.start < edl.duration && clip.needsFilm != true {
+            if clip.effect != nil {
+                overlays.append(.init(clip: clip, trackID: nil, imageURL: nil, geometry: SourceGeometry(naturalWidth: 1, naturalHeight: 1)))
+                continue
+            }
             guard let item = document.media[clip.mediaID], !item.isMissing else { continue }
             let url = AppFolders.media.appendingPathComponent(item.fileName)
             if item.kind == .image {
@@ -333,6 +370,7 @@ enum CompositionBuilder {
                 clip.cutout = live.cutout
                 clip.crop = live.crop
                 clip.color = live.color
+                clip.effect = live.effect
                 geometry.crop = live.crop
                 geometry.isMirrored = live.isMirrored == true
             }
@@ -351,6 +389,7 @@ enum CompositionBuilder {
         snapshot.showsOriginal = options.showsOriginal
         snapshot.compareSplit = options.compareSplit
         snapshot.isFinal = options.isFinal
+        (snapshot.ends, snapshot.duration) = (document.ends ?? FilmEnds(), build.duration)
         return snapshot
     }
 

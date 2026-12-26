@@ -77,6 +77,8 @@ struct RenderSnapshot: Sendable {
     var compareSplit: Double?
     /// Finer person masks, too slow for playback
     var isFinal = false
+    var ends = FilmEnds()
+    var duration = 0.0
 
     func activeSegments(at time: Double) -> [Segment] {
         guard !segments.isEmpty else { return [] }

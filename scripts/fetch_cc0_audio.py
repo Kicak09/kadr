@@ -7,14 +7,16 @@ terminal. Never write the key to a file in this repository:
        PowerShell:   $env:FREESOUND_API_KEY = "your key"
        python scripts/fetch_cc0_audio.py
 
+Only what is new on the list, or cut in another way, is fetched and built; "--all" builds everything.
 Every sound must still be licensed "Creative Commons 0" at the moment of the download, or it is
 skipped. For each one the script takes the steadiest part, evens out the loudness and writes an AAC
 file, its catalog.json entry and a line in AUDIO_SOURCES.md. The sources are Freesound's high quality
-previews (the originals need an OAuth login). A recording replaces a synthesised sound with the same id.
+previews (the originals need an OAuth login).
 """
 from __future__ import annotations
 
 import concurrent.futures
+import dataclasses
 import json
 import os
 import subprocess
@@ -31,71 +33,79 @@ OUT = ROOT / "Kadr" / "Resources" / "AudioLibrary"
 RATE = 48000
 CACHE = Path(tempfile.gettempdir()) / "kadr-freesound"
 MAX_GAIN_DB = 24.0  # quieter recordings would mostly be amplified hiss
+# Films remember the path of a sound, so one that changed its shelf keeps its folder.
+FOLDER_OF = {"room_drone": "Ambient", "airy_pad": "Ambient", "soft_pad": "Ambient", "dark_drone": "Ambient"}
 FOLDERS = {"ambient": "Ambient", "sfx": "SFX", "music": "Music"}
 # Loudness target in LUFS and the longest part to keep, in seconds.
 TARGETS = {"ambient": (-22.0, 75.0), "music": (-18.0, 130.0), "sfx": (None, 6.0)}
 SFX_PEAK_DB = -5.0  # short sounds have no meaningful integrated loudness
-# Sounds that recipes play automatically under speech must stay short.
-SHORT = {"keyboard": 1.6, "paper_rustle": 1.0, "pencil": 0.9}
 
 # Left out on purpose, although marked CC0: covers, mashups, audible voices, and music whose authors also sell
 # licences for it (risk of Content ID claims).
-# kind | mood | category in the app | id in the app | Freesound id | title in the app
+# kind | mood | category in the app | id in the app | Freesound id | title in the app | start | seconds | "hp" = without the rumble below 70 Hz.
+# The last three may be left out: then the script finds the best part by itself.
 SELECTION = """
-ambient|Spokój|Natura|forest_summer|523372|Las latem
-ambient|Spokój|Natura|blackbirds|341675|Kosy o świcie
-ambient|Spokój|Natura|meadow|164656|Łąka w słońcu
+ambient|Skupienie|Dom i wnętrza|room_tone|503255|Cichy pokój|86.5|75
+ambient|Skupienie|Dom i wnętrza|study_night|635732|Mieszkanie nocą|38.5|60
+ambient|Skupienie|Dom i wnętrza|fridge|338115|Kuchnia nocą, lodówka
+ambient|Ciepło i nostalgia|Dom i wnętrza|clock|380782|Zegar w pokoju
+ambient|Skupienie|Dom i wnętrza|library|620683|Czytelnia|112|75
+ambient|Skupienie|Dom i wnętrza|restaurant|398229|Księgarnia|72|75
+ambient|Przytulnie|Dom i wnętrza|kitchen|398843|Kuchnia nocą i zegar|32.5|75
+ambient|Skupienie|Dom i wnętrza|open_window|412012|Biurko przy otwartym oknie|17|55
+ambient|Przytulnie|Dom i wnętrza|cabin_wind|837996|Chata, wiatr za oknem|202.5|75
+ambient|Przytulnie|Dom i wnętrza|fireplace|484338|Kominek
+ambient|Przytulnie|Dom i wnętrza|cafe|403064|Spokojna kawiarnia|3|75
+ambient|Skupienie|Dom i wnętrza|workshop|636866|Pracownia|2|40
+ambient|Melancholia|Natura|snow_steps|670307|Zimowy las|252.5|75
 ambient|Spokój|Natura|warm_wind|335889|Wiatr w drzewach
-ambient|Spokój|Natura|stream|197023|Leśny strumień
-ambient|Spokój|Natura|brook|819768|Potok wśród kamieni
-ambient|Spokój|Natura|lake|614299|Fale na jeziorze
-ambient|Spokój|Natura|sea_waves|578524|Spokojne morze
-ambient|Spokój|Natura|sea_dawn|518637|Morze i mewy
-ambient|Spokój|Miasto|city_park|563547|Park o poranku
-ambient|Spokój|Drony i pady|room_drone|854842|Ciepły dron
-ambient|Spokój|Drony i pady|airy_pad|808032|Eteryczny chór
-ambient|Spokój|Drony i pady|soft_pad|254856|Miękki pad
-ambient|Przytulnie|Deszcz i burza|soft_rain|669484|Lekki deszcz na dachu
+ambient|Ciepło i nostalgia|Natura|wind_wheat|240914|Wiatr w zbożu
+ambient|Spokój|Natura|meadow|164656|Łąka w słońcu
+ambient|Pogodnie|Natura|spring_garden|561305|Wiosenny ogród|46|75
+ambient|Spokój|Natura|forest_summer|523372|Las latem
+ambient|Spokój|Natura|blackbirds|690166|Ptaki o świcie|38|75
+ambient|Pogodnie|Natura|forest|463903|Wiosenne ptaki
+ambient|Ciepło i nostalgia|Natura|night_crickets|750836|Świerszcze nocą|38.5|75
+ambient|Przytulnie|Natura|bonfire|563012|Ognisko
+ambient|Spokój|Woda|lake|614299|Fale na jeziorze
+ambient|Spokój|Woda|sea_waves|482291|Spokojne morze|48.5|75
+ambient|Spokój|Woda|small_beach|872565|Mała plaża|23.5|70
+ambient|Spokój|Woda|harbour|561815|Przystań|102.5|75
+ambient|Spokój|Woda|stream|197023|Leśny strumień
+ambient|Spokój|Woda|sea_dawn|518637|Morze i mewy
 ambient|Przytulnie|Deszcz i burza|rain_window|648529|Deszcz na szybie
 ambient|Przytulnie|Deszcz i burza|rain_indoors|832060|Pokój, deszcz za oknem
-ambient|Przytulnie|Deszcz i burza|rain_greenhouse|725603|Deszcz na szklarni
+ambient|Przytulnie|Deszcz i burza|soft_rain|158689|Deszcz za uchylonym oknem|8|75
+ambient|Melancholia|Deszcz i burza|rain_leaves|865323|Deszcz na liściach|9.5|75
 ambient|Przytulnie|Deszcz i burza|rain_tent|397916|Deszcz na namiocie
-ambient|Przytulnie|Deszcz i burza|storm_window|158691|Burza za uchylonym oknem
-ambient|Przytulnie|Wnętrza|cafe|437461|Kawiarnia
-ambient|Przytulnie|Wnętrza|restaurant|512366|Restauracja
-ambient|Przytulnie|Wnętrza|fireplace|484338|Kominek
-ambient|Przytulnie|Wnętrza|bonfire|563012|Ognisko
-ambient|Przytulnie|Wnętrza|kitchen|512511|Kuchnia
-ambient|Przytulnie|Wnętrza|kettle|234310|Czajnik na kuchence
-ambient|Przytulnie|Miasto|garden_cafe|741029|Kawiarnia w ogrodzie
-ambient|Ciepło i nostalgia|Natura|night_crickets|522298|Nocne świerszcze
-ambient|Ciepło i nostalgia|Natura|wind_wheat|240914|Wiatr w zbożu
-ambient|Ciepło i nostalgia|Wnętrza|clock|380782|Zegar w pokoju
-ambient|Ciepło i nostalgia|Miasto|church_bells|411489|Dzwony w oddali
-ambient|Ciepło i nostalgia|Podróż|train_inside|525058|W pociągu
-ambient|Ciepło i nostalgia|Szum i taśma|vinyl|471007|Trzask winylu
-ambient|Ciepło i nostalgia|Szum i taśma|tape_hiss|520162|Szum kasety
-ambient|Ciepło i nostalgia|Szum i taśma|vhs|719880|Szum VHS
-ambient|Ciepło i nostalgia|Szum i taśma|projector|412145|Projektor filmowy
-ambient|Ciepło i nostalgia|Szum i taśma|projector_8mm|241886|Projektor 8 mm
-ambient|Skupienie|Wnętrza|room_tone|565534|Cichy pokój
-ambient|Skupienie|Wnętrza|library|253947|Biblioteka
-ambient|Skupienie|Wnętrza|fridge|338115|Kuchnia nocą, lodówka
-ambient|Skupienie|Miasto|city_night|427841|Miasto nocą, cisza
-ambient|Skupienie|Podróż|car_inside|237374|W samochodzie
-ambient|Skupienie|Podróż|airplane|456092|W samolocie
-ambient|Pogodnie|Natura|forest|463903|Wiosenne ptaki
-ambient|Pogodnie|Miasto|courtyard|240578|Podwórko rano
-ambient|Pogodnie|Miasto|winter_market|457618|Jarmark świąteczny
-ambient|Pogodnie|Podróż|tram_inside|582252|W tramwaju
-ambient|Pogodnie|Podróż|station_hall|337107|Hala dworca
+ambient|Przytulnie|Deszcz i burza|rain_greenhouse|725603|Deszcz na szklarni
 ambient|Melancholia|Deszcz i burza|rain_forest|629003|Lekki deszcz i ptaki
 ambient|Melancholia|Deszcz i burza|rain_street|380651|Deszcz na ulicy
-ambient|Melancholia|Natura|snow_steps|378056|Kroki na śniegu
-ambient|Melancholia|Miasto|city_evening|237329|Wieczorne miasto
-ambient|Melancholia|Miasto|wet_road|648786|Samochody na mokrej jezdni
+ambient|Przytulnie|Deszcz i burza|storm_window|158691|Burza za uchylonym oknem
 ambient|Napięcie i tajemnica|Deszcz i burza|storm_far|319566|Daleka burza
-ambient|Napięcie i tajemnica|Drony i pady|dark_drone|421826|Ciemny dron
+ambient|Skupienie|Miasto i wieś|city_night|427841|Miasto nocą, cisza
+ambient|Spokój|Miasto i wieś|city_park|563547|Park o poranku
+ambient|Pogodnie|Miasto i wieś|courtyard|240578|Podwórko rano
+ambient|Pogodnie|Miasto i wieś|village_summer|234628|Wieś latem|61.5|75
+ambient|Pogodnie|Miasto i wieś|garden_cafe|611708|Balkon latem, jerzyki|167.5|75
+ambient|Melancholia|Miasto i wieś|city_evening|237329|Wieczorne miasto
+ambient|Melancholia|Miasto i wieś|wet_road|648786|Samochody na mokrej jezdni
+ambient|Ciepło i nostalgia|Miasto i wieś|church_bells|413157|Dzwony w oddali|214|75
+ambient|Pogodnie|Miasto i wieś|winter_market|457618|Jarmark świąteczny
+ambient|Skupienie|Podróż|platform_night|420659|Stacja nocą|42.5|60
+ambient|Skupienie|Podróż|car_inside|237374|W samochodzie
+ambient|Skupienie|Podróż|airplane|456092|W samolocie
+ambient|Ciepło i nostalgia|Podróż|train_inside|464770|W pociągu|7|62
+ambient|Pogodnie|Podróż|tram_inside|582252|W tramwaju
+ambient|Pogodnie|Podróż|station_hall|383401|Hala dworca|122.5|75
+ambient|Ciepło i nostalgia|Taśma i projektor|tape_hiss|520162|Szum kasety
+ambient|Ciepło i nostalgia|Taśma i projektor|vhs|719880|Szum VHS
+ambient|Ciepło i nostalgia|Taśma i projektor|vinyl|471007|Trzask winylu
+ambient|Ciepło i nostalgia|Taśma i projektor|projector|412145|Projektor filmowy
+music|Spokój|Ambient|room_drone|854842|Ciepły dron
+music|Spokój|Ambient|airy_pad|808032|Eteryczny chór
+music|Spokój|Ambient|soft_pad|254856|Miękki pad
+music|Napięcie i tajemnica|Ambient|dark_drone|421826|Ciemny dron
 music|Spokój|Pianino|soft_piano|859607|Senne pianino
 music|Spokój|Pianino|calm_piano|679738|Spokojne pianino
 music|Spokój|Pianino|ambient_piano|832628|Pianino i przestrzeń
@@ -112,13 +122,10 @@ music|Ciepło i nostalgia|Gitara|country_waltz|541895|Walc na gitarę
 music|Ciepło i nostalgia|Ukulele|quiet_ukulele|643565|Ciche ukulele
 music|Ciepło i nostalgia|Elektronika|reflection|421887|Wspomnienie
 music|Ciepło i nostalgia|Folk|folk_pop|735089|Folkowa gitara
-music|Skupienie|Lo-fi|lofi_70|659451|Lo-fi 70 BPM
-music|Skupienie|Lo-fi|lofi_guitar|673525|Lo-fi z gitarą
 music|Skupienie|Lo-fi|lofi_acoustic|664145|Akustyczne lo-fi
-music|Skupienie|Lo-fi|lofi_scoop|653510|Miękki beat
-music|Skupienie|Lo-fi|lofi_organ|629154|Jazzowe organy
-music|Skupienie|Lo-fi|sweet_guitar|720408|Słodka gitara 82 BPM
-music|Skupienie|Lo-fi|easy_going|691837|Bez pośpiechu
+music|Skupienie|Lo-fi beat|lofi_scoop|653510|Miękki beat|10
+music|Skupienie|Lo-fi beat|lofi_organ|629154|Jazzowe organy
+music|Skupienie|Lo-fi beat|easy_going|691837|Bez pośpiechu|20
 music|Skupienie|Jazz|slow_funk|512671|Powolny jazz-funk
 music|Skupienie|Jazz|soft_funk|512670|Miękki jazz-funk
 music|Skupienie|Jazz|brush_upright|648744|Miotełki i kontrabas
@@ -165,20 +172,182 @@ music|Napięcie i tajemnica|Pianino|uncertainty|774883|Niepewność
 music|Napięcie i tajemnica|Pianino|dark_piano|610640|Ciemna noc
 music|Napięcie i tajemnica|Smyczki|suspicion|654843|Podejrzenie
 music|Napięcie i tajemnica|Elektronika|abandoned|164272|Opuszczone pola
-sfx||Biurko (foley)|keyboard|344220|Klawiatura laptopa
-sfx||Biurko (foley)|typewriter|204465|Maszyna do pisania
-sfx||Biurko (foley)|paper_rustle|426816|Szelest papieru
-sfx||Biurko (foley)|page_turn|484909|Przewrócona strona
-sfx||Biurko (foley)|pencil|335513|Szkicowanie ołówkiem
-sfx||Dom (foley)|coffee_pour|553148|Nalewana kawa
-sfx||Dom (foley)|match|248237|Zapałka
-sfx||Dom (foley)|light_switch|423512|Włącznik światła
-sfx||Dom (foley)|door|426585|Zamykane drzwi
-sfx||Dom (foley)|cassette_button|477684|Przycisk magnetofonu
-sfx||Kamera|shutter|338220|Migawka lustrzanki
-sfx||Kamera|film_advance|637341|Migawka i naciąg filmu
-sfx||Przejścia|air_whoosh|701104|Whoosh stereo
+music|Skupienie|Lo-fi beat|lofi_chill_background|670039|Miejski spokój||146.8
+music|Melancholia|Lo-fi beat|lofi_70|659309|Gitara po zmroku||75.4
+music|Ciepło i nostalgia|Lo-fi beat|lofi_guitar|678019|Ciepła elektryczna||123.43
+music|Skupienie|Lo-fi beat|lofi_sixty|677169|Równy krok||115.6
+music|Skupienie|Lo-fi beat|lofi_steady_pace|680399|Własne tempo
+music|Spokój|Lo-fi beat|lofi_night_stars|680400|Nocne światła||221
+music|Skupienie|Lo-fi beat|lofi_evening_beat|561282|Długi wieczór
+music|Skupienie|Lo-fi beat|lofi_piano_break|809167|Pianino i jazzowy rytm||47
+music|Melancholia|Lo-fi beat|lofi_low_bass|806474|Niski bas
+music|Pogodnie|Lo-fi beat|lofi_funky_minute|545333|Lekki groove||32
+music|Ciepło i nostalgia|Lo-fi beat|lofi_upright_bass|582121|Kontrabas i beat
+music|Ciepło i nostalgia|Lo-fi beat|lofi_rhodes_groove|475549|Rhodes z gitarą
+music|Spokój|Lo-fi beat|lofi_jazzy_keys|856663|Jazzowe klawisze
+music|Spokój|Lo-fi beat|sweet_guitar|761556|Taśma i gitara
+music|Melancholia|Lo-fi beat|lofi_quiet_loop|840001|Powolny powrót
+music|Spokój|Lo-fi beat|lofi_piano_drums|842606|Pianino i perkusja
+music|Ciepło i nostalgia|Lo-fi beat|lofi_late_pub|792178|Pusty lokal
+music|Spokój|Lo-fi beat|lofi_long_peace|411080|Spokojny marsz||283
+music|Ciepło i nostalgia|Lo-fi beat|lofi_jazz_mansion|416494|Stary salon
+music|Melancholia|Lo-fi beat|lofi_dust|23042|Kurz na płycie
+music|Skupienie|Lo-fi beat|lofi_analog_night|423160|Analogowa noc
+music|Pogodnie|Lo-fi beat|lofi_acoustic_beat|853410|Akustyczny beat
+music|Spokój|Lo-fi beat|lofi_soft_flute|858188|Flet i beat
+music|Skupienie|Lo-fi beat|lofi_boom_bap|573844|Pianino i boom bap
+music|Spokój|Lo-fi beat|lofi_calm_sketch|746329|Miękka gitara i rytm||58.2
+music|Ciepło i nostalgia|Lo-fi beat|lofi_mellow_horn|544171|Dęte i beat||41
+music|Spokój|Lo-fi beat|lofi_bells|506354|Dzwonki i rytm
+music|Ciepło i nostalgia|Lo-fi|lofi_dusty_keys|629153|Zakurzone klawisze
+music|Spokój|Lo-fi|lofi_quiet_piano|866741|Pianino przy oknie
+music|Ciepło i nostalgia|Lo-fi|lofi_sweet_summer|826622|Koniec lata
+music|Spokój|Lo-fi|lofi_rhodes_chords|514469|Akordy Rhodesa||112.9
+music|Skupienie|Lo-fi|lofi_tape_piano|241862|Pianino z taśmy||141
+music|Ciepło i nostalgia|Lo-fi|lofi_memories|827125|Stare fotografie||73.9
+music|Spokój|Lo-fi|lofi_evening_chores|712772|Domowy wieczór||130
+music|Ciepło i nostalgia|Lo-fi|lofi_warm_flutter|475547|Ciepła taśma||113.9
+music|Ciepło i nostalgia|Lo-fi|lofi_hohner_keys|594440|Stare klawisze
+music|Spokój|Lo-fi|lofi_soothing_guitar|689156|Kojąca gitara||40
+music|Spokój|Lo-fi|lofi_lounge_piano|704972|Pianino w holu
+music|Skupienie|Lo-fi|lofi_tape_rhodes|464739|Rhodes z taśmy
+music|Melancholia|Lo-fi|lofi_by_the_pond|876056|Ławka nad stawem
+music|Melancholia|Lo-fi|lofi_washed_piano|810857|Rozmyte akordy||96
+music|Ciepło i nostalgia|Lo-fi|lofi_morning_breeze|678119|Poranna bryza
+music|Ciepło i nostalgia|Lo-fi|lofi_wavy_acoustic|699651|Falująca gitara
+music|Pogodnie|Lo-fi|lofi_neo_soul_guitar|717363|Gitara neo soul||33.49
+music|Spokój|Gitara|serene_guitar|209334|Spokojne akordy
+music|Spokój|Gitara|simple_guitar|322078|Prosta gitara
+music|Spokój|Gitara|nylon_quiet|437387|Cicha gitara nylonowa
+music|Spokój|Gitara|cloudy_guitar|652034|Pochmurne popołudnie
+music|Spokój|Gitara|water_guitar|555722|Gitara nad wodą
+music|Spokój|Gitara|field_guitar|759862|Gitara na polu
+music|Spokój|Gitara|after_afternoon|718119|Po południu
+music|Spokój|Gitara|airy_guitar|844527|Lekka gitara i syntezator
+music|Skupienie|Gitara|podcast_guitar|699650|Riff pod rozmowę
+music|Ciepło i nostalgia|Gitara|campfire_guitar|699371|Gitara przy ognisku
+music|Ciepło i nostalgia|Gitara|spanish_guitar|449846|Hiszpańska gitara
+music|Ciepło i nostalgia|Gitara|dandelions|849741|Dmuchawce
+music|Pogodnie|Gitara|country_bliss|544916|Pogodna gitara country
+music|Pogodnie|Gitara|happy_guitar|207558|Radosna gitara
+music|Melancholia|Gitara|lonely_planet|714933|Samotna planeta
+music|Melancholia|Gitara|indie_guitar|656016|Domowa gitara
+music|Melancholia|Gitara|emotional_guitar|844528|Gitara pełna emocji
+music|Pogodnie|Folk|porch_mandolin|545744|Mandolina na ganku
+music|Pogodnie|Folk|cottage|512929|Domek na wsi
+music|Spokój|Ukulele|ukulele_chords|643566|Akordy na ukulele
+music|Spokój|Pianino|piano_improvisation|704877|Improwizacja
+music|Spokój|Pianino|reverb_piano|818362|Pianino w pogłosie
+music|Spokój|Pianino|time_to_think|617295|Czas na myślenie
+music|Spokój|Pianino|cottage_piano|583528|Pianino i deszcz
+music|Skupienie|Pianino|quiet_company|524308|Ciche pianino pod prezentację
+music|Skupienie|Pianino|upbeat_piano|712610|Rytmiczne pianino
+music|Ciepło i nostalgia|Pianino|new_growth|572449|Nowy początek
+music|Melancholia|Pianino|late_spring|654840|Późna wiosna
+music|Melancholia|Pianino|sad_chords|530977|Smutne akordy
+music|Ciepło i nostalgia|Jazz|mansion_piano|414557|Jazzowe pianino w dworku
+music|Ciepło i nostalgia|Jazz|sweet_vibes|574524|Wibrafon
+music|Skupienie|Jazz|relaxing_blues|710963|Spokojny blues
+music|Skupienie|Jazz|smooth_steps|512674|Powolne kroki
+music|Pogodnie|Jazz|soul_loop|532828|Soul z lat 70.
+music|Skupienie|Elektronika|pattern|529291|Wzór
+music|Skupienie|Elektronika|robots|530217|Czy roboty się nudzą
+music|Skupienie|Elektronika|unpretentious|529381|Bez pośpiechu, bez perkusji
+music|Skupienie|Elektronika|pluck_loop|838527|Miękkie dźwięki syntezatora
+music|Spokój|Elektronika|heaven_soft|529601|Poranek bez perkusji
+music|Spokój|Elektronika|space_arp|473996|Lekkie arpeggio
+music|Pogodnie|Pop|echo_guitar|713517|Gitara z echem i pianino
+music|Pogodnie|Pop|light_pitch|760784|Lekko i pogodnie
+music|Pogodnie|Pop|coming_home|740655|Powrót do domu
+music|Wzruszenie|Smyczki|autumn_strings|700349|Jesień
+music|Pogodnie|Smyczki|pizzicato|686391|Pizzicato
+music|Melancholia|Smyczki|melancholy_strings|547076|Melancholijne skrzypce
+music|Napięcie i tajemnica|Smyczki|constellation|540625|Konstelacja
+music|Napięcie i tajemnica|Filmowe|space_travel|712797|Podróż w kosmos
+sfx||Przejścia|soft_whoosh|179779|Miękki whoosh|0.09|0.75|hp
+sfx||Przejścia|air_whoosh|701104|Powietrzny whoosh|0.29|0.80
+sfx||Przejścia|swipe|515625|Przesunięcie|0.01|0.22
+sfx||Przejścia|fast_whoosh|427823|Szybki whoosh|0.125|0.38
+sfx||Przejścia|deep_whoosh|776651|Głęboki whoosh|0.64|1.30
+sfx||Przejścia|whip|72190|Smagnięcie|0.015|0.30
+sfx||Przejścia|whoosh_pass|558826|Przelot w stereo|0.40|1.70|hp
+sfx||Przejścia|whoosh_slow|169867|Powolny whoosh|0.25|1.75
+sfx||Przejścia|whoosh_title|341281|Wejście tytułu|0.35|2.20|hp
+sfx||Uderzenia|soft_hit|559529|Miękkie uderzenie|0|1.70
+sfx||Uderzenia|deep_hit|825864|Głębokie uderzenie|0|3.50
+sfx||Uderzenia|drum_hit|577408|Krótkie uderzenie|0|0.70
+sfx||Uderzenia|sub_drop|428073|Opadający bas|0.06|3.40
+sfx||Uderzenia|title_hit|535554|Uderzenie z wybrzmieniem|0|4.50
+sfx||Narastanie|riser|859482|Narastanie 2 s|0.35|2.00
+sfx||Narastanie|reverse_swell|674291|Odwrócony talerz|1.25|1.52
+sfx||Narastanie|piano_swell|396034|Odwrócony fortepian|1.70|2.48
+sfx||Interfejs|click|268108|Kliknięcie|0.006|0.06
+sfx||Interfejs|mouse_click|534103|Kliknięcie myszy|0.025|0.20|hp
+sfx||Interfejs|soft_pop|789793|Miękki pop|0|0.12|hp
+sfx||Interfejs|bubble_pop|537061|Bąbelek|0.01|0.045
+sfx||Interfejs|low_pop|760370|Niski pop|0.025|0.12
+sfx||Interfejs|double_pop|878606|Podwójny pop|0|0.72
+sfx||Interfejs|notify|879787|Powiadomienie|0|1.60
+sfx||Interfejs|warm_bell|883406|Ciepły sygnał|0|1.05
+sfx||Interfejs|success|542004|Udało się|0|0.62
+sfx||Interfejs|gentle_no|881018|Odmowa|0|0.44
+sfx||Interfejs|sparkle|351408|Błysk|1.40|2.40
+sfx||Interfejs|tick|810938|Tyknięcie|0|0.10|hp
+sfx||Papier i pióro|page_turn|484909|Przewrócona strona|0.49|0.40
+sfx||Papier i pióro|paper_rustle|211246|Szelest papieru|0.33|0.70|hp
+sfx||Papier i pióro|paper_tear|181773|Rozdarcie papieru|0.47|0.66
+sfx||Papier i pióro|pencil|335513|Ołówek|0.08|0.90|hp
+sfx||Papier i pióro|pen_writing|337086|Pisanie piórem|0.03|2.50|hp
+sfx||Papier i pióro|marker|321137|Marker – zakreślenie|0.05|0.50|hp
+sfx||Papier i pióro|book_close|235588|Zamknięta książka|0.465|0.35
+sfx||Papier i pióro|stamp|470710|Pieczątka|0.49|0.40
+sfx||Biurko|keyboard|565205|Klawiatura|0.31|0.95
+sfx||Biurko|key_press|570754|Pojedynczy klawisz|0.09|0.14|hp
+sfx||Biurko|typewriter|204465|Maszyna do pisania|0.48|3.00|hp
+sfx||Biurko|typewriter_return|345955|Powrót karetki|0.015|2.60
+sfx||Biurko|cup|513775|Odstawiony kubek|0.725|0.35
+sfx||Kamera i film|shutter|579883|Migawka aparatu|0.058|0.22
+sfx||Kamera i film|film_advance|676375|Naciąg filmu i migawka|0.11|1.20|hp
+sfx||Kamera i film|instant_camera|444682|Aparat natychmiastowy|0.61|2.20|hp
+sfx||Kamera i film|focus_beep|467880|Ostrość ustawiona|0.18|0.14|hp
+sfx||Kamera i film|projector_start|613832|Start projektora 8 mm|0.95|1.85|hp
+sfx||Kamera i film|slide_projector|254713|Rzutnik slajdów|0.30|0.55
+sfx||Kamera i film|tape_stop|832535|Zatrzymanie taśmy|0.15|1.25
+sfx||Kamera i film|cassette_button|477684|Przycisk magnetofonu
+sfx||Kamera i film|rewind|372876|Przewijanie taśmy|0.15|2.60|hp
+sfx||Dom|coffee_pour|553148|Nalewana kawa|2.50|3.00|hp
+sfx||Dom|match|248241|Zapałka|1.72|1.55|hp
+sfx||Dom|light_switch|423512|Włącznik światła|0.055|0.22
+sfx||Dom|door|426585|Zamykane drzwi|0.67|1.10
+sfx||Kroki i ruch|steps_wood|533044|Kroki po drewnie|0|3.10
+sfx||Kroki i ruch|steps_gravel|521588|Kroki po żwirze|0.09|2.55
+sfx||Kroki i ruch|cloth|494789|Ruch ubrania|0.08|0.50|hp
+sfx||Cyfrowe|glitch|58930|Zakłócenie|0|0.36|hp
+sfx||Cyfrowe|phone_buzz|476836|Wibracja telefonu|0.08|0.44
 """
+
+
+@dataclasses.dataclass
+class Row:
+    kind: str
+    mood: str
+    category: str
+    id: str
+    number: str
+    title: str
+    start: str = ""
+    seconds: str = ""
+    filtered: str = ""
+
+    @property
+    def file(self) -> str: return f"{FOLDER_OF.get(self.id, FOLDERS[self.kind])}/{self.id}.m4a"
+
+    @property
+    def cut(self) -> str: return "|".join((self.start, self.seconds, self.filtered)).strip("|")
+
+    def is_built(self, entry: dict | None) -> bool:
+        return (entry is not None and "author" in entry and f"/{self.number}/" in entry["source"] and entry.get("cut", "") == self.cut
+                and (OUT / self.file).exists())
 
 
 def describe(key: str, ids: list[int]) -> dict[int, dict]:
@@ -244,21 +413,26 @@ def download(sound: dict) -> None:
     partial.rename(target)
 
 
-def build(kind: str, sound: dict, target: Path) -> str:
-    lufs, seconds = TARGETS[kind]
+def build(row: Row, sound: dict, target: Path) -> str:
+    kind, (lufs, seconds) = row.kind, TARGETS[row.kind]
+    seconds = float(row.seconds or seconds)
     with tempfile.TemporaryDirectory() as folder:
         part = Path(folder) / "part.wav"
         audio = decode(CACHE / f"{sound['id']}.mp3")
-        if kind == "ambient":
+        if row.start:
+            first = int(float(row.start) * RATE)
+            audio = np.array(audio[first:first + int(seconds * RATE)])
+            if kind == "music" and len(audio) == int(seconds * RATE): audio[-3 * RATE:] *= np.linspace(1, 0, 3 * RATE, dtype=np.float32)[:, None] ** 1.5
+        elif kind == "ambient":
             audio = steadiest_part(audio, seconds)
         elif kind == "sfx":
-            audio = one_shot(audio, SHORT.get(target.stem, seconds))
+            audio = one_shot(audio, seconds)
         else:
             # Silence at the ends would be a gap in the loop.
             loud = np.flatnonzero(np.abs(audio).max(axis=1) > 0.004)
             audio = audio[loud[0]:loud[-1] + 1]
             length = int(seconds * RATE)
-            if len(audio) > length:
+            if len(audio) > length + RATE // 2:
                 audio = np.array(audio[:length])
                 audio[-3 * RATE:] *= np.linspace(1, 0, 3 * RATE, dtype=np.float32)[:, None] ** 1.5
         audio = np.array(audio)
@@ -267,7 +441,9 @@ def build(kind: str, sound: dict, target: Path) -> str:
         edge_out = min(edge_out, len(audio) // 4)
         audio[:edge_in] *= np.linspace(0, 1, edge_in, dtype=np.float32)[:, None]
         audio[-edge_out:] *= np.linspace(1, 0, edge_out, dtype=np.float32)[:, None]
-        cut = "highpass=f=45," if kind == "ambient" and "drone" not in target.stem else ""
+        # A sound that is cut off in the middle needs a longer end.
+        if kind == "sfx" and row.start and seconds > 0.8: audio[-RATE // 4:] *= np.linspace(1, 0, RATE // 4, dtype=np.float32)[:, None]
+        cut = "highpass=f=70,highpass=f=70," if row.filtered else "highpass=f=45," if kind == "ambient" else ""
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ac", "2", "-ar", str(RATE), "-i", "-", "-af", cut + "anull",
                         "-c:a", "pcm_f32le", str(part)], input=audio.tobytes(), check=True)
         if lufs is None:
@@ -276,11 +452,13 @@ def build(kind: str, sound: dict, target: Path) -> str:
         else:
             measured = loudness(part)
             gain = lufs - max(measured, -65)
+            # A quiet room stays a little quieter than a street.
+            if kind == "ambient" and measured > -52: gain = min(gain, MAX_GAIN_DB)
         if gain > MAX_GAIN_DB:
             raise ValueError(f"za cicho ({measured:.0f} dB)")
         target.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(part), "-af",
-                        f"volume={gain:.2f}dB,alimiter=limit=0.6:level=disabled:latency=1", "-ar", str(RATE), "-c:a", "aac", "-b:a", "112k",
+                        f"volume={gain:.2f}dB,alimiter=limit=0.6:level=disabled:latency=1", "-ar", str(RATE), "-c:a", "aac", "-b:a", "96k" if kind == "music" else "112k",
                         "-map_metadata", "-1", "-movflags", "+faststart", str(target)], check=True)
     return f"{len(audio) / RATE:6.1f} s  {measured:6.1f} {'dB peak' if lufs is None else 'LUFS'}  {gain:+5.1f} dB"
 
@@ -292,9 +470,7 @@ def write_sources(catalog: list[dict]) -> None:
              "Pobrał je i przygotował `scripts/fetch_cc0_audio.py` (wybór fragmentu, wyrównanie głośności). "
              "Do ponownego pobrania potrzebny jest darmowy klucz API, podany tylko lokalnie. Nie zapisuj go w repozytorium.", "",
              "| Tytuł | Autor | Źródło |", "| --- | --- | --- |"]
-    lines += [f"| {e['title']} | {e['author']} | [{e['id']}]({e['source']}) |" for e in catalog if "author" in e]
-    lines += ["", "## Synteza", "", "Te dźwięki stworzył skrypt `scripts/generate_starter_audio.py`.", "", "| Tytuł | Plik |", "| --- | --- |"]
-    lines += [f"| {e['title']} | `{e['file']}` |" for e in catalog if "author" not in e]
+    lines += [f"| {e['title']} | {e['author']} | [{e['id']}]({e['source']}) |" for e in catalog]
     lines += ["", "## Pixabay i Mixkit", "",
               "Ich licencje pozwalają używać dźwięków w filmach, ale nie rozpowszechniać samych plików. Dlatego nie ma ich w repozytorium. "
               "Pobierz je samodzielnie i dodaj w aplikacji: **Audio → Biblioteka dźwięków → Importuj**.", ""]
@@ -304,64 +480,49 @@ def write_sources(catalog: list[dict]) -> None:
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    # "--add search.json": only the sounds that are not in the catalogue yet, described by a saved answer of a
-    # search with the filter license:"Creative Commons 0".
-    saved = Path(sys.argv[2]) if len(sys.argv) == 3 and sys.argv[1] == "--add" else None
     key = os.environ.get("FREESOUND_API_KEY", "").strip()
-    if not key and not saved:
+    if not key:
         print("Brak klucza. Ustaw zmienną FREESOUND_API_KEY w terminalu (opis na początku skryptu).", file=sys.stderr)
         return 2
-    rows = [line.split("|") for line in SELECTION.strip().splitlines()]
     path = OUT / "catalog.json"
-    previous = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
-    order = [row[3] for row in rows]
-    if saved:
-        known = {entry["id"] for entry in previous if "author" in entry}
-        rows = [row for row in rows if row[3] not in known]
-        wanted = {int(row[4]) for row in rows}
-        sounds = {s["id"]: {"license": "publicdomain/zero", "url": f"https://freesound.org/s/{s['id']}/", **s}
-                  for s in json.loads(saved.read_text(encoding="utf-8")) if s["id"] in wanted}
-    else:
-        sounds = describe(key, [int(row[4]) for row in rows])
+    previous = {entry["id"]: entry for entry in (json.loads(path.read_text(encoding="utf-8")) if path.exists() else [])}
+    rows = [Row(*line.split("|")) for line in SELECTION.strip().splitlines()]
+    assert len({row.id for row in rows}) == len(rows) and len({row.number for row in rows}) == len(rows), "two rows with one id or one recording"
+    # What was built from the same recording in the same way stays as it is; "--all" builds everything again.
+    wanted = [row for row in rows if "--all" in sys.argv or not row.is_built(previous.get(row.id))]
+    sounds = describe(key, [int(row.number) for row in wanted])
 
-    def work(row: list[str]) -> dict | None:
-        kind, mood, category, name, number, title = row
-        sound = sounds.get(int(number))
+    def work(row: Row) -> tuple[str, dict] | None:
+        sound = sounds.get(int(row.number))
         if sound is None or "publicdomain/zero" not in sound["license"]:
-            print(f"! {name}: brak nagrania {number} albo inna licencja, pomijam")
+            print(f"! {row.id}: brak nagrania {row.number} albo inna licencja, pomijam")
             return None
-        relative = f"{FOLDERS[kind]}/{name}.m4a"
         try:
-            print(f"+ {name:16} {build(kind, sound, OUT / relative)}")
+            print(f"+ {row.id:20} {build(row, sound, OUT / row.file)}")
         except (OSError, ValueError, subprocess.CalledProcessError) as error:
-            print(f"! {name}: {error}")
+            print(f"! {row.id}: {error}")
             return None
-        return {"id": name, "file": relative, "title": title, "kind": kind, **({"mood": mood} if mood else {}), "category": category,
-                "license": "CC0-1.0", "source": sound["url"], "author": sound["username"]}
+        return row.id, {"source": sound["url"], "author": sound["username"], **({"cut": row.cut} if row.cut else {})}
 
     CACHE.mkdir(parents=True, exist_ok=True)
     # The server sends each file slowly, so many are fetched at once. A failed one is reported by work().
     with concurrent.futures.ThreadPoolExecutor(10) as pool:
         concurrent.futures.wait([pool.submit(download, sound) for sound in sounds.values()])
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        recorded = [entry for entry in pool.map(work, rows) if entry]
-    if saved:
-        recorded += [entry for entry in previous if "author" in entry]
-        recorded.sort(key=lambda entry: order.index(entry["id"]) if entry["id"] in order else len(order))
-    replaced = {entry["id"] for entry in recorded}
-    for entry in previous:
-        if entry["id"] in replaced and entry["file"].endswith(".wav"):
-            (OUT / entry["file"]).unlink(missing_ok=True)  # the synthesised stand-in
-    # Recordings that are no longer on the list are dropped, synthesised sounds stay.
-    catalog = recorded + [entry for entry in previous if entry["id"] not in replaced and "author" not in entry]
+        built = dict(filter(None, pool.map(work, wanted)))
+    catalog = []
+    for row in rows:
+        origin = built.get(row.id) or {k: v for k, v in previous.get(row.id, {}).items() if k in ("source", "author", "cut")}
+        if "author" not in origin: continue
+        catalog.append({"id": row.id, "file": row.file, "title": row.title, "kind": row.kind, **({"mood": row.mood} if row.mood else {}), "category": row.category, "license": "CC0-1.0", **origin})
     listed = {entry["file"] for entry in catalog}
-    for file in OUT.glob("*/*.m4a"):
+    for file in OUT.glob("*/*.*"):
         if file.relative_to(OUT).as_posix() not in listed:
             file.unlink()
     path.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     write_sources(catalog)
-    print(f"\n{len(recorded)} z {len(order)} nagrań gotowych.")
-    return 0 if len(recorded) == len(order) else 1
+    print(f"\n{len(catalog)} z {len(rows)} nagrań gotowych, w tym {len(built)} nowych.")
+    return 0 if len(catalog) == len(rows) else 1
 
 
 if __name__ == "__main__":

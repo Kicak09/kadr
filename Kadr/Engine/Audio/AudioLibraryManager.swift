@@ -9,6 +9,7 @@ struct LibrarySound: Identifiable, Sendable, Equatable {
     var mood: String?
     var license: String
     var id: String { asset.origin.rawValue + "/" + asset.path }
+    var shelf: SoundShelf { SoundShelf(lane: lane, category: category) }
 }
 
 /// Bundled CC0 sounds and the user's own files, with favourites and listening.

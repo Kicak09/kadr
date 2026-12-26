@@ -48,7 +48,11 @@ final class AudioMixerAndDucking {
     private let allocator: TrackAllocator
     private var parameters: [CMPersistentTrackID: AVMutableAudioMixInputParameters] = [:]
 
-    init(composition: AVMutableComposition) {
+    /// Beginning and end of the whole film
+    private let ends: GainCurve?
+
+    init(composition: AVMutableComposition, ends: GainCurve? = nil) {
+        self.ends = ends
         allocator = TrackAllocator(composition: composition, mediaType: .audio)
     }
 
@@ -61,7 +65,7 @@ final class AudioMixerAndDucking {
     func add(_ source: AVAssetTrack, sourceEnd: Double, map: TimeMap, start: Double, gain: GainCurve) throws {
         let length = map.sourceEnd <= sourceEnd ? map.duration : map.time(ofSource: sourceEnd)
         guard length > 0.005 else { return }
-        let curve = gain.multiplied(by: GainCurve(constant: 1), from: start, to: start + length)
+        let curve = gain.multiplied(by: ends ?? GainCurve(constant: 1), from: start, to: start + length)
         try add(source, sourceEnd: sourceEnd, map: map, start: start, length: length, curve: curve) { min($0, 1) }
         // A mix cannot go above 100 %, so the rest comes from more copies of the same sound.
         for copy in 1...3 where curve.points.contains(where: { $0.gain > Double(copy) + 0.001 }) {
@@ -94,7 +98,8 @@ final class AudioMixerAndDucking {
         let isLooped = clip.loops && clip.lane.isBed
         let passes = LoopPlanner.passes(start: clip.start, end: end, sourceStart: clip.sourceStart, sourceDuration: sourceDuration, loops: isLooped, loopStart: clip.loopStart)
         guard let last = passes.last else { return }
-        let envelope = GainCurve.fades(start: clip.start, end: last.start + last.duration, fadeIn: clip.fadeIn, fadeOut: clip.fadeOut, volume: clip.volume)
+        var envelope = GainCurve.fades(start: clip.start, end: last.start + last.duration, fadeIn: clip.fadeIn, fadeOut: clip.fadeOut, volume: clip.volume)
+        if let changes = VolumeChange.curve(clip.changes ?? [], from: clip.start) { envelope = envelope.multiplied(by: changes, from: clip.start, to: last.start + last.duration) }
         for pass in passes {
             let passEnd = pass.start + pass.duration
             let loop = GainCurve.fades(start: pass.start, end: passEnd, fadeIn: pass.fadeIn, fadeOut: pass.fadeOut, volume: 1)

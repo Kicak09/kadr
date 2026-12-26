@@ -140,9 +140,12 @@ extension AppState {
         guard let seconds else { return }
         elementStop = Task {
             try? await Task.sleep(for: .seconds(seconds + start - from))
-            // Whoever has moved on in the meantime is not stopped.
-            guard !Task.isCancelled, preview.isPlaying, abs(preview.currentTime - start - seconds) < 0.6 else { return }
-            preview.pause()
+            // The film may run late on a busy iPad. Whoever has moved on in the meantime is not stopped.
+            for _ in 0..<100 {
+                guard !Task.isCancelled, preview.isPlaying, preview.currentTime > from - 0.5, preview.currentTime < start + seconds + 0.6 else { return }
+                if preview.currentTime >= start + seconds - 0.1 { preview.pause(); return }
+                try? await Task.sleep(for: .seconds(0.1))
+            }
         }
     }
 

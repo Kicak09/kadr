@@ -22,7 +22,7 @@ struct LibraryResults: View {
         let looks = found(search, \.looks, L.Packs.looks) { ($0.id, [$0.name]) }
         let builtIn = LookPreset.allCases.filter { search.matches([L.Color.lookName($0), L.Packs.looks]) }
         let styles = state.recipes.filter { search.matches([$0.name, $0.summary, L.Packs.styles]) }
-        let sounds = state.audioLibrary.sounds.filter { search.matches([$0.asset.title, $0.category, $0.mood ?? "", L.Audio.lane($0.lane)]) }
+        let sounds = state.audioLibrary.sounds.filter { search.matches([$0.asset.title, $0.category, $0.mood ?? "", L.Audio.shelf($0.shelf)]) }
         let functions = AppFunction.all.filter { $0.name != query && search.matches([$0.name, $0.words]) }
         let templates = state.packs.map { pack in (pack: pack, found: pack.templates.filter { search.matches([$0.name, $0.about, pack.name, L.Templates.title]) }) }.filter { !$0.found.isEmpty }
         ScrollView {
@@ -138,6 +138,10 @@ private struct AppFunction {
             AppFunction(name: L.Tracking.stabilization, words: L.Search.steadyWords, symbol: "gyroscope", open: shot(L.Tracking.stabilization)),
             AppFunction(name: L.Cutout.title, words: L.Search.cutoutWords, symbol: "person.crop.rectangle", open: shot(L.Cutout.title)),
             AppFunction(name: L.Timeline.transition, words: L.Search.transitionWords, symbol: "arrow.right.arrow.left", open: film(.edit, .motion, L.Motion.transitions)),
+            AppFunction(name: L.Effects.title, words: L.Effects.words, symbol: "drop", open: { $0.showBrowser(.looks) }),
+            AppFunction(name: L.Effects.freeze, words: L.Effects.frameWords, symbol: "pause.rectangle", open: { $0.freezeFrame() }),
+            AppFunction(name: L.Effects.saveFrame, words: L.Effects.frameWords, symbol: "photo.badge.arrow.down", open: { $0.saveFrame(withWords: true) }),
+            AppFunction(name: L.Effects.ends, words: L.Effects.endsWords, symbol: "circle.lefthalf.filled", open: film(.edit, .motion, L.Effects.ends)),
             AppFunction(name: L.Crop.title, words: L.Search.cropWords, symbol: "crop") { $0.beginCrop() },
             AppFunction(name: L.Captions.title, words: L.Search.captionWords, symbol: "captions.bubble", open: film(.text, .captions, L.Captions.title)),
             AppFunction(name: L.Transcript.pauses, words: L.Search.pauseWords, symbol: "scissors", open: { $0.page = .text }),
@@ -154,7 +158,7 @@ private struct AppFunction {
             },
             AppFunction(name: L.Color.basic, words: L.Search.colorWords, symbol: "slider.horizontal.3", open: film(.color, .color, L.Color.basic)),
             AppFunction(name: L.Highlights.title, words: L.Search.reelWords, symbol: "rectangle.portrait", open: { $0.page = .reel }),
-            AppFunction(name: L.Timeline.music, words: L.Search.musicWords, symbol: "music.note", open: { $0.panels.soundLane = .music; $0.showBrowser(.sounds) }),
+            AppFunction(name: L.Timeline.music, words: L.Search.musicWords, symbol: "music.note", open: { $0.panels.soundShelf = .music; $0.showBrowser(.sounds) }),
             AppFunction(name: L.Audio.autoSFX, words: L.Search.effectWords, symbol: "bolt", open: film(.sound, .audio, L.Audio.autoSFX)),
             AppFunction(name: L.Timeline.shapes, words: L.Search.shapeWords, symbol: "arrow.up.right", open: { $0.openGraphics() }),
             AppFunction(name: L.Templates.title, words: L.Search.templateWords, symbol: "rectangle.stack", open: { $0.openTemplates() }),

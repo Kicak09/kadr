@@ -19,6 +19,7 @@ final class RenderPipeline {
     private var lutTextures: [(lut: CubeLUT, texture: any MTLTexture)] = []
     /// Small LRU cache of still images.
     private var images: [(url: URL, texture: any MTLTexture, tone: Float)] = []
+    private var tones: [URL: Float] = [:]
     /// Drawings that move by themselves, and the newest of their pictures
     private var drawings: [URL: Drawing] = [:]
     private var pictures: [(url: URL, number: Int, texture: any MTLTexture)] = []
@@ -42,7 +43,7 @@ final class RenderPipeline {
 
     private enum Kernel: String, CaseIterable {
         case decodeFrame, gaussianBlur, encodeOutput, motionBlur, transitionBlend, extractGlow, filmGrade
-        case cutoutMatte, compositeBackdrop, matteTemporal, compositeText, compositeOverlay
+        case cutoutMatte, compositeBackdrop, matteTemporal, compositeText, compositeOverlay, filmEffect
     }
 
     init(context: MetalContext) throws {
@@ -65,6 +66,7 @@ final class RenderPipeline {
     /// Drops everything that can be created again.
     func releaseCaches() {
         images.removeAll()
+        tones.removeAll()
         drawings.removeAll()
         pictures.removeAll()
         lastFrames.removeAll()
@@ -155,6 +157,21 @@ final class RenderPipeline {
         // 4. Text behind the speaker, inserts, text in front
         let texts = snapshot.showsOriginal ? [] : snapshot.texts(at: time)
         let behind = texts.filter { $0.style.animation == .behindSpeakerChapter }
+        // Effects change the film and what covers it whole. Drawings, small inserts and words stay as they are.
+        let effects = overlays.filter { $0.clip.effect != nil }
+        let others = overlays.filter { $0.clip.effect == nil }
+        let covered = others.lastIndex { $0.clip.isInsert && $0.clip.layout == .fullscreen }.map { $0 + 1 } ?? 0
+        func apply(sparing: Bool) throws {
+            for effect in effects {
+                var mask: PersonMask?
+                if sparing, effect.clip.effect?.sparesPerson == true {
+                    mask = try personMask(frame: incomingFrame, geometry: active.last?.geometry, track: active.last?.trackID ?? 0, segment: active.last?.timeline.index ?? 0, time: time, isFinal: snapshot.isFinal,
+                                          encoder: encoder, retained: &retained)
+                }
+                image = try self.apply(effect.clip, to: image, time: time, mask: mask?.texture, maskUV: incomingUV.then(mask?.map ?? .identity), insets: snapshot.aspect.safeInsets, encoder: encoder)
+            }
+        }
+        if covered == 0 { try apply(sparing: true) }
         if !behind.isEmpty {
             let mask = try personMask(frame: incomingFrame, geometry: active.last?.geometry, track: active.last?.trackID ?? 0, segment: active.last?.timeline.index ?? 0, time: time, isFinal: snapshot.isFinal,
                                       encoder: encoder, retained: &retained)
@@ -162,10 +179,13 @@ final class RenderPipeline {
                 image = try composite(text, over: image, time: time, snapshot: snapshot, mask: mask?.texture, maskUV: incomingUV.then(mask?.map ?? .identity), encoder: encoder)
             }
         }
-        for overlay in overlays {
+        for (index, overlay) in others.enumerated() {
+            // The person of the shot is not in the insert that covers it.
+            if index == covered, covered > 0 { try apply(sparing: false) }
             image = try composite(overlay, over: image, time: time, snapshot: snapshot, frameIndex: frameIndex,
                                   encoder: encoder, sourceFrame: sourceFrame, retained: &retained)
         }
+        if covered > 0, covered == others.count { try apply(sparing: false) }
         for text in texts where text.style.animation != .behindSpeakerChapter {
             image = try composite(text, over: image, time: time, snapshot: snapshot, mask: nil, maskUV: .identity, encoder: encoder)
         }
@@ -175,6 +195,9 @@ final class RenderPipeline {
         encoder.setBytes(&index, length: MemoryLayout<UInt32>.stride, index: 0)
         var codeValue: Float = isFine ? 1 / 1023 : 1 / 255
         encoder.setBytes(&codeValue, length: MemoryLayout<Float>.stride, index: 1)
+        // Linear for the eye: the film does not jump out of the black.
+        var level = snapshot.showsOriginal ? 1 : Float(snapshot.ends.level(at: time, of: snapshot.duration))
+        encoder.setBytes(&level, length: MemoryLayout<Float>.stride, index: 2)
         dispatch(.encodeOutput, [image, outputTexture], size: outputTexture, encoder: encoder)
         encoder.endEncoding()
         isEncoding = false
@@ -264,6 +287,10 @@ final class RenderPipeline {
             let blur = Float(sin(.pi * linear) * 0.05)
             a = try blurred(a, KadrBlurUniforms(direction: .zero, radial: blur, zoom: Float(1 + 0.10 * progress)), encoder: encoder)
             b = try blurred(b, KadrBlurUniforms(direction: .zero, radial: blur, zoom: Float(1.08 - 0.08 * progress)), encoder: encoder)
+        case .throughBlur:
+            let strength = sin(.pi * linear) * 0.03 * Double(min(outgoing.width, outgoing.height))
+            a = try softened(a, sigma: strength, encoder: encoder)
+            b = try softened(b, sigma: strength, encoder: encoder)
         default:
             break
         }
@@ -357,6 +384,62 @@ final class RenderPipeline {
             current = result
         }
         return current
+    }
+
+    /// A blur of any width. Wide ones are made from a reduced picture, which costs little and shimmers no more than the full one.
+    /// - Parameter sigma: pixels
+    private func softened(_ image: any MTLTexture, sigma: Double, encoder: any MTLComputeCommandEncoder) throws -> any MTLTexture {
+        guard sigma > 0.3 else { return image }
+        // Standard deviation of the kernel with the radius 1
+        let kernel = 2.7
+        var (part, small, done) = (1, image, 0.0)
+        while sigma / Double(part) > 5, part < 16 {
+            part *= 2
+            for axis in [SIMD2<Float>(0.5, 0), SIMD2<Float>(0, 0.5)] {
+                let next = try makeTexture(max(16, image.width / part), max(16, image.height / part))
+                var axis = axis
+                encoder.setBytes(&axis, length: MemoryLayout<SIMD2<Float>>.stride, index: 0)
+                dispatch(.gaussianBlur, [small, next], size: next, encoder: encoder)
+                small = next
+            }
+            done = (done * done / 4 + kernel * kernel / 4).squareRoot()
+        }
+        let wanted = sigma / Double(part)
+        let rest = max(wanted * wanted - done * done, 0.01).squareRoot()
+        // Two passes, the second one twice as wide: together exactly the rest
+        for share in [0.447, 0.894] { small = try gaussian(small, radius: Float(rest * share / kernel), encoder: encoder) }
+        return small
+    }
+
+    private func apply(_ clip: OverlayClip, to image: any MTLTexture, time: Double, mask: (any MTLTexture)?, maskUV: Affine2D, insets: SafeInsets, encoder: any MTLComputeCommandEncoder) throws -> any MTLTexture {
+        guard let effect = clip.effect else { return image }
+        let presence = effect.presence(at: time - clip.start, of: clip.duration)
+        guard presence > 0.001 else { return image }
+        let canvas = CGSize(width: image.width, height: image.height)
+        let side = Double(min(image.width, image.height))
+        let amount = effect.amount * presence
+        let cell = max(4, side * (0.012 + 0.06 * effect.amount))
+        let soft = switch effect.kind {
+        case .blur: try softened(image, sigma: FilmEffect.sigma(amount, shorterSide: side), encoder: encoder)
+        case .mosaic: try softened(image, sigma: cell / 2.5, encoder: encoder)
+        default: image
+        }
+        let rect = Self.overlayRect(layout: clip.layout, scale: clip.frame.scale, sourceAspect: effect.proportion, canvas: canvas, insets: insets)
+        let place = clip.transform.value(at: time - clip.start)
+        let scaled = rect.insetBy(dx: rect.width * (1 - place.scale) / 2, dy: rect.height * (1 - place.scale) / 2).offsetBy(dx: place.x * canvas.width, dy: place.y * canvas.height)
+        let angle = place.rotation * .pi / 180
+        var uniforms = KadrEffectUniforms(
+            rect: SIMD4(Float(scaled.minX), Float(scaled.minY), Float(scaled.width), Float(scaled.height)),
+            maskMatrix: SIMD4(Float(maskUV.a), Float(maskUV.b), Float(maskUV.c), Float(maskUV.d)), maskOffset: SIMD2(Float(maskUV.tx), Float(maskUV.ty)),
+            axis: SIMD2(Float(cos(angle)), Float(sin(angle))),
+            kind: KadrUInt(FilmEffect.Kind.allCases.firstIndex(of: effect.kind) ?? 0), area: effect.area == .whole ? 0 : effect.area == .oval ? 1 : 2,
+            isOutside: effect.isOutside && effect.area != .whole && effect.kind != .magnify ? 1 : 0, sparesPerson: mask == nil ? 0 : 1,
+            amount: Float(amount), dim: Float(effect.dim * presence), softness: Float(effect.softness), cell: Float(cell),
+            zoom: Float(1 + (effect.magnification - 1) * presence), presence: Float(presence))
+        encoder.setBytes(&uniforms, length: MemoryLayout<KadrEffectUniforms>.stride, index: 0)
+        let result = try makeTexture(image.width, image.height)
+        dispatch(.filmEffect, [image, soft, mask ?? image, result], size: result, encoder: encoder)
+        return result
     }
 
     private func lutTexture(for lut: CubeLUT) -> (any MTLTexture)? {
@@ -589,7 +672,7 @@ final class RenderPipeline {
             shadow: isFramed ? Float(clip.frame.shadow) : 0,
             borderWidth: isFramed && clip.frame.hasBorder ? max(1, Float(min(canvas.width, canvas.height)) / 1080) : 0,
             opacity: Float(pose.opacity * placement.opacity), axis: SIMD2(Float(cos(angle)), Float(sin(angle))),
-            isScreen: clip.blend == .screen ? 1 : 0, reveal: pose.reveal.rawValue, tint: tint(of: overlay), drawn: Float(pose.drawn), smear: smear)
+            isScreen: clip.blend == .screen ? 1 : clip.blend == .multiply ? 2 : 0, reveal: pose.reveal.rawValue, tint: tint(of: overlay), drawn: Float(pose.drawn), smear: smear, isFrosted: clip.isFrosted == true ? 1 : 0)
         encoder.setBytes(&uniforms, length: MemoryLayout<KadrOverlayUniforms>.stride, index: 0)
         // Count, then the colours as drawn, then their shifts
         var swaps = [SIMD4<Float>](repeating: .zero, count: 1 + 2 * ElementColors.limit)
@@ -603,14 +686,37 @@ final class RenderPipeline {
         }
         encoder.setBytes(&swaps, length: MemoryLayout<SIMD4<Float>>.stride * swaps.count, index: 1)
         let result = try makeTexture(image.width, image.height)
-        dispatch(.compositeOverlay, [image, graded, result], size: result, encoder: encoder)
+        let behind = clip.isFrosted == true ? try frosted(image, encoder: encoder) : image
+        dispatch(.compositeOverlay, [image, graded, result, behind], size: result, encoder: encoder)
         return result
+    }
+
+    /// The film as it is seen through frosted glass
+    private func frosted(_ image: any MTLTexture, encoder: any MTLComputeCommandEncoder) throws -> any MTLTexture {
+        // A half, a quarter and an eighth of the size, each softened on its way, so that nothing shimmers.
+        var small = image
+        for part in [2, 4, 8] {
+            for axis in [SIMD2<Float>(0.5, 0), SIMD2<Float>(0, 0.5)] {
+                let next = try makeTexture(max(16, image.width / part), max(16, image.height / part))
+                var axis = axis
+                encoder.setBytes(&axis, length: MemoryLayout<SIMD2<Float>>.stride, index: 0)
+                dispatch(.gaussianBlur, [small, next], size: next, encoder: encoder)
+                small = next
+            }
+        }
+        for pass in [0.5, 1.0] { small = try gaussian(small, radius: Float(pass) * 5 * Float(min(small.width, small.height)) / 135, encoder: encoder) }
+        return small
     }
 
     private func tint(of overlay: RenderSnapshot.Overlay) -> SIMD4<Float> {
         guard let color = overlay.clip.tint else { return .zero }
         func linear(_ v: Double) -> Float { Float(v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)) }
-        let tone = images.first { $0.url == overlay.imageURL }?.tone ?? 0.5
+        // A drawing that moves has only shown its moving pictures so far; its still one says what its main tone is.
+        if let url = overlay.imageURL, tones[url] == nil {
+            _ = imageTexture(url)
+            tones[url] = images.first { $0.url == url }?.tone
+        }
+        let tone = overlay.imageURL.flatMap { tones[$0] } ?? 0.5
         return SIMD4(linear(color.red), linear(color.green), linear(color.blue), tone)
     }
 

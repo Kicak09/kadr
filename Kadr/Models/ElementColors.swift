@@ -79,7 +79,8 @@ struct ElementColors: Codable, Sendable, Equatable {
                 families.append((hue, target))
             }
             // White and grey only get a breath of colour.
-            let strength = tone.chroma <= 0.05 ? 0.035 : min(max(tone.chroma * 0.5 + target.chroma * 0.6, 0.06), vivid.isEmpty ? 0.03 : 0.17)
+            // A white card stays a white card. A large ground is quieter than its details.
+            let strength = tone.chroma <= 0.05 ? (tone.l > 0.9 ? 0.012 : 0.035) : min(max(tone.chroma * 0.5 + target.chroma * 0.6, 0.06), vivid.isEmpty ? 0.03 : index == 0 && isColoured ? 0.12 : 0.17)
             let scale = strength / max(target.chroma, 0.001)
             result.to[index] = FilmPalette.color(.init(l: tone.l * 0.8 + target.l * 0.2, a: target.a * scale, b: target.b * scale))
         }

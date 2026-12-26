@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 enum TimelineLane: Int, CaseIterable, Identifiable {
-    case titles, captions, overlays, video, voice, narration, music, ambient, sfx
+    case titles, captions, effects, overlays, video, voice, narration, music, ambient, sfx
     var id: Int { rawValue }
 
     var baseHeight: CGFloat {
@@ -10,7 +10,7 @@ enum TimelineLane: Int, CaseIterable, Identifiable {
         case .video: 62
         case .overlays: 42
         case .voice: 38
-        case .titles, .captions, .sfx, .narration: 30
+        case .titles, .captions, .effects, .sfx, .narration: 30
         case .music, .ambient: 34
         }
     }
@@ -19,6 +19,7 @@ enum TimelineLane: Int, CaseIterable, Identifiable {
         switch self {
         case .titles: L.Timeline.titles
         case .captions: L.Captions.title
+        case .effects: L.Effects.title
         case .overlays: L.Timeline.overlays
         case .video: L.Timeline.video
         case .voice: L.Audio.voice
@@ -34,6 +35,7 @@ enum TimelineLane: Int, CaseIterable, Identifiable {
         switch self {
         case .titles: "T1"
         case .captions: "T2"
+        case .effects: "FX"
         case .overlays: "V2"
         case .video: "V1"
         case .voice: "A1"
@@ -122,7 +124,9 @@ extension ProjectDocument {
             guard let first = pieces.first, let last = pieces.last else { return nil }
             return TimelineBar(id: clip.id, lane: .video, selection: .clip(clip.id), start: first.start, end: last.end, title: (clip.look == nil ? "" : "◐ ") + Self.label(media[clip.mediaID]?.title, clip.speed))
         }
-        bars += overlays.map { TimelineBar(id: $0.id, lane: .overlays, selection: .overlay($0.id), start: $0.start, end: $0.end, title: Self.label(media[$0.mediaID]?.title, $0.speed)) }
+        bars += overlays.map { clip in
+            TimelineBar(id: clip.id, lane: clip.effect == nil ? .overlays : .effects, selection: .overlay(clip.id), start: clip.start, end: clip.end, title: clip.effect.map { L.Effects.name($0.kind) } ?? Self.label(media[clip.mediaID]?.title, clip.speed))
+        }
         bars += titles.map { TimelineBar(id: $0.id, lane: .titles, selection: .title($0.id), start: $0.start, end: $0.start + $0.duration, title: $0.text.replacingOccurrences(of: "\n", with: " / ")) }
         bars += audioClips.map { clip in
             let length = audioLength(clip)

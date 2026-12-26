@@ -104,6 +104,8 @@ extension AppState {
 
     /// Another drawing in the same place, with the same colour, size and entrance
     func replaceGraphic(_ id: UUID, with graphic: AssetPack.Graphic, of pack: AssetPack) {
+        let isInk = graphic.hasDarkForm && document.overlays.first { $0.id == id }?.isInk == true
+        let graphic = graphic.fitted(to: document.aspect.ratio, isDark: isInk)
         do {
             var item = try MediaImporter.loadPicture(PackLibrary.effectURL(graphic.file, of: pack))
             item.title = "\(graphic.name) (\(pack.name))"
@@ -114,6 +116,7 @@ extension AppState {
                 document.overlays.update(id) { clip in
                     (clip.mediaID, clip.crop, clip.colors) = (new.id, nil, nil)
                     clip.object = graphic.object ?? graphic.template?.object
+                    (clip.isFrosted, clip.isInk) = (graphic.isFrosted, isInk ? true : nil)
                 }
                 // Another card for the same words
                 guard let text = graphic.text, let card = document.overlays.first(where: { $0.id == id }) else { return }

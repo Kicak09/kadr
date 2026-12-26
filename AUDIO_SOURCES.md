@@ -8,59 +8,66 @@ Pobrał je i przygotował `scripts/fetch_cc0_audio.py` (wybór fragmentu, wyrów
 
 | Tytuł | Autor | Źródło |
 | --- | --- | --- |
-| Las latem | nickmaysoundmusic | [forest_summer](https://freesound.org/people/nickmaysoundmusic/sounds/523372/) |
-| Kosy o świcie | squashy555 | [blackbirds](https://freesound.org/people/squashy555/sounds/341675/) |
-| Łąka w słońcu | DanGasior | [meadow](https://freesound.org/people/DanGasior/sounds/164656/) |
+| Cichy pokój | Kinoton | [room_tone](https://freesound.org/people/Kinoton/sounds/503255/) |
+| Mieszkanie nocą | kyles | [study_night](https://freesound.org/people/kyles/sounds/635732/) |
+| Kuchnia nocą, lodówka | SpliceSound | [fridge](https://freesound.org/people/SpliceSound/sounds/338115/) |
+| Zegar w pokoju | BonnyOrbit | [clock](https://freesound.org/people/BonnyOrbit/sounds/380782/) |
+| Czytelnia | xkeril | [library](https://freesound.org/people/xkeril/sounds/620683/) |
+| Księgarnia | chromakei | [restaurant](https://freesound.org/people/chromakei/sounds/398229/) |
+| Kuchnia nocą i zegar | blaukreuz | [kitchen](https://freesound.org/people/blaukreuz/sounds/398843/) |
+| Biurko przy otwartym oknie | smellor123 | [open_window](https://freesound.org/people/smellor123/sounds/412012/) |
+| Chata, wiatr za oknem | bruno.auzet | [cabin_wind](https://freesound.org/people/bruno.auzet/sounds/837996/) |
+| Kominek | BonnyOrbit | [fireplace](https://freesound.org/people/BonnyOrbit/sounds/484338/) |
+| Spokojna kawiarnia | AwenAudio | [cafe](https://freesound.org/people/AwenAudio/sounds/403064/) |
+| Pracownia | Alex_hears_things | [workshop](https://freesound.org/people/Alex_hears_things/sounds/636866/) |
+| Zimowy las | bruno.auzet | [snow_steps](https://freesound.org/people/bruno.auzet/sounds/670307/) |
 | Wiatr w drzewach | Yoyodaman234 | [warm_wind](https://freesound.org/people/Yoyodaman234/sounds/335889/) |
-| Leśny strumień | Yuval | [stream](https://freesound.org/people/Yuval/sounds/197023/) |
-| Potok wśród kamieni | pepasystem | [brook](https://freesound.org/people/pepasystem/sounds/819768/) |
+| Wiatr w zbożu | bdvictor | [wind_wheat](https://freesound.org/people/bdvictor/sounds/240914/) |
+| Łąka w słońcu | DanGasior | [meadow](https://freesound.org/people/DanGasior/sounds/164656/) |
+| Wiosenny ogród | Cinetony | [spring_garden](https://freesound.org/people/Cinetony/sounds/561305/) |
+| Las latem | nickmaysoundmusic | [forest_summer](https://freesound.org/people/nickmaysoundmusic/sounds/523372/) |
+| Ptaki o świcie | Sadiquecat | [blackbirds](https://freesound.org/people/Sadiquecat/sounds/690166/) |
+| Wiosenne ptaki | BurghRecords | [forest](https://freesound.org/people/BurghRecords/sounds/463903/) |
+| Świerszcze nocą | LukaCafuka | [night_crickets](https://freesound.org/people/LukaCafuka/sounds/750836/) |
+| Ognisko | florianreichelt | [bonfire](https://freesound.org/people/florianreichelt/sounds/563012/) |
 | Fale na jeziorze | TheFlyFishingFilmmaker | [lake](https://freesound.org/people/TheFlyFishingFilmmaker/sounds/614299/) |
-| Spokojne morze | SamsterBirdies | [sea_waves](https://freesound.org/people/SamsterBirdies/sounds/578524/) |
+| Spokojne morze | richwise | [sea_waves](https://freesound.org/people/richwise/sounds/482291/) |
+| Mała plaża | Anya_Media | [small_beach](https://freesound.org/people/Anya_Media/sounds/872565/) |
+| Przystań | Kinoton | [harbour](https://freesound.org/people/Kinoton/sounds/561815/) |
+| Leśny strumień | Yuval | [stream](https://freesound.org/people/Yuval/sounds/197023/) |
 | Morze i mewy | jackmichaelking | [sea_dawn](https://freesound.org/people/jackmichaelking/sounds/518637/) |
+| Deszcz na szybie | nicoproson | [rain_window](https://freesound.org/people/nicoproson/sounds/648529/) |
+| Pokój, deszcz za oknem | HOrvi64 | [rain_indoors](https://freesound.org/people/HOrvi64/sounds/832060/) |
+| Deszcz za uchylonym oknem | RutgerMuller | [soft_rain](https://freesound.org/people/RutgerMuller/sounds/158689/) |
+| Deszcz na liściach | newlocknew | [rain_leaves](https://freesound.org/people/newlocknew/sounds/865323/) |
+| Deszcz na namiocie | Bronxio | [rain_tent](https://freesound.org/people/Bronxio/sounds/397916/) |
+| Deszcz na szklarni | WhiteNoiseSleeper | [rain_greenhouse](https://freesound.org/people/WhiteNoiseSleeper/sounds/725603/) |
+| Lekki deszcz i ptaki | larspriebe | [rain_forest](https://freesound.org/people/larspriebe/sounds/629003/) |
+| Deszcz na ulicy | BonnyOrbit | [rain_street](https://freesound.org/people/BonnyOrbit/sounds/380651/) |
+| Burza za uchylonym oknem | RutgerMuller | [storm_window](https://freesound.org/people/RutgerMuller/sounds/158691/) |
+| Daleka burza | Soojay | [storm_far](https://freesound.org/people/Soojay/sounds/319566/) |
+| Miasto nocą, cisza | leonelmail | [city_night](https://freesound.org/people/leonelmail/sounds/427841/) |
 | Park o poranku | ValentinPetiteau | [city_park](https://freesound.org/people/ValentinPetiteau/sounds/563547/) |
+| Podwórko rano | blaukreuz | [courtyard](https://freesound.org/people/blaukreuz/sounds/240578/) |
+| Wieś latem | felix.blume | [village_summer](https://freesound.org/people/felix.blume/sounds/234628/) |
+| Balkon latem, jerzyki | Kinoton | [garden_cafe](https://freesound.org/people/Kinoton/sounds/611708/) |
+| Wieczorne miasto | Soundkrampf | [city_evening](https://freesound.org/people/Soundkrampf/sounds/237329/) |
+| Samochody na mokrej jezdni | klau78 | [wet_road](https://freesound.org/people/klau78/sounds/648786/) |
+| Dzwony w oddali | lazymonk | [church_bells](https://freesound.org/people/lazymonk/sounds/413157/) |
+| Jarmark świąteczny | Pfannkuchn | [winter_market](https://freesound.org/people/Pfannkuchn/sounds/457618/) |
+| Stacja nocą | LamaMakesMusic | [platform_night](https://freesound.org/people/LamaMakesMusic/sounds/420659/) |
+| W samochodzie | squareal | [car_inside](https://freesound.org/people/squareal/sounds/237374/) |
+| W samolocie | FillSoko | [airplane](https://freesound.org/people/FillSoko/sounds/456092/) |
+| W pociągu | be_a_hero_not_a_patriot | [train_inside](https://freesound.org/people/be_a_hero_not_a_patriot/sounds/464770/) |
+| W tramwaju | melbourne.atmospheres | [tram_inside](https://freesound.org/people/melbourne.atmospheres/sounds/582252/) |
+| Hala dworca | giddster | [station_hall](https://freesound.org/people/giddster/sounds/383401/) |
+| Szum kasety | Kinoton | [tape_hiss](https://freesound.org/people/Kinoton/sounds/520162/) |
+| Szum VHS | TheSurfboardingGiraffe | [vhs](https://freesound.org/people/TheSurfboardingGiraffe/sounds/719880/) |
+| Trzask winylu | yfjesse | [vinyl](https://freesound.org/people/yfjesse/sounds/471007/) |
+| Projektor filmowy | Stefan021 | [projector](https://freesound.org/people/Stefan021/sounds/412145/) |
 | Ciepły dron | bassimat | [room_drone](https://freesound.org/people/bassimat/sounds/854842/) |
 | Eteryczny chór | deadrobotmusic | [airy_pad](https://freesound.org/people/deadrobotmusic/sounds/808032/) |
 | Miękki pad | indigo.cloud | [soft_pad](https://freesound.org/people/indigo.cloud/sounds/254856/) |
-| Lekki deszcz na dachu | xkeril | [soft_rain](https://freesound.org/people/xkeril/sounds/669484/) |
-| Deszcz na szybie | nicoproson | [rain_window](https://freesound.org/people/nicoproson/sounds/648529/) |
-| Pokój, deszcz za oknem | HOrvi64 | [rain_indoors](https://freesound.org/people/HOrvi64/sounds/832060/) |
-| Deszcz na szklarni | WhiteNoiseSleeper | [rain_greenhouse](https://freesound.org/people/WhiteNoiseSleeper/sounds/725603/) |
-| Deszcz na namiocie | Bronxio | [rain_tent](https://freesound.org/people/Bronxio/sounds/397916/) |
-| Burza za uchylonym oknem | RutgerMuller | [storm_window](https://freesound.org/people/RutgerMuller/sounds/158691/) |
-| Kawiarnia | Anya_Media | [cafe](https://freesound.org/people/Anya_Media/sounds/437461/) |
-| Restauracja | callyrobyn | [restaurant](https://freesound.org/people/callyrobyn/sounds/512366/) |
-| Kominek | BonnyOrbit | [fireplace](https://freesound.org/people/BonnyOrbit/sounds/484338/) |
-| Ognisko | florianreichelt | [bonfire](https://freesound.org/people/florianreichelt/sounds/563012/) |
-| Kuchnia | brunoboselli | [kitchen](https://freesound.org/people/brunoboselli/sounds/512511/) |
-| Czajnik na kuchence | andyssoundbox | [kettle](https://freesound.org/people/andyssoundbox/sounds/234310/) |
-| Kawiarnia w ogrodzie | qubodup | [garden_cafe](https://freesound.org/people/qubodup/sounds/741029/) |
-| Nocne świerszcze | Defelozedd94 | [night_crickets](https://freesound.org/people/Defelozedd94/sounds/522298/) |
-| Wiatr w zbożu | bdvictor | [wind_wheat](https://freesound.org/people/bdvictor/sounds/240914/) |
-| Zegar w pokoju | BonnyOrbit | [clock](https://freesound.org/people/BonnyOrbit/sounds/380782/) |
-| Dzwony w oddali | mikewest | [church_bells](https://freesound.org/people/mikewest/sounds/411489/) |
-| W pociągu | gecop | [train_inside](https://freesound.org/people/gecop/sounds/525058/) |
-| Trzask winylu | yfjesse | [vinyl](https://freesound.org/people/yfjesse/sounds/471007/) |
-| Szum kasety | Kinoton | [tape_hiss](https://freesound.org/people/Kinoton/sounds/520162/) |
-| Szum VHS | TheSurfboardingGiraffe | [vhs](https://freesound.org/people/TheSurfboardingGiraffe/sounds/719880/) |
-| Projektor filmowy | Stefan021 | [projector](https://freesound.org/people/Stefan021/sounds/412145/) |
-| Projektor 8 mm | videofueralle | [projector_8mm](https://freesound.org/people/videofueralle/sounds/241886/) |
-| Cichy pokój | visionear | [room_tone](https://freesound.org/people/visionear/sounds/565534/) |
-| Biblioteka | LittleCloudCinema | [library](https://freesound.org/people/LittleCloudCinema/sounds/253947/) |
-| Kuchnia nocą, lodówka | SpliceSound | [fridge](https://freesound.org/people/SpliceSound/sounds/338115/) |
-| Miasto nocą, cisza | leonelmail | [city_night](https://freesound.org/people/leonelmail/sounds/427841/) |
-| W samochodzie | squareal | [car_inside](https://freesound.org/people/squareal/sounds/237374/) |
-| W samolocie | FillSoko | [airplane](https://freesound.org/people/FillSoko/sounds/456092/) |
-| Wiosenne ptaki | BurghRecords | [forest](https://freesound.org/people/BurghRecords/sounds/463903/) |
-| Podwórko rano | blaukreuz | [courtyard](https://freesound.org/people/blaukreuz/sounds/240578/) |
-| Jarmark świąteczny | Pfannkuchn | [winter_market](https://freesound.org/people/Pfannkuchn/sounds/457618/) |
-| W tramwaju | melbourne.atmospheres | [tram_inside](https://freesound.org/people/melbourne.atmospheres/sounds/582252/) |
-| Hala dworca | Sandermotions | [station_hall](https://freesound.org/people/Sandermotions/sounds/337107/) |
-| Lekki deszcz i ptaki | larspriebe | [rain_forest](https://freesound.org/people/larspriebe/sounds/629003/) |
-| Deszcz na ulicy | BonnyOrbit | [rain_street](https://freesound.org/people/BonnyOrbit/sounds/380651/) |
-| Kroki na śniegu | bajko | [snow_steps](https://freesound.org/people/bajko/sounds/378056/) |
-| Wieczorne miasto | Soundkrampf | [city_evening](https://freesound.org/people/Soundkrampf/sounds/237329/) |
-| Samochody na mokrej jezdni | klau78 | [wet_road](https://freesound.org/people/klau78/sounds/648786/) |
-| Daleka burza | Soojay | [storm_far](https://freesound.org/people/Soojay/sounds/319566/) |
 | Ciemny dron | Kinoton | [dark_drone](https://freesound.org/people/Kinoton/sounds/421826/) |
 | Senne pianino | blankie.rest | [soft_piano](https://freesound.org/people/blankie.rest/sounds/859607/) |
 | Spokojne pianino | Seth_Makes_Sounds | [calm_piano](https://freesound.org/people/Seth_Makes_Sounds/sounds/679738/) |
@@ -78,12 +85,9 @@ Pobrał je i przygotował `scripts/fetch_cc0_audio.py` (wybór fragmentu, wyrów
 | Ciche ukulele | el_boss | [quiet_ukulele](https://freesound.org/people/el_boss/sounds/643565/) |
 | Wspomnienie | B_Sean | [reflection](https://freesound.org/people/B_Sean/sounds/421887/) |
 | Folkowa gitara | Seth_Makes_Sounds | [folk_pop](https://freesound.org/people/Seth_Makes_Sounds/sounds/735089/) |
-| Lo-fi 70 BPM | Seth_Makes_Sounds | [lofi_70](https://freesound.org/people/Seth_Makes_Sounds/sounds/659451/) |
-| Lo-fi z gitarą | Seth_Makes_Sounds | [lofi_guitar](https://freesound.org/people/Seth_Makes_Sounds/sounds/673525/) |
 | Akustyczne lo-fi | Seth_Makes_Sounds | [lofi_acoustic](https://freesound.org/people/Seth_Makes_Sounds/sounds/664145/) |
 | Miękki beat | Seth_Makes_Sounds | [lofi_scoop](https://freesound.org/people/Seth_Makes_Sounds/sounds/653510/) |
 | Jazzowe organy | holizna | [lofi_organ](https://freesound.org/people/holizna/sounds/629154/) |
-| Słodka gitara 82 BPM | Seth_Makes_Sounds | [sweet_guitar](https://freesound.org/people/Seth_Makes_Sounds/sounds/720408/) |
 | Bez pośpiechu | Seth_Makes_Sounds | [easy_going](https://freesound.org/people/Seth_Makes_Sounds/sounds/691837/) |
 | Powolny jazz-funk | Drumartist | [slow_funk](https://freesound.org/people/Drumartist/sounds/512671/) |
 | Miękki jazz-funk | Drumartist | [soft_funk](https://freesound.org/s/512670/) |
@@ -131,31 +135,110 @@ Pobrał je i przygotował `scripts/fetch_cc0_audio.py` (wybór fragmentu, wyrów
 | Ciemna noc | szegvari | [dark_piano](https://freesound.org/people/szegvari/sounds/610640/) |
 | Podejrzenie | Serkor09 | [suspicion](https://freesound.org/people/Serkor09/sounds/654843/) |
 | Opuszczone pola | Dredile | [abandoned](https://freesound.org/people/Dredile/sounds/164272/) |
-| Klawiatura laptopa | VSokorelos | [keyboard](https://freesound.org/people/VSokorelos/sounds/344220/) |
-| Maszyna do pisania | NHumphrey | [typewriter](https://freesound.org/people/NHumphrey/sounds/204465/) |
-| Szelest papieru | StarTowerStudio | [paper_rustle](https://freesound.org/people/StarTowerStudio/sounds/426816/) |
+| Miejski spokój | Seth_Makes_Sounds | [lofi_chill_background](https://freesound.org/people/Seth_Makes_Sounds/sounds/670039/) |
+| Gitara po zmroku | Seth_Makes_Sounds | [lofi_70](https://freesound.org/people/Seth_Makes_Sounds/sounds/659309/) |
+| Ciepła elektryczna | Seth_Makes_Sounds | [lofi_guitar](https://freesound.org/people/Seth_Makes_Sounds/sounds/678019/) |
+| Równy krok | Seth_Makes_Sounds | [lofi_sixty](https://freesound.org/people/Seth_Makes_Sounds/sounds/677169/) |
+| Własne tempo | noel.wav | [lofi_steady_pace](https://freesound.org/people/noel.wav/sounds/680399/) |
+| Nocne światła | noel.wav | [lofi_night_stars](https://freesound.org/people/noel.wav/sounds/680400/) |
+| Długi wieczór | freelncr | [lofi_evening_beat](https://freesound.org/people/freelncr/sounds/561282/) |
+| Pianino i jazzowy rytm | CVLTIV8R | [lofi_piano_break](https://freesound.org/people/CVLTIV8R/sounds/809167/) |
+| Niski bas | CVLTIV8R | [lofi_low_bass](https://freesound.org/people/CVLTIV8R/sounds/806474/) |
+| Lekki groove | bdazzle | [lofi_funky_minute](https://freesound.org/people/bdazzle/sounds/545333/) |
+| Kontrabas i beat | ErnestoM81 | [lofi_upright_bass](https://freesound.org/people/ErnestoM81/sounds/582121/) |
+| Rhodes z gitarą | ErnestoM81 | [lofi_rhodes_groove](https://freesound.org/people/ErnestoM81/sounds/475549/) |
+| Jazzowe klawisze | hermeshermeshermes | [lofi_jazzy_keys](https://freesound.org/people/hermeshermeshermes/sounds/856663/) |
+| Taśma i gitara | jjwoosh | [sweet_guitar](https://freesound.org/people/jjwoosh/sounds/761556/) |
+| Powolny powrót | Jadis0x | [lofi_quiet_loop](https://freesound.org/people/Jadis0x/sounds/840001/) |
+| Pianino i perkusja | EEE3333E | [lofi_piano_drums](https://freesound.org/people/EEE3333E/sounds/842606/) |
+| Pusty lokal | Bellcoda | [lofi_late_pub](https://freesound.org/people/Bellcoda/sounds/792178/) |
+| Spokojny marsz | shortiefoeva2 | [lofi_long_peace](https://freesound.org/people/shortiefoeva2/sounds/411080/) |
+| Stary salon | eardeer | [lofi_jazz_mansion](https://freesound.org/people/eardeer/sounds/416494/) |
+| Kurz na płycie | kejkz | [lofi_dust](https://freesound.org/people/kejkz/sounds/23042/) |
+| Analogowa noc | Doctor_Dreamchip | [lofi_analog_night](https://freesound.org/people/Doctor_Dreamchip/sounds/423160/) |
+| Akustyczny beat | SouljaUnit | [lofi_acoustic_beat](https://freesound.org/people/SouljaUnit/sounds/853410/) |
+| Flet i beat | SouljaUnit | [lofi_soft_flute](https://freesound.org/people/SouljaUnit/sounds/858188/) |
+| Pianino i boom bap | josefpres | [lofi_boom_bap](https://freesound.org/people/josefpres/sounds/573844/) |
+| Miękka gitara i rytm | FortHell0 | [lofi_calm_sketch](https://freesound.org/people/FortHell0/sounds/746329/) |
+| Dęte i beat | Jackie-makes-noiz | [lofi_mellow_horn](https://freesound.org/people/Jackie-makes-noiz/sounds/544171/) |
+| Dzwonki i rytm | deleted_user_11009121 | [lofi_bells](https://freesound.org/people/deleted_user_11009121/sounds/506354/) |
+| Zakurzone klawisze | holizna | [lofi_dusty_keys](https://freesound.org/people/holizna/sounds/629153/) |
+| Pianino przy oknie | holizna | [lofi_quiet_piano](https://freesound.org/people/holizna/sounds/866741/) |
+| Koniec lata | xkeril | [lofi_sweet_summer](https://freesound.org/people/xkeril/sounds/826622/) |
+| Akordy Rhodesa | Doctor_Dreamchip | [lofi_rhodes_chords](https://freesound.org/people/Doctor_Dreamchip/sounds/514469/) |
+| Pianino z taśmy | arseniiv | [lofi_tape_piano](https://freesound.org/people/arseniiv/sounds/241862/) |
+| Stare fotografie | emma.emma.emma | [lofi_memories](https://freesound.org/people/emma.emma.emma/sounds/827125/) |
+| Domowy wieczór | mochadaddy | [lofi_evening_chores](https://freesound.org/people/mochadaddy/sounds/712772/) |
+| Ciepła taśma | SamplingSamTheMarylandMan | [lofi_warm_flutter](https://freesound.org/people/SamplingSamTheMarylandMan/sounds/475547/) |
+| Stare klawisze | skratan | [lofi_hohner_keys](https://freesound.org/people/skratan/sounds/594440/) |
+| Kojąca gitara | deadrobotmusic | [lofi_soothing_guitar](https://freesound.org/people/deadrobotmusic/sounds/689156/) |
+| Pianino w holu | NearTheAtmoshphere | [lofi_lounge_piano](https://freesound.org/people/NearTheAtmoshphere/sounds/704972/) |
+| Rhodes z taśmy | Quru | [lofi_tape_rhodes](https://freesound.org/people/Quru/sounds/464739/) |
+| Ławka nad stawem | SignatureSoundsOrg | [lofi_by_the_pond](https://freesound.org/people/SignatureSoundsOrg/sounds/876056/) |
+| Rozmyte akordy | CVLTIV8R | [lofi_washed_piano](https://freesound.org/people/CVLTIV8R/sounds/810857/) |
+| Poranna bryza | noel.wav | [lofi_morning_breeze](https://freesound.org/people/noel.wav/sounds/678119/) |
+| Falująca gitara | smallclone | [lofi_wavy_acoustic](https://freesound.org/people/smallclone/sounds/699651/) |
+| Gitara neo soul | Billyguiro | [lofi_neo_soul_guitar](https://freesound.org/people/Billyguiro/sounds/717363/) |
+| Miękki whoosh | Sclolex | [soft_whoosh](https://freesound.org/people/Sclolex/sounds/179779/) |
+| Powietrzny whoosh | xkeril | [air_whoosh](https://freesound.org/people/xkeril/sounds/701104/) |
+| Przesunięcie | mrickey13 | [swipe](https://freesound.org/people/mrickey13/sounds/515625/) |
+| Szybki whoosh | Kinoton | [fast_whoosh](https://freesound.org/people/Kinoton/sounds/427823/) |
+| Głęboki whoosh | pryanic | [deep_whoosh](https://freesound.org/people/pryanic/sounds/776651/) |
+| Smagnięcie | snowflakes | [whip](https://freesound.org/people/snowflakes/sounds/72190/) |
+| Przelot w stereo | Kinoton | [whoosh_pass](https://freesound.org/people/Kinoton/sounds/558826/) |
+| Powolny whoosh | Halgrimm | [whoosh_slow](https://freesound.org/people/Halgrimm/sounds/169867/) |
+| Wejście tytułu | newagesoup | [whoosh_title](https://freesound.org/people/newagesoup/sounds/341281/) |
+| Miękkie uderzenie | Rizzard | [soft_hit](https://freesound.org/people/Rizzard/sounds/559529/) |
+| Głębokie uderzenie | Alliare | [deep_hit](https://freesound.org/people/Alliare/sounds/825864/) |
+| Krótkie uderzenie | choomaque-crispydinner | [drum_hit](https://freesound.org/people/choomaque-crispydinner/sounds/577408/) |
+| Opadający bas | newagesoup | [sub_drop](https://freesound.org/people/newagesoup/sounds/428073/) |
+| Uderzenie z wybrzmieniem | XHALE303 | [title_hit](https://freesound.org/people/XHALE303/sounds/535554/) |
+| Narastanie 2 s | BeaconStudio | [riser](https://freesound.org/people/BeaconStudio/sounds/859482/) |
+| Odwrócony talerz | TheEndOfACycle | [reverse_swell](https://freesound.org/people/TheEndOfACycle/sounds/674291/) |
+| Odwrócony fortepian | Alayan | [piano_swell](https://freesound.org/people/Alayan/sounds/396034/) |
+| Kliknięcie | NenadSimic | [click](https://freesound.org/people/NenadSimic/sounds/268108/) |
+| Kliknięcie myszy | pbimal | [mouse_click](https://freesound.org/people/pbimal/sounds/534103/) |
+| Miękki pop | quatricise | [soft_pop](https://freesound.org/people/quatricise/sounds/789793/) |
+| Bąbelek | ImAFoley | [bubble_pop](https://freesound.org/people/ImAFoley/sounds/537061/) |
+| Niski pop | Froey_ | [low_pop](https://freesound.org/people/Froey_/sounds/760370/) |
+| Podwójny pop | Qvantor | [double_pop](https://freesound.org/people/Qvantor/sounds/878606/) |
+| Powiadomienie | Qvantor | [notify](https://freesound.org/people/Qvantor/sounds/879787/) |
+| Ciepły sygnał | SignatureSoundsOrg | [warm_bell](https://freesound.org/people/SignatureSoundsOrg/sounds/883406/) |
+| Udało się | Rob_Marion | [success](https://freesound.org/people/Rob_Marion/sounds/542004/) |
+| Odmowa | SignatureSoundsOrg | [gentle_no](https://freesound.org/people/SignatureSoundsOrg/sounds/881018/) |
+| Błysk | newagesoup | [sparkle](https://freesound.org/people/newagesoup/sounds/351408/) |
+| Tyknięcie | Mohagged | [tick](https://freesound.org/people/Mohagged/sounds/810938/) |
 | Przewrócona strona | SpaceJoe | [page_turn](https://freesound.org/people/SpaceJoe/sounds/484909/) |
-| Szkicowanie ołówkiem | newagesoup | [pencil](https://freesound.org/people/newagesoup/sounds/335513/) |
+| Szelest papieru | Tomoyo Ichijouji | [paper_rustle](https://freesound.org/people/Tomoyo%20Ichijouji/sounds/211246/) |
+| Rozdarcie papieru | keweldog | [paper_tear](https://freesound.org/people/keweldog/sounds/181773/) |
+| Ołówek | newagesoup | [pencil](https://freesound.org/people/newagesoup/sounds/335513/) |
+| Pisanie piórem | Anthousai | [pen_writing](https://freesound.org/people/Anthousai/sounds/337086/) |
+| Marker – zakreślenie | elliott.klein | [marker](https://freesound.org/people/elliott.klein/sounds/321137/) |
+| Zamknięta książka | tcrocker68 | [book_close](https://freesound.org/people/tcrocker68/sounds/235588/) |
+| Pieczątka | I.fekry | [stamp](https://freesound.org/people/I.fekry/sounds/470710/) |
+| Klawiatura | khenshom | [keyboard](https://freesound.org/people/khenshom/sounds/565205/) |
+| Pojedynczy klawisz | Foxfire- | [key_press](https://freesound.org/people/Foxfire-/sounds/570754/) |
+| Maszyna do pisania | NHumphrey | [typewriter](https://freesound.org/people/NHumphrey/sounds/204465/) |
+| Powrót karetki | knufds | [typewriter_return](https://freesound.org/people/knufds/sounds/345955/) |
+| Odstawiony kubek | lartti | [cup](https://freesound.org/people/lartti/sounds/513775/) |
+| Migawka aparatu | yfjesse | [shutter](https://freesound.org/people/yfjesse/sounds/579883/) |
+| Naciąg filmu i migawka | drewtait | [film_advance](https://freesound.org/people/drewtait/sounds/676375/) |
+| Aparat natychmiastowy | larspriebe | [instant_camera](https://freesound.org/people/larspriebe/sounds/444682/) |
+| Ostrość ustawiona | louis0118 | [focus_beep](https://freesound.org/people/louis0118/sounds/467880/) |
+| Start projektora 8 mm | videofueralle | [projector_start](https://freesound.org/people/videofueralle/sounds/613832/) |
+| Rzutnik slajdów | GreekIrish | [slide_projector](https://freesound.org/people/GreekIrish/sounds/254713/) |
+| Zatrzymanie taśmy | Kinoton | [tape_stop](https://freesound.org/people/Kinoton/sounds/832535/) |
+| Przycisk magnetofonu | Joao_Janz | [cassette_button](https://freesound.org/people/Joao_Janz/sounds/477684/) |
+| Przewijanie taśmy | simplewave | [rewind](https://freesound.org/people/simplewave/sounds/372876/) |
 | Nalewana kawa | loganrando | [coffee_pour](https://freesound.org/people/loganrando/sounds/553148/) |
-| Zapałka | JarredGibb | [match](https://freesound.org/people/JarredGibb/sounds/248237/) |
+| Zapałka | JarredGibb | [match](https://freesound.org/people/JarredGibb/sounds/248241/) |
 | Włącznik światła | SomeoneCool15 | [light_switch](https://freesound.org/people/SomeoneCool15/sounds/423512/) |
 | Zamykane drzwi | MootMcnoodles | [door](https://freesound.org/people/MootMcnoodles/sounds/426585/) |
-| Przycisk magnetofonu | Joao_Janz | [cassette_button](https://freesound.org/people/Joao_Janz/sounds/477684/) |
-| Migawka lustrzanki | cabled_mess | [shutter](https://freesound.org/people/cabled_mess/sounds/338220/) |
-| Migawka i naciąg filmu | kyles | [film_advance](https://freesound.org/people/kyles/sounds/637341/) |
-| Whoosh stereo | xkeril | [air_whoosh](https://freesound.org/people/xkeril/sounds/701104/) |
-
-## Synteza
-
-Te dźwięki stworzył skrypt `scripts/generate_starter_audio.py`.
-
-| Tytuł | Plik |
-| --- | --- |
-| Kliknięcie | `SFX/click.wav` |
-| Miękki pop | `SFX/soft_pop.wav` |
-| Ciepły dzwonek | `SFX/warm_bell.wav` |
-| Odstawiony kubek | `SFX/cup.wav` |
-| Cichy whoosh | `SFX/soft_whoosh.wav` |
+| Kroki po drewnie | Nox_Sound | [steps_wood](https://freesound.org/people/Nox_Sound/sounds/533044/) |
+| Kroki po żwirze | Fission9 | [steps_gravel](https://freesound.org/people/Fission9/sounds/521588/) |
+| Ruch ubrania | brandondelehoy | [cloth](https://freesound.org/people/brandondelehoy/sounds/494789/) |
+| Zakłócenie | electrosnail | [glitch](https://freesound.org/people/electrosnail/sounds/58930/) |
+| Wibracja telefonu | richwise | [phone_buzz](https://freesound.org/people/richwise/sounds/476836/) |
 
 ## Pixabay i Mixkit
 

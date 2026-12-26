@@ -1,7 +1,7 @@
 #include "ShaderFunctions.h"
 
 // Same order as TransitionKind in TimelineModels.swift.
-enum TransitionIndex : uint { cutKind = 0, filmDissolve = 1, lumaFade = 2, softFilmFlash = 3, gentleZoom = 4, whipPan = 5 };
+enum TransitionIndex : uint { cutKind = 0, filmDissolve = 1, lumaFade = 2, softFilmFlash = 3, gentleZoom = 4, whipPan = 5, throughBlack = 6, throughBlur = 7 };
 
 /// All transitions mix light, not gamma-encoded values: a dissolve never dips into muddy grey.
 kernel void transitionBlend(texture2d<float, access::sample> outgoing [[texture(0)]],
@@ -50,7 +50,13 @@ kernel void transitionBlend(texture2d<float, access::sample> outgoing [[texture(
                 if (u.isGraded > 0.5) { result = mix(result, rollOffHighlights(result), saturate(flash * 4.0)); }
                 break;
             }
-            default:  // cut and gentleZoom, whose scale and radial blur are applied before this pass
+            case throughBlack: {
+                // Down and up as the eye sees it, with a short rest in the dark.
+                float light = saturate(abs(p - 0.5) * 2.0 * 1.12 - 0.12);
+                result = (p < 0.5 ? a : b) * pow(light, 2.2);
+                break;
+            }
+            default:  // cut and gentleZoom and throughBlur, whose scale and blur are applied before this pass
                 result = mix(a, b, smoothstep(0.2, 0.8, p));
                 break;
         }

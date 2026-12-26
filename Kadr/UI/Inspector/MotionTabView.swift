@@ -37,6 +37,7 @@ struct MotionTabView: View {
             }
             Button { applyToAll() } label: { Text(L.Motion.applyToAll).frame(maxWidth: .infinity) }.buttonStyle(.studio).disabled(state.document.clips.count < 2)
         }
+        FilmEndsSection()
         InspectorSection(title: L.Motion.reframe, hint: L.Motion.reframeHint) {
             Button { state.autoReframe() } label: { Text(L.Motion.reframe).frame(maxWidth: .infinity) }.buttonStyle(.studio).disabled(state.document.clips.isEmpty)
             Button { state.chooseObject(for: .reframe) } label: { Text(L.Tracking.reframe).frame(maxWidth: .infinity) }.buttonStyle(.studio)

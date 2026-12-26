@@ -93,10 +93,13 @@ extension ProjectDocument {
                 (overlays[place].start, overlays[place].duration) = (title.start, title.duration)
             } else { (titles[index].start, titles[index].duration) = (overlays[place].start, overlays[place].duration) }
             if let was, was.tint != overlays[place].tint, let tint = overlays[place].tint {
-                titles[index].style.textColor = title.plate?.followsTint == true ? tint : FilmPalette.ink(on: tint)
+                let ink = title.plate?.followsTint == true ? tint : FilmPalette.ink(on: tint)
+                titles[index].style.textColor = ink
+                titles[index].style.secondLine?.textColor = ink
             }
             if let was, was.colors != overlays[place].colors, overlays[place].tint == nil, let ground = overlays[place].colors?.to.first ?? was.colors?.from.first {
                 titles[index].style.textColor = title.plate?.followsTint == true ? ground : ElementColors.letters(title.style.textColor, on: ground)
+                if let second = title.style.secondLine { titles[index].style.secondLine?.textColor = title.plate?.followsTint == true ? ground : ElementColors.letters(second.textColor, on: ground) }
             }
             let loop = overlays[place].animation?.loop
             titles[index].loop = loop == ElementLoop.none ? nil : loop

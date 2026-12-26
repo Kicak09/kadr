@@ -9,6 +9,32 @@ enum AudioLane: String, Codable, CaseIterable, Sendable, Identifiable {
     var isBed: Bool { self == .music || self == .ambient }
 }
 
+/// Where a sound lies in the library. Ambient music is music, although it is calm like a background.
+enum SoundShelf: String, CaseIterable, Sendable, Identifiable {
+    case music, ambient, places, sfx, narration
+    var id: String { rawValue }
+    /// Category of the music that has a shelf of its own
+    static let ambientCategory = "Ambient"
+
+    init(lane: AudioLane, category: String) {
+        self = switch lane {
+        case .music: category == Self.ambientCategory ? .ambient : .music
+        case .ambient: .places
+        case .sfx: .sfx
+        case .narration: .narration
+        }
+    }
+
+    var lane: AudioLane {
+        switch self {
+        case .music, .ambient: .music
+        case .places: .ambient
+        case .sfx: .sfx
+        case .narration: .narration
+        }
+    }
+}
+
 /// Reference to a sound: bundled (`id` from catalog.json) or imported (file in Documents).
 struct AudioAssetRef: Codable, Sendable, Equatable, Hashable {
     enum Origin: String, Codable, Sendable { case bundled, user }
@@ -41,6 +67,8 @@ struct AudioClip: Codable, Sendable, Equatable, Identifiable {
     var templatePlace: Int?
     /// Words of a commentary, in the time of its file
     var transcript: [TranscriptWord]?
+    /// Places where it is louder or quieter
+    var changes: [VolumeChange]?
 }
 
 extension AudioClip {
@@ -51,6 +79,8 @@ extension AudioClip {
         if let first = loopStart, sourceStart < first { loopStart = sourceStart }
         start += head
         duration = duration.map { $0 - head }
+        for index in (changes ?? []).indices { changes?[index].start -= head }
+        changes?.removeAll { $0.start + $0.duration <= 0 }
     }
 }
 

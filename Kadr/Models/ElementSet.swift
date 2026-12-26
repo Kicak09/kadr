@@ -79,13 +79,14 @@ extension ProjectDocument {
             var cards: [UUID: UUID] = [:]
             let shift = min(max(0, time), max(0, film - 0.5)) - set.start
             for var clip in set.overlays {
-                guard let file = places[clip.mediaID], clip.start + shift < film - 0.05 else { continue }
+                guard let file = clip.effect == nil ? places[clip.mediaID] : clip.mediaID, clip.start + shift < film - 0.05 else { continue }
                 let old = clip.id
                 (clip.id, clip.mediaID) = (UUID(), file)
                 cards[old] = clip.id
                 clip.start += shift
                 clip.duration = max(0.3, min(clip.duration, film - clip.start))
                 (clip.isFromTemplate, clip.templatePlace, clip.fillsFilm) = (nil, nil, nil)
+                clip.effect?.title = nil
                 overlays.append(clip)
                 added.append(clip.id)
             }
@@ -151,6 +152,7 @@ extension ProjectDocument {
         if let card = card(below: id) { return alike(card.id) }
         if titles.contains(where: { $0.id == id }) { return Set(titles.filter { $0.plate == nil }.map(\.id)).subtracting([id]) }
         guard let clip = overlays.first(where: { $0.id == id }) else { return [] }
+        if let effect = clip.effect { return Set(overlays.filter { $0.effect?.kind == effect.kind }.map(\.id)).subtracting([id]) }
         let name = media[clip.mediaID]?.title
         return Set(overlays.filter { clip.isInsert ? $0.isInsert : $0.mediaID == clip.mediaID || media[$0.mediaID]?.title == name }.map(\.id)).subtracting([id])
     }

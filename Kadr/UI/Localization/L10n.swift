@@ -448,6 +448,77 @@ enum L {
         static var compare: String { tr("tool.compare", "Porównaj") }
     }
 
+    enum Effects {
+        static var title: String { tr("effects.title", "Efekty na chwilę") }
+        static var element: String { tr("effects.element", "Efekt") }
+        static var hint: String { tr("effects.hint", "Zaczynają się w miejscu kursora i same łagodnie znikają. Tytuły i grafiki zostają ostre.") }
+        static var settings: String { tr("effects.settings", "Ustawienia efektu") }
+        static var kind: String { tr("effects.kind", "Rodzaj efektu") }
+        static var amount: String { tr("effects.amount", "Siła") }
+        static var zoom: String { tr("effects.zoom", "Powiększenie") }
+        static var dim: String { tr("effects.dim", "Przyciemnienie") }
+        static var dimAround: String { tr("effects.dimAround", "Przyciemnienie dookoła") }
+        static var rise: String { tr("effects.rise", "Pojawia się przez") }
+        static var fall: String { tr("effects.fall", "Znika przez") }
+        static var tied: String { tr("effects.tied", "Efekt trzyma się tytułu: przesuwa się, wydłuża i znika razem z nim.") }
+        static var place: String { tr("effects.place", "Gdzie działa") }
+        static var placeHint: String { tr("effects.placeHint", "Przesuń i rozciągnij pole w podglądzie. Może też podążać za twarzą albo przedmiotem.") }
+        static var inside: String { tr("effects.inside", "W polu") }
+        static var outside: String { tr("effects.outside", "Poza polem") }
+        static var proportion: String { tr("effects.proportion", "Szerokość do wysokości") }
+        static var softness: String { tr("effects.softness", "Miękki brzeg") }
+        static var sparesPerson: String { tr("effects.sparesPerson", "Osoba zostaje bez efektu") }
+        static var blurFilm: String { tr("effects.blurFilm", "Rozmyj film") }
+        static var blurBehind: String { tr("effects.blurBehind", "Rozmyj tło za osobą") }
+        static var cover: String { tr("effects.cover", "Zakryj twarz lub dane") }
+        static var magnifier: String { tr("effects.magnifier", "Lupa") }
+        static var darkenFilm: String { tr("effects.darkenFilm", "Przyciemnij") }
+        static var brightenPlace: String { tr("effects.brightenPlace", "Rozjaśnij miejsce") }
+        static var monoFilm: String { tr("effects.monoFilm", "Czarno-biały") }
+        static var blurBelow: String { tr("effects.blurBelow", "Rozmyj film pod tym tytułem") }
+        static var sharpBelow: String { tr("effects.sharpBelow", "Usuń rozmycie pod tytułem") }
+        static var freeze: String { tr("effects.freeze", "Stopklatka") }
+        static var frozen: String { tr("effects.frozen", "Obraz stoi przez 2 sekundy, dźwięk idzie dalej.") }
+        static var saveFrame: String { tr("effects.saveFrame", "Zapisz klatkę jako zdjęcie") }
+        static var saveClean: String { tr("effects.saveClean", "Zapisz klatkę bez napisów") }
+        static var saved: String { tr("effects.saved", "Zdjęcie jest w aplikacji Zdjęcia.") }
+        static var moment: String { tr("effects.moment", "Klatka w miejscu kursora") }
+        static var ends: String { tr("effects.ends", "Początek i koniec filmu") }
+        static var endsHint: String { tr("effects.endsHint", "Obraz wyłania się z czerni i w niej znika, a dźwięk razem z nim.") }
+        static var opening: String { tr("effects.opening", "Z czerni przez") }
+        static var closing: String { tr("effects.closing", "Do czerni przez") }
+        static var volumeChanges: String { tr("effects.volumeChanges", "Głośność w wybranym miejscu") }
+        static var volumeHint: String { tr("effects.volumeHint", "Zmiana zaczyna się w miejscu kursora i łagodnie przechodzi w zwykłą głośność.") }
+        static var quieterHere: String { tr("effects.quieterHere", "Ciszej tutaj") }
+        static var louderHere: String { tr("effects.louderHere", "Głośniej tutaj") }
+        static var toFront: String { tr("effects.toFront", "Na wierzch") }
+        static var toBack: String { tr("effects.toBack", "Pod spód") }
+        static var whiteGone: String { tr("effects.whiteGone", "Tylko ciemne (białe znika)") }
+        static var words: String { tr("effects.words", "rozmycie rozmyty blur efekt filtr maska przyciemnienie mozaika zakryj twarz cenzura czarno-biały lupa") }
+        static var frameWords: String { tr("effects.frameWords", "klatka zdjęcie okładka miniatura zatrzymaj obraz") }
+        static var endsWords: String { tr("effects.endsWords", "czerń ściemnienie rozjaśnienie wygaszenie fade") }
+        static func from(_ time: String) -> String { tr("effects.from", "Od %@", time) }
+
+        static func areaName(_ area: FilmEffect.Area) -> String {
+            switch area {
+            case .whole: tr("effects.whole", "Cały obraz")
+            case .oval: tr("effects.oval", "Owal")
+            case .rectangle: tr("effects.rectangle", "Prostokąt")
+            }
+        }
+
+        static func name(_ kind: FilmEffect.Kind) -> String {
+            switch kind {
+            case .blur: tr("effect.blur", "Rozmycie")
+            case .darken: tr("effect.darken", "Przyciemnienie")
+            case .brighten: tr("effect.brighten", "Rozjaśnienie")
+            case .mosaic: tr("effect.mosaic", "Mozaika")
+            case .mono: tr("effect.mono", "Czarno-biały obraz")
+            case .magnify: tr("effect.magnify", "Lupa")
+            }
+        }
+    }
+
     enum Transform {
         static var byFinger: String { tr("transform.byFinger", "Przesuwaj palcem w podglądzie") }
         static var fingerHint: String { tr("transform.fingerHint", "Ujęcie nie przesuwa się przypadkiem. Żeby zmienić kadr, użyj „Kadruj” albo włącz „Przesuwaj palcem w podglądzie” w ustawieniach ujęcia.") }
@@ -686,7 +757,7 @@ enum L {
         static var overlaysHint: String { tr("timeline.overlaysHint", "Obraz nad głównym filmem. Głos leci dalej.") }
         static var video: String { tr("timeline.video", "Film") }
         static var music: String { tr("timeline.music", "Muzyka") }
-        static var ambient: String { tr("timeline.ambient", "Ambient") }
+        static var ambient: String { tr("timeline.ambient", "Tło") }
         static var sfx: String { tr("timeline.sfx", "Efekty") }
         static var split: String { tr("timeline.split", "Podziel (S)") }
         static var cut: String { tr("timeline.cut", "Usuń (X)") }
@@ -1012,6 +1083,8 @@ enum L {
             case .softFilmFlash: tr("transition.softFilmFlash", "Błysk filmu")
             case .gentleZoom: tr("transition.gentleZoom", "Miękki zoom")
             case .whipPan: tr("transition.whipPan", "Szybki obrót kamery")
+            case .throughBlack: tr("transition.throughBlack", "Przez czerń")
+            case .throughBlur: tr("transition.throughBlur", "Przez rozmycie")
             }
         }
     }
@@ -1071,13 +1144,14 @@ enum L {
         static var attack: String { tr("audio.attack", "Atak") }
         static var release: String { tr("audio.release", "Powrót") }
         static var musicReduction: String { tr("audio.musicReduction", "Ściszenie muzyki") }
-        static var ambientReduction: String { tr("audio.ambientReduction", "Ściszenie ambientu") }
+        static var ambientReduction: String { tr("audio.ambientReduction", "Ściszenie odgłosów tła") }
         static var library: String { tr("audio.library", "Biblioteka dźwięków") }
         static var libraryOpen: String { tr("audio.libraryOpen", "Otwórz bibliotekę") }
         static var importFiles: String { tr("audio.importFiles", "Importuj .wav / .m4a / .mp3") }
         static var favorites: String { tr("audio.favorites", "Ulubione") }
         static var mood: String { tr("audio.mood", "Nastrój") }
         static var search: String { tr("audio.search", "Szukaj") }
+        static var kind: String { tr("audio.kind", "Rodzaj") }
         static var allMoods: String { tr("audio.allMoods", "Wszystkie") }
         static var noResults: String { tr("audio.noResults", "Brak dźwięków dla tego wyboru.") }
         static var tracks: String { tr("audio.tracks", "Ścieżki") }
@@ -1100,6 +1174,16 @@ enum L {
             case .externalMic: tr("audio.presetExternal", "Zewnętrzny mikrofon")
             case .vocalGuitar: tr("audio.presetGuitar", "Wokal i gitara")
             case .reverberant: tr("audio.presetReverb", "Nagranie z pogłosem")
+            }
+        }
+
+        static func shelf(_ shelf: SoundShelf) -> String {
+            switch shelf {
+            case .music: Timeline.music
+            case .ambient: tr("audio.shelfAmbient", "Ambient")
+            case .places: tr("audio.shelfPlaces", "Odgłosy")
+            case .sfx: Timeline.sfx
+            case .narration: narration
             }
         }
 
@@ -1218,7 +1302,7 @@ enum L {
             case .transcribe: tr("guide.transcribe", "Zrób napisy")
             case .cutWords: tr("guide.cutWords", "Wytnij słowa i pauzy")
             case .look: tr("guide.look", "Zmień wygląd obrazu")
-            case .sound: tr("guide.sound", "Dodaj muzykę lub ambient")
+            case .sound: tr("guide.sound", "Dodaj muzykę lub odgłosy tła")
             case .cutout: tr("guide.cutout", "Zostaw samą osobę, bez tła")
             case .steady: tr("guide.steady", "Uspokój ruchome ujęcie")
             case .speed: tr("guide.speed", "Zmień tempo ujęcia")

@@ -82,11 +82,12 @@ typedef struct {
     float borderWidth;          // pixels, 0 = none
     float opacity;
     simd_float2 axis;           // cosine and sine of the rotation around the centre
-    KadrUInt isScreen;          // adds light instead of covering
+    KadrUInt isScreen;          // 1 = adds light instead of covering, 2 = white disappears
     KadrUInt reveal;            // 1 = to the right, 2 = to the left, 3 = upwards, 4 = clockwise
     simd_float4 tint;           // linear colour, w = display brightness that becomes exactly this colour, 0 = off
     float drawn;                // uncovered part, 0...1
     simd_float2 smear;          // way of the element while the shutter is open, in pixels
+    KadrUInt isFrosted;         // the film behind it is blurred
 } KadrOverlayUniforms;
 
 typedef struct {
@@ -113,5 +114,22 @@ typedef struct {
     float dim;
     KadrUInt usesTexture;
 } KadrBackdropUniforms;
+
+typedef struct {
+    simd_float4 rect;           // x, y, width, height in canvas pixels
+    simd_float4 maskMatrix;     // canvas uv to mask uv
+    simd_float2 maskOffset;
+    simd_float2 axis;           // cosine and sine of the rotation around the centre
+    KadrUInt kind;
+    KadrUInt area;              // 0 = everything, 1 = oval, 2 = rectangle
+    KadrUInt isOutside;
+    KadrUInt sparesPerson;
+    float amount;
+    float dim;
+    float softness;             // part of the shorter half side
+    float cell;                 // pixels of one square of a mosaic
+    float zoom;
+    float presence;
+} KadrEffectUniforms;
 
 #endif

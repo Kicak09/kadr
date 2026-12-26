@@ -109,9 +109,13 @@ extension AppState {
         let title = "\(graphic.name) (\(pack.name))"
         let isWhole = graphic.isWholeFilm == true
         let start = isWhole ? 0 : min(preview.currentTime, max(0, edl.duration - 1))
+        let film = document.aspect.ratio
         aside {
+            let plain = graphic.fitted(to: film)
+            let isInk = graphic.hasDarkForm ? await self.isBright(below: plain, at: start) : false
+            let graphic = isInk ? graphic.fitted(to: film, isDark: true) : plain
             // An older film may have the drawing from the time before it moved.
-            let known = self.document.media.values.first { $0.title == title && $0.kind == .image }.flatMap { item in
+            let known = graphic.forms != nil ? nil : self.document.media.values.first { $0.title == title && $0.kind == .image }.flatMap { item in
                 graphic.object == nil || (try? Data(contentsOf: AppFolders.media.appendingPathComponent(item.fileName))).flatMap(MovingPicture.init) != nil ? item : nil
             }
             var item = if let known { known } else {
@@ -121,6 +125,7 @@ extension AppState {
             var clip = graphic.clip(of: item.id)
             clip.start = start
             clip.fillsFilm = isWhole ? true : nil
+            clip.isInk = isInk ? true : nil
             clip.duration = isWhole ? self.edl.duration : min(clip.duration, max(self.edl.duration - start, 1))
             clip.keepClear(of: self.document.aspect, item)
             let added = clip

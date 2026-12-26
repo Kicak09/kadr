@@ -408,7 +408,7 @@ def draw(name: str, graphics: list, folder: Path, font: Path) -> list[dict]:
         entry = {**drawing.entry(), "isColorful": more.get("isColorful", False)}
         if options and entry["animation"]["loop"] in ("spin", "pulse", "heartbeat", "blink", "sway", "progress"): entry["animation"] = {**entry["animation"], "loop": "none", **({"entrance": "pop"} if entry["animation"]["entrance"] == "none" else {})}
         entries.append(entry)
-    kit.write(kit.pictures(drawings, font), folder)
+    kit.write(kit.pictures(kit.with_forms(drawings), font), folder)
     return entries
 
 
@@ -468,9 +468,21 @@ def theme(name: str) -> dict:
         return {"name": "Analog", "about": "Kolory filmu fotograficznego, światło, kurz i czcionki z plakatów.", "looks": [(n, t, LUTS[n], v) for n, t, v in LOOKS],
                 "fonts": FONTS, "styles": styles(), "titles": [], "graphics": lambda: [], "effects": EFFECTS, "sounds": SOUNDS}
     if name == "notatki":
-        return {"name": "Notatki i ramki", "about": "Karty, karteczki, dymki, listy i ramki w dziesięciu stylach. Tekst sam dopasowuje się do kartki.", "looks": [], "styles": [], "titles": [], "graphics": lambda: [], "effects": [], "sounds": [],
-                "fonts": [("Poppins-SemiBold", "Poppins SemiBold", "sans"), ("LeagueSpartan", "League Spartan", "sans"), ("Montserrat", "Montserrat", "sans"), ("ArchivoBlack-Regular", "Archivo Black", "sans"), ("DMSerifDisplay-Regular", "DM Serif Display", "serif"),
-                          ("AbrilFatface-Regular", "Abril Fatface", "serif"), ("PatrickHand-Regular", "Patrick Hand", "handwritten"), ("CaveatBrush-Regular", "Caveat Brush", "handwritten"), ("MarckScript-Regular", "Marck Script", "handwritten"), ("CourierPrime-Regular", "Courier Prime", "mono")]}
+        poppins, serif = "Poppins Medium", "DM Serif Display"
+
+        def small(scale, font=poppins, color="#F1EFEA"): return {"fontID": font, "weight": 500, "scale": scale, "textColor": rgba(color)}
+
+        return {"name": "Notatki i ramki", "about": "Karty, karteczki, listy, ramki i cienkie linie. Tekst sam dopasowuje się do kartki, a układ do formatu filmu.", "looks": [], "styles": [], "graphics": lambda: [], "effects": [], "sounds": [],
+                "titles": [
+                    ("hook", "Pierwsze zdanie rolki", "Trzy rzeczy, które zmieniły mój dzień", text(poppins, 0.105, y=0.3, weight=500, side="leading", backing=0.6, lineSpacing=1.0, wrapWidth=0.95)),
+                    ("hook_label", "Pierwsze zdanie na jasnym pasku", "To zdanie ma zatrzymać widza", text(poppins, 0.075, "#1B1C1F", y=0.3, weight=500, box="#F4F1EA", side="leading", lineSpacing=1.0)),
+                    ("big_number", "Duża liczba bez tła", "73%\nkrótkie wyjaśnienie", text(serif, 0.26, y=0.45, side="leading", backing=0.6, secondLine=small(0.2), lineSpacing=0.95), 0, None, True),
+                    ("person", "Podpis osoby bez tła", "Imię i nazwisko\nrola albo miejsce", text(poppins, 0.05, y=0.82, weight=500, side="leading", backing=0.6, secondLine=small(0.6))),
+                    ("source", "Źródło w rogu", "Źródło: tytuł, rok", text(poppins, 0.034, "#F1EFEA", y=0.9, weight=500, side="leading", backing=0.6)),
+                    ("chapter", "Rozdział: numer i tytuł", "01\nTytuł rozdziału", text(poppins, 0.052, "#E8C15A", y=0.5, weight=500, side="leading", backing=0.6, secondLine=small(2.5, serif, "#FFFFFF"))),
+                    ("steps", "Lista narastająca bez tła", "Pierwsza myśl\nDruga myśl\nTrzecia myśl", text(poppins, 0.068, y=0.48, weight=500, side="leading", backing=0.6, lineDelay=0.9, lineSpacing=1.1, listMark="number", accent_color="#FFFFFF")),
+                ],
+                "fonts": [("Poppins-Medium", poppins, "sans"), ("LeagueSpartan", "League Spartan", "sans"), ("ArchivoBlack-Regular", "Archivo Black", "sans"), ("DMSerifDisplay-Regular", serif, "serif"), ("CourierPrime-Regular", "Courier Prime", "mono")]}
     chosen = {**ALL[name]}
     chosen["templates"] = [template(item) for item in FIRST_TEMPLATES.get(name, chosen.get("templates", []))]
     values = {n: {**v, "lutFileName": f"luts/{n}.cube", "lutMix": 1} for n, _, _, v in chosen["looks"]}
@@ -509,8 +521,8 @@ def build(name: str, fonts: Path, known: dict) -> str:
         def loop(row):
             number, key, title, mood = row
             audio.download(known[number])
-            audio.build("music", known[number], folder / "sounds" / f"{key}.m4a")
-            return {"file": f"sounds/{key}.m4a", "title": title, "kind": "music", "category": "Lo-fi", "mood": mood, "license": "CC0-1.0",
+            audio.build(audio.Row("music", mood, "Lo-fi beat", key, str(number), title), known[number], folder / "sounds" / f"{key}.m4a")
+            return {"file": f"sounds/{key}.m4a", "title": title, "kind": "music", "category": "Lo-fi beat", "mood": mood, "license": "CC0-1.0",
                     "author": known[number]["username"], "source": f"https://freesound.org/s/{number}/"}
 
         graphics = chosen["graphics"]()

@@ -124,7 +124,9 @@ private struct SelectionInspector: View {
                 CutoutSection(cutout: bind(\.clips, state.document.clips[index], \.cutout), backdrop: bind(\.clips, state.document.clips[index], \.backdrop), mediaID: state.document.clips[index].mediaID)
             }
         case .overlay(let id):
-            if let overlay = state.document.overlays.first(where: { $0.id == id }) {
+            if let overlay = state.document.overlays.first(where: { $0.id == id }), let effect = overlay.effect {
+                EffectSection(clip: overlay, effect: effect)
+            } else if let overlay = state.document.overlays.first(where: { $0.id == id }) {
                 if let words = state.document.words(on: id) {
                     InspectorSection(title: L.Timeline.titleText) { TitleField(text: bind(\.titles, words, \.text)) }
                 } else if overlay.isGraphic == true, state.document.media[overlay.mediaID]?.kind == .image {
@@ -145,6 +147,7 @@ private struct SelectionInspector: View {
         case .audio(let id):
             if let audio = state.document.audioClips.first(where: { $0.id == id }) {
                 self.audio(audio)
+                VolumeChangesSection(clip: audio)
                 if audio.lane.isBed { DuckingSection() }
             }
         case .captions, nil: EmptyView()
@@ -200,7 +203,7 @@ private struct SelectionInspector: View {
             }
             if overlay.layout != .fullscreen, !overlay.layout.isSplit {
                 ParameterSlider(title: L.Timeline.size, value: bind(\.overlays, overlay, \.frame.scale), range: 0.05...1, neutral: 0.82, format: ParameterSlider.percent)
-                ParameterSlider(title: L.Timeline.corners, value: bind(\.overlays, overlay, \.frame.cornerRadius), range: 0...0.15, neutral: 0.05) { String(format: "%.0f", $0 * 100) }
+                ParameterSlider(title: L.Timeline.corners, value: bind(\.overlays, overlay, \.frame.cornerRadius), range: 0...0.5, neutral: 0.05) { String(format: "%.0f", $0 * 100) }
                 ParameterSlider(title: L.Timeline.shadow, value: bind(\.overlays, overlay, \.frame.shadow), range: 0...1, neutral: 0.45, format: ParameterSlider.percent)
                 ToggleRow(title: L.Timeline.border, isOn: bind(\.overlays, overlay, \.frame.hasBorder))
             }
@@ -211,6 +214,14 @@ private struct SelectionInspector: View {
                 }))
             }
             ToggleRow(title: L.Timeline.lightOnly, isOn: Binding(get: { overlay.blend == .screen }, set: { isOn in state.edit { $0.overlays.update(overlay.id) { $0.blend = isOn ? .screen : nil } } }))
+            ToggleRow(title: L.Effects.whiteGone, isOn: Binding(get: { overlay.blend == .multiply }, set: { isOn in state.edit { $0.overlays.update(overlay.id) { $0.blend = isOn ? .multiply : nil } } }))
+            if state.document.overlays.count > 1 {
+                HStack(spacing: 6) {
+                    Button { state.edit { $0.reorder(overlay.id, toFront: true) } } label: { Text(L.Effects.toFront).frame(maxWidth: .infinity) }
+                    Button { state.edit { $0.reorder(overlay.id, toFront: false) } } label: { Text(L.Effects.toBack).frame(maxWidth: .infinity) }
+                }
+                .buttonStyle(.studio)
+            }
             ToggleRow(title: L.Timeline.appliesLook, isOn: bind(\.overlays, overlay, \.frame.appliesLook))
             if state.document.media[overlay.mediaID]?.kind == .video {
                 SpeedSlider(rate: Binding(get: { overlay.speed.rate }, set: { state.setOverlaySpeed($0, of: overlay.id) }))
@@ -232,6 +243,7 @@ private struct SelectionInspector: View {
             ToggleRow(title: L.Timeline.isChapter, isOn: Binding(get: { title.isChapter == true }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.isChapter = isOn ? true : nil } } }))
             let repeated = state.document.captionsVisible ? title.wordsBelow(among: state.captionCues) : []
             if !repeated.isEmpty { Button { state.edit { $0.hideWords(repeated, true) } } label: { Text(L.Captions.hideUnderTitle).frame(maxWidth: .infinity) }.buttonStyle(.studio) }
+            BlurBelowButton(title: title.id)
             MatchFilmButton()
             SaveTemplateButton(suggestion: title.text) { state.saveTemplate(title, named: $0) }
         }

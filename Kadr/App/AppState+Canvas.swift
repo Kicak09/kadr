@@ -60,7 +60,14 @@ extension AppState {
             let element = CanvasElement(selection: .title(title.id), box: box, transform: title.transform.value(at: now - title.start), pivot: title.style.pivot(in: document.aspect), aspect: aspect)
             if title.style.animation == .behindSpeakerChapter { back.append(element) } else { front.append(element) }
         }
-        for clip in document.overlays.reversed() where now >= clip.start && now < clip.end && clip.needsFilm != true {
+        for clip in document.overlaysInOrder.reversed() where now >= clip.start && now < clip.end && clip.needsFilm != true {
+            if let effect = clip.effect {
+                // One over the whole picture is picked on the timeline.
+                guard effect.area != .whole else { continue }
+                let box = Self.restingBox(clip, MediaItem(kind: .image, fileName: "", title: "", width: effect.proportion * 1000, height: 1000), document.aspect)
+                back.append(CanvasElement(selection: .overlay(clip.id), box: box, transform: clip.transform.value(at: now - clip.start), pivot: (Double(box.midX), Double(box.midY)), aspect: aspect))
+                continue
+            }
             guard let item = document.media[clip.mediaID], item.width > 0, item.height > 0 else { continue }
             let box = Self.restingBox(clip, item, document.aspect)
             // Light effects cover everything, so they are picked on the timeline.

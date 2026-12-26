@@ -35,6 +35,8 @@ final class CaptionRenderer {
         var width: CGFloat
         var height: CGFloat
         var tracking: CGFloat
+        /// From the top to the middle of the letters
+        var middle: CGFloat
     }
 
     /// For finding text in the picture; rendering uses its own instance.
@@ -103,7 +105,7 @@ final class CaptionRenderer {
     }
 
     /// Space between a label and its letters in em of the first line, the same for every line so that the labels end at one edge
-    private static let labelPadding: CGFloat = 0.2
+    private static let labelPadding: CGFloat = 0.28
 
     private static func maximumWidth(_ style: CaptionStyle, _ canvas: CGSize, _ aspect: AspectPreset) -> CGFloat {
         let insets = aspect.safeInsets
@@ -147,7 +149,7 @@ final class CaptionRenderer {
         let center = canvas.height * CGFloat(style.verticalPosition)
         let isSubtitle = style.verticalPosition > 0.9 && !aspect.isVertical
         let lowest = canvas.height * CGFloat(1 - (isSubtitle ? 0.04 : aspect.safeInsets.bottom))
-        return min(max(center - layout.height / 2, canvas.height * CGFloat(aspect.safeInsets.top)), max(lowest - layout.height, canvas.height * 0.02))
+        return min(max(center - layout.middle, canvas.height * CGFloat(aspect.safeInsets.top)), max(lowest - layout.height, canvas.height * 0.02))
     }
 
     // MARK: Layout
@@ -238,7 +240,11 @@ final class CaptionRenderer {
                 let isLabelled = (above.isSecond ? style.secondLine?.boxColor : style.boxColor) != nil && (below.isSecond ? style.secondLine?.boxColor : style.boxColor) != nil
                 if isLabelled { step = max(step, above.size * 0.27 + below.size * 0.91 + fontSize * 0.05) }
                 // The role below a name keeps clear of the tails of the name.
-                if below.isSecond, !above.isSecond, !isLabelled { step += fontSize * 0.22 }
+                if below.isSecond, !above.isSecond, !isLabelled {
+                    // A number has no tails: what explains it stands close.
+                    let isNumber = lines[index - 1].allSatisfy { !words[$0].word.text.contains(where: \.isLetter) }
+                    if isNumber { step = (below.size * 0.78 + min(above.size, below.size) * 0.7) * CGFloat(style.lineSpacing) } else { step += fontSize * 0.22 }
+                }
                 // Points of a list stand apart, the lines of one point stay together.
                 if style.lineDelay != nil, above.line != below.line, !below.isSecond { step += fontSize * 0.34 }
                 depth += step
@@ -279,7 +285,10 @@ final class CaptionRenderer {
             }
             words = marked
         }
-        return Layout(words: words, lineCount: lines.count, width: blockWidth, height: height, tracking: spread)
+        // The eye takes the letters for the middle, not the air that the font keeps above and below them.
+        let capitals = lines.first.map { CTFontGetCapHeight(regularFont($0)) } ?? 0
+        let middle = ((depths.first ?? 0) - capitals + (depths.last ?? 0)) / 2
+        return Layout(words: words, lineCount: lines.count, width: blockWidth, height: height, tracking: spread, middle: middle)
     }
 
     private func attributes(_ font: CTFont, _ tracking: CGFloat, _ color: CGColor) -> [NSAttributedString.Key: Any] {

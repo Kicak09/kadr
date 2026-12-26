@@ -109,8 +109,9 @@ kernel void encodeOutput(texture2d<float, access::read> input [[texture(0)]],
                          texture2d<float, access::write> output [[texture(1)]],
                          constant uint &frameIndex [[buffer(0)]],
                          constant float &codeValue [[buffer(1)]],
+                         constant float &level [[buffer(2)]],
                          uint2 gid [[thread_position_in_grid]]) {
-    float3 color = linearToSrgb(input.read(gid).rgb);
+    float3 color = linearToSrgb(input.read(gid).rgb) * level;
     float noise = 0.5 * (cellNoise(int2(gid), frameIndex, 2) + cellNoise(int2(gid), frameIndex, 3));
     output.write(float4(saturate(color + noise * 0.5 * codeValue), 1.0), gid);
 }

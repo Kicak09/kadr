@@ -50,9 +50,12 @@ final class ElementColorsTests: XCTestCase {
     }
 
     func testAGreyDrawingGetsAHueOnItsLargestPart() {
-        let fresh = ElementColors([RGBAColor(hex: 0xE9E4D6), ink]).matching(film, turn: 0, keepsSkin: false)
+        let fresh = ElementColors([RGBAColor(hex: 0xBFBBAF), ink]).matching(film, turn: 0, keepsSkin: false)
         XCTAssertGreaterThan(FilmPalette.lab(fresh.to[0]).chroma, 0.025)
         XCTAssertEqual(fresh.to[1], ink)
+        // A white card stays white: only a breath of the film.
+        let card = ElementColors([white, ink]).matching(film, turn: 0, keepsSkin: false)
+        XCTAssertLessThan(FilmPalette.lab(card.to[0]).chroma, 0.02)
     }
 
     func testLettersStayReadable() {

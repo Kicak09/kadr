@@ -146,6 +146,17 @@ private struct EditTools: View {
                         Button(L.Common.fromPhotos, systemImage: "photo.on.rectangle") { target = .overlay; isPickingPhotos = true }
                         Button(L.Common.fromFiles, systemImage: "folder") { target = .overlay; isPickingFiles = true }
                     }
+                    Section(L.Effects.title) {
+                        Button(L.Effects.blurFilm, systemImage: "drop") { state.addEffect(.blur) }
+                        Button(L.Effects.blurBehind, systemImage: "person.and.background.dotted") { state.addEffect(.blur, sparesPerson: true) }
+                        Button(L.Effects.cover, systemImage: "checkerboard.rectangle") { state.addEffect(.mosaic) }
+                        Button(L.Effects.magnifier, systemImage: "plus.magnifyingglass") { state.addEffect(.magnify) }
+                    }
+                    Section(L.Effects.moment) {
+                        Button(L.Effects.freeze, systemImage: "pause.rectangle") { state.freezeFrame() }
+                        Button(L.Effects.saveFrame, systemImage: "photo.badge.arrow.down") { state.saveFrame(withWords: true) }
+                        Button(L.Effects.saveClean, systemImage: "photo") { state.saveFrame(withWords: false) }
+                    }
                 }
             } label: { ToolIcon(symbol: "plus", name: L.Tool.film, isWide: isWide) }
                 .accessibilityLabel(L.Preview.addVideo)

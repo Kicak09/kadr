@@ -35,7 +35,7 @@ enum PackLibrary {
             files.append((effect.file, effectURL(effect.file, of: pack)))
             files.append((effect.picture, effectURL(effect.picture, of: pack)))
         }
-        for graphic in pack.graphics { files.append((graphic.file, effectURL(graphic.file, of: pack))) }
+        for file in pack.graphics.flatMap(\.files) { files.append((file, effectURL(file, of: pack))) }
         for table in Set(pack.looks.compactMap(\.look.lutFileName) + pack.styles.compactMap(\.look.lutFileName)) {
             files.append((table, AppFolders.luts.appendingPathComponent(pack.installedName(table))))
         }

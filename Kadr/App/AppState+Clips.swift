@@ -25,6 +25,11 @@ extension ProjectDocument {
             motion = right.motion
             motion.entrance = .none
             right.animation = motion
+            // Nor does an effect come and go in the middle.
+            overlays[index].effect?.fall = 0
+            overlays[index].effect?.title = nil
+            right.effect?.rise = 0
+            right.effect?.title = nil
             overlays[index].duration = head
             overlays.insert(right, at: index + 1)
         case .title(let id):
@@ -277,7 +282,7 @@ extension AppState {
         case .clip(let id):
             document.clips.firstIndex { $0.id == id }.map { ("\(L.Timeline.shotName) \($0 + 1)", document.media[document.clips[$0].mediaID]?.title ?? "") }
         case .overlay(let id):
-            document.overlays.first { $0.id == id }.map { (L.Timeline.overlayName, document.media[$0.mediaID]?.title ?? "") }
+            document.overlays.first { $0.id == id }.map { clip in clip.effect.map { (L.Effects.element, L.Effects.name($0.kind)) } ?? (L.Timeline.overlayName, document.media[clip.mediaID]?.title ?? "") }
         case .title(let id):
             document.titles.first { $0.id == id }.map { (L.Tool.title, $0.text.split(whereSeparator: \.isNewline).joined(separator: " ")) }
         case .audio(let id):

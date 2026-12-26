@@ -91,6 +91,64 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertEqual(without, before, accuracy: 0.02, "A drawing does not measure itself")
     }
 
+    /// Blur, mosaic, a dark film and black ends on a picture of fine stripes
+    func testEffectsChangeTheFilmForAWhile() async throws {
+        var document = try await Self.sampleProject()
+        let name = "stripes-\(UUID().uuidString).png"
+        let stripes = UIGraphicsImageRenderer(size: CGSize(width: 1920, height: 1080)).image { context in
+            for column in 0..<96 {
+                (column % 2 == 0 ? UIColor.white : UIColor.black).setFill()
+                context.fill(CGRect(x: column * 20, y: 0, width: 20, height: 1080))
+            }
+        }
+        try XCTUnwrap(stripes.pngData()).write(to: AppFolders.media.appendingPathComponent(name))
+        let item = MediaItem(kind: .image, fileName: name, title: "stripes", duration: 0, width: 1920, height: 1080)
+        document.media[item.id] = item
+        document.titles = []
+        document.captionsVisible = false
+        var insert = OverlayClip(mediaID: item.id, start: 0, duration: 3, layout: .fullscreen)
+        insert.animation = .off
+        document.overlays = [insert]
+        /// Contrast in the middle and at the edge, and the mean light
+        func look(_ document: ProjectDocument, at time: Double) async throws -> (middle: Double, edge: Double, light: Double) {
+            let picture = try await FilmSampler.still(document, lut: nil, at: time, withWords: true).value
+            func part(_ x: Double, _ y: Double) throws -> [Double] {
+                let (width, height) = (Double(picture.width), Double(picture.height))
+                let cut = try XCTUnwrap(picture.cropping(to: CGRect(x: x * width, y: y * height, width: 0.1 * width, height: 0.06 * height)))
+                return AutoLookAnalyzer.linearPixels(of: cut).map { Double($0.y) }
+            }
+            func contrast(_ values: [Double]) -> Double { (values.max() ?? 0) - (values.min() ?? 0) }
+            let (middle, edge) = (try part(0.45, 0.47), try part(0.02, 0.02))
+            return (contrast(middle), contrast(edge), middle.reduce(0, +) / Double(max(middle.count, 1)))
+        }
+        let plain = try await look(document, at: 1.5)
+        XCTAssertGreaterThan(plain.middle, 0.6)
+
+        func with(_ effect: FilmEffect) -> ProjectDocument {
+            var changed = document
+            changed.overlays.append(effect.clip(start: 0.5, duration: 2))
+            return changed
+        }
+        let blurred = try await look(with(FilmEffect(.blur)), at: 1.5)
+        XCTAssertLessThan(blurred.middle, plain.middle * 0.25)
+        XCTAssertLessThan(blurred.edge, plain.edge * 0.4, "the whole picture")
+        XCTAssertGreaterThan(blurred.light, plain.light * 0.4, "still the same film")
+        let before = try await look(with(FilmEffect(.blur)), at: 0.2)
+        XCTAssertEqual(before.middle, plain.middle, accuracy: 0.05, "sharp again before and after")
+
+        let covered = try await look(with(FilmEffect(.mosaic)), at: 0.55)
+        XCTAssertLessThan(covered.middle, plain.middle * 0.6, "covered from the first frame on")
+        XCTAssertGreaterThan(covered.edge, plain.edge * 0.8, "only the face")
+        let dark = try await look(with(FilmEffect(.darken)), at: 1.5)
+        XCTAssertLessThan(dark.light, plain.light * 0.6)
+        let larger = try await look(with(FilmEffect(.magnify)), at: 1.5)
+        XCTAssertGreaterThan(larger.middle, plain.middle * 0.6)
+
+        document.overlays[0].blend = .multiply
+        let ink = try await look(document, at: 1.5)
+        XCTAssertLessThan(ink.light, plain.light, "white disappears")
+    }
+
     /// One colour of a drawing changes in the film and in the lists; the other one stays.
     func testOneColourOfADrawingChangesInTheFilm() async throws {
         let format = UIGraphicsImageRendererFormat()
@@ -669,7 +727,7 @@ final class ExportPipelineTests: XCTestCase {
         let pack = try PackLibrary.install(source)
         state.reloadPacks()
         XCTAssertTrue(FontLibraryManager.shared.entries.contains { $0.id == "Bebas Neue" && $0.category == .sans })
-        XCTAssertEqual(state.audioLibrary.sounds.filter { $0.category == "Lo-fi" && $0.asset.origin == .user }.count, pack.sounds.count)
+        XCTAssertEqual(state.audioLibrary.sounds.filter { $0.category == "Lo-fi beat" && $0.asset.origin == .user }.count, pack.sounds.count)
         state.edit { $0.look = pack.looks[4].look }
         XCTAssertNotNil(PackLibrary.lut(named: try XCTUnwrap(pack.looks[4].look.lutFileName)))
         state.preview.seek(to: 0.2)
@@ -736,6 +794,7 @@ final class ExportPipelineTests: XCTestCase {
                 state.edit { $0.overlays.removeAll() }
                 state.addGraphic(try XCTUnwrap(theme.graphics.first { $0.object != nil }), of: theme)
                 try await Task.sleep(for: .seconds(8))
+                try await Self.wait { !state.preview.isPlaying }
                 XCTAssertEqual(state.document.overlays.count, 1)
                 XCTAssertFalse(state.preview.isPlaying, "shows the movement and stops")
                 try await Self.capture(window, to: "\(folder)/20-graphics-moving.png")
@@ -781,7 +840,7 @@ final class ExportPipelineTests: XCTestCase {
                 state.replaceGraphic(state.document.overlays[0].id, with: try XCTUnwrap(notes.graphics.first { $0.id == "doodle_card" }), of: notes)
                 XCTAssertEqual(state.document.titles.count, 1)
                 XCTAssertTrue(state.document.titles[0].text.hasPrefix("Znacznie"))
-                XCTAssertEqual(state.document.titles[0].style.fontID, "Patrick Hand")
+                XCTAssertEqual(state.document.titles[0].style.fontID, "Caveat")
                 // Every colour by itself, taken from the film; the letters stay readable.
                 let card = state.document.overlays[0].id
                 await state.match(.overlay(card))
@@ -791,7 +850,7 @@ final class ExportPipelineTests: XCTestCase {
                 state.addGraphic(try XCTUnwrap(notes.graphics.first { $0.id == "clean_list" }), of: notes)
                 try await Self.wait { state.document.titles.count == 2 }
                 await state.matchEverything()
-                XCTAssertTrue(state.document.overlays.allSatisfy { $0.colors != nil })
+                XCTAssertTrue(state.document.overlays.allSatisfy { $0.colors != nil || $0.tint != nil })
                 state.browserTab = .graphics
                 state.panels.graphicPack = notes.id
                 state.panels.graphicCategory = .cards
@@ -804,6 +863,30 @@ final class ExportPipelineTests: XCTestCase {
                 state.edit { $0.overlays.removeAll() }
                 XCTAssertTrue(state.document.titles.isEmpty, "words go with their cards")
                 PackLibrary.remove(notes.id)
+
+                // The film is blurred below a title and gets sharp again with it.
+                var title = TitleClip(text: "Zapamiętaj to zdanie", start: 1, duration: 2, style: CaptionStyle())
+                title.style.verticalPosition = 0.5
+                let written = title
+                state.edit { $0.titles.append(written) }
+                state.blurBelow(written.id)
+                let blur = try XCTUnwrap(state.document.effect(for: written.id))
+                XCTAssertEqual(blur.start, 1 - FilmEffect.lead, accuracy: 0.001)
+                state.edit { $0.titles[0].start = 1.5 }
+                XCTAssertEqual(state.document.effect(for: written.id)?.start ?? 0, 1.5 - FilmEffect.lead, accuracy: 0.001)
+                state.showBrowser(.looks)
+                state.selection = .overlay(blur.id)
+                try await Self.wait { !state.preview.isBuilding }
+                state.preview.seek(to: 2.6)
+                try await Task.sleep(for: .seconds(6))
+                try await Self.capture(window, to: "\(folder)/27-effects.png")
+                state.selection = nil
+                state.freezeFrame()
+                try await Self.wait { state.document.overlays.contains { $0.isInsert } }
+                XCTAssertEqual(state.document.overlaysInOrder.first?.isInsert, true, "the still picture lies under the blur")
+                state.edit { $0.titles.removeAll() }
+                XCTAssertFalse(state.document.overlays.contains { $0.effect != nil })
+                state.edit { $0.overlays.removeAll() }
             }
             PackLibrary.remove(theme.id)
         }

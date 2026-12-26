@@ -710,30 +710,6 @@ def bridge_joining(t):
     return svg(888, 510, group(water, 74, 0) + spans + left + group(right, 888, 0, stretch=(-1, 1)) + back_plate(ring, 8) + bolt)
 
 
-@graphic("mood_face", "Od smutku do radości", "people", "once", 1.4, ways=("Rozwesela się", "Smutnieje"), tags="emocje nastrój smutek radość uśmiech twarz buźka", scale=.21, x=.33)
-def mood_face(t):
-    m = clamp(back(seg(t, .12, .8), .8), 0, 1.06)
-    k = clamp(m)
-    shift = lambda *c: mix(c[0], c[1], 2 * k) if k < .5 else mix(c[1], c[2], 2 * k - 1)
-    main, dark = shift("#7FA3DE", "#E4CDB4", YELLOW), shift("#5276B8", "#B99A80", AMBER)
-    face = circle(250, 250, 214, main)
-    body = face + clip(face, path("M36 250C60 420 190 452 300 440C400 424 452 340 464 220V480H36Z", dark) + ellipse(166, 104, 70, 30, "#FFFFFF", opacity=".28", transform="rotate(-32 166 104)"))
-    body += ellipse(118, 306, 36, 22, "#F0733F", opacity=f"{.55 * k:.2f}") + ellipse(382, 306, 36, 22, "#F0733F", opacity=f"{.55 * k:.2f}")
-    blink = 1 - .92 * sin(pi * seg(t, .26, .46)) ** 4
-    for s in (-1, 1):
-        x = 250 + s * 76
-        eye = ellipse(x, 208, 23, lerp(27, 36, m), NAVY) + circle(x - 7, 196 - 5 * m, 8, WHITE) + circle(x + 8, 218 + 4 * m, 4.5, WHITE)
-        body += group(eye, stretch=(1, blink), about=(x, 208))
-        body += path(f"M{x + s * 42} {lerp(158, 140, m):.1f}Q{x} {lerp(136, 98, m):.1f} {x - s * 40} {lerp(114, 138, m):.1f}", None, NAVY, 17)
-    y0, top, low, wide = lerp(368, 296, m), lerp(290, 322, m), lerp(290, 470, m), lerp(76, 106, m)
-    mouth = f"M{250 - wide:.1f} {y0:.1f}Q250 {top:.1f} {250 + wide:.1f} {y0:.1f}Q250 {low:.1f} {250 - wide:.1f} {y0:.1f}Z"
-    body += path(mouth, WINE, NAVY, 17)
-    if m > .5: body += clip(path(mouth, "#000"), ellipse(250, 398, 60, 30, "#F27A74", opacity=f"{seg(m, .5, .8):.2f}") + path(f"M{250 - wide:.1f} {y0 - 6:.1f}Q250 {top:.1f} {250 + wide:.1f} {y0 - 6:.1f}V{y0 + 18:.1f}Q250 {top + 34:.1f} {250 - wide:.1f} {y0 + 18:.1f}Z", WHITE)) + path(mouth, None, NAVY, 17)
-    drop = seg(t, 0, .3)
-    if drop < 1: body += group(path("M0 -34C6 -18 22 -4 22 14C22 28 12 36 0 36C-12 36 -22 28 -22 14C-22 -4 -6 -18 0 -34Z", "#D8EEFF", "#4C86CC", 6), 132, 272 + 80 * drop ** 1.5, 0, opacity=1 - seg(drop, .7, 1))
-    return svg(500, 500, body)
-
-
 @graphic("glass_filling", "Szklanka wody", "objects", "once", 1.4, tags="woda szklanka picie nalewanie napój przerwa", scale=.24, x=.32, y=.04)
 def glass_filling(t):
     fill = inout(seg(t, .2, .84))

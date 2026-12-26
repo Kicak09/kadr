@@ -153,17 +153,19 @@ private struct FinishedFileRow: View {
 
 enum PhotoSaver {
     /// - Returns: what went wrong, `nil` when the film is in Photos
-    @MainActor static func store(_ url: URL) async -> String? {
+    @MainActor static func store(_ url: URL, isPicture: Bool = false) async -> String? {
         guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { return L.Export.photosDenied }
         do {
-            try await save(url)
+            try await save(url, isPicture: isPicture)
             return nil
         } catch { return L.Errors.plain(error) }
     }
 
     /// Outside of the main actor, because Photos runs the change block on its own queue.
-    nonisolated static func save(_ url: URL) async throws {
-        try await PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url) }
+    nonisolated static func save(_ url: URL, isPicture: Bool = false) async throws {
+        try await PHPhotoLibrary.shared().performChanges {
+            if isPicture { PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url) } else { PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url) }
+        }
     }
 }
 

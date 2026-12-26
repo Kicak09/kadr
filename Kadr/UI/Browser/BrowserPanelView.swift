@@ -110,6 +110,7 @@ struct LookBrowser: View {
 
     var body: some View {
         ScrollView {
+            EffectButtons().padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 6)
             LookTarget().padding(.horizontal, 10).padding(.top, 10)
             CardGrid {
                 card(Self.neutralID, L.Color.noLook, .neutral)

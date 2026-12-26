@@ -88,6 +88,45 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
         var look: String?
         /// Words that are written on it
         var text: PlateText?
+        /// The film behind it is blurred, as behind real frosted glass
+        var isFrosted: Bool?
+        /// Degrees by which it lies askew, words included
+        var turn: Double?
+        /// Drawn for other formats of the film, and with dark lines for a bright one
+        var forms: [Form]?
+
+        struct Form: Codable, Sendable, Equatable {
+            /// Width by height of the film it is made for
+            var ratio: Double
+            var isDark: Bool?
+            /// What is left out is the same as in the usual form.
+            var file: String?
+            var scale: Double?
+            var x: Double?
+            var y: Double?
+            var text: PlateText?
+        }
+
+        /// Ratio for which the graphic itself is drawn
+        static let usualRatio = 16.0 / 9
+
+        /// The form that suits the film best
+        func fitted(to ratio: Double, isDark: Bool = false) -> Graphic {
+            func distance(_ form: Double) -> Double { abs(log(form / ratio)) }
+            let own = (forms ?? []).filter { ($0.isDark ?? false) == isDark }
+            guard let best = own.min(by: { distance($0.ratio) < distance($1.ratio) }), isDark || distance(best.ratio) < distance(Self.usualRatio) else { return self }
+            var graphic = self
+            graphic.file = best.file ?? file
+            graphic.scale = best.scale ?? scale
+            graphic.x = best.x ?? x
+            graphic.y = best.y ?? y
+            graphic.text = best.text ?? text
+            return graphic
+        }
+
+        var hasDarkForm: Bool { forms?.contains { $0.isDark == true } ?? false }
+        /// Every picture that belongs to it
+        var files: [String] { [file] + Set((forms ?? []).compactMap(\.file)).subtracting([file]).sorted() }
     }
 
     var id: String
@@ -136,10 +175,14 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
             return item
         }
         root["graphics"] = list("graphics").map { item in
-            guard var words = item["text"] as? [String: Any] else { return item }
-            words["style"] = merged(plain, words["style"] as? [String: Any] ?? [:])
-            var item = item
-            item["text"] = words
+            func complete(_ part: [String: Any]) -> [String: Any] {
+                guard var words = part["text"] as? [String: Any] else { return part }
+                words["style"] = merged(plain, words["style"] as? [String: Any] ?? [:])
+                return part.merging(["text": words]) { $1 }
+            }
+            var item = complete(item)
+            // Other forms bring words of their own.
+            if let forms = item["forms"] as? [[String: Any]] { item["forms"] = forms.map(complete) }
             return item
         }
         (root["looks"], root["styles"]) = (looks, styles)

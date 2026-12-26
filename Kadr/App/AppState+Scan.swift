@@ -90,13 +90,15 @@ extension AppState {
     }
 
     func setFormat(_ aspect: AspectPreset) {
+        let old = document.aspect
         edit { document in
             document.aspect = aspect
             document.aspectIsAutomatic = nil
             // A small drawing does not stay below the buttons of a phone app.
             for index in document.overlays.indices where document.overlays[index].isGraphic == true {
-                guard let item = document.media[document.overlays[index].mediaID] else { continue }
                 document.overlays[index].returnHome()
+                refit(&document, index, from: old, to: aspect)
+                guard let item = document.media[document.overlays[index].mediaID] else { continue }
                 document.overlays[index].keepClear(of: aspect, item)
             }
             for index in document.titles.indices { document.titles[index].style.leader?.fit(aspect) }

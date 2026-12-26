@@ -148,23 +148,6 @@ struct EffectCard: View {
     }
 }
 
-struct TitlePicture: View {
-    let title: AssetPack.Title
-
-    var body: some View {
-        let style = title.style
-        Text(style.isUppercase == true ? title.text.uppercased() : title.text)
-            .font(FontLibraryManager.shared.swiftUIFont(style, size: 22))
-            .foregroundStyle(Color(style.textColor))
-            .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
-            .padding(.horizontal, 6)
-            .background(style.boxColor.map { Color($0) } ?? .clear)
-            .shadow(color: .black.opacity(style.outline == nil ? 0 : 1), radius: 1)
-            .rotationEffect(.degrees(title.rotation ?? 0))
-            .padding(6)
-    }
-}
-
 private struct EffectPicture: View {
     let url: URL
     var isWhole = false

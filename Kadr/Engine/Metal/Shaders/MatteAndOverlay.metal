@@ -82,6 +82,7 @@ static float3 recoloured(float3 color, constant float4 *swaps) {
 kernel void compositeOverlay(texture2d<float, access::read> base [[texture(0)]],
                              texture2d<float, access::sample> content [[texture(1)]],
                              texture2d<float, access::write> output [[texture(2)]],
+                             texture2d<float, access::sample> blurred [[texture(3)]],
                              constant KadrOverlayUniforms &u [[buffer(0)]],
                              constant float4 *swaps [[buffer(1)]],
                              uint2 gid [[thread_position_in_grid]]) {
@@ -142,8 +143,18 @@ kernel void compositeOverlay(texture2d<float, access::read> base [[texture(0)]],
         } else if (swaps[0].x > 0.0 && texel.a > 0.001) {
             texel.rgb = recoloured(saturate(texel.rgb / texel.a), swaps) * texel.a;
         }
+        if (u.isFrosted != 0 && texel.a > 0.001) {
+            // Everything but the soft edge is glass, however thin its colour is.
+            float glass = smoothstep(0.02, 0.3, texel.a) * coverage * u.opacity;
+            float2 spot = pixel / float2(base.get_width(), base.get_height());
+            color = mix(color, blurred.sample(linearSampler, spot).rgb, glass);
+        }
         float alpha = texel.a * coverage * u.opacity;
-        if (u.isScreen != 0) {
+        if (u.isScreen == 2) {
+            // White paper disappears, ink stays.
+            float3 ink = linearToSrgb(saturate(texel.rgb / max(texel.a, 0.001)));
+            color = srgbToLinear(linearToSrgb(saturate(color)) * mix(float3(1.0), ink, alpha));
+        } else if (u.isScreen != 0) {
             // In display values, as every editor does it: effects are made for that.
             float3 light = linearToSrgb(saturate(texel.rgb)) * coverage * u.opacity;
             color = srgbToLinear(1.0 - (1.0 - linearToSrgb(saturate(color))) * (1.0 - light));

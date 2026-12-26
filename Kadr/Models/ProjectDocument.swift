@@ -56,6 +56,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var captionStyle: CaptionStyle
     var titleStyle: CaptionStyle
     var captionsVisible = true
+    /// From black and to black
+    var ends: FilmEnds?
     /// The app has already looked whether its texts can be read.
     var textsChecked: Bool?
     /// Where captions were tried on the picture. A caption does what the nearest try in its shot says.

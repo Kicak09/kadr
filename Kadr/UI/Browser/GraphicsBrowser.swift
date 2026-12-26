@@ -133,12 +133,12 @@ private struct CategoryRow: View {
     }
 }
 
-/// Small square pictures without names: the drawing says what it is.
+/// Small square pictures with their names
 struct GraphicGrid: View {
     let items: [GraphicItem]
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 6)], spacing: 6) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 6)], spacing: 8) {
             ForEach(items) { GraphicCard(item: $0) }
         }
     }
@@ -149,19 +149,25 @@ struct GraphicCard: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        let url = PackLibrary.effectURL(item.graphic.file, of: item.pack)
+        // The form that this film would get
+        let graphic = item.graphic.fitted(to: state.document.aspect.ratio)
+        let url = PackLibrary.effectURL(graphic.file, of: item.pack)
+        let words = CardWords(graphic.text, graphic.clip(of: FilmEffect.mediaID))
         Button { state.addGraphic(item.graphic, of: item.pack) } label: {
-            // Neither the light nor the dark drawings disappear on it.
-            Color(hex: 0x4C5055)
-                .overlay { DrawingPicture(url: url, motion: item.motion, maximumSize: 160, words: item.graphic.text).padding(6) }
-                .overlay(alignment: .bottomTrailing) {
-                    if item.motion != nil {
-                        Image(systemName: "play.fill").font(.system(size: 8)).foregroundStyle(.white).padding(4).background(.black.opacity(0.55), in: Circle()).padding(3)
+            VStack(spacing: 3) {
+                // Neither the light nor the dark drawings disappear on it.
+                Color(hex: 0x4C5055)
+                    .overlay { DrawingPicture(url: url, motion: item.motion, maximumSize: 200, words: words).padding(6) }
+                    .overlay(alignment: .bottomTrailing) {
+                        if item.motion != nil {
+                            Image(systemName: "play.fill").font(.system(size: 8)).foregroundStyle(.white).padding(4).background(.black.opacity(0.55), in: Circle()).padding(3)
+                        }
                     }
-                }
-                .aspectRatio(1, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: StudioTheme.radius))
-                .contentShape(Rectangle())
+                    .aspectRatio(1, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: StudioTheme.radius))
+                Text(item.graphic.name).font(StudioTheme.ui(10)).foregroundStyle(StudioTheme.secondary).lineLimit(2, reservesSpace: true).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .hoverEffect()
@@ -175,25 +181,8 @@ struct GraphicCard: View {
                 }
             }
         } preview: {
-            DrawingPicture(url: url, motion: item.motion, maximumSize: 420, repeats: true, words: item.graphic.text).padding(20).frame(width: 300, height: 300).background(Color(hex: 0x4C5055))
+            DrawingPicture(url: url, motion: item.motion, maximumSize: 420, repeats: true, words: words).padding(20).frame(width: 300, height: 300).background(Color(hex: 0x4C5055))
         }
-    }
-}
-
-/// Shows what the letters of a card look like.
-private struct PlateWords: View {
-    let words: PlateText
-
-    var body: some View {
-        GeometryReader { place in
-            let (width, height) = (place.size.width * words.area.width, place.size.height * words.area.height)
-            let isLeading = words.style.side == .leading
-            Text(words.sample).font(FontLibraryManager.shared.swiftUIFont(words.style, size: 60)).foregroundStyle(Color(words.style.textColor))
-                .multilineTextAlignment(isLeading ? .leading : .center).minimumScaleFactor(0.02)
-                .frame(width: width, height: height, alignment: isLeading ? .leading : .center)
-                .position(CGPoint(x: place.size.width * words.area.x + width / 2, y: place.size.height * words.area.y + height / 2))
-        }
-        .allowsHitTesting(false)
     }
 }
 
@@ -211,8 +200,8 @@ struct DrawingPicture: View {
     /// Rounding, as a part of the shorter side
     var corners: Double = 0
     var hasBorder = false
-    /// Written on it, small
-    var words: PlateText?
+    /// Its sample words are written on it.
+    var words: CardWords?
     @State private var tone: Double?
     @Environment(AppState.self) private var state
     @Environment(\.accessibilityReduceMotion) private var isCalm
@@ -225,7 +214,7 @@ struct DrawingPicture: View {
                 let shape = RoundedRectangle(cornerRadius: corners * 90)
                 Image(decorative: shown, scale: 1).resizable().aspectRatio(contentMode: .fit)
                     .clipShape(shape)
-                    .overlay { if let words { PlateWords(words: words) } }
+                    .overlay { if let words { PlateWords(words: words, ratio: Double(shown.width) / Double(max(1, shown.height))) } }
                     .overlay { if hasBorder { shape.strokeBorder(.white.opacity(0.85), lineWidth: 1.5) } }
             }
         }
