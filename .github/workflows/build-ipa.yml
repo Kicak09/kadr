@@ -62,8 +62,6 @@ jobs:
 
       - name: Generate project
         run: |
-          # The pictures need the whole screen of a simulator that stands upright. The app itself stays landscape only.
-          if [ "${{ matrix.task }}" = tests ]; then plutil -insert UISupportedInterfaceOrientations.0 -string UIInterfaceOrientationPortrait Kadr/App/Info.plist; fi
           xcodegen generate
 
       - name: Tests
