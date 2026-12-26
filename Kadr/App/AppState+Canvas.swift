@@ -83,21 +83,29 @@ extension AppState {
 
     /// The number of a step goes with the edge of its title, however long that is, until somebody moves it by hand.
     static func settleBadges(in film: inout ProjectDocument, since old: ProjectDocument? = nil) {
+        var places: [(index: Int, text: CGRect, isLeading: Bool, item: MediaItem)] = []
+        var isSettled = true
         for index in film.overlays.indices where film.overlays[index].isBesideTitle == true {
             let badge = film.overlays[index]
             let near = film.titles.filter { $0.start < badge.end && $0.start + $0.duration > badge.start }
             guard let item = film.media[badge.mediaID], let title = near.min(by: { abs($0.start - badge.start) < abs($1.start - badge.start) }) else { continue }
             if let old, old.aspect == film.aspect, let before = old.overlays.first(where: { $0.id == badge.id }), let was = old.titles.first(where: { $0.id == title.id }),
                was.text == title.text, was.style == title.style, was.transform.base == title.transform.base, before.frame.scale == badge.frame.scale {
-                if before.transform.base != badge.transform.base { film.overlays[index].isBesideTitle = false }
-                continue
-            }
+                if before.transform.base != badge.transform.base {
+                    film.overlays[index].isBesideTitle = false
+                    continue
+                }
+            } else { isSettled = false }
             guard let rest = textBox(title.cue, title.style, film.aspect) else { continue }
             let corners = CanvasElement(selection: .title(title.id), box: rest, transform: title.transform.base, pivot: title.style.pivot(in: film.aspect), aspect: film.aspect.ratio).corners
             let (xs, ys) = (corners.map(\.x), corners.map(\.y))
             guard let left = xs.min(), let right = xs.max(), let top = ys.min(), let bottom = ys.max() else { continue }
-            film.overlays[index].stand(beside: CGRect(x: left, y: top, width: right - left, height: bottom - top), isLeading: title.style.side == .leading, in: film.aspect, item)
+            places.append((index, CGRect(x: left, y: top, width: right - left, height: bottom - top), title.style.side == .leading, item))
         }
+        guard !isSettled else { return }
+        // All numbers of a film stand on the same side: one name without room moves all of them.
+        let hasRoom = places.allSatisfy { film.overlays[$0.index].hasRoom(beside: $0.text, in: film.aspect, $0.item) }
+        for place in places { film.overlays[place.index].stand(beside: place.text, isLeading: place.isLeading, isApart: !hasRoom, in: film.aspect, place.item) }
     }
 
     /// A tap picks what lies on top; a second tap on the same place lets go.

@@ -467,6 +467,17 @@ final class ElementTests: XCTestCase {
         }
     }
 
+    func testEveryNumberOfShotsGetsItsCaptionsLookedAt() {
+        for shots in [0, 1, 11, 12, 13, 23, 24, 25, 60] {
+            let ids = (0..<shots).map { _ in UUID() }
+            let cues: [UUID?] = ids.flatMap { [$0, $0, $0] } + (shots > 0 ? [nil] : [])
+            let chosen = CaptionTry.choice(shots: cues, limit: 24)
+            XCTAssertLessThanOrEqual(chosen.count, 24)
+            XCTAssertTrue(chosen.allSatisfy(cues.indices.contains))
+            XCTAssertEqual(Set(chosen.compactMap { cues[$0] }).count, min(shots, 24))
+        }
+    }
+
     func testAnotherFormatAndBackLeavesDrawingsWhereTheyWere() {
         let mark = MediaItem(kind: .image, fileName: "m.png", title: "m", duration: 0, width: 500, height: 500)
         var clip = OverlayClip(mediaID: mark.id, start: 0, duration: 3, layout: .framed)

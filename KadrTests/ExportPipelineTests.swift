@@ -63,6 +63,34 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertLessThan(second.colour, first.colour / 2, "The new look is not visible while paused")
     }
 
+    /// Texts are tried on the finished film: a white insert above a dark shot counts.
+    func testTheSamplerSeesInserts() async throws {
+        var document = try await Self.sampleProject()
+        let name = "white-\(UUID().uuidString).png"
+        let white = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 400)).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 400, height: 400))
+        }
+        try XCTUnwrap(white.pngData()).write(to: AppFolders.media.appendingPathComponent(name))
+        let item = MediaItem(kind: .image, fileName: name, title: "white", duration: 0, width: 400, height: 400)
+        document.media[item.id] = item
+        func light(_ document: ProjectDocument) async throws -> Double {
+            let generator = try await FilmSampler.generator(document, lut: nil)
+            let picture = try await FilmSampler.picture(generator, at: 1)
+            let pixels = AutoLookAnalyzer.linearPixels(of: picture.value)
+            return pixels.map { Double($0.y) }.reduce(0, +) / Double(max(pixels.count, 1))
+        }
+        document.overlays = []
+        let before = try await light(document)
+        document.overlays = [OverlayClip(mediaID: item.id, start: 0, duration: 3, layout: .fullscreen)]
+        let after = try await light(document)
+        XCTAssertGreaterThan(before, 0.01)
+        XCTAssertGreaterThan(after, before + 0.2)
+        document.overlays[0].isGraphic = true
+        let without = try await light(document)
+        XCTAssertEqual(without, before, accuracy: 0.02, "A drawing does not measure itself")
+    }
+
     /// The cards of the look browser and the waveform monitor show the real picture.
     func testLookCardsAndScope() async throws {
         let project = try await Self.sampleProject()

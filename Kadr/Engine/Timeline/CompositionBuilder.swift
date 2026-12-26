@@ -77,6 +77,30 @@ struct RenderOptions: Equatable, Sendable {
     var isFinal = false
 }
 
+/// Small pictures of the finished film without its texts and drawings: what they will stand on, inserts and movements included.
+enum FilmSampler {
+    static func generator(_ document: ProjectDocument, lut: CubeLUT?) async throws -> Unchecked<AVAssetImageGenerator> {
+        var bare = document
+        (bare.titles, bare.captionsVisible, bare.audioClips) = ([], false, [])
+        bare.overlays.removeAll { $0.isGraphic == true || $0.needsFilm == true }
+        for id in Array(bare.media.keys) {
+            bare.media[id]?.hasAudio = false
+            bare.media[id]?.externalAudio = nil
+        }
+        let build = try await CompositionBuilder.build(bare, requiresMastering: false)
+        let snapshot = CompositionBuilder.snapshot(bare, build: build, lut: lut, options: RenderOptions())
+        let generator = AVAssetImageGenerator(asset: build.composition)
+        generator.videoComposition = CompositionBuilder.videoComposition(build: build, snapshot: snapshot, frameRate: bare.frameRate, scale: 1)
+        generator.maximumSize = CGSize(width: 240, height: 240)
+        (generator.requestedTimeToleranceBefore, generator.requestedTimeToleranceAfter) = (CMTime(value: 1, timescale: 10), CMTime(value: 1, timescale: 10))
+        return Unchecked(generator)
+    }
+
+    static func picture(_ generator: Unchecked<AVAssetImageGenerator>, at time: Double) async throws -> Unchecked<CGImage> {
+        Unchecked(try await generator.value.image(at: CMTime(seconds: time, preferredTimescale: 600)).image)
+    }
+}
+
 enum CompositionBuilder {
     /// - Parameter requiresMastering: the export waits for the mastered voice; the preview uses the raw one until it is ready
     static func build(_ document: ProjectDocument, requiresMastering: Bool) async throws -> TimelineBuild {
@@ -317,10 +341,7 @@ enum CompositionBuilder {
         }
         snapshot.captions = document.captionsVisible ? document.captionCues(using: document.edl) : []
         snapshot.captionStyle = document.captionStyle
-        if document.captionStyle.backing == CaptionStyle.automaticBacking, let clear = document.clearShots.map(Set.init), !clear.isEmpty {
-            let edl = document.edl
-            snapshot.clearCaptions = Set(snapshot.captions.filter { cue in edl.source(at: (cue.start + cue.end) / 2).map { clear.contains($0.clipID) } ?? false }.map(\.id))
-        }
+        if document.captionStyle.backing == CaptionStyle.automaticBacking { snapshot.clearCaptions = document.clearCaptions(among: snapshot.captions) }
         snapshot.captionTransform = TransformTrack(base: document.captionTransform ?? .identity)
         snapshot.titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform, loop: $0.loop ?? .none, countsUp: $0.countsUp == true) }
         snapshot.look = document.look.scaled(document.lookIntensity)

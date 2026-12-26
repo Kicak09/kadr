@@ -1,6 +1,27 @@
 import Foundation
 
 /// The whole project. A value type, so undo is a stack of copies.
+/// One caption that was looked at in the finished picture
+struct CaptionTry: Codable, Sendable, Equatable {
+    var clipID: UUID
+    /// Seconds in the recording, so that it stays true when the film before it gets shorter
+    var time: Double
+    /// Readable without the automatic shade
+    var isClear: Bool
+
+    /// Numbers of the captions worth looking at: the first one of every shot, then others spread over the film.
+    /// - Parameter shots: the shot of every caption
+    static func choice(shots: [UUID?], limit: Int) -> [Int] {
+        var seen: Set<UUID> = []
+        let firsts = shots.indices.filter { index in shots[index].map { seen.insert($0).inserted } ?? false }
+        guard firsts.count < limit else { return (0..<limit).map { firsts[$0 * firsts.count / limit] } }
+        var chosen = Set(firsts)
+        let room = limit - firsts.count
+        for step in 0..<room where !shots.isEmpty { chosen.insert(step * shots.count / room) }
+        return chosen.sorted()
+    }
+}
+
 struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var id = UUID()
     var name: String
@@ -36,8 +57,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var captionsVisible = true
     /// The app has already looked whether its texts can be read.
     var textsChecked: Bool?
-    /// Shots in which the captions can be read without the automatic shade
-    var clearShots: [UUID]?
+    /// Where captions were tried on the picture. A caption does what the nearest try in its shot says.
+    var captionTries: [CaptionTry]?
     /// The template it was made from
     var templateID: String?
     /// As it was then: a newer version of the template counts its places in another way.
@@ -692,5 +713,17 @@ extension Array where Element: Identifiable {
     mutating func update(_ id: Element.ID, _ change: (inout Element) -> Void) {
         guard let index = firstIndex(where: { $0.id == id }) else { return }
         change(&self[index])
+    }
+}
+
+extension ProjectDocument {
+    /// Captions that need no automatic shade. In a shot nobody has looked at they keep it.
+    func clearCaptions(among cues: [CaptionCue]) -> Set<UUID> {
+        guard let captionTries, captionTries.contains(where: \.isClear) else { return [] }
+        let (tries, edl) = (Dictionary(grouping: captionTries, by: \.clipID), self.edl)
+        return Set(cues.filter { cue in
+            guard let place = edl.source(at: (cue.start + cue.end) / 2), let near = tries[place.clipID]?.min(by: { abs($0.time - place.time) < abs($1.time - place.time) }) else { return false }
+            return near.isClear
+        }.map(\.id))
     }
 }

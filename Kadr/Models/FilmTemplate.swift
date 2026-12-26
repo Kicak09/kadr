@@ -458,8 +458,12 @@ extension OverlayClip {
         return (width, width / shape)
     }
 
+    func hasRoom(beside text: CGRect, in aspect: AspectPreset, _ item: MediaItem) -> Bool {
+        Double(text.minX) - 0.014 / max(1, aspect.ratio) - size(in: aspect, item).width >= 0.02
+    }
+
     /// Before the edge of a text; above it when there is no room, and below it when there is none above either.
-    mutating func stand(beside text: CGRect, isLeading: Bool, in aspect: AspectPreset, _ item: MediaItem) {
+    mutating func stand(beside text: CGRect, isLeading: Bool, isApart: Bool = false, in aspect: AspectPreset, _ item: MediaItem) {
         guard layout == .framed, item.width > 0, item.height > 0 else { return }
         let (width, height) = size(in: aspect, item)
         let gap = 0.014 / max(1, aspect.ratio)
@@ -467,7 +471,7 @@ extension OverlayClip {
         var left = Double(text.minX) - gap - width
         var top = Double(text.midY) - height / 2
         if aspect.isPhoneScreen { top = max(top, aspect.safeInsets.top) }
-        if left < 0.02 {
+        if isApart || left < 0.02 {
             left = isLeading ? Double(text.minX) : Double(text.midX) - width / 2
             top = Double(text.minY) - space - height
             if top < (aspect.isPhoneScreen ? aspect.safeInsets.top : 0.03) { top = Double(text.maxY) + space }

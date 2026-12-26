@@ -193,6 +193,21 @@ final class SubtitleAndAlignerTests: XCTestCase {
         XCTAssertEqual(document.titles.count, 3)
     }
 
+    func testACaptionDoesWhatTheNearestTrySays() {
+        var (document, _) = makeProject()
+        document.captionStyle.maxWordsPerCue = 1
+        let cues = document.captionCues(using: document.edl)
+        XCTAssertTrue(document.clearCaptions(among: cues).isEmpty)
+        let id = document.clips[0].id
+        document.captionTries = [CaptionTry(clipID: id, time: 1, isClear: true), CaptionTry(clipID: id, time: 9, isClear: false)]
+        let clear = document.clearCaptions(among: cues)
+        XCTAssertTrue(clear.contains(cues[0].id))
+        XCTAssertFalse(clear.contains(cues[cues.count - 1].id))
+        // A shot nobody has looked at
+        document.captionTries = [CaptionTry(clipID: UUID(), time: 1, isClear: true)]
+        XCTAssertTrue(document.clearCaptions(among: cues).isEmpty)
+    }
+
     func testMatchingKeepsShadowsAndHighlights() throws {
         var model = ClipColor()
         (model.shadows, model.highlights) = (0.3, -0.2)

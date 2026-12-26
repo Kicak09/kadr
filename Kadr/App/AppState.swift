@@ -204,7 +204,7 @@ final class AppState {
     @ObservationIgnored private var waitingJobs: [() -> Void] = []
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var masteringTask: Task<Void, Never>?
-    @ObservationIgnored private var lut: (name: String, value: CubeLUT)?
+    @ObservationIgnored private(set) var lut: (name: String, value: CubeLUT)?
 
     struct ProjectSummary: Identifiable, Equatable {
         var id: UUID
@@ -219,14 +219,21 @@ final class AppState {
         whisperModel = UserDefaults.standard.string(forKey: "whisper.model").flatMap(WhisperModel.init) ?? .accurate
         document = ProjectDocument.fresh(name: L.Project.untitled)
         reloadProjects()
-        if let last = UserDefaults.standard.string(forKey: "project.last").flatMap(UUID.init), let saved = Self.loadProject(last) {
+        // A film that closes the app right after every start must not lock everybody out of the other films.
+        let failedStarts = UserDefaults.standard.integer(forKey: Self.startsKey)
+        UserDefaults.standard.set(failedStarts + 1, forKey: Self.startsKey)
+        Task {
+            try? await Task.sleep(for: .seconds(15))
+            Self.startWorked()
+        }
+        if failedStarts < 2, let last = UserDefaults.standard.string(forKey: "project.last").flatMap(UUID.init), let saved = Self.loadProject(last) {
             document = saved
             undoStack = Self.savedUndo(saved)
             canUndo = !undoStack.isEmpty
             keepDailyCopy(of: saved)
             if let missing = saved.missingMedia.first { message = KadrError.missingFile(missing.title).localizedDescription }
         } else {
-            if let last = UserDefaults.standard.string(forKey: "project.last"), Self.damagedProjects().contains(where: { $0.uuidString == last }) { message = L.Project.lastDamaged }
+            if let last = UserDefaults.standard.string(forKey: "project.last"), Self.damagedProjects().contains(where: { $0.uuidString == last }) { message = L.Project.lastDamaged } else if failedStarts >= 2 { message = L.Project.lastSkipped }
             document.apply(.igMinimal, catalog: audioLibrary.catalog)
         }
         Self.removeOldExports()
@@ -236,6 +243,9 @@ final class AppState {
         rebuildPreview()
         rememberTexts()
     }
+
+    private static let startsKey = "app.unfinishedStarts"
+    static func startWorked() { UserDefaults.standard.set(0, forKey: startsKey) }
 
     /// Read many times per second while the film runs, so it is computed once per change.
     var edl: EditDecisionList {

@@ -65,6 +65,7 @@ enum L {
         static var deleteDamagedQuestion: String { tr("project.deleteDamagedQuestion", "Usunąć uszkodzone projekty razem z ich wcześniejszymi wersjami? Tego nie da się cofnąć.") }
         static var undoQuestion: String { tr("project.undoQuestion", "Usunąć te nagrania na zawsze? Przycisk „Cofnij” zapomni wszystkie wcześniejsze zmiany w tym filmie.") }
         static func undoSize(_ size: String) -> String { tr("project.undoSize", "Zwolnij miejsce po usuniętych nagraniach (%@), bez możliwości cofnięcia", size) }
+        static var lastSkipped: String { tr("project.lastSkipped", "Kadr dwa razy zamknął się zaraz po otwarciu ostatniego filmu, więc tym razem go nie otwiera. Film jest na liście w Projektach, a jego wcześniejsze wersje w: Projekty → Miejsce na iPadzie.") }
         static var lastDamaged: String { tr("project.lastDamaged", "Nie da się odczytać ostatniego projektu. Nic nie zostało usunięte. Wcześniejszą wersję otworzysz w: Projekty → Miejsce na iPadzie.") }
         static var olderOfDamaged: String { tr("project.olderOfDamaged", "Otwórz wcześniejszą wersję uszkodzonego projektu") }
         static func exportsQuestion(_ unsaved: Int) -> String { unsaved == 0 ? tr("project.exportsQuestion", "Usunąć gotowe filmy z pamięci Kadru? Wszystkie są już w Zdjęciach.") : tr("project.exportsUnsaved", "Usunąć gotowe filmy? Jeszcze nie zapisano w Zdjęciach: %ld.", unsaved) }
