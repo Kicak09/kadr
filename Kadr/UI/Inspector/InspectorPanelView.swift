@@ -213,6 +213,8 @@ private struct SelectionInspector: View {
             if !title.text.contains(where: \.isNewline) { Text(L.Captions.returnHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
             ParameterSlider(title: L.Timeline.duration, value: bind(\.titles, title, \.duration), range: 0.5...12, format: ParameterSlider.seconds)
             ToggleRow(title: L.Timeline.isChapter, isOn: Binding(get: { title.isChapter == true }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.isChapter = isOn ? true : nil } } }))
+            let repeated = state.document.captionsVisible ? title.wordsBelow(among: state.captionCues) : []
+            if !repeated.isEmpty { Button { state.edit { $0.hideWords(repeated, true) } } label: { Text(L.Captions.hideUnderTitle).frame(maxWidth: .infinity) }.buttonStyle(.studio) }
             MatchFilmButton()
             SaveTemplateButton(suggestion: title.text) { state.saveTemplate(title, named: $0) }
         }

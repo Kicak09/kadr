@@ -193,6 +193,25 @@ final class SubtitleAndAlignerTests: XCTestCase {
         XCTAssertEqual(document.titles.count, 3)
     }
 
+    /// A title that repeats what is said: the captions below it go, picture and voice stay.
+    func testCaptionsGoWithoutTheFilm() {
+        var (document, mediaID) = makeProject()
+        document.captionStyle.maxWordsPerCue = 4
+        let cues = document.captionCues(using: document.edl)
+        let spoken = cues.flatMap(\.words)
+        let title = TitleClip(text: "to samo", start: spoken[2].start, duration: spoken[4].end - spoken[2].start, style: document.titleStyle)
+        let below = title.wordsBelow(among: cues)
+        XCTAssertEqual(below, Set(spoken[2...4].map(\.id)))
+        let film = document.edl
+        document.hideWords(below, true)
+        XCTAssertEqual(document.edl.segments, film.segments)
+        XCTAssertTrue(document.media[mediaID]!.transcript.allSatisfy { !$0.isCut })
+        let left = document.captionCues(using: document.edl).flatMap(\.words).map(\.id)
+        XCTAssertEqual(left, spoken.map(\.id).filter { !below.contains($0) })
+        document.hideWords(below, false)
+        XCTAssertEqual(document.captionCues(using: document.edl).flatMap(\.words).map(\.id), spoken.map(\.id))
+    }
+
     func testACaptionDoesWhatTheNearestTrySays() {
         var (document, _) = makeProject()
         document.captionStyle.maxWordsPerCue = 1

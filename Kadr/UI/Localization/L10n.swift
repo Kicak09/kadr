@@ -675,12 +675,22 @@ enum L {
         static var replaceTitle: String { tr("transcript.replaceTitle", "To nagranie ma już tekst. Zastąpić go? Poprawki słów znikną, wycięcia zostaną.") }
         static var replaceYes: String { tr("transcript.replaceYes", "Zastąp tekst") }
         static var restore: String { tr("transcript.restore", "Przywróć pauzy") }
-        static var toolCut: String { tr("transcript.toolCut", "Wytnij") }
+        static var toolCut: String { tr("transcript.toolCut", "Wytnij film") }
+        static var toolHide: String { tr("transcript.toolHide", "Usuń napis") }
+        static var hideWord: String { tr("transcript.hideWord", "Usuń z napisów, film zostaje") }
+        static var showWord: String { tr("transcript.showWord", "Pokaż w napisach") }
+        static var hideSentence: String { tr("transcript.hideSentence", "Usuń napis zdania, film zostaje") }
+        static var showSentence: String { tr("transcript.showSentence", "Pokaż napis zdania") }
+        static var rangeQuestion: String { tr("transcript.rangeQuestion", "Co usunąć z zaznaczonych słów?") }
+        static var rangeHide: String { tr("transcript.rangeHide", "Tylko napis, film zostaje") }
+        static var rangeCut: String { tr("transcript.rangeCut", "Napis razem z filmem") }
+        static var isCut: String { tr("transcript.isCut", "wycięte z filmu") }
+        static var isHidden: String { tr("transcript.isHidden", "usunięte z napisów") }
         static var toolEmphasize: String { tr("transcript.toolEmphasize", "Wyróżnij") }
         static var toolSeek: String { tr("transcript.toolSeek", "Przejdź") }
         static var empty: String { tr("transcript.empty", "Montuj film, usuwając słowa") }
         static var emptyHint: String { tr("transcript.emptyHint", "Wygeneruj napisy na iPadzie, zaimportuj .srt / .vtt / .json albo wklej gotowy tekst.") }
-        static var cutSentence: String { tr("transcript.cutSentence", "Wytnij zdanie") }
+        static var cutSentence: String { tr("transcript.cutSentence", "Wytnij zdanie z filmu") }
         static var restoreSentence: String { tr("transcript.restoreSentence", "Przywróć zdanie") }
         static var editWord: String { tr("transcript.editWord", "Popraw słowo") }
         static var file: String { tr("transcript.file", "Wybierz plik .srt / .vtt / .json / .txt") }
@@ -799,6 +809,7 @@ enum L {
         static var smallerSecond: String { tr("captions.smallerSecond", "Dalsze wiersze mniejsze") }
         static var returnHint: String { tr("captions.returnHint", "Enter w tekście zaczyna nowy wiersz. Wiersze mogą pojawiać się po kolei.") }
         static var leader: String { tr("captions.leader", "Linia do punktu w obrazie") }
+        static var hideUnderTitle: String { tr("captions.hideUnderTitle", "Usuń napisy pod tym tytułem") }
         static var phraseHidden: String { tr("captions.phraseHidden", "Ten napis już się nie pokaże. Głos zostaje. Wszystkie ukryte napisy przywrócisz w zakładce Napisy.") }
         static var showHidden: String { tr("captions.showHidden", "Przywróć ukryte napisy") }
         static var pop: String { tr("captions.pop", "Wyskakujące słowa") }
@@ -1107,7 +1118,7 @@ enum L {
             case .play: tr("guide.play.how", "Zwróć uwagę, czy obraz nie rwie i czy głos zgadza się z ustami.")
             case .crop: tr("guide.crop.how", "Format na górnym pasku, Kadruj to ikona ramki pod podglądem.")
             case .transcribe: tr("guide.transcribe.how", "Zakładka Tekst, przycisk „Generuj napisy”. Za pierwszym razem pobierze model mowy, włącz Wi-Fi.")
-            case .cutWords: tr("guide.cutWords.how", "W Tekście wybierz Wytnij i dotknij słów, potem użyj Wytnij pauzy.")
+            case .cutWords: tr("guide.cutWords.how", "W Tekście wybierz Wytnij film i dotknij słów, potem użyj Wytnij pauzy.")
             case .look: tr("guide.look.how", "Zakładka Kolor, wybierz filtr z lewej strony i przytrzymaj Przed / Po.")
             case .sound: tr("guide.sound.how", "Zakładka Dźwięk, lista z lewej strony.")
             case .cutout: tr("guide.cutout.how", "Dotknij ujęcia na osi czasu, z prawej otwórz „Tło za osobą” i wybierz „Sama osoba”. Sprawdź włosy i dłonie.")

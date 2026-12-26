@@ -122,9 +122,11 @@ private struct CaptionTextField: View {
     }
 
     private func save() {
-        guard let cue = editing, text != cue.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard let cue = editing, text != cue.text else { return }
         let new = text
         editing = nil
+        // Everything deleted: the caption goes, the film stays.
+        if new.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return state.edit { $0.hideWords(Set(cue.words.map(\.id)), true) } }
         state.edit { $0.rewrite(cue, as: new) }
     }
 }

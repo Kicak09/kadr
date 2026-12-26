@@ -34,7 +34,7 @@ Na Macu: `brew install xcodegen && xcodegen generate && open Kadr.xcodeproj`.
 ## Pierwsza rolka
 
 1. **Rolka → Szablon rolki**: wybierz przepis, wrzuć ujęcia na miejsca, naciśnij „Zbuduj podgląd”.
-2. **Tekst**: „Generuj napisy” albo „Wgraj lub wklej”. Wybierz „Wytnij” i dotknij słowa albo „Zakres” i wskaż pierwsze i ostatnie słowo. Domyślnie dotknięcie poprawia słowo.
+2. **Tekst**: „Generuj napisy” albo „Wgraj lub wklej”. Domyślnie dotknięcie poprawia słowo. „Usuń napis” zabiera słowo tylko z napisów, „Wytnij film” wycina je razem z obrazem i głosem, a „Zakres” robi jedno albo drugie od pierwszego do ostatniego wskazanego słowa. Paskiem nad słowami przewijasz film.
 3. **Kolor**: wybierz filtr albo „Dobierz filtr sam”. Ujęcie, które odstaje, zaznacz i naciśnij „Dopasuj do sąsiedniego ujęcia”.
 4. **Eksport**: HEVC, H.264 lub ProRes, 1080p lub 4K, kilka filmów naraz, napisy `.srt` / `.vtt`, lista cięć `.fcpxml`, rozdziały do opisu na YouTube.
 

@@ -63,7 +63,7 @@ struct MultiTrackTimelineView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(L.Bar.timeline)
             }
-            TimelineOverview()
+            FilmStrip()
         }
     }
 
@@ -350,7 +350,9 @@ struct MultiTrackTimelineView: View {
 }
 
 /// The whole film in one thin strip. A finger on it goes to any place at once, however long the film is.
-private struct TimelineOverview: View {
+struct FilmStrip: View {
+    /// Under the words it is the only way through the film, so it is taller and has a handle.
+    var isLarge = false
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -370,18 +372,20 @@ private struct TimelineOverview: View {
                 for insert in inserts { context.fill(Path(CGRect(x: insert.start * scale, y: 3, width: max(2, insert.duration * scale), height: 3)), with: .color(StudioTheme.secondary)) }
                 for marker in markers { context.fill(Path(CGRect(x: marker * scale, y: 3, width: 2, height: size.height - 6)), with: .color(StudioTheme.text)) }
                 let shown = CGRect(x: max(0, (time - window) * scale), y: 1, width: min(size.width, 2 * window * scale), height: size.height - 2)
-                context.stroke(Path(shown), with: .color(StudioTheme.text.opacity(0.35)), lineWidth: 1)
-                context.fill(Path(CGRect(x: min(time * scale, size.width - 2), y: 0, width: 2, height: size.height)), with: .color(StudioTheme.playhead))
+                if !isLarge { context.stroke(Path(shown), with: .color(StudioTheme.text.opacity(0.35)), lineWidth: 1) }
+                let place = min(time * scale, size.width - 2)
+                context.fill(Path(CGRect(x: place, y: 0, width: 2, height: size.height)), with: .color(StudioTheme.playhead))
+                if isLarge { context.fill(Path(roundedRect: CGRect(x: min(max(0, place - 6), size.width - 14), y: 10, width: 14, height: size.height - 20), cornerRadius: 3), with: .color(StudioTheme.playhead)) }
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { value in
                 if state.preview.isPlaying { state.preview.pause() }
                 state.preview.seek(to: min(max(0, value.location.x / max(proxy.size.width, 1)), 1) * edl.duration)
-            })
+            }.onEnded { _ in state.followText() })
         }
-        .frame(height: 26)
+        .frame(height: isLarge ? 44 : 26)
         .background(StudioTheme.bar)
-        .overlay(alignment: .top) { StudioTheme.separator.frame(height: 1) }
+        .overlay(alignment: isLarge ? .bottom : .top) { StudioTheme.separator.frame(height: 1) }
         .accessibilityElement()
         .accessibilityLabel(L.Timeline.overview)
         .accessibilityValue(TimeFormat.short(time))

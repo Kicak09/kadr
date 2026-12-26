@@ -754,3 +754,13 @@ extension ProjectDocument {
         return Set(cues.enumerated().filter { isClear[$0.offset * 3] && isClear[$0.offset * 3 + 1] && isClear[$0.offset * 3 + 2] }.map(\.element.id))
     }
 }
+
+extension TitleClip {
+    /// Spoken words that are on the screen together with the title and may repeat it
+    func wordsBelow(among cues: [CaptionCue]) -> Set<UUID> {
+        Set(cues.filter { $0.start < start + duration && $0.end > start }.flatMap(\.words).filter { word in
+            let middle = (word.start + word.end) / 2
+            return middle >= start && middle < start + duration
+        }.map(\.id))
+    }
+}

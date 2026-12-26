@@ -1,9 +1,9 @@
 import PhotosUI
 import SwiftUI
 
-/// Text-based editing: tap or drag across words to remove them from the film.
+/// Text-based editing: words are corrected, taken out of the captions, or cut out of the film.
 struct TranscriptCutEditorView: View {
-    enum Tool: Hashable { case fix, cut, range, cover, emphasize, seek }
+    enum Tool: Hashable { case fix, hide, cut, range, cover, emphasize, seek }
 
     @Environment(AppState.self) private var state
     private var tool: Tool { state.panels.textTool }
@@ -15,6 +15,8 @@ struct TranscriptCutEditorView: View {
     @State private var match = 0
     @State private var editedWord: TranscriptWord?
     @State private var editedText = ""
+    /// A finished range that waits for the answer: only its captions, or the film as well
+    @State private var chosenRange: Set<UUID>?
     /// Words that wait for a picture over them
     @State private var covered: [UUID] = []
     @State private var picksCover = false
@@ -23,6 +25,7 @@ struct TranscriptCutEditorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            FilmStrip(isLarge: true)
             ViewThatFits(in: .horizontal) {
                 toolbar
                 ScrollView(.horizontal) { toolbar }.scrollIndicators(.hidden)
@@ -42,9 +45,19 @@ struct TranscriptCutEditorView: View {
         .alert(L.Transcript.editWord, isPresented: Binding(get: { editedWord != nil }, set: { if !$0 { editedWord = nil } })) {
             TextField("", text: $editedText)
             Button(L.Common.save) { saveWord() }
+            if let word = editedWord {
+                if word.isHidden == true { Button(L.Transcript.showWord) { hide([word.id], false) } } else { Button(L.Transcript.hideWord, role: .destructive) { hide([word.id], true) } }
+            }
             if let word = editedWord, let count = state.occurrences(of: word.text), count > 1 { Button(L.Transcript.everywhere(count)) { state.replaceEverywhere(word.text, with: editedText) } }
             Button(L.Common.cancel, role: .cancel) {}
         } message: { Text(L.Transcript.edgesHint) }
+        .alert(L.Transcript.rangeQuestion, isPresented: Binding(get: { chosenRange != nil }, set: { if !$0 { chosenRange = nil } })) {
+            if let ids = chosenRange, let item = state.transcriptItem {
+                Button(L.Transcript.rangeHide) { hide(ids, true) }
+                Button(L.Transcript.rangeCut, role: .destructive) { state.setWordsCut(true, ids, in: item.id) }
+            }
+            Button(L.Common.cancel, role: .cancel) {}
+        }
         .photosPicker(isPresented: $picksCover, selection: $cover, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
         .sheet(isPresented: $asksForCover) {
             if let item = state.transcriptItem {
@@ -60,9 +73,10 @@ struct TranscriptCutEditorView: View {
     private var toolbar: some View {
         @Bindable var state = state
         return HStack(spacing: 6) {
-            if state.shownNarration == nil { Segments(selection: $state.panels.textTool, options: [.fix, .cut, .range, .cover, .emphasize, .seek]) { tool in
+            if state.shownNarration == nil { Segments(selection: $state.panels.textTool, options: [.fix, .hide, .cut, .range, .cover, .emphasize, .seek]) { tool in
                 switch tool {
                 case .fix: L.Transcript.toolFix
+                case .hide: L.Transcript.toolHide
                 case .range: L.Transcript.toolRange
                 case .cut: L.Transcript.toolCut
                 case .cover: L.Transcript.toolCover
@@ -70,7 +84,7 @@ struct TranscriptCutEditorView: View {
                 case .seek: L.Transcript.toolSeek
                 }
             }
-            .frame(maxWidth: 470)
+            .frame(maxWidth: 600)
             .onChange(of: tool) { rangeStart = nil }
             }
             SourcePicker()
@@ -197,6 +211,11 @@ struct TranscriptCutEditorView: View {
     private func sentenceMenu(_ sentence: Sentence, _ item: MediaItem) -> some View {
         let ids = Set(sentence.words.map(\.id))
         return Menu {
+            if sentence.words.allSatisfy({ $0.isHidden == true }) {
+                Button(L.Transcript.showSentence, systemImage: "eye") { hide(ids, false) }
+            } else {
+                Button(L.Transcript.hideSentence, systemImage: "eye.slash") { hide(ids, true) }
+            }
             Button(L.Transcript.cutSentence, systemImage: "scissors") { state.setWordsCut(true, ids, in: item.id) }
             Button(L.Transcript.cutFromHere, systemImage: "scissors.badge.ellipsis") { state.setWordsCut(true, Set(item.transcript.prefix { $0.id != sentence.id }.map(\.id)), in: item.id) }
             Button(L.Transcript.coverSentence, systemImage: "photo.on.rectangle") { chooseCover(for: sentence.words.map(\.id), item) }
@@ -215,19 +234,22 @@ struct TranscriptCutEditorView: View {
 
     private func wordView(_ word: TranscriptWord, _ item: MediaItem, _ activeTime: Double?, isFound: Bool, isInFilm: Bool) -> some View {
         let isActive = activeTime.map { $0 >= word.start && $0 < word.end } ?? false
+        let isHidden = word.isHidden == true && !word.isCut
         return Button { tap(word, item) } label: {
             Text(word.text)
                 .font(StudioTheme.ui(18))
-                .strikethrough(word.isCut, color: StudioTheme.danger)
-                .foregroundStyle(word.isCut ? StudioTheme.danger : !isInFilm ? StudioTheme.secondary : word.isEmphasized ? StudioTheme.accent : StudioTheme.text)
+                .strikethrough(word.isCut || isHidden, color: word.isCut ? StudioTheme.danger : StudioTheme.secondary)
+                .foregroundStyle(word.isCut ? StudioTheme.danger : isHidden || !isInFilm ? StudioTheme.secondary : word.isEmphasized ? StudioTheme.accent : StudioTheme.text)
                 .padding(.horizontal, 5).frame(minWidth: 26, minHeight: 42)
                 .background(isFound || word.id == rangeStart ? StudioTheme.accent.opacity(0.35) : isActive ? StudioTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 2))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .hoverEffect()
+        .accessibilityValue(word.isCut ? L.Transcript.isCut : isHidden ? L.Transcript.isHidden : "")
         .contextMenu {
             Button(L.Transcript.editWord, systemImage: "pencil") { editedText = word.text; editedWord = word }
+            if word.isHidden == true { Button(L.Transcript.showWord, systemImage: "eye") { hide([word.id], false) } } else { Button(L.Transcript.hideWord, systemImage: "eye.slash") { hide([word.id], true) } }
             Button(L.Transcript.toolSeek, systemImage: "arrow.right.to.line") { seek(word, item) }
             Button(L.Transcript.listen, systemImage: "speaker.wave.2") { state.listen(to: word, of: item.id) }
             // A cut that clips a syllable is moved here.
@@ -240,19 +262,28 @@ struct TranscriptCutEditorView: View {
 
     private func tap(_ word: TranscriptWord, _ item: MediaItem) {
         switch tool {
-        case .fix: editedText = word.text; editedWord = word
+        case .fix:
+            // The picture shows what is being corrected.
+            if !state.preview.isPlaying { seek(word, item) }
+            editedText = word.text; editedWord = word
+        case .hide:
+            if !state.preview.isPlaying { seek(word, item) }
+            hide([word.id], word.isHidden != true)
         case .range, .cover:
             guard let start = rangeStart, let from = item.transcript.firstIndex(where: { $0.id == start }), let to = item.transcript.firstIndex(where: { $0.id == word.id }) else { rangeStart = word.id; return }
             let ids = item.transcript[min(from, to)...max(from, to)].map(\.id)
             // From one cut word to another: the range comes back.
             let isCut = item.transcript[min(from, to)...max(from, to)].allSatisfy(\.isCut)
-            if tool == .cover { chooseCover(for: ids, item) } else { state.setWordsCut(!isCut, Set(ids), in: item.id) }
+            if tool == .cover { chooseCover(for: ids, item) } else if isCut { state.setWordsCut(false, Set(ids), in: item.id) } else { chosenRange = Set(ids) }
             rangeStart = nil
         case .cut: state.setWordsCut(!word.isCut, [word.id], in: item.id)
         case .emphasize: state.edit { $0.media[item.id]?.transcript.update(word.id) { $0.isEmphasized.toggle() } }
         case .seek: seek(word, item)
         }
     }
+
+    /// Only the captions change; picture and voice stay.
+    private func hide(_ ids: Set<UUID>, _ isHidden: Bool) { state.edit { $0.hideWords(ids, isHidden) } }
 
     private func seek(_ word: TranscriptWord, _ item: MediaItem) {
         let clipID = state.shot(with: word, of: item.id)
@@ -267,7 +298,9 @@ struct TranscriptCutEditorView: View {
 
     private func saveWord() {
         let text = editedText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let word = editedWord, !text.isEmpty else { return }
+        guard let word = editedWord else { return }
+        // Everything deleted: the word goes from the captions.
+        guard !text.isEmpty else { return hide([word.id], true) }
         state.edit { document in
             for id in document.media.keys { document.media[id]?.transcript.update(word.id) { $0.text = text } }
             for index in document.audioClips.indices { document.audioClips[index].transcript?.update(word.id) { $0.text = text } }
@@ -334,7 +367,7 @@ private struct NarrationText: View {
                     ForEach(clip.transcript ?? []) { word in
                         let isActive = time >= word.start && time < word.end
                         Button { edit(word) } label: {
-                            Text(word.text).font(StudioTheme.ui(18))
+                            Text(word.text).font(StudioTheme.ui(18)).strikethrough(word.isHidden == true, color: StudioTheme.secondary)
                                 .foregroundStyle(word.isHidden == true ? StudioTheme.secondary : word.isEmphasized ? StudioTheme.accent : StudioTheme.text)
                                 .padding(.horizontal, 5).frame(minWidth: 26, minHeight: 42)
                                 .background(word.id == found ? StudioTheme.accent.opacity(0.35) : isActive ? StudioTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 2)).contentShape(Rectangle())
