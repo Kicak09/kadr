@@ -142,12 +142,6 @@ private struct SelectionInspector: View {
             set: { value in state.edit("\(element.id)-\(String(describing: path))") { $0[keyPath: list].update(element.id) { $0[keyPath: path] = value } } })
     }
 
-    /// Transitions overlap the shots, so everything behind them moves.
-    private func timed<Value>(_ clip: VideoClip, _ path: WritableKeyPath<VideoClip, Value>) -> Binding<Value> {
-        Binding(get: { (state.document.clips.first { $0.id == clip.id } ?? clip)[keyPath: path] },
-                set: { value in state.edit("\(clip.id)-\(String(describing: path))") { $0.editTimeline { $0.clips.update(clip.id) { $0[keyPath: path] = value } } } })
-    }
-
     private func clip(_ clip: VideoClip, _ index: Int) -> some View {
         InspectorSection(title: L.Timeline.shotSection) {
             HStack {
@@ -163,16 +157,13 @@ private struct SelectionInspector: View {
             .buttonStyle(.studio)
             if state.document.clips.count > 1 { Text(L.Timeline.dragHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
             Button { state.beginCrop() } label: { Label(L.Crop.title, systemImage: "crop").frame(maxWidth: .infinity) }.buttonStyle(.studio)
+            TransitionRows(clip: clip, index: index)
+            ParameterSlider(title: L.Common.volume, value: bind(\.clips, clip, \.volume), range: 0...2, neutral: 1, format: ParameterSlider.percent)
             ShotSource(clip: clip)
             if index > 0 {
-                MenuRow(title: L.Timeline.transition, selection: timed(clip, \.transition.kind), options: TransitionKind.allCases, label: L.Motion.transition)
-                if clip.transition.kind != .cut {
-                    ParameterSlider(title: L.Timeline.transitionLength, value: timed(clip, \.transition.duration), range: 0.15...1.5, neutral: 0.5, format: ParameterSlider.seconds)
-                }
                 ParameterSlider(title: L.Timeline.audioOffset, value: bind(\.clips, clip, \.audioOffset), range: -1.5...1.5, neutral: 0) { String(format: "%+.2f s", $0) }
                 Text(L.Timeline.audioOffsetHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
             }
-            ParameterSlider(title: L.Common.volume, value: bind(\.clips, clip, \.volume), range: 0...2, neutral: 1, format: ParameterSlider.percent)
             SoundKindRow(mediaID: clip.mediaID)
             ToggleRow(title: L.Timeline.fit, isOn: bind(\.clips, clip, \.fitsWholeFrame))
         }
@@ -286,6 +277,28 @@ private struct SoundKindRow: View {
             MenuRow(title: L.Timeline.soundKind, selection: Binding(get: { state.document.media[item.id]?.isVoice ?? true }, set: { isVoice in state.edit { $0.media[item.id]?.isAmbience = !isVoice } }),
                     options: [true, false]) { $0 ? L.Timeline.soundVoice : L.Timeline.soundPlace }
             Text(L.Timeline.soundKindHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
+        }
+    }
+}
+
+/// How a shot begins; the same rows open at the cut on the timeline.
+struct TransitionRows: View {
+    let clip: VideoClip
+    let index: Int
+    @Environment(AppState.self) private var state
+
+    /// Transitions overlap the shots, so everything behind them moves.
+    private func timed<Value>(_ path: WritableKeyPath<VideoClip, Value>) -> Binding<Value> {
+        Binding(get: { (state.document.clips.first { $0.id == clip.id } ?? clip)[keyPath: path] },
+                set: { value in state.edit("\(clip.id)-\(String(describing: path))") { $0.editTimeline { $0.clips.update(clip.id) { $0[keyPath: path] = value } } } })
+    }
+
+    var body: some View {
+        if index > 0 {
+            MenuRow(title: L.Timeline.transition, selection: timed(\.transition.kind), options: TransitionKind.allCases, label: L.Motion.transition)
+            if clip.transition.kind != .cut {
+                ParameterSlider(title: L.Timeline.transitionLength, value: timed(\.transition.duration), range: 0.15...1.5, neutral: 0.5, format: ParameterSlider.seconds)
+            }
         }
     }
 }

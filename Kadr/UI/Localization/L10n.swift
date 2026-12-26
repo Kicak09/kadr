@@ -12,6 +12,7 @@ enum L {
     }
 
     enum Errors {
+        static var notSaved: String { tr("errors.notSaved", "Nie udało się zapisać filmu, więc zostaje otwarty. Najczęściej brakuje miejsca na iPadzie: zwolnij je i spróbuj jeszcze raz.") }
         static var otherKind: String { tr("errors.otherKind", "W miejsce filmu potrzebny jest film, a w miejsce zdjęcia zdjęcie.") }
         static var interruptedCaptions: String { tr("errors.interruptedCaptions", "Tworzenie napisów się przerwało, bo iPad zatrzymał Kadr w tle. Zostaw Kadr otwarty i naciśnij „Generuj napisy” jeszcze raz. Gotowe nagrania nie będą słuchane drugi raz.") }
         static func missingSound(_ name: String) -> String { tr("errors.missingSound", "Brakuje dźwięku „%@”. Usuń go z osi czasu albo dodaj jeszcze raz w zakładce Dźwięki.", name) }
@@ -79,7 +80,7 @@ enum L {
         static var list: String { tr("project.list", "Projekty") }
         static var name: String { tr("project.name", "Nazwa projektu") }
         static var delete: String { tr("project.delete", "Usuń projekt") }
-        static var deleteQuestion: String { tr("project.deleteQuestion", "Usunąć ten projekt i jego filmy z aplikacji? Tego nie można cofnąć.") }
+        static func deleteQuestion(_ name: String, _ length: String) -> String { tr("project.deleteNamed", "Usunąć „%@” (%@) razem z jego nagraniami w aplikacji? Tego nie można cofnąć.", name, length) }
     }
 
     enum Common {
@@ -324,7 +325,7 @@ enum L {
 
     enum Tool {
         static var large: String { tr("tool.large", "Duży") }
-        static var zones: String { tr("tool.zones", "Ramka") }
+        static var zones: String { tr("tool.zones", "Strefy") }
         static var whole: String { tr("tool.whole", "Całość") }
         static var less: String { tr("tool.less", "Mniej") }
         static var more: String { tr("tool.more", "Więcej") }
@@ -659,6 +660,12 @@ enum L {
         static var dynamic: String { tr("transcript.dynamic", "Dynamiczny") }
         static var natural: String { tr("transcript.natural", "Naturalny") }
         static var apply: String { tr("transcript.apply", "Wytnij pauzy") }
+        static var restoreShort: String { tr("transcript.restoreShort", "Przywróć") }
+        static func pausesCut(_ count: Int) -> String { tr("transcript.pausesCut", "Skrócone pauzy: %ld", count) }
+        static var noPauses: String { tr("transcript.noPauses", "Nie ma pauz dłuższych niż wybrany limit.") }
+        static var againNarrationYes: String { tr("transcript.againNarrationYes", "Utwórz od nowa napisy lektora") }
+        static var replaceTitle: String { tr("transcript.replaceTitle", "To nagranie ma już tekst. Zastąpić go? Poprawki słów znikną, wycięcia zostaną.") }
+        static var replaceYes: String { tr("transcript.replaceYes", "Zastąp tekst") }
         static var restore: String { tr("transcript.restore", "Przywróć pauzy") }
         static var toolCut: String { tr("transcript.toolCut", "Wytnij") }
         static var toolEmphasize: String { tr("transcript.toolEmphasize", "Wyróżnij") }
@@ -896,7 +903,7 @@ enum L {
         static func tooLoud(_ value: Double) -> String { tr("audio.tooLoud", "W najgłośniejszym miejscu dźwięk jest za głośny o %.1f dB i zostanie ściszony przy eksporcie. Jeśli to słychać, ścisz muzykę albo efekty.", value) }
         static var peaksFine: String { tr("audio.peaksFine", "Najgłośniejsze miejsca mieszczą się w normie.") }
         static func syncedPart(_ from: String, _ to: String) -> String { tr("audio.syncedPart", "Zsynchronizowano. Mikrofon nagrywał od %@ do %@. W pozostałych miejscach zostaje dźwięk z kamery.", from, to) }
-        static func deleteQuestion(_ name: String) -> String { tr("audio.deleteQuestion", "Usunąć dźwięk „%@”? Zniknie też z filmów, w których jest. Tego nie można cofnąć.", name) }
+        static func deleteQuestion(_ name: String) -> String { tr("audio.deleteQuestion", "Usunąć dźwięk „%@”? Filmy, w których jest, trzeba będzie przed eksportem poprawić. Tego nie można cofnąć.", name) }
         static var captionNarration: String { tr("audio.captionNarration", "Generuj napisy z tego nagrania") }
         static var narration: String { tr("audio.narration", "Lektor") }
         static var narrationHint: String { tr("audio.narrationHint", "Mów do filmu: nagranie zaczyna się tam, gdzie stoi czerwona linia. Film gra bez dźwięku, żeby mikrofon go nie słyszał.") }
@@ -930,7 +937,7 @@ enum L {
         static var attack: String { tr("audio.attack", "Atak") }
         static var release: String { tr("audio.release", "Powrót") }
         static var musicReduction: String { tr("audio.musicReduction", "Ściszenie muzyki") }
-        static var ambientReduction: String { tr("audio.ambientReduction", "Ściszenie otoczenia") }
+        static var ambientReduction: String { tr("audio.ambientReduction", "Ściszenie ambientu") }
         static var library: String { tr("audio.library", "Biblioteka dźwięków") }
         static var libraryOpen: String { tr("audio.libraryOpen", "Otwórz bibliotekę") }
         static var importFiles: String { tr("audio.importFiles", "Importuj .wav / .m4a / .mp3") }
@@ -1077,7 +1084,7 @@ enum L {
             case .transcribe: tr("guide.transcribe", "Zrób napisy")
             case .cutWords: tr("guide.cutWords", "Wytnij słowa i pauzy")
             case .look: tr("guide.look", "Zmień wygląd obrazu")
-            case .sound: tr("guide.sound", "Dodaj muzykę lub odgłosy tła")
+            case .sound: tr("guide.sound", "Dodaj muzykę lub ambient")
             case .cutout: tr("guide.cutout", "Zostaw samą osobę, bez tła")
             case .steady: tr("guide.steady", "Uspokój ruchome ujęcie")
             case .speed: tr("guide.speed", "Zmień tempo ujęcia")
@@ -1097,7 +1104,7 @@ enum L {
             case .sound: tr("guide.sound.how", "Zakładka Dźwięk, lista z lewej strony.")
             case .cutout: tr("guide.cutout.how", "Dotknij ujęcia na osi czasu, z prawej otwórz „Tło za osobą” i wybierz „Sama osoba”. Sprawdź włosy i dłonie.")
             case .steady: tr("guide.steady.how", "W tym samym miejscu włącz Uspokój obraz.")
-            case .speed: tr("guide.speed.how", "Też w zakładce Ruch, przy zaznaczonym ujęciu.")
+            case .speed: tr("guide.speed.how", "Dotknij ujęcia na osi czasu i z prawej otwórz „Tempo”.")
             case .reels: tr("guide.reels.how", "Gdy film ma napisy: zakładka Rolka, Znajdź najlepsze fragmenty.")
             case .export: tr("guide.export.how", "Przycisk Eksport w prawym górnym rogu. Obejrzyj gotowy plik w Zdjęciach.")
             }

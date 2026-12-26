@@ -189,7 +189,7 @@ struct TranscriptCutEditorView: View {
                 withAnimation(StudioTheme.spring) { reader.scrollTo(sentence.id, anchor: .center) }
             }
             .onChange(of: active) { _, id in
-                if state.preview.isPlaying, let id { withAnimation(StudioTheme.spring) { reader.scrollTo(id, anchor: .center) } }
+                if let id { withAnimation(StudioTheme.spring) { reader.scrollTo(id, anchor: .center) } }
             }
         }
     }
@@ -326,6 +326,7 @@ private struct NarrationText: View {
 
     var body: some View {
         let time = state.preview.currentTime - clip.start + clip.sourceStart
+        ScrollViewReader { reader in
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text(L.Transcript.narrationHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
@@ -339,6 +340,7 @@ private struct NarrationText: View {
                                 .background(word.id == found ? StudioTheme.accent.opacity(0.35) : isActive ? StudioTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 2)).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .id(word.id)
                         .contextMenu {
                             Button(L.Transcript.toolSeek, systemImage: "arrow.right.to.line") { state.preview.seek(to: max(0, clip.start + word.start - clip.sourceStart)) }
                             Button(L.Transcript.toolEmphasize, systemImage: "sparkle") { state.edit { $0.audioClips.update(clip.id) { $0.transcript?.update(word.id) { $0.isEmphasized.toggle() } } } }
@@ -347,6 +349,10 @@ private struct NarrationText: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 8)
+        }
+        .onChange(of: found) { _, id in
+            if let id { withAnimation(StudioTheme.spring) { reader.scrollTo(id, anchor: .center) } }
+        }
         }
     }
 }
@@ -415,7 +421,7 @@ private struct PauseBar: View {
             Button(L.Transcript.dynamic) { select(.dynamic) }.buttonStyle(.studio(active: pauses == .dynamic))
             Button(L.Transcript.natural) { select(.natural) }.buttonStyle(.studio(active: pauses == .natural))
             Button(L.Transcript.apply) { state.applyPauses() }.buttonStyle(.studioPrimary)
-            Button { state.restorePauses() } label: { Image(systemName: "arrow.uturn.backward") }.buttonStyle(.studio).accessibilityLabel(L.Transcript.restore)
+            Button(L.Transcript.restoreShort) { state.restorePauses() }.buttonStyle(.studio).accessibilityLabel(L.Transcript.restore)
         }
         .disabled(state.document.clips.isEmpty)
         .padding(.horizontal, 10)

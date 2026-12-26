@@ -37,6 +37,7 @@ typedef struct {
     float progress;             // 0...1, already eased
     float aspect;
     float blur;                 // uv length of the streak of a whip pan
+    float isGraded;             // 1 = both pictures have their look already, nothing rounds the light off later
 } KadrTransitionUniforms;
 
 typedef struct {

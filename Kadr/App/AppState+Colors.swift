@@ -171,7 +171,12 @@ extension AppState {
     private var sampleCues: [CaptionCue] {
         var seen: Set<UUID> = []
         let cues = captionCues.filter { cue in edl.source(at: (cue.start + cue.end) / 2).map { seen.insert($0.clipID).inserted } ?? false }
-        guard cues.count > 12 else { return cues }
+        guard cues.count > 12 else {
+            // One long recording has a single shot, but not a single light.
+            let all = captionCues
+            let more = all.count > cues.count ? (0..<(12 - cues.count)).map { all[$0 * all.count / (12 - cues.count)] } : []
+            return cues + more.filter { cue in !cues.contains { $0.id == cue.id } }
+        }
         return (0..<12).map { cues[$0 * cues.count / 12] }
     }
 

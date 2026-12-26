@@ -226,7 +226,8 @@ struct EditDecisionList: Sendable, Equatable {
                     fadeIn = max(Self.declick * 3, before.end - (goesOn(index, into: index) ? 0 : before.tail) - span.start)
                 }
                 let continues = spans[last].mediaID == span.mediaID && abs(spans[last].sourceEnd - span.sourceStart) < 0.0005 && abs(spans[last].end - span.start) < 0.0005
-                    && abs(spans[last].map.tailRate - span.map.headRate) < 0.001 && spans[last].volume == span.volume && (clip?.audioOffset ?? 0) == 0
+                    // Two stretched pieces do not meet in the same wave.
+                    && spans[last].map.isRealTime && span.map.isRealTime && spans[last].volume == span.volume && (clip?.audioOffset ?? 0) == 0
                 // A split shot is still one recording: no dip in the middle of a word.
                 if continues { (fadeOut, fadeIn) = (0, 0) }
                 span.fadeIn = fadeIn

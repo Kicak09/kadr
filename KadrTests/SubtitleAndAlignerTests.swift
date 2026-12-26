@@ -166,6 +166,42 @@ final class SubtitleAndAlignerTests: XCTestCase {
         return (document, item.id)
     }
 
+    func testTheFilmDoesNotOpenWithTheSilenceBeforeACutSentence() {
+        var (document, mediaID) = makeProject()
+        let original = document
+        let words = document.media[mediaID]!.transcript.map(\.id)
+        document.setCut(true, words: Set(words[0...2] + words[8...9]), in: mediaID)
+        // A quarter of a second at most before the first word that stays, and after the last one
+        XCTAssertGreaterThan(document.edl.segments[0].sourceStart, 2.8)
+        XCTAssertLessThan(document.edl.segments.last!.sourceEnd, 8.2)
+        document.setCut(false, words: Set(words[0...2] + words[8...9]), in: mediaID)
+        XCTAssertEqual(document.edl.duration, original.edl.duration, accuracy: 1e-9)
+    }
+
+    func testAChapterGoesWithItsWholeSection() {
+        var (document, mediaID) = makeProject()
+        func chapter(_ start: Double) -> TitleClip {
+            var title = TitleClip(text: "\(start)", start: start, duration: 1, style: document.titleStyle)
+            title.isChapter = true
+            return title
+        }
+        document.titles = [chapter(0), chapter(3), chapter(6)]
+        let ids = Set(document.media[mediaID]!.transcript[3...5].map(\.id))
+        document.setCut(true, words: ids, in: mediaID)
+        XCTAssertEqual(document.titles.map(\.text), ["0.0", "6.0"])
+        document.setCut(false, words: ids, in: mediaID)
+        XCTAssertEqual(document.titles.count, 3)
+    }
+
+    func testMatchingKeepsShadowsAndHighlights() throws {
+        var model = ClipColor()
+        (model.shadows, model.highlights) = (0.3, -0.2)
+        let gray = try XCTUnwrap(LookStatistics(linearPixels: [SIMD3<Float>](repeating: SIMD3(0.2, 0.2, 0.2), count: 50)))
+        let color = ClipColor.matching(gray, to: gray, adjusted: model)
+        XCTAssertEqual(color.shadows, 0.3)
+        XCTAssertEqual(color.highlights, -0.2)
+    }
+
     func testCuttingAndRestoringWordsIsLossless() {
         var (document, mediaID) = makeProject()
         let original = document

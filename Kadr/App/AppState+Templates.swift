@@ -35,7 +35,7 @@ extension AppState {
             film.frameRate = first.filmRate
             film.aspect = template.aspect ?? .matching(width: first.width, height: first.height)
             film.aspectIsAutomatic = nil
-            film.templateID = template.id
+            (film.templateID, film.templateCopy) = (template.id, template)
             film.apply(self.recipe(of: template, pack) ?? .igMinimal, catalog: self.audioLibrary.catalog)
             for shot in shots { film.media[shot.id] = shot }
             self.fill(&film, with: shots, template, pack, pictures, speech)
@@ -56,6 +56,10 @@ extension AppState {
         // The pack only writes down special transitions. Everywhere else the style decides.
         for index in film.clips.indices.dropFirst() {
             if let place = film.clips[index].templatePlace, template.scenes.indices.contains(place), template.scenes[place].transition == nil, template.scenes[place].clip == nil { film.clips[index].transition = film.motion.defaultTransition }
+        }
+        // A look whose colour table is not here keeps its other settings.
+        for index in film.clips.indices {
+            if let table = film.clips[index].look?.lutFileName, PackLibrary.lut(named: table) == nil { film.clips[index].look?.lutFileName = nil }
         }
         template.decorate(&film, pack: pack, media: pictures) { Self.hasSound($0) }
         film.refreshAutoSFX(catalog: audioLibrary.catalog)
@@ -101,7 +105,7 @@ extension AppState {
 
     /// The template of a film that is opened again. Its pictures are in the film already.
     func findTemplate() {
-        guard let id = document.templateID, let pack = packs.first(where: { $0.templates.contains { $0.id == id } }), let template = pack.templates.first(where: { $0.id == id }) else { return }
+        guard let id = document.templateID, let pack = packs.first(where: { $0.templates.contains { $0.id == id } }), let template = document.templateCopy ?? pack.templates.first(where: { $0.id == id }) else { return }
         var pictures: [String: MediaItem] = [:]
         for (number, place) in template.graphics.enumerated() {
             if let clip = document.overlays.first(where: { $0.templatePlace == number }), let item = document.media[clip.mediaID] { pictures[place.graphicID] = item }
@@ -198,7 +202,7 @@ extension AppState {
     }
 
     /// "Relacja", "Relacja 2" …
-    private func freeName(_ name: String) -> String {
+    func freeName(_ name: String) -> String {
         reloadProjects()
         let taken = Set(projectList.map(\.name) + [document.name])
         guard taken.contains(name) else { return name }

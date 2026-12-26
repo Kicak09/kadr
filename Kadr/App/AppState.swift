@@ -94,6 +94,8 @@ final class AppState {
     var tracking: TrackingGoal?
     var page = WorkspacePage.edit {
         didSet {
+            // A page opens panels, so they must be there to be seen.
+            isPreviewLarge = false
             guard page != oldValue else { return }
             arrangePanels()
             DiagnosticLog.shared.add("PAGE", page.rawValue)
@@ -110,6 +112,11 @@ final class AppState {
     /// Which elements the last change has hidden
     @ObservationIgnored private var hiddenNote: String?
     @ObservationIgnored private var dragNote: String?
+    @ObservationIgnored private var dragNoteTask: Task<Void, Never>?
+    /// A finger holds something on the timeline; the whole movement is one step back.
+    @ObservationIgnored var isDragging = false {
+        didSet { if oldValue, !isDragging { showDragNote() } }
+    }
     /// Colours found in the film, the strongest first
     var filmColors: [RGBAColor] = []
     @ObservationIgnored var loadedColorsKey = ""
@@ -162,6 +169,8 @@ final class AppState {
     var templateSpeech: [UUID: [TimeSpan]] = [:]
     /// The template the open film was just made from
     var usedTemplate: FilmTemplate?
+    /// Waits for the answer whether a text may be replaced
+    var replacesText: (@MainActor () -> Void)?
     /// Its finishing steps, like shorter pauses, have not been done yet.
     var isTemplateFresh = false
     /// Film whose captions are made when the last recording has arrived
@@ -301,9 +310,9 @@ final class AppState {
         panels.libraryQuery = ""
         browserTab = tab
         showsBrowser = true
+        isPreviewLarge = false
     }
 
-    /// Film templates, whichever pack is open
     /// Arrows and frames: a pack that has some, opened at them
     func openGraphics() {
         if openPack?.visibleGraphics.isEmpty != false, let pack = packs.first(where: { !$0.visibleGraphics.isEmpty }) { openPackID = pack.id }
@@ -311,9 +320,10 @@ final class AppState {
         wantsGraphics = true
     }
 
+    /// Film templates of all packs in one list
     func openTemplates() {
-        if openPack?.templates.isEmpty != false, let pack = packs.first(where: { !$0.templates.isEmpty }) { openPackID = pack.id }
         showBrowser(.packs)
+        panels.libraryQuery = L.Templates.title
     }
 
     func zoomTimeline(_ factor: Double) { setTimelineZoom(pointsPerSecond * factor) }
@@ -338,7 +348,7 @@ final class AppState {
         guard after != before else { return }
         // All files of one import are one step back.
         let isImport = key?.hasPrefix(Self.importKey) == true
-        let isContinuation = key != nil && lastEdit?.key == key && (isImport || Date().timeIntervalSince(lastEdit?.time ?? .distantPast) < 0.9)
+        let isContinuation = key != nil && lastEdit?.key == key && (isImport || isDragging || Date().timeIntervalSince(lastEdit?.time ?? .distantPast) < 0.9)
         if !isContinuation {
             undoStack.append(before)
             if undoStack.count > 80 { undoStack.removeFirst() }
@@ -357,8 +367,16 @@ final class AppState {
         if key != nil, let start = undoStack.last {
             let sum = (after.parked?.count ?? 0) - (start.parked?.count ?? 0)
             hiddenNote = sum > 0 ? L.Timeline.parked(sum) : nil
-            if sum > 0 { (message, dragNote) = (hiddenNote, hiddenNote) } else if dragNote != nil, message == dragNote { (message, dragNote) = (nil, nil) }
+            dragNote = hiddenNote
+            dragNoteTask?.cancel()
+            if dragNote != nil, !isDragging { dragNoteTask = Task { try? await Task.sleep(for: .seconds(1)); if !Task.isCancelled { showDragNote() } } }
         }
+    }
+
+    /// Said when the finger is off the screen, not over the picture that somebody is trimming by.
+    private func showDragNote() {
+        if let dragNote { message = dragNote }
+        dragNote = nil
     }
 
     /// Two-way binding into the document for controls.
@@ -655,13 +673,14 @@ final class AppState {
         var item = new
         // A photo from the library has no name anybody could recognise.
         if item.title.hasPrefix(MediaImporter.photoPrefix) { item.title = L.Jobs.photo(document.media.values.filter { $0.kind == .image }.count + 1) }
+        let name = document.clips.isEmpty && document.name == L.Project.untitled ? freeName(L.Project.dated(Date())) : document.name
         edit(step) { document in
             if document.clips.isEmpty, item.kind == .video, !document.media.values.contains(where: { $0.kind == .video }) {
                 // Frames of the footage are shown as they are, none twice.
                 document.frameRate = item.filmRate
             }
             // "Nowy film" ten times over says nothing in the list of projects.
-            if document.clips.isEmpty, document.name == L.Project.untitled { document.name = L.Project.dated(Date()) }
+            if document.clips.isEmpty, document.name == L.Project.untitled { document.name = name }
             document.media[item.id] = item
             // Kept for later. Without a film the first recording starts it.
             if case .library = target, !document.clips.isEmpty { return }
@@ -965,8 +984,8 @@ final class AppState {
         return id.flatMap { document.media[$0] }
     }
 
-    private func setTranscript(_ words: [TranscriptWord], for id: UUID) {
-        edit { document in
+    private func setTranscript(_ words: [TranscriptWord], for id: UUID, key: String? = nil) {
+        edit(key) { document in
             let kept = ProjectDocument.carryCuts(from: document.media[id]?.transcript ?? [], to: TranscriptEngine.markKeywords(words))
             document.editTimeline { document in
                 document.media[id]?.transcript = kept
@@ -1006,6 +1025,8 @@ final class AppState {
         let items = isNew ? missing : [transcriptItem].compactMap { $0 }.filter { ($0.hasAudio || $0.externalAudio != nil) && !$0.isMissing }
         guard !items.isEmpty || !comments.isEmpty else { message = KadrError.noAudioTrack.localizedDescription; return }
         let model = whisperModel
+        // The texts of all recordings are one step back.
+        let step = Self.importKey + UUID().uuidString
         transcriptProblem = nil
         // Once at the beginning, not after every recording.
         if job == nil { bottomMode = .transcript }
@@ -1033,20 +1054,20 @@ final class AppState {
                 for item in items {
                     // A recording without speech must not stop the others, and is not asked again.
                     let words = TranscriptEngine.place(try await listen(TranscriptEngine.audioSource(of: item).url), in: item)
-                    guard !words.isEmpty else { self.edit("no-speech") { $0.media[item.id]?.hasNoSpeech = true }; continue }
-                    self.setTranscript(words, for: item.id)
+                    guard !words.isEmpty else { self.edit(step) { $0.media[item.id]?.hasNoSpeech = true }; continue }
+                    self.setTranscript(words, for: item.id, key: step)
                     if found == 0 { self.transcriptMediaID = item.id }
                     found += words.count
                 }
                 for clip in comments {
                     guard let url = AudioLibraryManager.url(for: clip.asset) else { continue }
                     let words = TranscriptEngine.markKeywords(try await listen(url))
-                    self.edit { $0.audioClips.update(clip.id) { $0.transcript = words } }
+                    self.edit(step) { $0.audioClips.update(clip.id) { $0.transcript = words } }
                     found += words.count
                 }
                 guard found > 0 else { throw KadrError.noSpeech }
                 DiagnosticLog.shared.add("SPEECH", "words: \(found), recordings: \(items.count), commentaries: \(comments.count)")
-                self.edit { $0.captionsVisible = true }
+                self.edit(step) { $0.captionsVisible = true }
             } catch {
                 if !(error is CancellationError), !Task.isCancelled {
                     self.transcriptProblem = UIApplication.shared.applicationState == .active ? error.localizedDescription : KadrError.interruptedCaptions.localizedDescription
@@ -1059,16 +1080,31 @@ final class AppState {
 
     func importTranscript(_ url: URL) {
         guard let item = transcriptItem else { message = L.Errors.emptyTimeline; return }
-        do { setTranscript(try TranscriptEngine.importFile(url, limit: item.duration), for: item.id) } catch { message = error.localizedDescription }
+        do {
+            let words = try TranscriptEngine.importFile(url, limit: item.duration)
+            askBeforeReplacing(item) { self.setTranscript(words, for: item.id) }
+        } catch { message = error.localizedDescription }
     }
 
     func alignPastedText(_ text: String, precise: Bool) {
         guard let item = transcriptItem else { message = L.Errors.emptyTimeline; return }
         let model = whisperModel
-        run(L.Jobs.aligning) { report in
-            let words = precise ? try await TranscriptEngine.refine(text, item: item, model: model) { report(nil, String($0.suffix(60))) }
-                                : try await TranscriptEngine.align(text, to: item)
-            self.setTranscript(words, for: item.id)
+        askBeforeReplacing(item) {
+            self.run(L.Jobs.aligning) { report in
+                let words = precise ? try await TranscriptEngine.refine(text, item: item, model: model) { report(nil, String($0.suffix(60))) }
+                                    : try await TranscriptEngine.align(text, to: item)
+                self.setTranscript(words, for: item.id)
+            }
+        }
+    }
+
+    /// Corrected words are not replaced without a question.
+    private func askBeforeReplacing(_ item: MediaItem, _ action: @escaping @MainActor () -> Void) {
+        guard !item.transcript.isEmpty else { action(); return }
+        Task {
+            // The sheet with the text has to be gone first.
+            try? await Task.sleep(for: .milliseconds(600))
+            replacesText = action
         }
     }
 
@@ -1121,6 +1157,10 @@ final class AppState {
                     for (id, spans) in cuts { document.media[id]?.pauseCuts = spans }
                 }
             }
+            if !isPartOfStyle, !voices.isEmpty {
+                let count = cuts.values.reduce(0) { $0 + $1.count }
+                self.report(count == 0 ? L.Transcript.noPauses : L.Transcript.pausesCut(count))
+            }
         }
     }
 
@@ -1151,6 +1191,8 @@ final class AppState {
             guard let from = shots.map(\.sourceStart).min(), let to = shots.map(\.sourceEnd).max() else { continue }
             heard[item.id] = TimeSpan(start: max(0, from - 10), end: min(to + 10, max(0.1, item.duration - 0.05)))
         }
+        // A crop made by hand stays, except for the shot that is being looked at.
+        let looked: UUID? = if case .clip(let id) = selection { id } else { edl.source(at: preview.currentTime)?.clipID }
         run(L.Jobs.reframing) { [heard] report in
             var paths: [UUID: [ReframeKey]] = [:]
             for (index, item) in items.enumerated() {
@@ -1160,7 +1202,7 @@ final class AppState {
             let found = paths.filter { !$0.value.isEmpty }
             self.edit { document in
                 for (id, keys) in found { document.media[id]?.reframePath = keys }
-                for index in document.clips.indices where found[document.clips[index].mediaID] != nil { document.clips[index].crop = nil }
+                for index in document.clips.indices where found[document.clips[index].mediaID] != nil && document.clips[index].id == looked { document.clips[index].crop = nil }
             }
             self.message = found.isEmpty ? L.Motion.noSubject : L.Motion.reframed
         }
@@ -1235,7 +1277,12 @@ final class AppState {
             for (index, clip) in songs.enumerated() {
             guard let url = AudioLibraryManager.url(for: clip.asset) else { continue }
             let envelope = try await AudioAnalyzer.shared.envelope(of: url)
-            let source = BeatDetector.beats(in: envelope)
+            var source = BeatDetector.beats(in: envelope)
+            // Strong for this song: a quiet one keeps its beats beside a loud one.
+            if UserDefaults.standard.bool(forKey: Self.strongBeatsKey), !source.isEmpty {
+                let levels = source.map(\.strength).sorted()
+                source.removeAll { $0.strength < levels[levels.count / 2] }
+            }
             // Each song counts for as long as it is heard and no other one has begun.
             let next = index + 1 < songs.count ? songs[index + 1].start : self.edl.duration
             let end = min(clip.duration.map { clip.start + $0 } ?? self.edl.duration, next, self.edl.duration)
@@ -1246,10 +1293,6 @@ final class AppState {
             beats += passes.flatMap { pass in source.filter { $0.time >= pass.sourceStart && $0.time < pass.sourceStart + pass.duration }.map { Beat(time: pass.start + $0.time - pass.sourceStart, strength: $0.strength) } }.filter { $0.time < end }
             }
             beats.sort { $0.time < $1.time }
-            if UserDefaults.standard.bool(forKey: Self.strongBeatsKey) {
-                let levels = beats.map(\.strength).sorted()
-                if let middle = levels.isEmpty ? nil : levels[levels.count / 2] { beats.removeAll { $0.strength < middle } }
-            }
             let found = beats
             // Somebody speaks, with or without a text: then no cut may touch a word.
             if snapCuts { await self.listen(for: self.unheardMedia) }
@@ -1474,11 +1517,17 @@ final class AppState {
         return saved.steps.filter { step in step.id == film.id && step.missingMedia.count <= film.missingMedia.count }
     }
 
-    func save() {
+    /// - Returns: `false` when the film is not on disk; then it has to stay open
+    @discardableResult
+    func save() -> Bool {
         do {
             try Self.encoder.encode(document).write(to: Self.projectURL(document.id), options: .atomic)
             UserDefaults.standard.set(document.id.uuidString, forKey: "project.last")
-        } catch { message = error.localizedDescription }
+            return true
+        } catch {
+            message = L.Errors.notSaved
+            return false
+        }
     }
 
     func reloadProjects() {
@@ -1489,7 +1538,7 @@ final class AppState {
 
     func newProject() {
         if isBusy() { return }
-        save()
+        guard save() else { return }
         var fresh = ProjectDocument.fresh(name: L.Project.untitled)
         fresh.apply(.igMinimal, catalog: audioLibrary.catalog)
         open(fresh)
@@ -1497,7 +1546,7 @@ final class AppState {
 
     func openProject(_ id: UUID) {
         guard id != document.id, !isBusy() else { return }
-        save()
+        guard save() else { return }
         guard let saved = Self.loadProject(id) else { message = L.Project.cannotOpen; return }
         open(saved)
     }
@@ -1505,7 +1554,7 @@ final class AppState {
     /// A second version to try something out; the recordings are shared.
     func duplicateProject(_ id: UUID) {
         if isBusy() { return }
-        save()
+        guard save() else { return }
         guard var copy = Self.loadProject(id) else { message = L.Project.cannotOpen; return }
         copy.id = UUID()
         copy.name = L.Project.copy(copy.name)
@@ -1537,7 +1586,7 @@ final class AppState {
     /// Saves the open film and shows a new one.
     func openNew(_ project: ProjectDocument) {
         finishRecording()
-        save()
+        guard save() else { return }
         // The running import made this film, so it must not be cancelled.
         jobTask = nil
         open(project)

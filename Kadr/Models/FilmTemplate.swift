@@ -173,8 +173,6 @@ extension FilmTemplate {
         var result = clip
         result.transform.shiftKeys(by: -clip.sourceStart)
         (result.sourceStart, result.sourceEnd, result.stabilization, result.color, result.backdrop.pictureID, result.templatePlace) = (0, clip.sourceEnd - clip.sourceStart, Stabilization(), nil, nil, nil)
-        // A colour table stays with the pack it came with.
-        if result.look?.lutFileName != nil { (result.look, result.lookIntensity) = (nil, nil) }
         return result
     }
 
@@ -379,6 +377,21 @@ extension FilmTemplate {
         // Another song in the place of the one from the template, a changed volume, a deleted sound
         if !old.audioClips.contains(where: { $0.isFromTemplate == true && $0.templatePlace == nil }) {
             document.audioClips = Self.kept(old.audioClips, plain.audioClips, document.audioClips, place: \.templatePlace, start: \.start) { _, _, _ in }
+        }
+        // Two halves of a song or a text stay together: the first one ends where the second one begins, wherever that is now.
+        for index in document.audioClips.indices where document.audioClips[index].lane.isBed && document.audioClips[index].templatePlace != nil {
+            let half = document.audioClips[index]
+            guard let was = old.audioClips.first(where: { $0.id == half.id }), let length = was.duration,
+                  let rest = old.audioClips.first(where: { $0.id != was.id && $0.asset == was.asset && $0.templatePlace == nil && abs($0.start - was.start - length) < 0.02 }),
+                  let next = document.audioClips.first(where: { $0.id == rest.id }), next.start > half.start + 0.1 else { continue }
+            document.audioClips[index].duration = next.start - half.start
+        }
+        for index in document.titles.indices where document.titles[index].templatePlace != nil {
+            let half = document.titles[index]
+            guard let was = old.titles.first(where: { $0.id == half.id }),
+                  let rest = old.titles.first(where: { $0.id != was.id && $0.text == was.text && $0.templatePlace == nil && abs($0.start - was.start - was.duration) < 0.02 }),
+                  let next = document.titles.first(where: { $0.id == rest.id }), next.start > half.start + 0.1, next.start - half.start < was.duration * 3 else { continue }
+            document.titles[index].duration = next.start - half.start
         }
     }
 

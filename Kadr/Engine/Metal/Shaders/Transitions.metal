@@ -47,6 +47,7 @@ kernel void transitionBlend(texture2d<float, access::sample> outgoing [[texture(
                 float flash = pow(sin(p * M_PI_F), 3.0);
                 float vignette = 1.0 - 0.45 * length((uv - 0.5) * float2(min(u.aspect, 1.0), min(1.0 / u.aspect, 1.0)));
                 result = base * (1.0 + flash * 1.1) + float3(1.0, 0.78, 0.48) * flash * 0.55 * vignette;
+                if (u.isGraded > 0.5) { result = rollOffHighlights(result); }
                 break;
             }
             default:  // cut and gentleZoom, whose scale and radial blur are applied before this pass

@@ -8,9 +8,11 @@ import Observation
 final class WaveformScope {
     private(set) var image: CGImage?
     /// Nothing is measured while no scope is on screen.
-    @ObservationIgnored var isVisible = false {
-        didSet { if isVisible, !oldValue { measure() } }
+    /// Counted, because the next one may appear before the last one is gone.
+    @ObservationIgnored var viewers = 0 {
+        didSet { if viewers > oldValue { measure() } }
     }
+    private var isVisible: Bool { viewers > 0 }
     /// Red, green and blue side by side instead of brightness
     var isParade = false {
         didSet { if isVisible, isParade != oldValue { measure() } }

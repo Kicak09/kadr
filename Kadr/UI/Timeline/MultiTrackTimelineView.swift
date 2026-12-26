@@ -7,6 +7,7 @@ struct MultiTrackTimelineView: View {
     @AppStorage("usesPencil") private var usesPencil = false
     @State private var drag: DragState?
     @State private var lift: Lifted?
+    @State private var joint: Joint?
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
 
     /// A shot in the hand on its way to a new place. The whole film is in view meanwhile.
@@ -15,6 +16,12 @@ struct MultiTrackTimelineView: View {
         var from: Int
         var to: Int
         var point: CGPoint
+    }
+
+    /// A cut between two shots that was tapped
+    private struct Joint: Identifiable {
+        var id: UUID
+        var place: CGRect
     }
 
     /// What the current pan does.
@@ -52,6 +59,7 @@ struct MultiTrackTimelineView: View {
                     if isVoiceOverOn { spokenBars(bars, layout) }
                 }
                 .clipped()
+                .popover(item: $joint, attachmentAnchor: .rect(.rect(joint?.place ?? .zero)), arrowEdge: .bottom) { joint in transition(joint.id) }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(L.Bar.timeline)
             }
@@ -174,10 +182,36 @@ struct MultiTrackTimelineView: View {
             }
             return
         }
+        if let joint = joint(at: point, layout) {
+            state.preview.pause()
+            self.joint = joint
+            return
+        }
         // Bars can lie on each other: every further tap chooses the one below, the last one lets go.
         let hits = self.bars(at: point, layout, bars)
         guard let place = hits.lastIndex(where: { $0.selection == state.selection }) else { state.selection = hits.last?.selection; return }
         state.selection = place > 0 ? hits[place - 1].selection : nil
+    }
+
+    /// The cut under the finger. Between short shots a tap means the shots.
+    private func joint(at point: CGPoint, _ layout: TimelineLayout) -> Joint? {
+        let row = layout.row(.video)
+        guard point.y >= row.y, point.y < row.y + row.height else { return nil }
+        let starts = state.edl.segments.filter(\.isClipStart)
+        for (before, segment) in zip(starts, starts.dropFirst()) {
+            let x = layout.x(segment.start + segment.transition.duration / 2)
+            guard abs(point.x - x) < 11, x - layout.x(before.start) > 50 else { continue }
+            return Joint(id: segment.clipID, place: CGRect(x: x - 11, y: row.y, width: 22, height: row.height))
+        }
+        return nil
+    }
+
+    @ViewBuilder private func transition(_ id: UUID) -> some View {
+        if let index = state.document.clips.firstIndex(where: { $0.id == id }) {
+            VStack(alignment: .leading, spacing: 4) { TransitionRows(clip: state.document.clips[index], index: index) }
+                .padding(12).frame(width: 300).background(StudioTheme.panel).environment(state)
+                .presentationCompactAdaptation(.popover)
+        }
     }
 
     private func pan(_ phase: TimelineGestureSurface.Phase, _ isPencil: Bool, _ layout: TimelineLayout, _ bars: [TimelineBar]) {
@@ -185,6 +219,7 @@ struct MultiTrackTimelineView: View {
         case .began(let point):
             state.preview.pause()
             if isPencil, !usesPencil { usesPencil = true }
+            state.isDragging = true
             drag = DragState(kind: dragKind(at: point, layout, bars), startTime: state.preview.currentTime, base: state.document)
         case .moved(let x):
             guard var drag else { return }
@@ -200,7 +235,9 @@ struct MultiTrackTimelineView: View {
             }
             drag.last = x
             self.drag = drag
-        case .ended: drag = nil
+        case .ended:
+            drag = nil
+            state.isDragging = false
         }
     }
 

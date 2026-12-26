@@ -48,7 +48,7 @@ extension ProjectDocument {
             return copy
         }
         for index in reel.clips.indices { reel.clips[index].templatePlace = nil }
-        reel.templateID = nil
+        (reel.templateID, reel.templateCopy) = (nil, nil)
         reel.textsChecked = nil
         reel.titles = []
         reel.markers = []

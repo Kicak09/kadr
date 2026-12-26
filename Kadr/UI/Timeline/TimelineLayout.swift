@@ -120,7 +120,7 @@ extension ProjectDocument {
         var bars: [TimelineBar] = clips.compactMap { clip in
             let pieces = edl.segments.filter { $0.clipID == clip.id }
             guard let first = pieces.first, let last = pieces.last else { return nil }
-            return TimelineBar(id: clip.id, lane: .video, selection: .clip(clip.id), start: first.start, end: last.end, title: Self.label(media[clip.mediaID]?.title, clip.speed))
+            return TimelineBar(id: clip.id, lane: .video, selection: .clip(clip.id), start: first.start, end: last.end, title: (clip.look == nil ? "" : "◐ ") + Self.label(media[clip.mediaID]?.title, clip.speed))
         }
         bars += overlays.map { TimelineBar(id: $0.id, lane: .overlays, selection: .overlay($0.id), start: $0.start, end: $0.end, title: Self.label(media[$0.mediaID]?.title, $0.speed)) }
         bars += titles.map { TimelineBar(id: $0.id, lane: .titles, selection: .title($0.id), start: $0.start, end: $0.start + $0.duration, title: $0.text.replacingOccurrences(of: "\n", with: " / ")) }

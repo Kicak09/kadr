@@ -142,6 +142,8 @@ struct LookTarget: View {
                     ParameterSlider(title: L.Color.intensity, value: Binding(get: { shot.lookIntensity ?? 1 }, set: { value in
                         state.edit("shot-look-\(id)") { $0.clips.update(id) { $0.lookIntensity = value } }
                     }), range: 0...1, neutral: 1, format: ParameterSlider.percent)
+                }
+                if shot.look != nil {
                     Button { state.removeShotLook(id) } label: { Text(L.Color.likeFilm).frame(maxWidth: .infinity) }.buttonStyle(.studio)
                 }
             } else {
@@ -230,7 +232,12 @@ private struct MediaBrowser: View {
     private let cache = TimelineMediaCache.shared
 
     var body: some View {
-        let items = state.document.media.values.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        // Own films and photos first, drawings from the packs behind them.
+        let drawings = Set(state.document.overlays.filter { $0.isGraphic == true }.map(\.mediaID))
+        let endings = state.packs.map { "(\($0.name))" }
+        let all = state.document.media.values.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        let isDrawing: (MediaItem) -> Bool = { item in drawings.contains(item.id) || endings.contains { item.title.hasSuffix($0) } }
+        let items = all.filter { !isDrawing($0) } + all.filter(isDrawing)
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 PhotosPicker(selection: $picked, selectionBehavior: .ordered, matching: .any(of: [.videos, .images]), preferredItemEncoding: .current) { Text(L.Common.fromPhotos).frame(maxWidth: .infinity) }

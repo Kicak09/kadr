@@ -49,7 +49,12 @@ struct StudioWorkspaceView: View {
         } message: { if state.document.hasWords { Text(L.Transcript.againText) } }
         .background {
             Color.clear.confirmationDialog(L.Transcript.againNarration, isPresented: Binding(get: { state.asksAboutNarration != nil }, set: { if !$0 { state.asksAboutNarration = nil } }), titleVisibility: .visible) {
-                if let id = state.asksAboutNarration { Button(L.Transcript.againAll, role: .destructive) { state.captionNarration(id, again: true) } }
+                if let id = state.asksAboutNarration { Button(L.Transcript.againNarrationYes, role: .destructive) { state.captionNarration(id, again: true) } }
+            }
+        }
+        .background {
+            Color.clear.confirmationDialog(L.Transcript.replaceTitle, isPresented: Binding(get: { state.replacesText != nil }, set: { if !$0 { state.replacesText = nil } }), titleVisibility: .visible) {
+                Button(L.Transcript.replaceYes, role: .destructive) { state.replacesText?(); state.replacesText = nil }
             }
         }
     }

@@ -131,7 +131,7 @@ final class RenderPipeline {
         var image = layers[layers.count - 1]
         if active.count == 2, layers.count == 2 {
             image = try transition(from: layers[0], to: layers[1], segment: active[1].timeline, time: time,
-                                   aspect: aspect, curve: snapshot.motion.settings.curve, encoder: encoder)
+                                   aspect: aspect, curve: snapshot.motion.settings.curve, isGraded: gradesShots, encoder: encoder)
         }
 
         // 3. Film look
@@ -241,7 +241,7 @@ final class RenderPipeline {
     // MARK: Transition
 
     private func transition(from outgoing: any MTLTexture, to incoming: any MTLTexture, segment: TimelineSegment, time: Double,
-                            aspect: Double, curve: CubicBezierCurve, encoder: any MTLComputeCommandEncoder) throws -> any MTLTexture {
+                            aspect: Double, curve: CubicBezierCurve, isGraded: Bool, encoder: any MTLComputeCommandEncoder) throws -> any MTLTexture {
         let linear = min(max((time - segment.start) / max(segment.transition.duration, 1e-6), 0), 1)
         let progress = curve.value(at: linear)
         var a = outgoing
@@ -259,7 +259,7 @@ final class RenderPipeline {
         // 180 degree shutter: the streak covers half of the distance travelled during one 1/30 s frame.
         let blur = segment.transition.kind == .whipPan ? Float(min(curve.velocity(at: linear) / segment.transition.duration / 30 * 0.5, 0.35)) : 0
         let result = try makeTexture(outgoing.width, outgoing.height)
-        var uniforms = KadrTransitionUniforms(kind: segment.transition.kind.shaderIndex, progress: Float(progress), aspect: Float(aspect), blur: blur)
+        var uniforms = KadrTransitionUniforms(kind: segment.transition.kind.shaderIndex, progress: Float(progress), aspect: Float(aspect), blur: blur, isGraded: isGraded ? 1 : 0)
         encoder.setBytes(&uniforms, length: MemoryLayout<KadrTransitionUniforms>.stride, index: 0)
         dispatch(.transitionBlend, [a, b, result], size: result, encoder: encoder)
         return result

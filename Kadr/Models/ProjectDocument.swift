@@ -38,6 +38,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var textsChecked: Bool?
     /// The template it was made from
     var templateID: String?
+    /// As it was then: a newer version of the template counts its places in another way.
+    var templateCopy: FilmTemplate?
     /// Captions moved by hand
     var captionTransform: FrameTransform?
     var motion: MotionSettings
@@ -395,7 +397,14 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         var list = parked ?? []
         for clip in overlays { if let at = place(clip.start, clip.duration) ?? used(clip) { list.append(ParkedElement(place: at, lead: clip.duration / 2, overlay: clip, original: original(clip.id, clip.start, clip.duration))) } }
         // A chapter belongs to the film, not to one sentence: it moves to where the film goes on.
-        for title in titles where title.isChapter != true || before.source(at: title.start).flatMap(later).map({ $0 > after.duration - 1 }) ?? true { if let at = place(title.start, title.duration) { list.append(ParkedElement(place: at, lead: title.duration / 2, title: title, original: original(title.id, title.start, title.duration))) } }
+        // With its whole section gone it would lie on top of the next chapter, so it goes as well.
+        let chapters = titles.filter { $0.isChapter == true }.sorted { $0.start < $1.start }
+        func isWithoutPlace(_ title: TitleClip) -> Bool {
+            guard title.isChapter == true, let start = before.source(at: title.start).flatMap(later), start <= after.duration - 1 else { return true }
+            guard let next = chapters.first(where: { $0.start > title.start + 0.01 }), let follows = before.source(at: next.start).flatMap(later) else { return false }
+            return follows - start < 1
+        }
+        for title in titles where isWithoutPlace(title) { if let at = place(title.start, title.duration) { list.append(ParkedElement(place: at, lead: title.duration / 2, title: title, original: original(title.id, title.start, title.duration))) } }
         for clip in audioClips where clip.lane == .sfx && !clip.isAutomatic {
             if let at = place(clip.start, clip.duration ?? 0.5) { list.append(ParkedElement(place: at, lead: (clip.duration ?? 0.5) / 2, audio: clip, original: original(clip.id, clip.start, clip.duration ?? 1))) }
         }

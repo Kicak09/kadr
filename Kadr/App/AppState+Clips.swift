@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import PhotosUI
 import SwiftUI
@@ -206,12 +207,17 @@ extension AppState {
     func stepSound(_ id: UUID, isStart: Bool, frames: Int) {
         let seconds = Double(frames) / Double(max(1, document.frameRate))
         let film = edl.duration
+        // A commentary or an effect ends with its file; only a bed goes on to the end of the film.
+        var room = Double.infinity
+        if let clip = document.audioClips.first(where: { $0.id == id }), !(clip.lane.isBed && clip.loops), let url = AudioLibraryManager.url(for: clip.asset), let file = try? AVAudioFile(forReading: url) {
+            room = max(0.1, Double(file.length) / file.processingFormat.sampleRate - clip.sourceStart)
+        }
         edit("sound-edge-\(id)-\(isStart)") { document in
             document.audioClips.update(id) { clip in
-                let length = clip.duration ?? film - clip.start
+                let length = min(clip.duration ?? film - clip.start, room)
                 if isStart {
                     clip.moveStart(by: min(max(seconds, -clip.sourceStart, -clip.start), length - 0.1))
-                } else { clip.duration = max(0.1, length + seconds) }
+                } else { clip.duration = min(max(0.1, length + seconds), room) }
                 clip.isAutomatic = false
             }
         }

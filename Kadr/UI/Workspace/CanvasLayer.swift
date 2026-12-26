@@ -34,7 +34,8 @@ struct CanvasLayer: View {
                 guides(size)
                 if let element {
                     outline(element, size)
-                    handle(element, size)
+                    // What one finger may not move has no handle for it either.
+                    if !element.isFilm || state.dragsShots { handle(element, size) }
                     leaderPoint(size)
                 }
             }

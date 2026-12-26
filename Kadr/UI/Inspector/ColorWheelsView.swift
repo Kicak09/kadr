@@ -92,7 +92,7 @@ struct ScopeView: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(L.Color.scope)
-            .onAppear { scope.isVisible = true }
-            .onDisappear { scope.isVisible = false }
+            .onAppear { scope.viewers += 1 }
+            .onDisappear { scope.viewers -= 1 }
     }
 }

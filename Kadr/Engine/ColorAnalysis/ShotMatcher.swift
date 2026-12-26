@@ -10,6 +10,8 @@ extension ClipColor {
         color.tint = limited((own.greenness - model.greenness) / 0.53 + adjusted.tint, 0.6)
         color.saturation = min(max(model.saturation(temperature: adjusted.temperature, tint: adjusted.tint) / max(own.saturation(temperature: color.temperature, tint: color.tint), 0.05), 0.7), 1.4) * adjusted.saturation
         color.contrast = adjusted.contrast
+        color.shadows = adjusted.shadows
+        color.highlights = adjusted.highlights
         return color
     }
 }

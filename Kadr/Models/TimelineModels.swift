@@ -170,7 +170,20 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
             guard transcript[index].isCut else { index += 1; continue }
             let first = index
             while index < transcript.count, transcript[index].isCut, index == first || !isKept(transcript[index - 1], transcript[index]) { index += 1 }
-            guard first > 0, index < transcript.count else { continue }
+            // Nothing is said before the first words or after the last ones: when they go, the silence outside them goes too.
+            if first == 0 || index == transcript.count {
+                guard first > 0 || index < transcript.count else { continue }
+                if first == 0 {
+                    let (words, after) = (transcript[index - 1].end, transcript[index].start)
+                    guard transcript[0].start <= Self.longSilence, after - words <= Self.longSilence else { continue }
+                    joints.append(TimeSpan(start: 0, end: after - min(max(0, after - words), 0.25)))
+                } else {
+                    let (before, words) = (transcript[first - 1].end, transcript[first].start)
+                    guard duration - transcript[index - 1].end <= Self.longSilence, words - before <= Self.longSilence, duration > before + 0.3 else { continue }
+                    joints.append(TimeSpan(start: before + min(max(0, words - before), 0.25), end: duration))
+                }
+                continue
+            }
             let (before, after) = (transcript[first - 1].end, transcript[index].start)
             let (left, right) = (max(0, transcript[first].start - before), max(0, after - transcript[index - 1].end))
             // A long silence is work in front of the camera, not a breath.

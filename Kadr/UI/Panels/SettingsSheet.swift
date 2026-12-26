@@ -177,7 +177,7 @@ struct SettingsSheet: View {
             let words = text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             state.edit("fillers") { $0.fillerWords = words }
         }
-        .confirmationDialog(L.Project.deleteQuestion, isPresented: Binding(get: { projectToDelete != nil }, set: { if !$0 { projectToDelete = nil } }), titleVisibility: .visible) {
+        .confirmationDialog(projectToDelete.map { L.Project.deleteQuestion($0.name, TimeFormat.short($0.duration)) } ?? "", isPresented: Binding(get: { projectToDelete != nil }, set: { if !$0 { projectToDelete = nil } }), titleVisibility: .visible) {
             Button(L.Project.delete, role: .destructive) {
                 if let project = projectToDelete { state.deleteProject(project.id) }
                 projectToDelete = nil
