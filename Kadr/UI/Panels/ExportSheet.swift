@@ -14,7 +14,7 @@ struct ExportSheet: View {
         StudioSheet(title: L.Export.title, done: (L.Common.done, { dismiss() }), onlyCloses: true) {
             StudioForm {
                 if let job = state.job {
-                    Section(job.title) {
+                    StudioSection(job.title) {
                         if let progress = job.progress { ProgressView(value: progress) } else { ProgressView() }
                         Text(job.title == L.Jobs.exporting ? L.Export.keepOpen : job.detail).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                         Button(L.Common.cancel, role: .cancel) { state.cancelJob() }.buttonStyle(.studio)

@@ -336,7 +336,9 @@ struct StudioForm<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        List { Group { content }.listRowInsets(EdgeInsets(top: 5, leading: 18, bottom: 5, trailing: 18)).listRowBackground(StudioTheme.bar).listRowSeparatorTint(StudioTheme.hairline) }
+        List { Group { content }.listRowInsets(EdgeInsets(top: 5, leading: 18, bottom: 5, trailing: 18)).listRowBackground(StudioTheme.bar).listRowSeparatorTint(StudioTheme.hairline)
+            // From edge to edge, also below a centred button
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 } }
             .listStyle(.grouped)
             .environment(\.defaultMinListRowHeight, 40)
             .scrollContentBackground(.hidden)

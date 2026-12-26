@@ -217,7 +217,7 @@ struct PackSettings: View {
     @State private var packToDelete: AssetPack?
 
     var body: some View {
-        Section(L.Packs.title) {
+        StudioSection(L.Packs.title) {
             ForEach(state.packs) { pack in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(pack.name).foregroundStyle(StudioTheme.text)
