@@ -72,12 +72,14 @@ struct BrowserCard<Overlay: View>: View {
     let image: CGImage?
     let title: String
     var isActive = false
+    /// A drawing of dark or light lines needs a grey behind it, and is shown whole.
+    var isDrawing = false
     @ViewBuilder var overlay: Overlay
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Color(hex: 0x2B2B2B)
-                .overlay { if let image { Image(decorative: image, scale: 1).resizable().scaledToFill() } }
+            Color(hex: isDrawing ? 0x4C5055 : 0x2B2B2B)
+                .overlay { if let image { Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: isDrawing ? .fit : .fill).padding(isDrawing ? 8 : 0) } }
                 .overlay { overlay }
                 .aspectRatio(1.5, contentMode: .fit)
                 .clipped()
@@ -315,7 +317,7 @@ private struct MediaBrowser: View {
             Button(L.Browser.toOverlay, systemImage: "rectangle.on.rectangle") { state.placeMedia(item.id, at: .overlay) }.disabled(state.document.clips.isEmpty)
             if !state.document.isPlaced(item.id) { Button(L.Browser.remove, systemImage: "trash", role: .destructive) { state.removeMedia(item.id) } }
         } label: {
-            BrowserCard(image: cache.revision >= 0 ? cache.thumbnail(item, at: 0) : nil, title: isMissing ? L.Browser.missing + ": " + (isLost ? item.title : L.Browser.recorderSound(item.title)) : isDrawing ? item.title.withoutPack : item.title) {
+            BrowserCard(image: cache.revision >= 0 ? cache.thumbnail(item, at: 0) : nil, title: isMissing ? L.Browser.missing + ": " + (isLost ? item.title : L.Browser.recorderSound(item.title)) : isDrawing ? item.title.withoutPack : item.title, isDrawing: isDrawing) {
                 if isMissing { Image(systemName: "exclamationmark.triangle").font(StudioTheme.ui(20)).foregroundStyle(StudioTheme.danger) } else if item.kind == .video {
                     Text(TimeFormat.ruler(item.duration))
                         .font(StudioTheme.number(10)).foregroundStyle(StudioTheme.text)

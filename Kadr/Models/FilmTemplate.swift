@@ -447,6 +447,23 @@ extension OverlayClip {
         if transform.base != old { home = [old.x, old.y, transform.base.x, transform.base.y] }
     }
 
+    /// A chart stands whole in the picture and above the captions, so that its labels can be read. It moves first and gets smaller only when that is not enough.
+    /// - Parameter captions: upper edge of the captions, when there are any in the lower half
+    mutating func keepWhole(in aspect: AspectPreset, _ item: MediaItem, above captions: Double?) {
+        guard chart != nil, layout == .framed, item.width > 0, item.height > 0 else { return }
+        let insets = aspect.isPhoneScreen ? aspect.safeInsets : SafeInsets(top: 0.03, bottom: 0.03, leading: 0.02, trailing: 0.02)
+        let (first, last) = (insets.top, min(captions ?? 1, 1 - insets.bottom))
+        let old = transform.base
+        if size(in: aspect, item).height > last - first { frame.scale = (last - first) * max(1, item.width / item.height / aspect.ratio) }
+        let (width, height) = size(in: aspect, item)
+        let (left, top) = ((1 - width) / 2 + old.x, max(0.42 - height / 2, 0.06) + old.y)
+        transform.base.x += max(min(0, 0.98 - width - left), 0.02 - left)
+        transform.base.y += max(min(0, last - height - top), first - top)
+        guard transform.base != old else { return }
+        let isMade = home.map { $0.count == 4 && abs($0[2] - old.x) < 0.001 && abs($0[3] - old.y) < 0.001 } ?? false
+        home = (isMade ? home.map { Array($0.prefix(2)) } ?? [] : [old.x, old.y]) + [transform.base.x, transform.base.y]
+    }
+
     /// Back to the place before the last format, unless somebody has moved it since.
     mutating func returnHome() {
         defer { home = nil }

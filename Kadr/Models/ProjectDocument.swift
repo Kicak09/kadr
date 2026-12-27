@@ -113,6 +113,9 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
                             maxCharacters: aspect.isVertical ? 38 : 64)
     }
 
+    /// Upper edge of captions that stand in the lower half, as a part of the picture
+    var captionsTop: Double? { captionsVisible && captionStyle.verticalPosition > 0.55 ? captionStyle.verticalPosition - 0.06 : nil }
+
     /// Words of the film and of the commentaries over it.
     func spokenWords(using edl: EditDecisionList) -> [CaptionWord] {
         let spoken = edl.captionWords(media: media)

@@ -1691,8 +1691,15 @@ final class AppState {
             if !isOwn, !(error is CancellationError), !Task.isCancelled, leavings != before || UIApplication.shared.applicationState != .active { throw KadrError.interrupted }
             throw error
         }
-        let url = AppFolders.free(name, type, in: AppFolders.exports)
-        try FileManager.default.moveItem(at: partial, to: url)
+        // Two exports that end together want the same name: the later one takes the next, a finished film is never lost to that.
+        var url = AppFolders.free(name, type, in: AppFolders.exports)
+        for number in 2... {
+            do { try FileManager.default.moveItem(at: partial, to: url) } catch CocoaError.fileWriteFileExists where number < 100 {
+                url = AppFolders.free("\(name)-\(number)", type, in: AppFolders.exports)
+                continue
+            }
+            break
+        }
         Guide.mark([.export])
         add(finished: url, loudness: loudness)
         if settings.savesToPhotos == true, let file = finished.first { await storeInPhotos(file.id) }

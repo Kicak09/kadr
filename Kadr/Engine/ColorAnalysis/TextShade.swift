@@ -87,6 +87,9 @@ struct TextPatch: Equatable {
         (self.scale, self.color, sigma) = (scale, color, soft * scale)
     }
 
+    /// Behind dark letters
+    var isLight: Bool { color.red + color.green + color.blue > 1.5 }
+
     /// Of the whole shape at rest
     func height(inEm em: CGFloat) -> Double { Double(height - 1) / scale / Double(em) - 6 * TextShade.softness }
 

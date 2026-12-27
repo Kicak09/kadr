@@ -98,6 +98,7 @@ typedef struct {
     KadrUInt isBehindSpeaker;  
     simd_float4 maskMatrix;     // canvas uv to mask uv
     simd_float2 maskOffset;
+    float shade;                // a patch behind letters: 1 = darkens only what is bright, -1 = brightens only what is dark, 0 = no patch
 } KadrTextUniforms;
 
 typedef struct {

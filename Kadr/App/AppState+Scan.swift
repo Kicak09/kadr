@@ -100,6 +100,7 @@ extension AppState {
                 refit(&document, index, from: old, to: aspect)
                 guard let item = document.media[document.overlays[index].mediaID] else { continue }
                 document.overlays[index].keepClear(of: aspect, item)
+                document.overlays[index].keepWhole(in: aspect, item, above: document.captionsTop)
             }
             for index in document.titles.indices { document.titles[index].style.leader?.fit(aspect) }
         }

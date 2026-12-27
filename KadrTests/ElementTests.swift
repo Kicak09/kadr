@@ -447,6 +447,37 @@ final class ElementTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(0.42 - 0.2 * AspectPreset.reels.ratio / 2 + clip.transform.base.y, insets.top - 0.001)
     }
 
+    func testAChartStandsWholeAndAboveTheCaptions() {
+        for (aspect, width, height, captions) in [(AspectPreset.reels, 1000.0, 1250.0, Optional(0.64)), (.portrait, 1000, 1250, 0.7), (.youtube, 1600, 1000, nil), (.square, 1000, 1000, 0.6)] {
+            let item = MediaItem(kind: .image, fileName: "c.png", title: "c", duration: 0, width: width, height: height)
+            var clip = OverlayClip(mediaID: item.id, start: 0, duration: 3, layout: .framed)
+            clip.chart = ChartSpec(.bars, [.init(1), .init(2)])
+            clip.frame.scale = 0.84
+            clip.transform.base.y = -0.14
+            clip.keepWhole(in: aspect, item, above: captions)
+            let canvas = CGSize(width: aspect.ratio, height: 1)
+            let rect = RenderPlaces.framed(clip, item, in: canvas)
+            XCTAssertGreaterThanOrEqual(rect.minY, 0.029, "\(aspect)")
+            XCTAssertLessThanOrEqual(rect.maxY, (captions ?? 0.97) + 0.001, "\(aspect)")
+            XCTAssertGreaterThan(rect.height, 0.3, "\(aspect)")
+            let kept = clip
+            clip.keepWhole(in: aspect, item, above: captions)
+            XCTAssertEqual(clip, kept, "\(aspect)")
+            clip.returnHome()
+            XCTAssertEqual(clip.transform.base.y, -0.14, accuracy: 0.0001)
+        }
+    }
+
+    /// The same place as the picture draws it
+    private enum RenderPlaces {
+        static func framed(_ clip: OverlayClip, _ item: MediaItem, in canvas: CGSize) -> CGRect {
+            let shape = item.width / item.height
+            let width = min(canvas.width * clip.frame.scale, canvas.height * min(clip.frame.scale, 0.62) * shape)
+            let height = width / shape
+            return CGRect(x: (canvas.width - width) / 2 + clip.transform.base.x * canvas.width, y: max(canvas.height * 0.42 - height / 2, canvas.height * 0.06) + clip.transform.base.y * canvas.height, width: width, height: height)
+        }
+    }
+
     func testTheNumberOfAStepStandsBesideItsTitle() {
         let mark = MediaItem(kind: .image, fileName: "m.png", title: "m", duration: 0, width: 500, height: 500)
         var clip = OverlayClip(mediaID: mark.id, start: 0, duration: 3, layout: .framed)

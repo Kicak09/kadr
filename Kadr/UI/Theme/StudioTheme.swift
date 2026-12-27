@@ -163,7 +163,7 @@ struct Segments<Value: Hashable>: View {
                     Text(label(value))
                         .font(StudioTheme.ui(12, weight: .medium))
                         .lineLimit(1).minimumScaleFactor(0.9)
-                        .padding(.horizontal, 3)
+                        .padding(.horizontal, 2)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
                         .background(isActive ? StudioTheme.raised : StudioTheme.well)

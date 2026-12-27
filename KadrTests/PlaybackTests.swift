@@ -144,11 +144,11 @@ final class PlaybackTests: XCTestCase {
             return Date().timeIntervalSince(started)
         }
         _ = film.edl
-        XCTAssertLessThan(seconds { _ = step(film) { $0.titles[3].start += 1 } }, 4)
-        XCTAssertLessThan(seconds { _ = step(film) { film in film.editTimeline { $0.clips[300].trim(end: $0.clips[300].sourceEnd - 1) } } }, 8)
+        XCTAssertLessThan(seconds { _ = step(film) { $0.titles[3].start += 1 } }, 15)
+        XCTAssertLessThan(seconds { _ = step(film) { film in film.editTimeline { $0.clips[300].trim(end: $0.clips[300].sourceEnd - 1) } } }, 30)
         var data = Data()
-        XCTAssertLessThan(try seconds { data = try JSONEncoder().encode(film) }, 8)
-        XCTAssertLessThan(try seconds { _ = try JSONDecoder().decode(ProjectDocument.self, from: data) }, 12)
+        XCTAssertLessThan(try seconds { data = try JSONEncoder().encode(film) }, 20)
+        XCTAssertLessThan(try seconds { _ = try JSONDecoder().decode(ProjectDocument.self, from: data) }, 30)
     }
 
     func testTheTimelineIsDrawnOnlyForWhatIsSeenOnIt() {

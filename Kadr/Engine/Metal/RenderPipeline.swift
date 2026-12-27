@@ -591,20 +591,20 @@ final class RenderPipeline {
         // Canvas pixel -> 0...1 -> before the movement -> pixel of the drawn canvas
         let place = Affine2D.scale(1 / Double(image.width), 1 / Double(image.height)).then(undone).then(.scale(Double(drawn.width), Double(drawn.height)))
         var result = image
-        func lay(_ ink: Ink, _ inkPlace: Affine2D, opacity: Double) throws {
+        func lay(_ ink: Ink, _ inkPlace: Affine2D, opacity: Double, shade: Float = 0) throws {
             guard let texture = texture(of: ink, id: text.cue.id) else { return }
             let target = try makeTexture(image.width, image.height)
             var uniforms = KadrTextUniforms(
                 textMatrix: SIMD4(Float(inkPlace.a), Float(inkPlace.b), Float(inkPlace.c), Float(inkPlace.d)), textOffset: SIMD2(Float(inkPlace.tx), Float(inkPlace.ty)),
                 opacity: Float(opacity), isBehindSpeaker: mask == nil ? 0 : 1,
                 maskMatrix: SIMD4(Float(maskUV.a), Float(maskUV.b), Float(maskUV.c), Float(maskUV.d)),
-                maskOffset: SIMD2(Float(maskUV.tx), Float(maskUV.ty)))
+                maskOffset: SIMD2(Float(maskUV.tx), Float(maskUV.ty)), shade: shade)
             encoder.setBytes(&uniforms, length: MemoryLayout<KadrTextUniforms>.stride, index: 0)
             dispatch(.compositeText, [result, texture, mask ?? image, target], size: target, encoder: encoder)
             result = target
         }
         for (patch, strength) in captionRenderer.patches(for: scene, at: time, shade: snapshot.shade) {
-            try lay(.patch(patch), place.then(.translation(-patch.x, -patch.y)).then(.scale(patch.scale, patch.scale)), opacity: strength * placement.opacity)
+            try lay(.patch(patch), place.then(.translation(-patch.x, -patch.y)).then(.scale(patch.scale, patch.scale)), opacity: strength * placement.opacity, shade: patch.isLight ? -1 : 1)
         }
         try lay(.letters(scene), place.then(.translation(-Double(scene.x), -Double(scene.y))), opacity: placement.opacity)
         return result

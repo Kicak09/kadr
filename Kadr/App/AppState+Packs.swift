@@ -304,6 +304,7 @@ extension AppState {
             clip.isInk = isInk ? true : nil
             clip.duration = isWhole ? self.edl.duration : min(clip.duration, max(self.edl.duration - start, 1))
             clip.keepClear(of: self.document.aspect, item)
+            clip.keepWhole(in: self.document.aspect, item, above: self.document.captionsTop)
             let added = clip
             let words = graphic.text?.title(on: added)
             self.edit { document in

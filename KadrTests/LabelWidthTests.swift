@@ -20,7 +20,7 @@ final class LabelWidthTests: XCTestCase {
 
     func testChoicesFit() {
         // The words get what they need, so only their sum counts.
-        func row(_ names: [String], _ room: Double) { XCTAssertLessThanOrEqual(names.reduce(0) { $0 + width($1, 12) + 6 } + Double(names.count - 1), room, names.joined(separator: ", ")) }
+        func row(_ names: [String], _ room: Double) { XCTAssertLessThanOrEqual(names.reduce(0) { $0 + width($1, 12) + 4 } + Double(names.count - 1), room, names.joined(separator: ", ")) }
         row(SoundShelf.allCases.map(L.Audio.shelf), panels.left - 20)
         row(GraphicShelf.allCases.map(L.Graphics.shelf), panels.left - 14 - 44)
         row([L.Browser.onlyLooks, L.Browser.tab(.styles)], panels.left - 20)

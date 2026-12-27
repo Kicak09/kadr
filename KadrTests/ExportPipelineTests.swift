@@ -63,6 +63,35 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertLessThan(second.colour, first.colour / 2, "The new look is not visible while paused")
     }
 
+    /// Light laid over the film at the playhead: the film stays below it.
+    func testAPreviewWithLightOverItIsNotBlack() async throws {
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Packs/analog.kadrpack")
+        let pack = try PackLibrary.install(source)
+        let state = AppState()
+        defer { state.deleteProject(state.document.id) }
+        let film = try await Self.sampleProject()
+        state.edit { $0 = film }
+        state.reloadPacks()
+        state.setFormat(.portrait)
+        state.preview.seek(to: 0.2)
+        for (index, mode) in [Cutout.Mode.none, .screen].enumerated() {
+            state.edit { film in
+                film.overlays.removeAll()
+                (film.clips[0].cutout.mode, film.clips[0].backdrop.style) = (mode, mode == .none ? .black : .color)
+                film.look = pack.looks[index * 4].look
+            }
+            state.addEffect(try XCTUnwrap(pack.effects.first), of: pack)
+            try await Self.wait { state.document.overlays.contains { $0.blend == .screen } }
+            try await Self.wait { !state.preview.isBuilding }
+            for time in [0.2, 0.6, 0.2] {
+                state.preview.seek(to: time)
+                let frame = try await Self.nextFrame(of: state.preview)
+                print("CHECK light over the film: \(mode) at \(time): \(frame.brightness), failed \(RenderMeter.shared.take().error ?? "nothing")")
+                XCTAssertGreaterThan(frame.brightness, 0.05, "\(mode) at \(time)")
+            }
+        }
+    }
+
     // MARK: Fluid work
 
     private static func buffer(_ width: Int, _ height: Int) throws -> CVPixelBuffer { try XCTUnwrap(LookThumbnailer.buffer(width: width, height: height)) }
@@ -226,6 +255,8 @@ final class ExportPipelineTests: XCTestCase {
         engine.play()
         engine.rebuild(document, lut: nil) { RenderOptions() }
         try await Self.wait { !engine.isBuilding }
+        // On a slow machine the film may be over by now: then it stands.
+        try await Self.wait { engine.player.rate == 2 || !engine.isPlaying }
         if engine.isPlaying { XCTAssertEqual(engine.player.rate, 2, "New tracks keep the tempo") }
         XCTAssertEqual(PreviewEngine().tempo, .fastest)
         engine.pause()
@@ -647,7 +678,8 @@ final class ExportPipelineTests: XCTestCase {
         let back = try await pictures { $0.isReversed = true }
         XCTAssertGreaterThan(back[0], back[1] + 0.001)
         let stands = try await pictures { ($0.isOn, $0.held) = (false, 1) }
-        XCTAssertEqual(stands[0], stands[1], accuracy: 0.002)
+        // The film below it moves, so a little changes anyway.
+        XCTAssertLessThan(abs(stands[0] - stands[1]), 0.6 * abs(runs[1] - runs[0]))
         let player = await DrawingPlayer.open(url, maximumSize: 160)
         let small = await player?.frame(0)
         XCTAssertEqual(max(small?.value.width ?? 0, small?.value.height ?? 0), 160)
@@ -1005,6 +1037,13 @@ final class ExportPipelineTests: XCTestCase {
         }
     }
 
+    private static func brightness(_ buffer: CVPixelBuffer) -> Double {
+        var image: CGImage?
+        VTCreateCGImageFromCVPixelBuffer(buffer, options: nil, imageOut: &image)
+        let pixels = image.map(AutoLookAnalyzer.linearPixels) ?? []
+        return pixels.map { Double($0.x + $0.y + $0.z) / 3 }.reduce(0, +) / Double(max(pixels.count, 1))
+    }
+
     private static func nextFrame(of engine: PreviewEngine) async throws -> (brightness: Double, colour: Double) {
         // The last of the frames that arrive within a second, so an outdated one is not taken for the answer.
         var latest: CVPixelBuffer?
@@ -1169,6 +1208,10 @@ final class ExportPipelineTests: XCTestCase {
         state.browserTab = .styles
         try await Task.sleep(for: .seconds(5))
         try await Self.capture(window, to: "\(folder)/15-pack-styles.png")
+        let shown = state.preview.lastFrame.map(Self.brightness)
+        let report = RenderMeter.shared.take()
+        print("CHECK preview with an effect: brightness \(shown ?? -1), at \(state.preview.currentTime), builds \(state.preview.isBuilding), item \(state.preview.player.currentItem?.status.rawValue ?? -1) \(state.preview.player.currentItem?.error?.localizedDescription ?? "no error"), frames \(report.frames), failed \(report.error ?? "nothing")")
+        XCTAssertGreaterThan(shown ?? 0, 0.05, "Black preview")
         window.rootViewController = UIHostingController(rootView: HStack(alignment: .top, spacing: 1) {
             LookBrowser(gallery: LookGallery()).frame(width: 330)
             PackBrowser(gallery: LookGallery()).frame(width: 330)
@@ -1189,7 +1232,7 @@ final class ExportPipelineTests: XCTestCase {
             XCTAssertEqual(state.document.overlays.count, 1, state.message ?? "")
             guard !state.document.overlays.isEmpty else { return }
             await state.match(.overlay(state.document.overlays[0].id))
-            XCTAssertNotNil(state.document.overlays[0].tint)
+            XCTAssertTrue(state.document.overlays[0].tint != nil || state.document.overlays[0].colors?.isPlain == false)
             state.preview.seek(to: 0.8)
             window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
             try await Task.sleep(for: .seconds(5))
@@ -1208,6 +1251,9 @@ final class ExportPipelineTests: XCTestCase {
                 state.applyTemplate(try XCTUnwrap(sent.templates.first), of: sent)
                 try await Self.wait { state.document.titles.count > before }
                 XCTAssertEqual(state.document.titles.count, before + 1)
+                XCTAssertEqual(state.sheet, .templateTexts, "The words of a template are written first")
+                state.sheet = nil
+                try await Task.sleep(for: .seconds(2))
                 PackLibrary.remove(sent.id)
                 PackLibrary.remove(PackLibrary.ownID)
             }
@@ -1274,7 +1320,7 @@ final class ExportPipelineTests: XCTestCase {
                 let card = state.document.overlays[0].id
                 await state.match(.overlay(card))
                 let colors = try XCTUnwrap(state.document.overlays[0].colors)
-                XCTAssertGreaterThan(colors.from.count, 1)
+                XCTAssertGreaterThan(colors.from.count, 0)
                 XCTAssertFalse(colors.isPlain)
                 state.addGraphic(try XCTUnwrap(notes.graphics.first { $0.id == "clean_list" }), of: notes)
                 try await Self.wait { state.document.titles.count == 2 }

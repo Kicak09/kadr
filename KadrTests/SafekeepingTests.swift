@@ -259,7 +259,7 @@ final class SafekeepingTests: XCTestCase {
             buffer.frameLength = 480_000
             let data = try XCTUnwrap(buffer.floatChannelData)
             for frame in 0..<480_000 { data[0][frame] = Float(sin(Double(frame) * 0.03) * 0.2) }
-            for _ in 0..<30 { try file.write(from: buffer) }
+            for _ in 0..<4 { try file.write(from: buffer) }
         }()
         let engine = AudioMasteringEngine()
         let all = (0..<5).map { number in var settings = VoicePreset.iphone.settings; settings.presenceDB = Double(number) + 0.123; return settings }

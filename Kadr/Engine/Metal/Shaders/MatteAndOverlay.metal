@@ -40,7 +40,15 @@ kernel void compositeText(texture2d<float, access::read> base [[texture(0)]],
             float person = mask.sample(linearSampler, mirrorToEdge(applyAffine(u.maskMatrix, u.maskOffset, uv))).r;
             ink *= 1.0 - smoothstep(0.25, 0.75, person);
         }
-        if (ink.a > 0.0) { color = srgbToLinear(linearToSrgb(color) * (1.0 - ink.a) + ink.rgb); }
+        if (ink.a > 0.0) {
+            float3 shown = linearToSrgb(color);
+            if (u.shade != 0.0) {
+                // Where the letters can be read anyway the film stays as it is.
+                float light = dot(shown, float3(0.30, 0.59, 0.11));
+                ink *= u.shade > 0.0 ? smoothstep(0.42, 0.74, light) : 1.0 - smoothstep(0.30, 0.62, light);
+            }
+            color = srgbToLinear(shown * (1.0 - ink.a) + ink.rgb);
+        }
     }
     output.write(float4(color, 1.0), gid);
 }

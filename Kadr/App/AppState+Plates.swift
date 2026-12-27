@@ -52,13 +52,16 @@ extension AppState {
         let isDark = clip.isInk == true
         let (was, now) = (graphic.fitted(to: old.ratio, isDark: isDark), graphic.fitted(to: new.ratio, isDark: isDark))
         guard was != now else { return }
+        // As it was put there, also when it was made smaller for the captions
+        var made = was.clip(of: clip.mediaID)
+        if made.chart != nil, let item = film.media[clip.mediaID] { made.keepWhole(in: old, item, above: film.captionsTop) }
         if was.file != now.file, var item = try? MediaImporter.loadPicture(PackLibrary.effectURL(now.file, of: pack)) {
             item.title = title
             film.media[item.id] = item
             clip.mediaID = item.id
             clip.crop = nil
         }
-        if clip.frame.scale == was.scale { clip.frame.scale = now.scale ?? clip.frame.scale }
+        if clip.frame.scale == was.scale || abs(clip.frame.scale - made.frame.scale) < 0.001 { clip.frame.scale = now.scale ?? clip.frame.scale }
         if clip.transform.base.x == was.x ?? 0 { clip.transform.base.x = now.x ?? 0 }
         if clip.transform.base.y == was.y ?? 0 { clip.transform.base.y = now.y ?? 0 }
         film.overlays[index] = clip

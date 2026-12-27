@@ -64,7 +64,7 @@ final class ChartDrawingTests: XCTestCase {
     }
 
     /// Another kind keeps the numbers, gets a picture of its own proportion and is one step back.
-    @MainActor func testAnotherKindIsOneStep() throws {
+    @MainActor func testAnotherKindIsOneStep() async throws {
         let state = AppState()
         defer { state.deleteProject(state.document.id) }
         var film = ProjectDocument(name: "Kinds")
@@ -77,6 +77,8 @@ final class ChartDrawingTests: XCTestCase {
         film.overlays = [clip]
         state.edit { $0 = film }
         state.turnChart(clip.id, into: .ring)
+        // The picture is drawn away from the main thread.
+        for _ in 0..<600 where state.document.overlays.first?.chart?.kind != .ring { try await Task.sleep(for: .milliseconds(50)) }
         let new = try XCTUnwrap(state.document.overlays.first)
         XCTAssertEqual(new.chart?.kind, .ring)
         XCTAssertEqual(new.chart?.values, clip.chart?.values)
