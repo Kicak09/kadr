@@ -205,7 +205,7 @@ final class ExportPipelineTests: XCTestCase {
         document.overlays[0].color = ClipColor()
         document.overlays[0].color?.exposure = 0.4
         document.overlays[0].tint = .amber
-        var colors = ElementColors([.white, .black])
+        var colors = ElementColors([.white, RGBAColor(hex: 0x111111)])
         colors.to[0] = .amber
         document.overlays[0].colors = colors
         let shown = try XCTUnwrap(CompositionBuilder.snapshot(document, build: build, lut: nil, options: RenderOptions()).overlays.first).clip
