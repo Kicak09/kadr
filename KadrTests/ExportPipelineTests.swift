@@ -150,6 +150,48 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertLessThan(ink.light, plain.light, "white disappears")
     }
 
+    /// A white card takes a colour, and words stay with their card when another one lies on it.
+    func testWhiteCardsAreColouredAndCoverEachOther() async throws {
+        var document = try await Self.sampleProject()
+        (document.titles, document.captionsVisible, document.look, document.overlays) = ([], false, .neutral, [])
+        let white = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300)).pngData { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 400, height: 300))
+        }
+        XCTAssertEqual(RenderPipeline.mainTone([UInt8](repeating: 255, count: 4000)), 1)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("white-\(UUID().uuidString).png")
+        try white.write(to: url)
+        let item = try MediaImporter.loadPicture(url)
+        document.media[item.id] = item
+        func card(_ tint: RGBAColor, level: Int) -> OverlayClip {
+            var clip = OverlayClip(mediaID: item.id, start: 0, duration: 3)
+            (clip.isGraphic, clip.layout, clip.tint, clip.level, clip.animation) = (true, .framed, tint, level, .off)
+            clip.frame = OverlayFrameStyle(cornerRadius: 0, shadow: 0, hasBorder: false, scale: 0.8, springIn: false, appliesLook: false)
+            return clip
+        }
+        func middle(_ film: ProjectDocument) async throws -> [SIMD3<Float>] {
+            let still = try await FilmSampler.still(film, lut: nil, at: 1.5, withWords: true).value
+            let part = try XCTUnwrap(still.cropping(to: CGRect(x: Double(still.width) * 0.3, y: Double(still.height) * 0.36, width: Double(still.width) * 0.4, height: Double(still.height) * 0.12)))
+            return AutoLookAnalyzer.linearPixels(of: part).map { SIMD3($0.x, $0.y, $0.z) }
+        }
+        let (below, above) = (card(RGBAColor(red: 0.1, green: 0.2, blue: 0.7), level: 0), card(RGBAColor(red: 0.7, green: 0.1, blue: 0.1), level: 1))
+        document.overlays = [below]
+        let blue = try await middle(document)
+        XCTAssertTrue(blue.allSatisfy { $0.z > $0.x * 3 }, "a pure white drawing takes the colour")
+        var words = TitleClip(text: "MMMM MMMM", start: 0, duration: 3, style: CaptionStyle())
+        words.style.textColor = .white
+        words.style.size = 0.09
+        words.style.shadowOpacity = 0
+        words.style.verticalPosition = 0.42
+        words.plate = TextPlate(overlay: below.id, area: .full, size: 0.09)
+        document.titles = [words]
+        let written = try await middle(document)
+        XCTAssertTrue(written.contains { $0.x > 0.5 }, "the words are on their card")
+        document.overlays = [below, above]
+        let covered = try await middle(document)
+        XCTAssertTrue(covered.allSatisfy { $0.x > $0.z * 3 }, "the upper card covers the words of the lower one")
+    }
+
     /// One range of colour changes, the others and grey stay.
     func testSingleColoursInTheFilm() async throws {
         var document = try await Self.sampleProject()

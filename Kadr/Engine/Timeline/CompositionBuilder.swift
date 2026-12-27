@@ -383,7 +383,7 @@ enum CompositionBuilder {
         snapshot.captionStyle = document.captionStyle
         if document.captionStyle.backing == CaptionStyle.automaticBacking { snapshot.clearCaptions = document.clearCaptions(among: snapshot.captions) }
         snapshot.captionTransform = TransformTrack(base: document.captionTransform ?? .identity)
-        snapshot.titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform, loop: $0.loop ?? .none, countsUp: $0.countsUp == true) }
+        snapshot.titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform, loop: $0.loop ?? .none, countsUp: $0.countsUp == true, card: $0.plate?.overlay) }
         snapshot.look = document.look.scaled(document.lookIntensity)
         snapshot.lut = lut
         snapshot.motion = MotionEvaluator(settings: document.motion)

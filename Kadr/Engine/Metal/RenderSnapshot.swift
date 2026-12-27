@@ -57,6 +57,8 @@ struct RenderSnapshot: Sendable {
         var transform = TransformTrack()
         var loop = ElementLoop.none
         var countsUp = false
+        /// The drawing on which the words are written
+        var card: UUID?
     }
 
     var segments: [Segment] = []

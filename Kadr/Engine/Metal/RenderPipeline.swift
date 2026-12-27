@@ -157,6 +157,7 @@ final class RenderPipeline {
         // 4. Text behind the speaker, inserts, text in front
         let texts = snapshot.showsOriginal ? [] : snapshot.texts(at: time)
         let behind = texts.filter { $0.style.animation == .behindSpeakerChapter }
+        let inFront = texts.filter { $0.style.animation != .behindSpeakerChapter }
         // Effects change the film and what covers it whole. Drawings, small inserts and words stay as they are.
         let effects = overlays.filter { $0.clip.effect != nil }
         let others = overlays.filter { $0.clip.effect == nil }
@@ -184,9 +185,13 @@ final class RenderPipeline {
             if index == covered, covered > 0 { try apply(sparing: false) }
             image = try composite(overlay, over: image, time: time, snapshot: snapshot, frameIndex: frameIndex,
                                   encoder: encoder, sourceFrame: sourceFrame, retained: &retained)
+            // Words belong to their card: what covers the card covers them too.
+            for text in inFront where text.card == overlay.clip.id {
+                image = try composite(text, over: image, time: time, snapshot: snapshot, mask: nil, maskUV: .identity, encoder: encoder)
+            }
         }
         if covered > 0, covered == others.count { try apply(sparing: false) }
-        for text in texts where text.style.animation != .behindSpeakerChapter {
+        for text in inFront where !others.contains(where: { $0.clip.id == text.card }) {
             image = try composite(text, over: image, time: time, snapshot: snapshot, mask: nil, maskUV: .identity, encoder: encoder)
         }
 
@@ -759,7 +764,8 @@ final class RenderPipeline {
             counts[min(light / 8, 31)] += 1
         }
         guard let best = counts.indices.max(by: { counts[$0] < counts[$1] }), counts[best] > 0 else { return 0.5 }
-        return max((Float(best) + 0.5) / 32, 0.08)
+        // Pure white is the main tone itself and not something lighter, otherwise a white card could not be coloured.
+        return best == 31 ? 1 : max((Float(best) + 0.5) / 32, 0.08)
     }
 
     /// One picture of a drawing that moves: the drawing at rest with the part that differs.
