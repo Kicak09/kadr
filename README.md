@@ -67,7 +67,7 @@ Na osi czasu palec przewija 1:1, a Apple Pencil cztery razy wolniej, klatka po k
 
 ## Paczki
 
-Paczka (`.kadrpack`) dodaje naraz szablony filmów, napisy, animowane grafiki, filtry, style, czcionki, efekty i dźwięki. Jedenaście gotowych ([lista](Packs/README.md)) jest już w aplikacji. Nową paczkę wgrasz w Kadrze: **Paczki → Wgraj paczkę .kadrpack** (można kilka naraz).
+Paczka (`.kadrpack`) dodaje naraz szablony filmów, napisy, animowane grafiki, filtry, style, czcionki, efekty i dźwięki. Jedenaście gotowych ([lista](Packs/README.md)) jest już w aplikacji. Nową paczkę wgrasz w Kadrze: **Paczki → Wgraj paczkę** (można kilka naraz).
 
 - **Szablon filmu** ma miejsca na ujęcia, napisy, grafiki, przejścia, styl i proporcje. Tworzy nowy film z wybranych nagrań albo nakłada się na otwarty.
 - **Własne szablony:** cały film, napis, grafikę i wygląd obrazu można zapisać. Trafiają do paczki „Moje”, którą można wysłać jako plik.

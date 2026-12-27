@@ -1542,6 +1542,7 @@ final class AppState {
     /// The app goes to the background, from where it may never come back: everything is put on the disk.
     func leave() {
         leavings += 1
+        ink?.keepDraft()
         interruptRecording()
         save()
         saveUndo()

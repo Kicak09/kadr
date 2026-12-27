@@ -301,7 +301,9 @@ struct ChartLayout {
             return (inside(x), isTaken ? min(over, other[index] - size * 0.5 - 6 - size * 1.1) : over, false)
         }
         let before = index > 0 ? Double(places[index - 1].y) : y, after = index < places.count - 1 ? Double(places[index + 1].y) : y
-        let aside = half - 16
+        // A line that climbs like a wall would cut the corner of the number.
+        let step = places.count > 1 ? Double(places[1].x - places[0].x) : 1
+        let aside = max(abs(after - y), abs(before - y)) > step * 1.2 ? half + 4 : half - 16
         let isSteep = abs(before - after) > 40
         if before < y, after < y, hasRoom { return (inside(x), under, true) }
         if before > y, after > y { return (inside(x), over, false) }

@@ -80,7 +80,18 @@ extension AppState {
         }
     }
 
+    /// The app was closed while somebody was writing: the strokes are on the glass again.
+    func resumeInk() {
+        guard ink == nil, let data = UserDefaults.standard.data(forKey: InkSession.draftKey), let draft = try? JSONDecoder().decode(InkSession.Draft.self, from: data), draft.film == document.id else { return }
+        let old = draft.clip.map { id in document.overlays.first { $0.id == id }?.writing }
+        // Its element is gone in the meantime.
+        if case .some(.none) = old { return UserDefaults.standard.removeObject(forKey: InkSession.draftKey) }
+        openInk(draft.clip, start: draft.start, old.flatMap(\.self) ?? InkDrawing(ratio: draft.drawing.ratio), place: draft.place)
+        ink?.resume(draft)
+    }
+
     private func closeInk(_ session: InkSession) {
+        UserDefaults.standard.removeObject(forKey: InkSession.draftKey)
         isPreviewLarge = session.wasLarge
         ink = nil
     }

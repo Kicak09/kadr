@@ -72,6 +72,30 @@ final class InkRenderTests: XCTestCase {
         }
     }
 
+    /// iPadOS may close the app while somebody is writing.
+    func testUnfinishedWritingComesBack() throws {
+        let state = AppState()
+        let item = MediaItem(kind: .video, fileName: "ink-test.mov", title: "A", duration: 10)
+        state.edit { film in
+            film.media[item.id] = item
+            film.clips = [VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: 10)]
+        }
+        state.beginInk()
+        var capture = InkCapture(pen: .fineliner, ratio: state.document.aspect.ratio, time: 0)
+        for step in 0...10 { capture.add(x: 0.1 + 0.05 * Double(step), y: 0.5, time: Double(step) / 10, force: 0.5) }
+        let session = try XCTUnwrap(state.ink)
+        session.add(capture, at: 0)
+        session.keepDraft()
+        state.ink = nil
+        state.resumeInk()
+        XCTAssertEqual(state.ink?.drawing.strokes.count, 1)
+        XCTAssertEqual(state.ink?.isChanged, true)
+        state.endInk(saves: false)
+        XCTAssertNil(state.ink)
+        state.resumeInk()
+        XCTAssertNil(state.ink, "given up on purpose")
+    }
+
     // MARK: Title animation "Pismo"
 
     func testATitleIsWrittenFromLeftToRight() throws {

@@ -16,6 +16,7 @@ struct KadrApp: App {
                 .onOpenURL { state.open($0) }
                 .task {
                     state.installBundledPacks()
+                    state.resumeInk()
                 }
         }
         .onChange(of: scenePhase) { _, phase in

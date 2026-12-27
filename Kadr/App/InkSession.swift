@@ -121,6 +121,28 @@ final class InkSession {
         preview.play(from: from, to: preview.duration, asFilmed: true)
     }
 
+    // MARK: Unfinished writing
+
+    /// What iPadOS must not take along when it closes the app
+    struct Draft: Codable {
+        var film: UUID
+        var clip: UUID?
+        var start: Double
+        var place: Double
+        var drawing: InkDrawing
+    }
+
+    static let draftKey = "ink.draft"
+
+    /// Written down when the app leaves the screen
+    func keepDraft() {
+        guard isChanged, !isEmpty, !isSaving else { return }
+        UserDefaults.standard.set(try? JSONEncoder().encode(Draft(film: film, clip: clip, start: start, place: place, drawing: drawing)), forKey: Self.draftKey)
+    }
+
+    /// Goes on with the strokes of a draft.
+    func resume(_ draft: Draft) { drawing = draft.drawing }
+
     /// Nothing changes any more while the picture is being made.
     func save(_ isOn: Bool) { isSaving = isOn }
 }
