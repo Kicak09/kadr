@@ -1380,6 +1380,34 @@ final class ExportPipelineTests: XCTestCase {
             state.sheet = nil
             try await Task.sleep(for: .seconds(2))
         }
+        // What goes out beside the film
+        let inserted = try XCTUnwrap(state.document.media.values.first { item in state.document.clips.contains { $0.mediaID == item.id } })
+        state.setSource(SourceCredit(title: "Spacer po lesie", author: "Jan Przykład", link: "https://example.com/las", licence: "CC BY 4.0"), ofMedia: inserted.id)
+        state.edit { $0.intro = "Kilka spokojnych ujęć i jedna myśl na koniec." }
+        XCTAssertTrue(state.usedSources.contains { $0.credit?.author == "Jan Przykład" })
+        state.sheet = .export
+        try await Task.sleep(for: .seconds(4))
+        for (index, share) in [0.35, 0.65, 1].enumerated() {
+            Self.scroll(window, to: share)
+            try await Task.sleep(for: .seconds(2))
+            try await Self.capture(window, to: "\(folder)/\(39 + index)-publishing.png")
+        }
+        state.sheet = .settings
+        try await Task.sleep(for: .seconds(4))
+        Self.scroll(window, to: 1)
+        try await Task.sleep(for: .seconds(2))
+        try await Self.capture(window, to: "\(folder)/42-update.png")
+        state.sheet = .licences
+        try await Task.sleep(for: .seconds(4))
+        try await Self.capture(window, to: "\(folder)/43-licences.png")
+        state.sheet = nil
+        try await Task.sleep(for: .seconds(2))
+        state.page = .edit
+        state.selection = state.document.clips.first { $0.mediaID == inserted.id }.map { .clip($0.id) }
+        state.wantedSection = L.Sources.title
+        try await Task.sleep(for: .seconds(4))
+        try await Self.capture(window, to: "\(folder)/44-source.png")
+        state.selection = nil
         // Upright: both panels below the timeline
         if scene.screen.bounds.height > scene.screen.bounds.width {
             window.transform = .identity
@@ -1568,6 +1596,14 @@ final class ExportPipelineTests: XCTestCase {
     }
 
     /// The workflow answers a ".want" file with a picture of the simulator's screen. Unlike drawHierarchy it contains Metal.
+    /// Moves the longest list of the open sheet.
+    private static func scroll(_ window: UIWindow, to share: Double) {
+        func lists(_ view: UIView) -> [UIScrollView] { (view as? UIScrollView).map { [$0] } ?? view.subviews.flatMap(lists) }
+        let list = lists(window.rootViewController?.presentedViewController?.view ?? window).max { $0.contentSize.height < $1.contentSize.height }
+        guard let list, list.contentSize.height > list.bounds.height else { return }
+        list.setContentOffset(CGPoint(x: 0, y: (list.contentSize.height - list.bounds.height) * share), animated: false)
+    }
+
     private static func capture(_ window: UIWindow, to path: String) async throws {
         let request = path + ".want"
         try Data().write(to: URL(fileURLWithPath: request))
