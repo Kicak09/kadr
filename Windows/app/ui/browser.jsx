@@ -136,7 +136,7 @@ function Media() {
       const card = !item.isMissing && thumbnail(item, item.kind === 'image' ? 0 : Math.min(1, item.duration / 2), 80, () => update((count) => count + 1));
       return <li class="media" key={item.id}>
         <span class="ground dark full">{card && <Bitmap bitmap={card} />}</span>
-        <div><b>{item.name}</b><small>{item.isMissing ? 'Brak pliku' : [item.kind === 'image' ? 'zdjęcie' : minutes(item.duration), `${item.width} × ${item.height}`, used.has(item.id) && 'w filmie'].filter(Boolean).join(' · ')}</small></div>
+        <div><b>{item.title}</b><small>{item.isMissing ? 'Brak pliku' : [item.kind === 'image' ? 'zdjęcie' : minutes(item.duration), `${item.width} × ${item.height}`, used.has(item.id) && 'w filmie'].filter(Boolean).join(' · ')}</small></div>
         {item.isMissing ? <Button onClick={async () => { const files = await pick('media', false); if (files) engine.call('relink', { id: item.id, files }); }}>Wskaż plik ponownie</Button> : <>
           <button type="button" class="small" aria-label={`Wstaw do filmu: ${item.name}`} title="Wstaw do filmu" onClick={() => engine.call('placeMedia', { id: item.id, target: 'mainTrack' })}><Icon name="add" size={18} /></button>
           <button type="button" class="small" aria-label={`Wstaw jako nakładkę: ${item.name}`} title="Wstaw jako nakładkę" onClick={() => engine.call('placeMedia', { id: item.id, target: 'overlay' })}><Icon name="overlays" size={16} /></button></>}

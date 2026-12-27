@@ -107,6 +107,7 @@ function paint(canvas, view) {
     c.fillRect(HEADER, top, width - HEADER, h);
     if (top > height || top + h < RULER) continue;
     c.globalAlpha = lane.isOff ? 0.35 : 1;
+    if (lane.name === 'captions') cues(c, timeline, x, top, h, width);
     if (lane.name === 'voice') voices(c, timeline, film, x, top, h, width);
     for (const bar of timeline.bars) {
       if (bar.lane !== lane.code || !timeline.duration && !film.overlays.length && !film.titles.length) continue;
@@ -253,6 +254,18 @@ function voices(c, timeline, film, x, y, h, width) {
   }
 }
 
+/** Phrases of the captions. They belong to the words and move with them. */
+function cues(c, timeline, x, y, h, width) {
+  const [fill] = COLORS.captions;
+  for (const cue of timeline.cues) {
+    const a = x(cue.start), b = Math.max(a + 3, x(cue.end) - 1);
+    if (b < HEADER || a > width) continue;
+    c.fillStyle = fill; round(c, a, y + 1, b - a, h - 2); c.fill();
+    const left = Math.max(a, HEADER);
+    label(c, cue.text, left + 6, y + h / 2, b - left - 10, '#F2F2F2');
+  }
+}
+
 function joints(c, timeline, x, view) {
   const row = view.list.find((one) => one.lane.name === 'video');
   if (!row) return;
@@ -262,7 +275,9 @@ function joints(c, timeline, x, view) {
     const middle = x(segment.start + segment.transition / 2), half = Math.max(7, segment.transition * view.scale / 2);
     c.fillStyle = 'rgba(20,20,20,.55)'; c.fillRect(middle - half, top, half * 2, row.h);
     c.strokeStyle = '#F0E6D2'; c.lineWidth = 1.2;
-    c.beginPath(); c.moveTo(middle - half, top); c.lineTo(middle + half, top + row.h); c.lineTo(middle + half, top); c.lineTo(middle - half, top + row.h); c.closePath(); c.stroke();
+c.lineJoin = 'round';
+    const [left, right, high, low] = [middle - half + 1, middle + half - 1, top + 2, top + row.h - 2];
+    c.beginPath(); c.moveTo(left, high); c.lineTo(right, low); c.lineTo(right, high); c.lineTo(left, low); c.closePath(); c.stroke();
   }
 }
 
@@ -438,6 +453,12 @@ function surface(canvas, view, { redraw, openJoint }) {
     if (y >= RULER && !ui.isPicking && target?.kind !== 'trimStart' && target?.kind !== 'trimEnd') {
       const joint = jointAt(x, y);
       if (joint) { openJoint({ clip: joint.clip, x }); return; }
+    }
+    const row = view.list.find((one) => one.lane.name === 'captions'), top = row && RULER + row.y - view.scroll;
+    if (row && !ui.isPicking && y >= Math.max(top, RULER) && y < top + row.h) {
+      const cue = timeline.cues.find((one) => time >= one.start && time < one.end);
+      if (cue) { seek(cue.start); engine.call('select', { selection: { kind: 'captions' } }); }
+      return;
     }
     if (!target || y < RULER) {
       if (y >= RULER && ui.selection) engine.call('select', { selection: null });

@@ -88,7 +88,7 @@ jobs:
       - name: The installed program makes a film
         run: |
           npm install --no-save --no-audit --no-fund playwright-core@1.66.1
-          node test/program.test.js "$env:PROGRAM" build/shots --enable-unsafe-webgpu --enable-unsafe-swiftshader --use-webgpu-adapter=swiftshader
+          node test/program.test.js "$env:PROGRAM" build/shots
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-shots, path: Windows/build/shots, if-no-files-found: ignore }

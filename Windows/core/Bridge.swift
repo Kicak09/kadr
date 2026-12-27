@@ -204,7 +204,16 @@ final class Session {
         Section(name: "listening") { self.listening() }, Section(name: "projects") { try self.projects() },
     ]
 
+    /// Whatever is finished goes to the folder of the person by itself; there is no other place where they could look for it.
+    private var given: Set<UUID> = []
+    private func handOver() {
+        for file in state.finished where !file.isSaved && file.problem == nil && given.insert(file.id).inserted {
+            Task { await state.storeInPhotos(file.id) }
+        }
+    }
+
     func news() -> Data {
+        handOver()
         if isFirst { (isFirst, dirty) = (false, Set(sections.map(\.name))) }
         var result: [String: Any] = [:]
         for section in sections where dirty.contains(section.name) {

@@ -158,13 +158,21 @@ export async function scenario(page, { pick, kept, shots, step = (name) => conso
   await quiet(900_000);
   await fine();
   assert.equal(await state(() => engine.state.ui.message ?? null), null);
-  const film = (await listed()).find((name) => name.endsWith('.mp4') && !old.has(name));
-  assert.ok(film, 'the film lies in the folder');
+  // The copy for the person follows a moment after the end of the work.
+  const kind = async (extension) => {
+    for (let turn = 0; turn < 60; turn++) {
+      const name = (await listed()).find((one) => one.endsWith(extension) && !old.has(one));
+      if (name && (await fs.stat(path.join(kept, name))).size) return name;
+      await page.waitForTimeout(250);
+    }
+    assert.fail(`no ${extension} in the folder`);
+  };
+  const film = await kind('.mp4');
   await shot('07-gotowy');
   await button('Eksport').click();
   await button('Napisy .srt').click();
   await quiet();
-  const text = (await listed()).find((name) => name.endsWith('.srt') && !old.has(name));
+  const text = await kind('.srt');
   assert.match(await fs.readFile(path.join(kept, text), 'utf8'), /Zażółć gęślą[\s\S]*jaźń/);
 
   step('read the film back');
@@ -192,8 +200,7 @@ export async function scenario(page, { pick, kept, shots, step = (name) => conso
   await button('Zapisz jako plik .kadrfilm').click();
   await quiet();
   await page.keyboard.press('Escape');
-  const file = (await listed()).find((name) => name.endsWith('.kadrfilm') && !old.has(name));
-  assert.ok(file, 'the project file lies in the folder');
+  const file = await kind('.kadrfilm');
   const count = await state(() => engine.state.projects.list.length);
   await button('Projekty').click();
   await shot('09-projekty');

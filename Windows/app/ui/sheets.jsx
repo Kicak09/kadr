@@ -43,7 +43,7 @@ export function Export({ onClose }) {
 }
 
 export function Finished({ files }) {
-  return <ul class="list">{files.map((file) => { const place = engine.kept.get(file.path); return <li class="media" key={file.id}><div><b>{file.name}</b><small>{place ? `Zapisane: ${place}` : 'Zapisane w folderze Kadr'}{file.loudness !== undefined ? ` · ${file.loudness.toFixed(1).replace('.', ',').replace('-', '−')} LUFS` : ''}</small></div>
+  return <ul class="list">{files.map((file) => { const place = engine.kept.get(file.path); return <li class="media" key={file.id}><div><b>{file.name}</b><small>{place ? `Zapisane: ${place}` : file.isSaved ? 'Zapisane w folderze Kadr' : 'Zapisuję w folderze Kadr…'}{file.loudness !== undefined ? ` · ${file.loudness.toFixed(1).replace('.', ',').replace('-', '−')} LUFS` : ''}</small></div>
     {window.kadr?.show && place && <Button icon="folder" onClick={() => window.kadr.show(place)}>Pokaż w folderze</Button>}</li>; })}</ul>;
 }
 
@@ -92,6 +92,7 @@ export function Crop({ target, onClose }) {
   return <Sheet title="Kadruj" isWide onClose={onClose}>
     <Segments value={shape} options={[{ id: 'free', name: 'Dowolnie' }, { id: 'film', name: `Jak film (${ratioName(film.canvas)})` }, { id: 'square', name: '1:1' }, { id: 'wide', name: '16:9' }, { id: 'tall', name: '9:16' }]} onChange={choose} />
     <div class="crop" ref={box} style={{ ...view, aspectRatio: String(source) }}>{bitmap && <Bitmap bitmap={bitmap} />}
+      <div class="shade" style={{ clipPath: `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]].map(([a, b]) => `${share(area.x + a * area.width)} ${share(area.y + b * area.height)}`).join(', ')})` }} />
       <div class="area" style={{ left: share(area.x), top: share(area.y), width: share(area.width), height: share(area.height) }} onPointerDown={down} onPointerMove={move} onPointerUp={() => { hand.current = null; }} onPointerCancel={() => { hand.current = null; }}>{['nw', 'ne', 'sw', 'se'].map((corner) => <i key={corner} class={corner} data-corner={corner} />)}</div></div>
     <p class="quiet">Przeciągnij rogi albo przesuń ramkę. Inny kształt niż format filmu zostanie pokazany w całości, z tłem dookoła.</p>
     <div class="ends"><Button onClick={() => { setShape('free'); setArea({ x: 0, y: 0, width: 1, height: 1 }); }}>Cały kadr</Button><Button class="light" onClick={() => { engine.call('crop', { selection, area }); onClose(); }}>Gotowe</Button></div>
