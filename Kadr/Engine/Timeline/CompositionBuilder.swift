@@ -372,6 +372,8 @@ enum CompositionBuilder {
                 clip.cutout = live.cutout
                 clip.crop = live.crop
                 clip.color = live.color
+                clip.tint = live.tint
+                clip.colors = live.colors
                 clip.effect = live.effect
                 geometry.crop = live.crop
                 geometry.isMirrored = live.isMirrored == true

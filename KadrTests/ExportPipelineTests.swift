@@ -192,6 +192,26 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertTrue(covered.allSatisfy { $0.x > $0.z * 3 }, "the upper card covers the words of the lower one")
     }
 
+    /// The preview keeps its tracks while an element gets another look, so the new look has to reach it without them.
+    func testThePreviewFollowsEveryChangeOfAnElement() async throws {
+        var document = try await Self.sampleProject()
+        document.overlays[0].isGraphic = true
+        let build = try await CompositionBuilder.build(document, requiresMastering: false)
+        document.overlays[0].layout = .fullscreen
+        document.overlays[0].frame.scale = 0.33
+        document.overlays[0].transform.base.x = 0.2
+        document.overlays[0].crop = CropArea(x: 0.1, y: 0.1, width: 0.5, height: 0.5)
+        document.overlays[0].cutout.mode = .screen
+        document.overlays[0].color = ClipColor()
+        document.overlays[0].color?.exposure = 0.4
+        document.overlays[0].tint = .amber
+        var colors = ElementColors([.white, .black])
+        colors.to[0] = .amber
+        document.overlays[0].colors = colors
+        let shown = try XCTUnwrap(CompositionBuilder.snapshot(document, build: build, lut: nil, options: RenderOptions()).overlays.first).clip
+        XCTAssertEqual(shown, document.overlays[0])
+    }
+
     /// One range of colour changes, the others and grey stay.
     func testSingleColoursInTheFilm() async throws {
         var document = try await Self.sampleProject()
