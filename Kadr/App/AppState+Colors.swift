@@ -146,6 +146,8 @@ extension AppState {
                 if preview.currentTime >= start + seconds - 0.1 { preview.pause(); return }
                 try? await Task.sleep(for: .seconds(0.1))
             }
+            // Far too late: the short show ends here instead of running on into the film.
+            if !Task.isCancelled { preview.pause() }
         }
     }
 

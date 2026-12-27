@@ -212,6 +212,20 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertEqual(shown, document.overlays[0])
     }
 
+    /// A call stops the film, and the button shows it.
+    func testACallStopsTheFilm() async throws {
+        let state = AppState()
+        let document = try await Self.sampleProject()
+        state.edit { $0 = document }
+        try await Self.wait { !state.preview.isBuilding && state.preview.duration > 0 }
+        state.preview.play()
+        XCTAssertTrue(state.preview.isPlaying)
+        NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil,
+                                        userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue])
+        try await Self.wait { !state.preview.isPlaying }
+        XCTAssertFalse(state.preview.isPlaying)
+    }
+
     /// One range of colour changes, the others and grey stay.
     func testSingleColoursInTheFilm() async throws {
         var document = try await Self.sampleProject()

@@ -47,6 +47,15 @@ final class PreviewEngine {
                 self.currentTime = self.duration
             }
         })
+        // A call or unplugged headphones stop the player by themselves: the button has to know it.
+        observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let hasBegun = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue
+            MainActor.assumeIsolated { if hasBegun, let self, self.isPlaying { self.pause() } }
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let isUnplugged = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+            MainActor.assumeIsolated { if isUnplugged, let self, self.isPlaying { self.pause() } }
+        })
         observers.append(NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
             MetalContext.shared?.flushTextureCache()
             Task { await AudioAnalyzer.shared.purge() }
