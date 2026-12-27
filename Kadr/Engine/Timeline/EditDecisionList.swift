@@ -91,6 +91,19 @@ private struct SpokenParts {
     }
 }
 
+/// Which pieces belong to a shot. It follows from the pieces, so two films are never compared by it.
+private struct ShotIndex: Sendable, Equatable {
+    private var pieces: [UUID: [Int]] = [:]
+
+    init(_ segments: [TimelineSegment]) {
+        for (place, segment) in segments.enumerated() { pieces[segment.clipID, default: []].append(place) }
+    }
+
+    subscript(_ clip: UUID) -> [Int] { pieces[clip] ?? [] }
+    func contains(_ clip: UUID) -> Bool { pieces[clip] != nil }
+    static func == (_: ShotIndex, _: ShotIndex) -> Bool { true }
+}
+
 struct EditDecisionList: Sendable, Equatable {
     /// Leftovers shorter than this would only flicker.
     static let minimumSegment = 0.08
@@ -101,6 +114,7 @@ struct EditDecisionList: Sendable, Equatable {
 
     let segments: [TimelineSegment]
     let duration: Double
+    private let shots: ShotIndex
     private let clips: [VideoClip]
     private let mediaDurations: [UUID: Double]
     /// Recordings in which nobody speaks
@@ -165,6 +179,7 @@ struct EditDecisionList: Sendable, Equatable {
             }
         }
         segments = result
+        shots = ShotIndex(result)
         duration = result.last?.end ?? 0
         self.clips = clips
         mediaDurations = media.mapValues(\.duration)
@@ -195,7 +210,7 @@ struct EditDecisionList: Sendable, Equatable {
 
     /// Timeline time of a source moment. A moment that was cut out maps to the next kept frame.
     func timelineTime(of position: SourcePosition) -> Double? {
-        let sameClip = segments.filter { $0.clipID == position.clipID }
+        let sameClip = shots[position.clipID].map { segments[$0] }
         let candidates = sameClip.isEmpty ? segments.filter { $0.mediaID == position.mediaID } : sameClip
         for segment in candidates {
             if position.time < segment.sourceStart { return segment.start + max(0, segment.map.time(ofSource: position.time)) }
@@ -208,18 +223,22 @@ struct EditDecisionList: Sendable, Equatable {
     /// - Parameter before: the film before the edit. Another shot that already showed the moment there is not its new place.
     func keptTime(of position: SourcePosition, before: EditDecisionList? = nil) -> Double? {
         func shows(_ segment: TimelineSegment) -> Bool { segment.mediaID == position.mediaID && position.time >= segment.map.sourceStart && position.time < segment.map.sourceEnd }
-        let found = segments.filter { segment in
-            shows(segment) && (segment.clipID == position.clipID || !(before?.segments.contains { $0.clipID == segment.clipID && shows($0) } ?? false))
+        // Nearly always its own shot still shows it. Only without that are all the others looked through.
+        let own = shots[position.clipID].first { shows(segments[$0]) }
+        let place = own ?? segments.indices.first { index in
+            guard shows(segments[index]) else { return false }
+            guard let before else { return true }
+            return !before.shots[segments[index].clipID].contains { shows(before.segments[$0]) }
         }
-        return (found.first { $0.clipID == position.clipID } ?? found.first).map { $0.start + $0.map.time(ofSource: position.time) }
+        return place.map { segments[$0].start + segments[$0].map.time(ofSource: position.time) }
     }
 
     /// Where the film goes on after a cut: in the same shot, or in the next one that is left. `nil` when the shot was gone before.
     func place(after position: SourcePosition, in before: EditDecisionList) -> Double? {
-        if segments.contains(where: { $0.clipID == position.clipID }) { return timelineTime(of: position) }
-        guard let gone = before.segments.last(where: { $0.clipID == position.clipID }) else { return nil }
-        let next = before.segments.first { segment in segment.start > gone.start && segments.contains { $0.clipID == segment.clipID } }
-        return next.flatMap { next in segments.first { $0.clipID == next.clipID }?.start } ?? duration
+        if shots.contains(position.clipID) { return timelineTime(of: position) }
+        guard let gone = before.shots[position.clipID].last.map({ before.segments[$0].start }) else { return nil }
+        let next = before.segments.first { segment in segment.start > gone && shots.contains(segment.clipID) }
+        return next.flatMap { next in shots[next.clipID].first.map { segments[$0].start } } ?? duration
     }
 
     /// Keeps an item attached to the picture it was placed on after the edit has changed.

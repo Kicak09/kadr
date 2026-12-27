@@ -75,7 +75,7 @@ private struct ViewTools: View {
                 Toggle(isOn: $state.showsSafeZones) { Label(L.Bar.safeZones, systemImage: "rectangle.dashed") }
                 Button(L.Preview.compare, systemImage: "square.split.2x1") { state.setCompareSplit(0.5) }
             } label: { icon } primaryAction: { state.isPreviewLarge.toggle() }
-                .menuStyle(.button).buttonStyle(.tool(active: state.isPreviewLarge || state.showsSafeZones)).accessibilityLabel(L.Preview.large).help(L.Preview.large)
+                .menuStyle(.button).buttonStyle(.tool(active: state.isPreviewLarge)).accessibilityLabel(L.Preview.large).help(L.Preview.large)
         }
     }
 }

@@ -47,7 +47,7 @@ struct BarPlan: Sendable, Equatable {
     var zooming: Double?
     /// "Utnij przed" and "Utnij po" stand beside "Podziel"; without room they are in its menu.
     var hasTrims = false
-    /// "Porównaj", "Oryginał" and "Strefy" stand beside "Podgląd"; without room they are in its menu.
+    /// "Porównaj", "Oryginał" and "Strefy" stand beside "Podgląd"; without room comparing and the zones are in its menu, and "Oryginał" waits on the page "Kolor".
     var hasCompare = true
     /// Too narrow even for the pictures: the tools move sideways.
     var scrolls = false

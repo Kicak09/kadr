@@ -149,10 +149,38 @@ final class PlaybackTests: XCTestCase {
         XCTAssertLessThan(cuts, 3, "the list of cuts alone")
         _ = film.edl
         XCTAssertLessThan(seconds { _ = step(film) { $0.titles[3].start += 1 } }, 8)
-        XCTAssertLessThan(seconds { _ = step(film) { film in film.editTimeline { $0.clips[300].trim(end: $0.clips[300].sourceEnd - 1) } } }, 12)
+        XCTAssertLessThan(seconds { _ = step(film) { film in film.editTimeline { $0.clips[300].trim(end: $0.clips[300].sourceEnd - 1) } } }, 8)
         var data = Data()
         XCTAssertLessThan(try seconds { data = try JSONEncoder().encode(film) }, 20)
         XCTAssertLessThan(try seconds { _ = try JSONDecoder().decode(ProjectDocument.self, from: data) }, 30)
+    }
+
+    /// The quick way over the own shot gives the same as looking at every piece.
+    func testAMomentIsFoundAsByLookingAtEveryPiece() throws {
+        let film = film(shots: 40, words: 1200)
+        let before = film.edl
+        var changed = film
+        changed.clips[7].trim(end: changed.clips[7].sourceEnd - 1)
+        // Shows again what the shot before it showed
+        changed.clips[12].sourceStart = changed.clips[11].sourceStart
+        changed.clips.remove(at: 20)
+        let after = changed.edl
+        func slow(_ position: SourcePosition) -> Double? {
+            func shows(_ piece: TimelineSegment) -> Bool { piece.mediaID == position.mediaID && position.time >= piece.map.sourceStart && position.time < piece.map.sourceEnd }
+            let found = after.segments.filter { piece in
+                shows(piece) && (piece.clipID == position.clipID || !before.segments.contains { $0.clipID == piece.clipID && shows($0) })
+            }
+            return (found.first { $0.clipID == position.clipID } ?? found.first).map { $0.start + $0.map.time(ofSource: position.time) }
+        }
+        var (kept, gone) = (0, 0)
+        for step in 0..<400 {
+            let position = try XCTUnwrap(before.source(at: before.duration * Double(step) / 400))
+            let time = after.keptTime(of: position, before: before)
+            XCTAssertEqual(time, slow(position))
+            if time == nil { gone += 1 } else { kept += 1 }
+        }
+        XCTAssertGreaterThan(kept, 300)
+        XCTAssertGreaterThan(gone, 0)
     }
 
     /// The quick way through cuts in order gives the same as looking at every one.

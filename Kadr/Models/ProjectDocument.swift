@@ -387,6 +387,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     }
 
     private mutating func park(from before: EditDecisionList, to after: EditDecisionList, later: (SourcePosition) -> Double?) {
+        let recordings = Dictionary(clips.map { ($0.id, $0.mediaID) }, uniquingKeysWith: { first, _ in first })
         // Where the element stood in the recording, if nothing of what it covered is left.
         func place(_ start: Double, _ duration: Double) -> SourcePosition? {
             guard start < before.duration else { return nil }
@@ -394,7 +395,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             for step in 0...8 {
                 guard let position = before.source(at: start + (end - start) * (Double(step) + 0.5) / 9) else { return nil }
                 // Another recording in the same shot keeps its texts.
-                if let clip = clips.first(where: { $0.id == position.clipID }), clip.mediaID != position.mediaID { return nil }
+                if let recording = recordings[position.clipID], recording != position.mediaID { return nil }
                 if after.keptTime(of: position, before: before) != nil { return nil }
             }
             return before.source(at: (start + end) / 2)

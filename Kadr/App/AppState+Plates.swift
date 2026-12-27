@@ -93,9 +93,9 @@ extension AppState {
             let pixels = await Self.filmPixels(of: document, at: time + 0.5, sampler, under: place)
             return pixels.isEmpty ? 0 : Double(pixels.filter { Double($0.x) * 0.2126 + Double($0.y) * 0.7152 + Double($0.z) * 0.0722 > 0.3 }.count) / Double(pixels.count)
         }
-        // Above 0.3 white letters have a contrast below 3. On a mixed ground white letters stay: brightening a dark film looks like a dirty lens.
+        // Above 0.3 white letters have a contrast below 3. A chart gets a card on a mixed ground, so it turns dark later than a plain drawing. Brightening a dark film looks like a dirty lens.
         let bright = await share(place)
-        guard graphic.isFullscreen == true else { return bright > 0.85 ? .bright : bright > 0.12 ? .mixed : .dark }
+        guard graphic.isFullscreen == true else { return bright > (clip.chart == nil ? 0.5 : 0.85) ? .bright : bright > 0.12 ? .mixed : .dark }
         guard bright > 0.7 else { return .dark }
         return await share(CGRect(x: 0, y: 0, width: 1, height: 1)) > 0.5 ? .bright : .dark
     }

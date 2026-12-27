@@ -177,10 +177,12 @@ extension AppState {
             }
             for item in film.media.values where film.overlays.contains(where: { $0.mediaID == item.id && (item.kind == .image || $0.blend == .screen) }) {
                 let source = AppFolders.media.appendingPathComponent(item.fileName)
+                // The name of the pack would be added once more with every saving.
+                let isOwnPicture = film.overlays.contains { $0.mediaID == item.id && $0.isInsert }
                 let id = UUID().uuidString.lowercased()
                 let file = "graphics/\(id).\(source.pathExtension)"
                 try FileManager.default.copyItem(at: source, to: PackLibrary.effectURL(file, of: pack))
-                pack.graphics.append(AssetPack.Graphic(id: id, name: item.title, file: file, isHidden: true))
+                pack.graphics.append(AssetPack.Graphic(id: id, name: isOwnPicture ? item.title : item.title.withoutPack, file: file, isHidden: true))
                 known[item.id] = id
             }
             var template = FilmTemplate(from: film, name: name, about: L.Templates.own, speech: speech) { known[$0.mediaID] }
