@@ -16,6 +16,8 @@ struct LibrarySound: Identifiable, Sendable, Equatable {
     var peak: Double?
     /// Not offered any more; the films that have it still play it.
     var isHidden = false
+    /// Author, page and licence, from the catalogue, the pack or the user
+    var source: SourceCredit?
     var id: String { asset.origin.rawValue + "/" + asset.path }
     var shelf: SoundShelf { SoundShelf(lane: lane, category: category) }
 
@@ -23,7 +25,7 @@ struct LibrarySound: Identifiable, Sendable, Equatable {
     static func bundled(_ catalog: Data) throws -> [LibrarySound] {
         struct Entry: Decodable {
             var file, title, kind, category, license: String
-            var mood: String?
+            var mood, source, author: String?
             var tags: [String]?
             var seconds, lufs, peak: Double?
             var hidden: Bool?
@@ -31,7 +33,8 @@ struct LibrarySound: Identifiable, Sendable, Equatable {
         return try JSONDecoder().decode([Entry].self, from: catalog).compactMap { entry in
             guard let lane = AudioLane(rawValue: entry.kind) else { return nil }
             return LibrarySound(asset: AudioAssetRef(origin: .bundled, path: entry.file, title: entry.title), lane: lane, category: entry.category, mood: entry.mood, license: entry.license,
-                                tags: entry.tags ?? [], seconds: entry.seconds, loudness: entry.lufs, peak: entry.peak, isHidden: entry.hidden == true)
+                                tags: entry.tags ?? [], seconds: entry.seconds, loudness: entry.lufs, peak: entry.peak, isHidden: entry.hidden == true,
+                                source: SourceCredit(title: entry.title, author: entry.author ?? "", link: entry.source ?? "", licence: entry.license))
         }
     }
 
@@ -124,6 +127,8 @@ enum BedLevel {
 
     /// Closer than this the bed covers the words.
     static let closest = 6.0
+    /// Farther than this nobody hears it on a phone.
+    static let farthest = 36.0
 
     /// Level in the film of a bed with this slider
     static func level(volume: Double, loudness: Double, reductionDB: Double = 0) -> Double { loudness + 20 * log10(max(volume, 0.001)) + reductionDB }

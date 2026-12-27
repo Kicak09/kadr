@@ -54,6 +54,7 @@ final class AudioLibraryManager {
         var result = bundled.filter { !$0.isHidden || favorites.contains($0.id) }
         var packed: [String: AssetPack.Sound] = [:]
         for pack in PackLibrary.installed() { for sound in pack.sounds { packed[pack.installedName(sound.file)] = sound } }
+        let written = SourceMemory.all(SourceMemory.soundKey)
         // Imported files live in one folder per lane: UserAudio/music/song.m4a
         for lane in AudioLane.allCases {
             let folder = AppFolders.userAudio.appendingPathComponent(lane.rawValue)
@@ -65,7 +66,8 @@ final class AudioLibraryManager {
                     let path = lane.rawValue + "/" + file.lastPathComponent
                     return LibrarySound(asset: AudioAssetRef(origin: .user, path: path, title: known?.title ?? file.deletingPathExtension().lastPathComponent),
                                         lane: lane, category: known?.category ?? L.Audio.imported, mood: known?.mood, license: known?.license ?? "",
-                                        seconds: facts[path]?.first, loudness: facts[path]?.last)
+                                        seconds: facts[path]?.first, loudness: facts[path]?.last,
+                                        source: written[path] ?? known.map { SourceCredit(title: $0.title, author: $0.author ?? "", link: $0.source ?? "", licence: $0.license) })
                 }
         }
         sounds = result
@@ -92,6 +94,13 @@ final class AudioLibraryManager {
             measuring = nil
             measure()
         }
+    }
+
+    /// The next film with this file finds its source written down.
+    func remember(_ source: SourceCredit, of asset: AudioAssetRef) {
+        guard asset.origin == .user else { return }
+        SourceMemory.keep(source, for: asset.path, SourceMemory.soundKey)
+        for index in sounds.indices where sounds[index].asset.origin == .user && sounds[index].asset.path == asset.path { sounds[index].source = source }
     }
 
     /// Waits until a file has been measured; `nil` when it is gone.
@@ -149,6 +158,7 @@ final class AudioLibraryManager {
         favorites.remove(sound.id)
         // Another file may get the same name.
         facts[sound.asset.path] = nil
+        SourceMemory.keep(nil, for: sound.asset.path, SourceMemory.soundKey)
         reload()
     }
 

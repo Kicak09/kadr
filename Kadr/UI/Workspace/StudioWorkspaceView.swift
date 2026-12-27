@@ -35,6 +35,7 @@ struct StudioWorkspaceView: View {
                 case .crop: CropSheet()
                 case .scan: ScanSheet()
                 case .templateTexts: TemplateTextsSheet()
+                case .licences: LicencesSheet()
                 }
             }
             .preferredColorScheme(.dark)

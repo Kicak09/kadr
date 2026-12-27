@@ -62,6 +62,23 @@ enum PackLibrary {
         return (list, list.count == all.count)
     }
 
+    private static let licenceEnding = ".OFL.txt"
+
+    /// Licences of the fonts in the packs: of those that come with the app and of those that were added
+    static func fontLicences() -> [(font: String, text: String)] {
+        var texts: [String: String] = [:]
+        func add(_ name: String, _ data: Data?) { if let data { texts[(name as NSString).lastPathComponent.replacingOccurrences(of: licenceEnding, with: "")] = String(decoding: data, as: UTF8.self) } }
+        for url in bundled.values {
+            guard let archive = try? ZipArchive(Data(contentsOf: url, options: .mappedIfSafe)) else { continue }
+            for name in archive.names where name.hasSuffix(licenceEnding) { add(name, try? archive.contents(of: name)) }
+        }
+        for pack in installed() where bundled[pack.id] == nil {
+            let files = (try? FileManager.default.contentsOfDirectory(at: AppFolders.packs.appendingPathComponent(pack.id), includingPropertiesForKeys: nil)) ?? []
+            for file in files where file.lastPathComponent.hasSuffix(licenceEnding) { add(file.lastPathComponent, try? Data(contentsOf: file)) }
+        }
+        return texts.sorted { $0.key < $1.key }.map { (font: $0.key, text: $0.value) }
+    }
+
     /// Only the description, without unpacking anything
     static func manifest(of url: URL) throws -> AssetPack {
         guard let data = try ZipArchive(Data(contentsOf: url, options: .mappedIfSafe)).contents(of: "pack.json") else { throw ZipArchive.Failure.notAnArchive }
@@ -93,6 +110,9 @@ enum PackLibrary {
         }
         let names = Set(archive.names)
         for file in files where !names.contains(file.name) { throw AssetPack.Failure.invalid(file.name) }
+
+        // The fonts keep their licences.
+        for name in archive.names where name.hasSuffix(licenceEnding) { files.append((name, AppFolders.packs.appendingPathComponent(pack.id).appendingPathComponent((name as NSString).lastPathComponent))) }
 
         // Unpacked next to the old version first: a full disk must not leave the user with neither.
         let waiting = FileManager.default.temporaryDirectory.appendingPathComponent("pack-\(UUID().uuidString)")

@@ -134,6 +134,7 @@ private struct SelectionInspector: View {
                 SpeedSection(clip: state.document.clips[index])
                 StabilizationSection(clip: state.document.clips[index], strength: bind(\.clips, state.document.clips[index], \.stabilization.strength))
                 CutoutSection(cutout: bind(\.clips, state.document.clips[index], \.cutout), backdrop: bind(\.clips, state.document.clips[index], \.backdrop), mediaID: state.document.clips[index].mediaID)
+                source(of: state.document.clips[index].mediaID)
             }
         case .overlay(let id):
             if let overlay = state.document.overlays.first(where: { $0.id == id }), let effect = overlay.effect {
@@ -146,7 +147,10 @@ private struct SelectionInspector: View {
                 if let chart = overlay.chart { ChartSection(clip: overlay, chart: chart).id(id) }
                 if let ink = overlay.writing { InkSection(clip: overlay, ink: ink) }
                 self.overlay(overlay)
-                if overlay.isInsert { InsertColorSection(clip: overlay) }
+                if overlay.isInsert {
+                    if overlay.needsFilm != true { source(of: overlay.mediaID, insert: id) }
+                    InsertColorSection(clip: overlay)
+                }
                 CutoutSection(cutout: bind(\.overlays, overlay, \.cutout), mediaID: overlay.mediaID)
             }
         case .title(let id):
@@ -160,11 +164,16 @@ private struct SelectionInspector: View {
         case .audio(let id):
             if let audio = state.document.audioClips.first(where: { $0.id == id }) {
                 self.audio(audio)
+                SoundSourceSection(clip: audio)
                 VolumeChangesSection(clip: audio)
                 if audio.lane.isBed { DuckingSection() }
             }
         case .captions, nil: EmptyView()
         }
+    }
+
+    private func source(of media: UUID, insert: UUID? = nil) -> some View {
+        SourceSection(source: state.document.media[media]?.source, insert: insert) { state.setSource($0, ofMedia: media) }
     }
 
     // Bindings by identifier: an element can disappear while a control is still on screen.

@@ -143,6 +143,8 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
     /// It filmed the same moment as another recording
     var camera: CameraLink?
     var reframePath: [ReframeKey] = []
+    /// Whose it is, when it was not filmed by the user
+    var source: SourceCredit?
 
     /// A span of the sound that belongs to this recording, in the time of the picture.
     func cameraSpan(of span: TimeSpan) -> TimeSpan {

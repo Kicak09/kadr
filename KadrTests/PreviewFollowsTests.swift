@@ -77,6 +77,7 @@ final class PreviewFollowsTests: XCTestCase {
         "shadeColor": (.picture, { $0.shadeColor = red }),
         "templateID": (.nothing, { $0.templateID = "x" }),
         "templateCopy": (.nothing, { $0.templateCopy = FilmTemplate(from: $0, name: "", about: "") { _ in nil } }),
+        "intro": (.nothing, { $0.intro = "Wstęp" }),
         "captionTransform": (.picture, { $0.captionTransform = FrameTransform(y: 0.2) }),
         "motion": (.picture, { $0.motion.zoomAmount = 1.4; $0.motion.zoomMode = .breathing }),
         "pauses": (.nothing, { $0.pauses.threshold += 1 }),
@@ -170,6 +171,7 @@ final class PreviewFollowsTests: XCTestCase {
         "pauseCuts": (.tracks, { $0.media[video]?.pauseCuts = [TimeSpan(start: 2, end: 3)] }),
         "joinCuts": (.tracks, { $0.media[video]?.joinCuts = [TimeSpan(start: 2, end: 3)] }),
         "keptSilences": (.nothing, { $0.media[video]?.keptSilences = [TimeSpan(start: 2, end: 3)] }),
+        "source": (.nothing, { $0.media[video]?.source = SourceCredit(title: "z") }),
         "keptPauses": (.nothing, { $0.media[video]?.keptPauses = [TimeSpan(start: 2, end: 3)] }),
         "externalAudio": (.tracks, { $0.media[video]?.externalAudio = ExternalAudioLink(fileName: "r.wav", offset: 0, confidence: 1) }),
         "camera": (.tracks, { $0.media[video]?.camera = CameraLink(main: insert, offset: 1) }),
@@ -192,6 +194,7 @@ final class PreviewFollowsTests: XCTestCase {
         "isFromTemplate": (.tracks, { $0.audioClips[0].isFromTemplate = true }),
         "templatePlace": (.tracks, { $0.audioClips[0].templatePlace = 2 }),
         "transcript": (.picture, { $0.audioClips[0].transcript = [TranscriptWord(text: "komentarz", start: 0.2, end: 1)] }),
+        "source": (.nothing, { $0.audioClips[0].source = SourceCredit(title: "z") }),
         "changes": (.tracks, { $0.audioClips[0].changes = [VolumeChange(start: 0, duration: 1, gain: -9)] }),
     ]
 

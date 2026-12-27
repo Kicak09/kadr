@@ -85,6 +85,10 @@ extension AppState {
         return CGRect(x: left, y: top, width: right - left, height: bottom - top)
     }
 
+    static func movedBox(_ cue: CaptionCue, _ style: CaptionStyle, _ transform: FrameTransform, _ aspect: AspectPreset) -> CGRect? {
+        textBox(cue, style, aspect).map { placed($0, transform, style, aspect) }
+    }
+
     /// The film as it goes into the file: every text of it has been looked at.
     static func protected(_ film: ProjectDocument, _ lut: CubeLUT?) async -> ProjectDocument {
         let elements = Set(TextPlace.all(in: film).map(\.element))

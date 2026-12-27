@@ -1545,10 +1545,83 @@ enum L {
         static var photosDenied: String { tr("export.photosDenied", "Brak zgody na zapis w Zdjęciach. Włącz ją w Ustawieniach iPada.") }
     }
 
+    enum Sources {
+        static var title: String { tr("sources.title", "Źródło") }
+        static var own: String { tr("sources.own", "To mój materiał") }
+        static var name: String { tr("sources.name", "Tytuł") }
+        static var author: String { tr("sources.author", "Autor lub kanał") }
+        static var link: String { tr("sources.link", "Link") }
+        static var licence: String { tr("sources.licence", "Licencja lub zgoda") }
+        static var note: String { tr("sources.note", "Notatka") }
+        static var badLink: String { tr("sources.badLink", "To nie wygląda na adres strony, więc nie da się go otworzyć dotknięciem.") }
+        static var sign: String { tr("sources.sign", "Podpis źródła") }
+        static func signature(_ text: String) -> String { tr("sources.signature", "Źródło: %@", text) }
+        static var signed: String { tr("sources.signed", "Podpis stoi dokładnie tak długo jak wstawka.") }
+        static var hint: String { tr("sources.hint", "Kadr zapamięta to przy tym pliku, także w następnych filmach. Wpis trafia do opisu i listy źródeł w Eksporcie.") }
+    }
+
+    enum Publish {
+        static var title: String { tr("publish.title", "Do publikacji") }
+        static var intro: String { tr("publish.intro", "Wstęp do opisu tego filmu") }
+        static var links: String { tr("publish.links", "Stałe linki pod każdym filmem") }
+        static var linksHint: String { tr("publish.linksHint", "Stałe linki są wspólne dla wszystkich filmów. Rozdziały, źródła i muzykę Kadr dopisze sam.") }
+        static var preview: String { tr("publish.preview", "Podgląd opisu") }
+        static var copy: String { tr("publish.copy", "Kopiuj opis") }
+        static func tooLong(_ count: Int) -> String { tr("publish.tooLong", "Opis ma %ld znaków, a YouTube przyjmuje 5000.", count) }
+        static var chapters: String { tr("publish.chapters", "Rozdziały:") }
+        static var pictures: String { tr("publish.pictures", "Źródła:") }
+        static var music: String { tr("publish.music", "Muzyka i dźwięki:") }
+        static var effects: String { tr("publish.effects", "Efekty dźwiękowe:") }
+        static var list: String { tr("publish.list", "Użyte materiały") }
+        static var nothing: String { tr("publish.nothing", "W tym filmie nie ma cudzych materiałów. Źródło ujęcia, wstawki i dźwięku wpiszesz w panelu po prawej.") }
+        static var noSource: String { tr("publish.noSource", "bez źródła") }
+        static func licence(_ name: String) -> String { tr("publish.licence", "Licencja: %@", name) }
+        static func reportAbout(_ length: String) -> String { tr("publish.reportAbout", "Użyte materiały. Długość filmu: %@", length) }
+        static var copyList: String { tr("publish.copyList", "Kopiuj listę") }
+        static var pdf: String { tr("publish.pdf", "Lista jako PDF") }
+        static var pdfHint: String { tr("publish.pdfHint", "Gotowy PDF pojawi się na górze tego okna. Linki w nim można dotknąć.") }
+        static var fileEnding: String { tr("publish.fileEnding", "źródła") }
+        static var checks: String { tr("publish.checks", "Warto sprawdzić") }
+        static var checksHint: String { tr("publish.checksHint", "Dotknij, żeby przejść do miejsca w filmie. Eksport działa także bez tych poprawek.") }
+        static func withoutSource(_ name: String, _ time: String) -> String { tr("publish.withoutSource", "Wstawka bez źródła: %@ (%@)", name, time) }
+        static func noFilm(_ time: String) -> String { tr("publish.noFilm", "Puste miejsce na film (%@). W gotowym filmie go nie będzie.", time) }
+        static func missing(_ name: String) -> String { tr("publish.missing", "Brakuje pliku: %@", name) }
+        static var tooLoud: String { tr("publish.tooLoud", "Całość jest za głośna i może trzeszczeć.") }
+        static func coversVoice(_ name: String) -> String { tr("publish.coversVoice", "„%@” zagłusza głos.", name) }
+        static func hardlyHeard(_ name: String) -> String { tr("publish.hardlyHeard", "„%@” jest prawie niesłyszalne.", name) }
+        static func covered(_ text: String) -> String { tr("publish.covered", "Napis wchodzi pod przyciski aplikacji: %@", text) }
+        static var coveredCaptions: String { tr("publish.coveredCaptions", "Napisy z mowy wchodzą pod przyciski aplikacji.") }
+    }
+
+    enum Update {
+        static var title: String { tr("update.title", "Aktualizacje") }
+        static func installed(_ version: String) -> String { tr("update.installed", "Zainstalowana wersja: %@", version) }
+        static var check: String { tr("update.check", "Sprawdź aktualizacje") }
+        static var asking: String { tr("update.asking", "Sprawdzam…") }
+        static var current: String { tr("update.current", "Masz najnowszą wersję.") }
+        static var failed: String { tr("update.failed", "Nie udało się sprawdzić. Potrzebny jest internet; spróbuj jeszcze raz za chwilę.") }
+        static func found(_ version: String) -> String { tr("update.found", "Jest nowa wersja: %@", version) }
+        static var news: String { tr("update.news", "Co nowego") }
+        static var openStore: String { tr("update.openStore", "Otwórz SideStore") }
+        static var openPage: String { tr("update.openPage", "Otwórz stronę z wersją") }
+        static var storeHint: String { tr("update.storeHint", "W SideStore wybierz „My Apps” i zaktualizuj Kadr. Projekty zostają.") }
+        static var pageHint: String { tr("update.pageHint", "Pobierz Kadr.ipa i zainstaluj na obecną wersję. Projekty zostają.") }
+    }
+
+    enum Licences {
+        static var title: String { tr("licences.title", "Licencje") }
+        static var speech: String { tr("licences.speech", "Rozpoznawanie mowy") }
+        static var fonts: String { tr("licences.fonts", "Czcionki (SIL Open Font License)") }
+        static var packFonts: String { tr("licences.packFonts", "Czcionki z paczek (SIL Open Font License)") }
+        static var sounds: String { tr("licences.sounds", "Muzyka i dźwięki") }
+        static var soundsText: String { tr("licences.soundsText", "Muzyka i dźwięki biblioteki są na licencji CC0 1.0: wolno ich używać także w filmach, które zarabiają, bez podawania autora.") }
+        static func authors(_ names: String) -> String { tr("licences.authors", "Dziękujemy autorom: %@", names) }
+    }
+
     enum Settings {
         static var openSystem: String { tr("settings.openSystem", "Otwórz Ustawienia") }
         static var title: String { tr("settings.title", "Projekty i ustawienia") }
-        static var privacy: String { tr("settings.privacy", "Kadr działa w 100% na iPadzie. Sieć służy tylko do jednorazowego pobrania modelu mowy.") }
+        static var privacy: String { tr("settings.privacy", "Kadr działa w 100% na iPadzie. Sieć służy tylko do jednorazowego pobrania modelu mowy i do sprawdzenia aktualizacji, gdy sam o to poprosisz.") }
         static var shortcuts: String { tr("settings.shortcuts", "Skróty klawiszowe") }
         static var shortcutsList: String { tr("settings.shortcutsList", "Spacja: odtwórz · J / K / L: 3 sekundy wstecz, zatrzymaj, odtwórz i przyspiesz · S: podziel · Q / W: utnij ujęcie od najbliższego cięcia do czerwonej linii i od niej do następnego · X lub Backspace: usuń · M: znacznik · ⌘Z / ⇧⌘Z: cofnij i ponów · ← / →: klatka · ⇧← / ⇧→: sekunda · ↑ / ↓: poprzednie i następne cięcie · [ / ]: oddal i przybliż oś · ⌘1 do ⌘5: strony · ⌘E: eksport · ⌘A: zaznacz wszystkie elementy · Esc: zakończ zaznaczanie") }
         static var transcription: String { tr("settings.transcription", "Napisy z mowy") }

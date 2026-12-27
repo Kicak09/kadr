@@ -206,6 +206,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      # For CHANGES.md; it empties the folder, so it comes first.
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: Kadr-ipa
@@ -214,14 +216,18 @@ jobs:
         run: |
           # The list that SideStore on the iPad reads: with it the app finds its updates without a computer.
           python3 - "${{ github.run_number }}" > kadr.json <<'END'
-          import datetime, json, os, sys
+          import datetime, json, os, re, sys
           number, base = sys.argv[1], f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases"
+          # The newest part of CHANGES.md: everything between the first two headings
+          news = re.split(r"^## .*$", open("CHANGES.md", encoding="utf-8").read(), flags=re.M)[1].strip()
+          assert news, "CHANGES.md says nothing about this version"
+          open("notes.md", "w", encoding="utf-8").write("## Co nowego\n\n" + news + "\n\nKadr na iPada, ze wszystkimi paczkami w środku. Zainstaluj na poprzednią wersję, a projekty zostaną.\n")
           app = {"name": "Kadr", "bundleIdentifier": "pl.kadr.app", "developerName": "Kadr", "subtitle": "Montaż filmów na iPadzie", "localizedDescription": "Edytor filmów po polsku. Działa bez internetu.",
                  "iconURL": f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{os.environ['GITHUB_SHA']}/Kadr/Resources/Assets.xcassets/AppIcon.appiconset/icon.png", "tintColor": "F0A93B",
-                 "versions": [{"version": f"2.0.{number}", "buildVersion": number, "date": datetime.date.today().isoformat(), "localizedDescription": "Nowa wersja Kadru.",
+                 "versions": [{"version": f"2.0.{number}", "buildVersion": number, "date": datetime.date.today().isoformat(), "localizedDescription": news,
                                "downloadURL": f"{base}/download/build-{number}/Kadr.ipa", "size": os.path.getsize("Kadr.ipa"), "minOSVersion": "17.0"}],
                  "appPermissions": {"entitlements": [], "privacy": {"NSMicrophoneUsageDescription": "Kadr używa mikrofonu tylko do nagrania głosu do Twojego filmu. Dźwięk zostaje na iPadzie.", "NSPhotoLibraryUsageDescription": "Kadr potrzebuje dostępu do filmów i zdjęć, które wybierzesz do montażu.", "NSPhotoLibraryAddUsageDescription": "Kadr zapisuje gotowy film w Zdjęciach."}}}
           print(json.dumps({"name": "Kadr", "identifier": "pl.kadr.source", "sourceURL": f"{base}/latest/download/kadr.json", "apps": [app], "news": []}, ensure_ascii=False, indent=1))
           END
           gh release create "build-${{ github.run_number }}" Kadr.ipa kadr.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "Kadr 2.0 (${{ github.run_number }})" --notes "Kadr na iPada, ze wszystkimi paczkami w środku. Zainstaluj przez Sideloadly na poprzednią wersję, a projekty zostaną."
+            --title "Kadr 2.0 (${{ github.run_number }})" --notes-file notes.md

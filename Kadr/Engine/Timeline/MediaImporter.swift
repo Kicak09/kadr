@@ -22,17 +22,27 @@ enum MediaImporter {
     static func load(_ item: PhotosPickerItem) async throws -> MediaItem {
         if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
             guard let movie = try await item.loadTransferable(type: ImportedMovie.self) else { throw KadrError.noVideoTrack }
-            return try await inspect(movie.url)
+            return try await remembering(inspect(movie.url), movie.url)
         }
         guard let data = try await item.loadTransferable(type: Data.self) else { throw KadrError.cannotReadFrames }
         let type = item.supportedContentTypes.first { $0.conforms(to: .image) }?.preferredFilenameExtension ?? "jpg"
         let url = AppFolders.media.appendingPathComponent("\(photoPrefix)\(UUID().uuidString.prefix(8)).\(type)")
         try data.write(to: url)
-        return try await inspect(url)
+        return try await remembering(inspect(url), url)
     }
 
     static func load(_ url: URL) async throws -> MediaItem {
-        try await inspect(AppFolders.importFile(url, to: AppFolders.media))
+        let copy = try AppFolders.importFile(url, to: AppFolders.media)
+        return try await remembering(inspect(copy), copy)
+    }
+
+    /// A file that was in an earlier film brings its source along.
+    private static func remembering(_ item: MediaItem, _ url: URL) -> MediaItem {
+        let known = SourceMemory.all(SourceMemory.mediaKey)
+        guard !known.isEmpty, let mark = SourceMemory.mark(of: url), let source = known[mark] else { return item }
+        var item = item
+        item.source = source
+        return item
     }
 
     /// A small drawing of a pack. It is in the film at once, also while the previews of the filters keep every thread busy.

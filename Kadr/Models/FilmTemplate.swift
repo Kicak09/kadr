@@ -123,14 +123,15 @@ extension FilmTemplate {
             scenes: groups.indices.map { index -> Scene in
                 // Next week nobody remembers what stood where.
                 let isStatement = isSpoken(document.clips[groups[index]])
-                let title = document.titles.filter { place($0.start).scene == index }.min { $0.start < $1.start }?.text.split(whereSeparator: \.isNewline).joined(separator: " ")
+                let title = document.titles.filter { $0.signs == nil && place($0.start).scene == index }.min { $0.start < $1.start }?.text.split(whereSeparator: \.isNewline).joined(separator: " ")
                 // What to film first, then which text stood there.
                 let hint = (isStatement ? L.Templates.speaking : L.Templates.detail) + (title.map { ": " + ($0.count > 28 ? $0.prefix(27) + "…" : $0) } ?? "")
                 // The long main shot may have any length next time.
                 return Scene(hint: hint, duration: isStatement || lengths[index] > 20 && lengths[index] == lengths.max() ? 0 : lengths[index], length: lengths[index],
                       transition: index == 0 ? nil : shots[index].transition, clip: Self.prototype(shots[index]))
             },
-            titles: document.titles.map { title in
+            // The source belongs to the picture of this film.
+            titles: document.titles.filter { $0.signs == nil }.map { title in
                 let at = place(title.start)
                 return TitlePlace(title: title, scene: at.scene, offset: at.offset, duration: title.duration)
             },

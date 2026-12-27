@@ -36,7 +36,8 @@ Na Macu: `brew install xcodegen && xcodegen generate && open Kadr.xcodeproj`.
 1. **Rolka → Szablon rolki**: wybierz przepis, wrzuć ujęcia na miejsca, naciśnij „Zbuduj podgląd”.
 2. **Tekst**: „Generuj napisy” albo „Wgraj lub wklej”. Domyślnie dotknięcie poprawia słowo. „Usuń napis” zabiera słowo tylko z napisów, „Wytnij film” wycina je razem z obrazem i głosem, a „Zakres” robi jedno albo drugie od pierwszego do ostatniego wskazanego słowa. Paskiem nad słowami przewijasz film.
 3. **Kolor**: wybierz filtr albo „Dobierz filtr sam”. Ujęcie, które odstaje, zaznacz i naciśnij „Dopasuj do sąsiedniego ujęcia”.
-4. **Eksport**: HEVC, H.264 lub ProRes, 1080p lub 4K, kilka filmów naraz, napisy `.srt` / `.vtt`, lista cięć `.fcpxml`, rozdziały do opisu na YouTube.
+4. **Eksport**: HEVC, H.264 lub ProRes, 1080p lub 4K, kilka filmów naraz, napisy `.srt` / `.vtt`, lista cięć `.fcpxml`, rozdziały do opisu na YouTube. **Do publikacji** składa gotowy opis z rozdziałami, źródłami i muzyką oraz listę użytych materiałów z czasami (tekst albo PDF z linkami).
+5. **Źródła**: przy wstawce, ujęciu i własnym dźwięku wpisujesz tytuł, autora, link i licencję. Kadr pamięta je przy tym samym pliku, a „Podpis źródła” dodaje napis na czas wstawki.
 
 ## Co jeszcze potrafi
 
@@ -93,5 +94,9 @@ Paczka (`.kadrpack`) dodaje naraz szablony filmów, napisy, animowane grafiki, f
 | `Kadr/UI` | Interfejs. Wszystkie teksty są w `UI/Localization/L10n.swift`. |
 
 Eksport jest w SDR Rec.709. Materiał Dolby Vision / HLG jest mapowany tonalnie. Żeby zachować oryginalny Dolby Vision, użyj „Podmień tylko dźwięk w nagraniu”.
+
+**Projekty → Sprawdź aktualizacje** pyta o nową wersję tylko po dotknięciu. „Co nowego” pochodzi z pierwszej części pliku [CHANGES.md](CHANGES.md); trzeba ją dopisać przed każdym wydaniem.
+
+Rozpoznawanie mowy: WhisperKit i Whisper (MIT), części Hugging Face (Apache 2.0), teksty w `Kadr/Resources/Licenses` i w aplikacji: **Projekty → Licencje**.
 
 Czcionki: SIL Open Font License, licencje w `Kadr/Resources/Fonts/Licenses`. Dźwięki: [AUDIO_SOURCES.md](AUDIO_SOURCES.md).

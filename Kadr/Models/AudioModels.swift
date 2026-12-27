@@ -69,6 +69,8 @@ struct AudioClip: Codable, Sendable, Equatable, Identifiable {
     var transcript: [TranscriptWord]?
     /// Places where it is louder or quieter
     var changes: [VolumeChange]?
+    /// Written down for this film; `nil` = what the library knows
+    var source: SourceCredit?
 }
 
 extension AudioClip {

@@ -11,6 +11,12 @@ enum TimeFormat {
         return String(format: "%d:%02d,%d", tenths / 600, tenths / 10 % 60, tenths % 10)
     }
 
+    /// 1:05, 1:02:05: the way YouTube reads it
+    static func clock(_ seconds: Double) -> String {
+        let whole = Int(max(0, seconds) + 0.001)
+        return whole >= 3600 ? String(format: "%d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60) : String(format: "%d:%02d", whole / 60, whole % 60)
+    }
+
     /// 01:05
     static func ruler(_ seconds: Double) -> String {
         let whole = Int(max(0, seconds).rounded())

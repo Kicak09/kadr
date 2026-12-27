@@ -58,6 +58,8 @@ extension AppState {
             try FilmSampler.write(picture.value, to: file)
             var item = try MediaImporter.loadPicture(file)
             item.title = L.Effects.freeze
+            // A still belongs to whoever owns the shot.
+            item.source = film.edl.source(at: time).flatMap { film.media[$0.mediaID]?.source } ?? SourceCredit(isOwn: true)
             guard self.document.id == film.id else { return }
             var clip = OverlayClip(mediaID: item.id, start: time, duration: min(2, max(self.edl.duration - time, 0.5)))
             clip.layout = .fullscreen

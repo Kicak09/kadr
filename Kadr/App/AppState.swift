@@ -16,7 +16,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
 }
 
 enum ActiveSheet: String, Identifiable {
-    case autoLook, transcriptImport, takes, export, settings, crop, scan, templateTexts
+    case autoLook, transcriptImport, takes, export, settings, crop, scan, templateTexts, licences
     var id: String { rawValue }
 }
 
@@ -103,6 +103,8 @@ final class AppState {
     /// Loudest value of the whole mix, once it has been heard in the background, and the film it belongs to
     var mixPeak: Double?
     @ObservationIgnored var measuredMix: PreviewStructure?
+    /// Sources that are about to be remembered
+    @ObservationIgnored var sourceTasks: [String: Task<Void, Never>] = [:]
 
     var selection: TimelineSelection? {
         didSet {
@@ -1929,6 +1931,7 @@ final class AppState {
                 guard var item = document.media[id] else { return }
                 (item.fileName, item.duration, item.width, item.height, item.hasAudio) = (new.fileName, new.duration, new.width, new.height, new.hasAudio)
                 (item.frameRate, item.colorFormat, item.isLog, item.hasNoSpeech, item.soundsLikePlace) = (new.frameRate, new.colorFormat, new.isLog, nil, nil)
+                item.source = item.source ?? new.source
                 document.media[id] = item
             }
             self.rebuildPreview()

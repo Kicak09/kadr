@@ -27,7 +27,7 @@ struct PreviewStructure: Equatable {
             var item = item
             item.pauseCuts = item.effectiveCuts
             (item.joinCuts, item.keptSilences, item.keptPauses) = (nil, nil, nil)
-            (item.transcript, item.title) = ([], "")
+            (item.transcript, item.title, item.source) = ([], "", nil)
             return item
         }
         voices = Set(film.media.values.filter(\.isVoice).map(\.id))
@@ -50,7 +50,7 @@ extension AudioClip {
     var withoutID: AudioClip {
         var clip = self
         clip.id = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
-        clip.transcript = nil
+        (clip.transcript, clip.source) = (nil, nil)
         return clip
     }
 }

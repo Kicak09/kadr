@@ -289,6 +289,8 @@ struct TitleClip: Codable, Sendable, Equatable, Identifiable {
     var templatePlace: Int?
     /// The drawing on which it is written
     var plate: TextPlate?
+    /// The insert whose source it names
+    var signs: UUID?
 
     /// A title behaves like a cue whose words appear at once.
     var cue: CaptionCue {

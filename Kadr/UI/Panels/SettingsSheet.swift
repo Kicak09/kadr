@@ -132,6 +132,8 @@ struct SettingsSheet: View {
                     }
                 }
                 Section { Button { state.sheet = .scan } label: { Label(L.Scan.title, systemImage: "waveform.path.ecg") }.buttonStyle(.studio) }
+                UpdateSection()
+                Section { Button { state.sheet = .licences } label: { Label(L.Licences.title, systemImage: "doc.text") }.buttonStyle(.studio) }
                 StudioSection(L.Settings.shortcuts) { Text(L.Settings.shortcutsList).font(StudioTheme.ui(13)) }
                 Section { Text(L.Settings.privacy).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) }
             }

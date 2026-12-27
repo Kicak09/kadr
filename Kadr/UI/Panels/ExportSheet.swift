@@ -28,7 +28,7 @@ struct ExportSheet: View {
                 }
                 if let message = state.message { Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(StudioTheme.danger); if message == L.Export.photosDenied { OpenSettingsButton() } } }
                 files(state.finished.filter { !older.contains($0.id) }, L.Export.ready)
-                if state.exportsSeries { series(isFirst: true) }
+                if state.exportsSeries { series(isFirst: true) } else { ExportChecks() }
                 StudioSection(L.Export.video) {
                     MenuRow(title: L.Export.codec, selection: $settings.codec, options: [ExportSettings.Codec.hevc, .h264] + (VideoExporter.canWriteMaster || settings.codec == .master ? [.master] : [])) { codec in
                         switch codec {
@@ -47,7 +47,8 @@ struct ExportSheet: View {
                     }
                     ToggleRow(title: L.Export.savesToPhotos, isOn: Binding(get: { settings.savesToPhotos == true }, set: { settings.savesToPhotos = $0 }))
                     Text(L.Export.size(ByteCountFormatter.string(fromByteCount: settings.size(of: state.document), countStyle: .file))).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
-                    let waiting = state.document.overlays.filter { $0.needsFilm == true }.count
+                    // With several films the list of the open one is not shown.
+                    let waiting = state.exportsSeries ? state.document.overlays.filter { $0.needsFilm == true }.count : 0
                     if waiting > 0 { Label(L.Export.waiting(waiting), systemImage: "exclamationmark.triangle").font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.accent) }
                     let start = Button {
                         ExportSettings.remembered = settings
@@ -57,13 +58,14 @@ struct ExportSheet: View {
                 }
                 files(state.finished.filter { older.contains($0.id) }, L.Export.earlier)
                 if !state.exportsSeries, state.projectList.count > 1 { series(isFirst: false) }
+                if !state.document.clips.isEmpty { PublishingSection() }
                 StudioSection(L.Export.files) {
                     textRow(L.Export.srt, "srt")
                     textRow(L.Export.vtt, "vtt")
                     TranslationRow()
                     textRow(L.Export.fcpxml, "fcpxml")
                     Text(L.Export.fcpxmlHint).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
-                    if state.document.titles.count > 1 {
+                    if state.document.chapterTitles.count > 1 {
                         Button(L.Export.chapters) { UIPasteboard.general.string = state.document.chapters; chapterNote = state.document.chapterProblem ?? L.Export.chaptersCopied }.buttonStyle(.studio)
                         Text(state.document.chapters).font(.footnote.monospacedDigit()).foregroundStyle(StudioTheme.secondary).lineLimit(8)
                         if let chapterNote { Text(chapterNote).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) }

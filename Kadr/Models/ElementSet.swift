@@ -98,7 +98,7 @@ extension ProjectDocument {
                 }
                 title.start += shift
                 title.duration = max(0.3, min(title.duration, film - title.start))
-                (title.isFromTemplate, title.templatePlace, title.isChapter) = (nil, nil, nil)
+                (title.isFromTemplate, title.templatePlace, title.isChapter, title.signs) = (nil, nil, nil, nil)
                 titles.append(title)
                 added.append(title.id)
             }
@@ -268,7 +268,7 @@ private extension TitleClip {
     var bare: TitleClip {
         var title = self
         (title.id, title.text, title.start, title.duration) = (UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)), "", 0, 0)
-        (title.transform, title.isChapter, title.isFromTemplate, title.templatePlace) = (TransformTrack(), nil, nil, nil)
+        (title.transform, title.isChapter, title.isFromTemplate, title.templatePlace, title.signs) = (TransformTrack(), nil, nil, nil, nil)
         title.style.verticalPosition = 0
         return title
     }

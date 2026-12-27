@@ -60,6 +60,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var lanes: LaneStates?
     /// What is read while a commentary is recorded
     var script: String?
+    /// The first words of the description under the finished film
+    var intro: String?
     /// From black and to black
     var ends: FilmEnds?
     /// The app has already looked whether its texts can be read.
@@ -235,29 +237,28 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
 
     /// What YouTube would not accept about the chapters
     var chapterProblem: String? {
-        let marked = titles.filter { $0.isChapter == true }.isEmpty ? titles.count : titles.filter { $0.isChapter == true }.count
+        let marked = chapterTitles.count
         let written = chapters.isEmpty ? [] : chapters.components(separatedBy: "\n")
         let own = written.filter { !$0.hasSuffix(" " + L.Export.chapterStart) }.count
         if written.count < 3 { return L.Export.fewChapters(written.count) }
         return own < marked ? L.Export.skippedChapters(marked - own) : nil
     }
 
+    /// Titles marked as chapters, or all of them while none is marked. A source below a picture is no chapter.
+    var chapterTitles: [TitleClip] {
+        let chosen = titles.filter { $0.isChapter == true }
+        return (chosen.isEmpty ? titles.filter { $0.signs == nil } : chosen).sorted { $0.start < $1.start }
+    }
+
     /// Chapters for the description on YouTube, from the titles of the film.
     var chapters: String {
-        // Titles marked as chapters, or all of them while none is marked.
-        let chosen: [TitleClip] = titles.filter { $0.isChapter == true }
-        let marked: [TitleClip] = (chosen.isEmpty ? titles : chosen).sorted { $0.start < $1.start }
         var result: [(time: Double, name: String)] = []
-        for title in marked where title.start - (result.last?.time ?? -10) >= 10 {
+        for title in chapterTitles where title.start - (result.last?.time ?? -10) >= 10 {
             result.append((title.start, title.text.replacingOccurrences(of: "\n", with: " ")))
         }
         // The list has to begin at zero.
         if let first = result.first { if first.time < 10 { result[0].time = 0 } else { result.insert((0, L.Export.chapterStart), at: 0) } }
-        return result.map { chapter in
-            let whole = Int(chapter.time)
-            let clock = whole >= 3600 ? String(format: "%d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60) : String(format: "%d:%02d", whole / 60, whole % 60)
-            return clock + " " + chapter.name
-        }.joined(separator: "\n")
+        return result.map { TimeFormat.clock($0.time) + " " + $0.name }.joined(separator: "\n")
     }
 
     /// The words of a new transcription, without those that had been cut before.
@@ -649,7 +650,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         let edl = self.edl
         var planned: [(time: Double, sound: String)] = []
         if let sound = sfx.overlaySound { planned += overlays.filter { $0.needsFilm != true && $0.fillsFilm != true }.map { ($0.start, sound) } }
-        if let sound = sfx.titleSound { planned += titles.map { ($0.start, sound) } }
+        if let sound = sfx.titleSound { planned += titles.filter { $0.signs == nil }.map { ($0.start, sound) } }
         if let sound = sfx.transitionSound {
             planned += edl.segments.filter { $0.transition.kind != .cut }.map { ($0.start, sound) }
         }
