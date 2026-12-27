@@ -67,6 +67,30 @@ struct SourcePosition: Codable, Sendable, Equatable {
 }
 
 /// Non-destructive edit: turns clips and cuts into segments and converts between time bases.
+/// The words of a recording that stay, in order of time
+private struct SpokenParts {
+    private let spans: [TimeSpan]
+    private let longest: Double
+
+    init(_ words: [TranscriptWord]) {
+        spans = words.filter { !$0.isCut }.map { TimeSpan(start: $0.start, end: $0.end) }.sorted { $0.start < $1.start }
+        longest = spans.map(\.duration).max() ?? 0
+    }
+
+    func isHeard(in span: TimeSpan) -> Bool {
+        var (low, high) = (0, spans.count)
+        while low < high {
+            let middle = (low + high) / 2
+            if spans[middle].start >= span.start - longest { high = middle } else { low = middle + 1 }
+        }
+        while low < spans.count, spans[low].start < span.end {
+            if min(spans[low].end, span.end) - max(spans[low].start, span.start) > 0.03 { return true }
+            low += 1
+        }
+        return false
+    }
+}
+
 struct EditDecisionList: Sendable, Equatable {
     /// Leftovers shorter than this would only flicker.
     static let minimumSegment = 0.08
@@ -89,15 +113,18 @@ struct EditDecisionList: Sendable, Equatable {
         var result: [TimelineSegment] = []
         // Many shots of one recording share its cuts, which take a walk through every word.
         var cuts: [UUID: [TimeSpan]] = [:]
+        var spoken: [UUID: SpokenParts] = [:]
         for clip in clips {
             guard let item = media[clip.mediaID] else { continue }
-            let removed = cuts[clip.mediaID] ?? item.effectiveCuts
+            let removed = cuts[clip.mediaID] ?? TimeSpan.union(item.effectiveCuts)
             cuts[clip.mediaID] = removed
-            let pieces = clip.sourceRange.subtracting(removed)
+            let pieces = clip.sourceRange.subtracting(joined: removed)
             let kept = pieces.enumerated().filter { index, span in
                 guard span.duration >= Self.minimumSegment else { return false }
                 guard span.duration < Self.minimumSilentPiece, index > 0, index < pieces.count - 1, !item.transcript.isEmpty else { return true }
-                return item.transcript.contains { !$0.isCut && min($0.end, span.end) - max($0.start, span.start) > 0.03 }
+                let words = spoken[clip.mediaID] ?? SpokenParts(item.transcript)
+                spoken[clip.mediaID] = words
+                return words.isHeard(in: span)
             }.map(\.element)
             for (offset, span) in kept.enumerated() {
                 var transition = ClipTransition(kind: .cut, duration: 0)

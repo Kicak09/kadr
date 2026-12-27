@@ -47,6 +47,8 @@ struct BarPlan: Sendable, Equatable {
     var zooming: Double?
     /// "Utnij przed" and "Utnij po" stand beside "Podziel"; without room they are in its menu.
     var hasTrims = false
+    /// "Porównaj", "Oryginał" and "Strefy" stand beside "Podgląd"; without room they are in its menu.
+    var hasCompare = true
     /// Too narrow even for the pictures: the tools move sideways.
     var scrolls = false
 
@@ -55,7 +57,8 @@ struct BarPlan: Sendable, Equatable {
     /// - Parameters:
     ///   - scale: size of the letters, 1 = usual
     ///   - hasHours: the time code of a very long film is wider
-    static func fitting(width: Double, scale: Double = 1, hasHours: Bool = false) -> BarPlan {
+    ///   - comparesColours: on the page "Kolor" comparing is worth more than the quick cuts, everywhere else it is the other way round
+    static func fitting(width: Double, scale: Double = 1, hasHours: Bool = false, comparesColours: Bool = false) -> BarPlan {
         let room = width - 16
         // The line between the tools, and the names that are wider than their tool: "Znacznik", "Porównaj", "Oryginał"
         func edit(_ tool: Double?) -> Double { tool.map { ($0 * 10 + 14) * scale } ?? icon * 10 + 5 }
@@ -67,6 +70,10 @@ struct BarPlan: Sendable, Equatable {
         let single: [(editing: Double?, viewing: Double?)] = [(named, named), (named, nil), (tight, nil), (nil, nil)]
         if let fit = single.first(where: { edit($0.editing) + playback + view($0.viewing) + zoom(nil) <= room }) {
             let used = edit(fit.editing) + playback + view(fit.viewing) + zoom(nil)
+            // Only the large preview, and both quick cuts with their names
+            if !comparesColours, used + trims(fit.editing) > room, edit(named) + trims(named) + playback + (named + 3) * scale + zoom(nil) <= room {
+                return BarPlan(editing: named * scale, viewing: named * scale, hasTrims: true, hasCompare: false)
+            }
             return BarPlan(editing: fit.editing.map { $0 * scale }, viewing: fit.viewing.map { $0 * scale }, hasTrims: used + trims(fit.editing) <= room)
         }
         let upper: [(editing: Double?, zooming: Double?)] = [(named, named), (named, nil), (tight, nil), (nil, nil)]

@@ -196,11 +196,13 @@ final class CaptionRenderer {
         let (layout, fontSize) = (setting.layout, setting.fontSize)
         guard layout.width > 0 else { return nil }
         let text = CGRect(x: Self.middle(of: layout, style, canvas, aspect) - layout.width / 2, y: Self.top(of: layout, style, canvas, aspect), width: layout.width, height: layout.height)
-        return style.hasLabel ? text.insetBy(dx: -fontSize * Self.labelPadding, dy: -fontSize * 0.04) : text
+        return style.hasLabel ? text.insetBy(dx: -fontSize * Self.labelPadding, dy: -fontSize * 0.14) : text
     }
 
     /// Space between a label and its letters in em of the first line, the same for every line so that the labels end at one edge
-    private static let labelPadding: CGFloat = 0.28
+    private static let labelPadding: CGFloat = 0.38
+    /// How far a label reaches below and above the baseline of its letters, in em: tails and accents, and air around them
+    private static let (labelBelow, labelAbove): (CGFloat, CGFloat) = (0.36, 0.98)
 
     private static func maximumWidth(_ style: CaptionStyle, _ canvas: CGSize, _ aspect: AspectPreset) -> CGFloat {
         let insets = aspect.safeInsets
@@ -333,7 +335,7 @@ final class CaptionRenderer {
                 let metrics = (CTFontGetDescent(regularFont(lines[index - 1])) + ascent) * 0.72 * CGFloat(style.lineSpacing)
                 var step = max(letters, metrics)
                 let isLabelled = (above.isSecond ? style.secondLine?.boxColor : style.boxColor) != nil && (below.isSecond ? style.secondLine?.boxColor : style.boxColor) != nil
-                if isLabelled { step = max(step, above.size * 0.27 + below.size * 0.91 + fontSize * 0.05) }
+                if isLabelled { step = max(step, above.size * Self.labelBelow + below.size * Self.labelAbove + fontSize * 0.05) }
                 // The role below a name keeps clear of the tails of the name.
                 if below.isSecond, !above.isSecond, !isLabelled {
                     // A number has no tails: what explains it stands close.
@@ -670,8 +672,8 @@ final class CaptionRenderer {
         guard let color = style.boxColor, let first = layout.words.max(by: { $0.baseline < $1.baseline }), let last = layout.words.min(by: { $0.baseline < $1.baseline }) else { return }
         let left = layout.words.map(\.x).min() ?? 0
         let right = layout.words.map { $0.x + $0.width }.max() ?? 0
-        let (padding, bottom) = (fontSize * Self.labelPadding, last.baseline - last.size * 0.27)
-        let plate = CGRect(x: left - padding, y: bottom, width: right - left + padding * 2, height: first.baseline + first.size * 0.91 - bottom)
+        let (padding, bottom) = (fontSize * Self.labelPadding, last.baseline - last.size * 0.27 - fontSize * 0.2)
+        let plate = CGRect(x: left - padding, y: bottom, width: right - left + padding * 2, height: first.baseline + first.size * Self.labelAbove - bottom)
         context.saveGState()
         defer { context.restoreGState() }
         context.addPath(CGPath(roundedRect: plate, cornerWidth: fontSize * 0.07, cornerHeight: fontSize * 0.07, transform: nil))
@@ -692,7 +694,7 @@ final class CaptionRenderer {
         let left = words.map(\.x).min() ?? 0
         let right = words.map { $0.x + $0.width }.max() ?? 0
         context.setFillColor(cgColor(color, alpha))
-        let box = CGRect(x: left - padding, y: first.baseline - size * 0.27, width: right - left + padding * 2, height: size * 1.18)
+        let box = CGRect(x: left - padding, y: first.baseline - size * Self.labelBelow, width: right - left + padding * 2, height: size * (Self.labelBelow + Self.labelAbove))
         context.addPath(CGPath(roundedRect: box, cornerWidth: size * 0.07, cornerHeight: size * 0.07, transform: nil))
         context.fillPath()
     }

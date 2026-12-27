@@ -141,14 +141,46 @@ final class PlaybackTests: XCTestCase {
         func seconds(_ work: () throws -> Void) rethrows -> Double {
             let started = Date()
             try work()
-            return Date().timeIntervalSince(started)
+            let passed = Date().timeIntervalSince(started)
+            print("CHECK long film: \(passed) s")
+            return passed
         }
+        let cuts = seconds { _ = EditDecisionList(clips: film.clips, media: film.media, usesHandles: true) }
+        XCTAssertLessThan(cuts, 3, "the list of cuts alone")
         _ = film.edl
-        XCTAssertLessThan(seconds { _ = step(film) { $0.titles[3].start += 1 } }, 15)
-        XCTAssertLessThan(seconds { _ = step(film) { film in film.editTimeline { $0.clips[300].trim(end: $0.clips[300].sourceEnd - 1) } } }, 30)
+        XCTAssertLessThan(seconds { _ = step(film) { $0.titles[3].start += 1 } }, 8)
+        XCTAssertLessThan(seconds { _ = step(film) { film in film.editTimeline { $0.clips[300].trim(end: $0.clips[300].sourceEnd - 1) } } }, 12)
         var data = Data()
         XCTAssertLessThan(try seconds { data = try JSONEncoder().encode(film) }, 20)
         XCTAssertLessThan(try seconds { _ = try JSONDecoder().decode(ProjectDocument.self, from: data) }, 30)
+    }
+
+    /// The quick way through cuts in order gives the same as looking at every one.
+    func testPiecesBetweenManyCuts() {
+        let cuts = (0..<500).map { TimeSpan(start: Double($0), end: Double($0) + 0.3) }
+        for (start, end) in [(-2.0, 1.2), (10.1, 10.2), (10.1, 14.05), (499.2, 510), (600, 601), (20.3, 21)] {
+            let span = TimeSpan(start: start, end: end)
+            var slow: [TimeSpan] = []
+            var cursor = start
+            for cut in cuts where cut.end > start && cut.start < end {
+                if cut.start > cursor { slow.append(TimeSpan(start: cursor, end: cut.start)) }
+                cursor = max(cursor, cut.end)
+            }
+            if cursor < end { slow.append(TimeSpan(start: cursor, end: end)) }
+            XCTAssertEqual(span.subtracting(joined: cuts), slow)
+        }
+    }
+
+    func testAGivenUpSearchGoesOnWithTheNewestWish() {
+        var seeks = SeekQueue()
+        XCTAssertNotNil(seeks.ask(.init(time: 1)))
+        XCTAssertFalse(seeks.hasNext)
+        XCTAssertEqual(seeks.newest?.time, 1)
+        XCTAssertNil(seeks.ask(.init(time: 2)))
+        XCTAssertTrue(seeks.hasNext)
+        XCTAssertEqual(seeks.newest?.time, 2)
+        XCTAssertNil(seeks.finish(round: 0))
+        XCTAssertNil(seeks.running)
     }
 
     func testTheTimelineIsDrawnOnlyForWhatIsSeenOnIt() {

@@ -85,6 +85,7 @@ final class ChartDrawingTests: XCTestCase {
         XCTAssertLessThan(new.frame.scale, clip.frame.scale)
         let size = try XCTUnwrap(state.document.media[new.mediaID])
         XCTAssertEqual([size.width, size.height], [600, 600])
+        XCTAssertNil(state.document.media[item.id], "The picture before is not left behind")
         state.undo()
         XCTAssertEqual(state.document.overlays.first?.chart, clip.chart)
         XCTAssertEqual(state.document.overlays.first?.mediaID, item.id)

@@ -89,6 +89,13 @@ final class ExportPipelineTests: XCTestCase {
                 print("CHECK light over the film: \(mode) at \(time): \(frame.brightness), failed \(RenderMeter.shared.take().error ?? "nothing")")
                 XCTAssertGreaterThan(frame.brightness, 0.05, "\(mode) at \(time)")
             }
+            // The exported film goes through the same renderer, but without the preview.
+            let sampler = await AppState.sampler(state.document, nil)
+            let exported = try await FilmSampler.picture(try XCTUnwrap(sampler), at: 0.6)
+            let pixels = AutoLookAnalyzer.linearPixels(of: exported.value)
+            let light = pixels.map { Double($0.x + $0.y + $0.z) / 3 }.reduce(0, +) / Double(max(pixels.count, 1))
+            print("CHECK light over the finished film: \(mode): \(light)")
+            XCTAssertGreaterThan(light, 0.05)
         }
     }
 
@@ -1210,7 +1217,7 @@ final class ExportPipelineTests: XCTestCase {
         try await Self.capture(window, to: "\(folder)/15-pack-styles.png")
         let shown = state.preview.lastFrame.map(Self.brightness)
         let report = RenderMeter.shared.take()
-        print("CHECK preview with an effect: brightness \(shown ?? -1), at \(state.preview.currentTime), builds \(state.preview.isBuilding), item \(state.preview.player.currentItem?.status.rawValue ?? -1) \(state.preview.player.currentItem?.error?.localizedDescription ?? "no error"), frames \(report.frames), failed \(report.error ?? "nothing")")
+        print("CHECK preview with an effect: brightness \(shown ?? -1), at \(state.preview.currentTime), builds \(state.preview.isBuilding), item \(state.preview.player.currentItem?.status.rawValue ?? -1) \(state.preview.player.currentItem?.error?.localizedDescription ?? "no error"), size \(state.preview.lastFrame.map { "\(CVPixelBufferGetWidth($0))x\(CVPixelBufferGetHeight($0))" } ?? "none"), player at \(state.preview.player.currentTime().seconds), frames \(report.frames), failed \(report.error ?? "nothing")")
         XCTAssertGreaterThan(shown ?? 0, 0.05, "Black preview")
         window.rootViewController = UIHostingController(rootView: HStack(alignment: .top, spacing: 1) {
             LookBrowser(gallery: LookGallery()).frame(width: 330)

@@ -129,6 +129,24 @@ final class InkRenderTests: XCTestCase {
         XCTAssertNil(state.note)
     }
 
+    /// Nobody leaves the app: it simply ends.
+    func testACrashCostsNoStrokes() async throws {
+        let state = studio()
+        state.beginInk()
+        let key = InkSession.draftKey(state.document.id)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        try XCTUnwrap(state.ink).add(line(), at: 0)
+        for _ in 0..<200 where UserDefaults.standard.data(forKey: key) == nil { try await Task.sleep(for: .milliseconds(50)) }
+        let draft = try JSONDecoder().decode(InkSession.Draft.self, from: XCTUnwrap(UserDefaults.standard.data(forKey: key)))
+        XCTAssertEqual(draft.drawing.strokes.count, 1)
+        XCTAssertNil(draft.isGivenUp)
+        // The page was wiped, then given up: nothing comes back later.
+        try XCTUnwrap(state.ink).undo()
+        state.endInk(saves: false)
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertNil(UserDefaults.standard.data(forKey: key))
+    }
+
     func testAnotherFilmDoesNotTakeTheWritingAlong() throws {
         let state = studio()
         let film = state.document

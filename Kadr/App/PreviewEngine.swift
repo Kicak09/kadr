@@ -32,6 +32,8 @@ final class PreviewEngine {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var watchedRate: Float = 0
     @ObservationIgnored private var seeks = SeekQueue()
+    /// How often the player has given up one after the other
+    @ObservationIgnored private var failedSeeks = 0
     /// New tracks are in the player, but it has not found the moment to show yet.
     var isArriving: Bool { arrivalStart.map { Date().timeIntervalSince($0) < 3 } ?? false }
     /// Forgotten after a while: a film that cannot be sought is still shown.
@@ -217,10 +219,19 @@ final class PreviewEngine {
     private func perform(_ target: SeekQueue.Target) {
         let round = seeks.round
         let tolerance = CMTime(seconds: target.tolerance, preferredTimescale: 600)
-        player.seek(to: .timeline(min(target.time, max(0, duration - 0.02))), toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
+        player.seek(to: .timeline(min(target.time, max(0, duration - 0.02))), toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] isFinished in
             Task { @MainActor in
                 guard let self, round == self.seeks.round else { return }
-                self.arrivalStart = nil
+                // Given up by the player, for example because its tracks were still loading: the picture is not the one that was asked for.
+                if !isFinished, !self.isPlaying, !self.seeks.hasNext, self.failedSeeks < 5 {
+                    self.failedSeeks += 1
+                    try? await Task.sleep(for: .milliseconds(60 * self.failedSeeks))
+                    guard round == self.seeks.round else { return }
+                    return self.perform(self.seeks.newest ?? target)
+                }
+                (self.arrivalStart, self.failedSeeks) = (nil, 0)
+                // Tracks that were not ready yet may have forgotten that the film runs.
+                if self.isPlaying, self.player.rate == 0, self.currentTime < self.duration - 0.05 { self.run() }
                 if let next = self.seeks.finish(round: round) { self.perform(next) }
             }
         }

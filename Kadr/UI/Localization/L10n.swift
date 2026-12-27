@@ -1437,7 +1437,7 @@ enum L {
         static var attack: String { tr("audio.attack", "Atak") }
         static var release: String { tr("audio.release", "Powrót") }
         static var musicReduction: String { tr("audio.musicReduction", "Ściszenie muzyki") }
-        static var ambientReduction: String { tr("audio.ambientReduction", "Ściszenie odgłosów tła") }
+        static var ambientReduction: String { tr("audio.ambientReduction", "Ściszenie tła") }
         static var library: String { tr("audio.library", "Biblioteka dźwięków") }
         static var libraryOpen: String { tr("audio.libraryOpen", "Otwórz bibliotekę") }
         static var importFiles: String { tr("audio.importFiles", "Importuj .wav / .m4a / .mp3") }

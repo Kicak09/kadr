@@ -342,7 +342,7 @@ def gift(box, ribbon, t=0.0) -> str:
 
 THEMES = {
     "nauka": {
-        "name": "Nauka i praca", "about": "Czytelne tytuły, żółty marker, kartki i strzałki do filmów, które coś tłumaczą.",
+        "name": "Nauka i praca", "about": "Czytelne tytuły, cienkie linie, kartki i strzałki do filmów, które coś tłumaczą.",
         "looks": [
             ("studio", "Czyste studio", dict(contrast=0.22, lift=(0.012, 0.012, 0.014), top=(1, 1, 1), saturation=1.02, greens=0.1, blues=0.1), dict()),
             ("daylight", "Biurko przy oknie", dict(contrast=0.18, lift=(0.02, 0.022, 0.03), top=(1, 1, 0.985), shadows=(-0.004, 0, 0.012), lights=(0.012, 0.008, -0.006), saturation=0.95, greens=0.25, blues=0.15), dict(bloom=0.10)),

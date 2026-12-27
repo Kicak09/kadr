@@ -109,8 +109,11 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var edl: EditDecisionList { CutMemo.shared.edl(clips: clips, media: media, usesHandles: usesHandles == true) }
 
     func captionCues(using edl: EditDecisionList) -> [CaptionCue] {
-        CaptionBuilder.cues(from: spokenWords(using: edl), maxWords: captionStyle.maxWordsPerCue,
-                            maxCharacters: aspect.isVertical ? 38 : 64)
+        var cues = CaptionBuilder.cues(from: spokenWords(using: edl), maxWords: captionStyle.maxWordsPerCue,
+                                       maxCharacters: aspect.isVertical ? 38 : 64)
+        // The last phrase is held a moment, but never longer than the film.
+        if let last = cues.indices.last, cues[last].start + 0.05 < edl.duration { cues[last].end = min(cues[last].end, edl.duration) }
+        return cues
     }
 
     /// Upper edge of captions that stand in the lower half, as a part of the picture

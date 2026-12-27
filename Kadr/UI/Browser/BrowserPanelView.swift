@@ -27,7 +27,7 @@ struct BrowserPanelView: View {
             } else {
                 LibraryResults(query: state.panels.libraryQuery, gallery: gallery)
             }
-            GraphicBar(showsTools: state.browserTab == .graphics && state.panels.graphicShelf != .used && state.panels.libraryQuery.isEmpty)
+            GraphicBar()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(StudioTheme.panel)

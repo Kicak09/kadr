@@ -422,6 +422,26 @@ final class ElementTests: XCTestCase {
         XCTAssertEqual(film.audioClips.map(\.asset.path), ["music/mine.m4a"])
     }
 
+    /// Two songs at once, or the same rain twice, is never what somebody wanted.
+    func testATemplateLaysNoSecondBedUnderAnOwnOne() {
+        let (template, pack, _, made) = twoShotTemplate()
+        var film = made
+        film.audioClips = [AudioClip(lane: .music, asset: AudioAssetRef(origin: .user, path: "music/a.m4a", title: "a"))]
+        let own = film.audioClips[0].id
+        template.decorate(&film, pack: pack, media: [:])
+        XCTAssertEqual(film.audioClips.filter { $0.lane == .music }.map(\.id), [own])
+        XCTAssertEqual(film.audioClips.filter { $0.lane == .sfx }.count, 1, "the bell comes")
+        template.decorate(&film, pack: pack, media: [:])
+        XCTAssertEqual(film.audioClips.count, 2)
+        film.audioClips.removeAll { $0.lane == .music }
+        template.decorate(&film, pack: pack, media: [:])
+        XCTAssertEqual(film.audioClips.filter { $0.lane == .music }.count, 1)
+        // An own song beside the one of the template: a new order of the shots changes nothing.
+        film.audioClips.append(AudioClip(lane: .music, asset: AudioAssetRef(origin: .user, path: "music/c.m4a", title: "c"), start: 7))
+        template.decorate(&film, pack: pack, media: [:])
+        XCTAssertEqual(film.audioClips.filter { $0.lane == .music }.count, 2)
+    }
+
     func testALoopCutAtItsStartStillRepeatsAsAWhole() {
         var clip = AudioClip(lane: .ambient, asset: AudioAssetRef(origin: .bundled, path: "a.m4a", title: "a"), start: 0)
         (clip.loops, clip.duration) = (true, 40)

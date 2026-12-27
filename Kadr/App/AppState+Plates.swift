@@ -78,10 +78,12 @@ extension AppState {
         return nil
     }
 
-    /// Whether white lines would be lost at the place where a drawing or its words will stand
-    func isBright(below graphic: AssetPack.Graphic, at time: Double) async -> Bool {
-        let wide = min(graphic.scale ?? 0.6, 0.9)
-        var place = CGRect(x: 0.5 + (graphic.x ?? 0) - wide / 2, y: 0.32 + (graphic.y ?? 0), width: wide, height: 0.3)
+    /// What lies below a new drawing: `mixed` = bright and dark parts, where neither light nor dark lines can be read whole
+    enum Ground: Sendable { case dark, mixed, bright }
+
+    /// - Parameter clip: the drawing as it will stand in this film
+    func ground(below graphic: AssetPack.Graphic, _ clip: OverlayClip, _ item: MediaItem, at time: Double) async -> Ground {
+        var place = Self.restingBox(clip, item, document.aspect).offsetBy(dx: clip.transform.base.x, dy: clip.transform.base.y)
         if graphic.isFullscreen == true, let area = graphic.text?.area {
             // The ground around the words is brightened as well.
             place = CGRect(x: area.x, y: area.y, width: area.width, height: area.height).insetBy(dx: -0.05, dy: -0.05).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
@@ -92,9 +94,10 @@ extension AppState {
             return pixels.isEmpty ? 0 : Double(pixels.filter { Double($0.x) * 0.2126 + Double($0.y) * 0.7152 + Double($0.z) * 0.0722 > 0.3 }.count) / Double(pixels.count)
         }
         // Above 0.3 white letters have a contrast below 3. On a mixed ground white letters stay: brightening a dark film looks like a dirty lens.
-        guard graphic.isFullscreen == true else { return await share(place) > 0.5 }
-        guard await share(place) > 0.7 else { return false }
-        return await share(CGRect(x: 0, y: 0, width: 1, height: 1)) > 0.5
+        let bright = await share(place)
+        guard graphic.isFullscreen == true else { return bright > 0.85 ? .bright : bright > 0.12 ? .mixed : .dark }
+        guard bright > 0.7 else { return .dark }
+        return await share(CGRect(x: 0, y: 0, width: 1, height: 1)) > 0.5 ? .bright : .dark
     }
 
     /// What really moves when the chosen element is moved

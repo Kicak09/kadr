@@ -34,6 +34,7 @@ final class InkSession {
     private var undone: [[InkStroke]] = []
     private var done: [[InkStroke]] = []
     @ObservationIgnored private var isErasing = false
+    @ObservationIgnored private var keeping: Task<Void, Never>?
 
     init(film: UUID, clip: UUID?, start: Double, place: Double, drawing: InkDrawing, wasLarge: Bool, preview: PreviewEngine) {
         self.film = film
@@ -73,6 +74,7 @@ final class InkSession {
         remember()
         let color = drawing.index(of: color)
         drawing.strokes.append(capture.stroke(color: color, width: InkDrawing.widths[width], start: moment))
+        keepSoon()
     }
 
     /// Everything one finger wipes away is one step back.
@@ -83,6 +85,7 @@ final class InkSession {
         if !isErasing { remember() }
         isErasing = true
         drawing.strokes.remove(at: index)
+        keepSoon()
     }
 
     private func remember() {
@@ -94,12 +97,14 @@ final class InkSession {
         guard let last = done.popLast() else { return }
         undone.append(drawing.strokes)
         drawing.strokes = last
+        keepSoon()
     }
 
     func redo() {
         guard let next = undone.popLast() else { return }
         done.append(drawing.strokes)
         drawing.strokes = next
+        keepSoon()
     }
 
     func setBoard(_ board: InkBoard?) {
@@ -110,6 +115,7 @@ final class InkSession {
         done = done.map { drawing.recolored($0, from: was, to: board) }
         undone = undone.map { drawing.recolored($0, from: was, to: board) }
         drawing.setBoard(board)
+        keepSoon()
     }
 
     /// The film runs as filmed, and what is written gets its moment. What is there already is written first.
@@ -148,6 +154,20 @@ final class InkSession {
 
     /// Every film keeps its own.
     static func draftKey(_ film: UUID) -> String { "ink.draft." + film.uuidString }
+
+    /// A pause of the hand is long enough to write everything down: not even a crash costs more than the last strokes.
+    private func keepSoon() {
+        keeping?.cancel()
+        keeping = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let self, !Task.isCancelled, !self.isSaving else { return }
+            // Everything wiped away again: the older draft is not wanted either.
+            if !self.keepDraft() { UserDefaults.standard.removeObject(forKey: Self.draftKey(self.film)) }
+        }
+    }
+
+    /// The writing is over; from now on nobody else touches the draft.
+    func close() { keeping?.cancel() }
 
     /// Written down when the app leaves the screen, another film is opened, or somebody gives up
     /// - Returns: `false` = there is nothing to keep

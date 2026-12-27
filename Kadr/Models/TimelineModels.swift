@@ -22,10 +22,19 @@ struct TimeSpan: Codable, Sendable, Equatable, Hashable {
     }
 
     /// The parts of `self` that no cut covers.
-    func subtracting(_ cuts: [TimeSpan]) -> [TimeSpan] {
+    func subtracting(_ cuts: [TimeSpan]) -> [TimeSpan] { subtracting(joined: TimeSpan.union(cuts)) }
+
+    /// - Parameter cuts: in order and joined already, as `union` makes them. Hundreds of shots of one recording then only look at their own.
+    func subtracting(joined cuts: [TimeSpan]) -> [TimeSpan] {
         var result: [TimeSpan] = []
         var cursor = start
-        for cut in TimeSpan.union(cuts) where cut.end > start && cut.start < end {
+        var (low, high) = (0, cuts.count)
+        while low < high {
+            let middle = (low + high) / 2
+            if cuts[middle].end > start { high = middle } else { low = middle + 1 }
+        }
+        for cut in cuts[low...] {
+            guard cut.start < end else { break }
             if cut.start > cursor { result.append(TimeSpan(start: cursor, end: cut.start)) }
             cursor = max(cursor, cut.end)
         }

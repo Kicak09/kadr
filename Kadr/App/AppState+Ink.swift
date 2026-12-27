@@ -121,6 +121,7 @@ extension AppState {
     }
 
     private func closeInk(_ session: InkSession, keepsDraft: Bool = false) {
+        session.close()
         if !keepsDraft { UserDefaults.standard.removeObject(forKey: InkSession.draftKey(session.film)) }
         isPreviewLarge = session.wasLarge
         ink = nil

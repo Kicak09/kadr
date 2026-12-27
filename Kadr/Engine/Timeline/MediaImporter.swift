@@ -40,7 +40,8 @@ enum MediaImporter {
         try inspectPicture(AppFolders.importFile(url, to: AppFolders.media))
     }
 
-    private static func inspectPicture(_ url: URL) throws -> MediaItem {
+    /// Reads the size of a picture that stays where it is.
+    static func inspectPicture(_ url: URL) throws -> MediaItem {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Double,

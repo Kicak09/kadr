@@ -38,7 +38,7 @@ struct GraphicPicker: View {
             }
             // Another category starts at its top.
             .id(chosen)
-            GraphicBar(showsTools: false)
+            GraphicBar()
             // The surface opens when the panel is gone.
             HStack(spacing: 6) {
                 Button { done(); state.beginInk() } label: { Label(L.Ink.write, systemImage: "pencil.and.scribble").frame(maxWidth: .infinity) }

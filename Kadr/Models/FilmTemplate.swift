@@ -267,6 +267,9 @@ extension FilmTemplate {
     ///   - hasSound: whether the file of a sound exists on this device
     func decorate(_ document: inout ProjectDocument, pack: AssetPack, media: [String: MediaItem], hasSound: (AudioAssetRef) -> Bool = { _ in true }) {
         document.titles.removeAll { $0.isFromTemplate == true }
+        // A song or a background chosen by hand stays, and the template lays no second one below it. What stands beside its own sound already goes on standing there.
+        let (made, chosen) = (document.audioClips.filter { $0.lane.isBed && $0.isFromTemplate == true }, document.audioClips.filter { $0.lane.isBed && !$0.isAutomatic && $0.isFromTemplate != true })
+        let taken = Set(chosen.map(\.lane)).subtracting(made.map(\.lane))
         document.overlays.removeAll { $0.isFromTemplate == true }
         document.audioClips.removeAll { $0.isFromTemplate == true }
         let edl = document.edl
@@ -340,7 +343,7 @@ extension FilmTemplate {
         if let captionTransform { document.captionTransform = captionTransform }
         guard let sounds else { return }
         document.audioClips.removeAll { $0.isAutomatic && $0.lane.isBed }
-        for (number, place) in sounds.enumerated() where hasSound(place.clip.asset) {
+        for (number, place) in sounds.enumerated() where hasSound(place.clip.asset) && !taken.contains(place.clip.lane) {
             guard let span = spans[place.scene] else { continue }
             let partner = place.clip.lane == .sfx ? moved.filter { $0.scene == place.scene && abs($0.offset - place.offset) < 0.6 }.min { abs($0.offset - place.offset) < abs($1.offset - place.offset) } : nil
             let start = max(0, partner.map { $0.start + place.offset - $0.offset } ?? time(place.scene, place.offset, place.clip.lane == .sfx ? 0.5 : 0)?.start ?? span.start + place.offset)

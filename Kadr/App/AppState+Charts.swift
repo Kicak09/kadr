@@ -82,6 +82,7 @@ extension AppState {
                         clip.frame.scale = min(max(clip.frame.scale * growth, 0.05), max(0.95, clip.frame.scale))
                     }
                     Self.change(&film, id, until: end) { $0 = chart }
+                    film.dropReplaced(known.id)
                 }
                 showGrown(id)
             } catch { message = error.localizedDescription }

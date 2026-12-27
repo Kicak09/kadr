@@ -51,6 +51,16 @@ struct SeekQueue: Equatable, Sendable {
         return running
     }
 
+    var hasNext: Bool { waiting != nil }
+
+    /// The search that runs is given up for the newest wish.
+    var newest: Target? {
+        mutating get {
+            if let waiting { (running, self.waiting) = (waiting, nil) }
+            return running
+        }
+    }
+
     mutating func startAgain() {
         (running, waiting) = (nil, nil)
         round += 1

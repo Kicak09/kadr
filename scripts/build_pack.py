@@ -34,7 +34,7 @@ from selection import BASE, FINE, HIDDEN, NO_DIGITS, TOPICS
 ALL = {**THEMES, **MORE}
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSIONS = {"wykresy": 11}  # a higher one replaces the pack that came with an older app; all others 10
+VERSIONS = {"wykresy": 11, "nauka": 11}  # a higher one replaces the pack that came with an older app; all others 10
 OPTIONAL = ROOT / "Packs/dodatkowe"  # not in the app: project.yml takes only the files directly in Packs
 FPS, SECONDS = 30, 8
 WIDTH, HEIGHT = 960, 540  # light is soft; ffmpeg enlarges it to 1080p

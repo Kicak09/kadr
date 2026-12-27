@@ -58,7 +58,7 @@ struct InkBar: View {
             divider
             ForEach(InkDrawing.widths.indices, id: \.self) { number in
                 Button { session.width = number } label: {
-                    Capsule().fill(StudioTheme.text).frame(width: 20, height: [2, 4, 8][number]).frame(width: 44, height: 44).contentShape(Rectangle())
+                    Capsule().fill(session.width == number ? StudioTheme.accent : StudioTheme.text).frame(width: 20, height: [2, 4, 8][number]).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.tool(active: session.width == number))
                 .accessibilityLabel(L.Ink.width(number)).accessibilityAddTraits(session.width == number ? .isSelected : [])
@@ -121,7 +121,8 @@ struct InkBar: View {
     /// The three usual ones and those of the film
     private var colors: [RGBAColor] {
         var colors = Self.usual
-        for color in state.filmColors.prefix(3) where !colors.contains(color) { colors.append(color) }
+        // Two that look the same are one choice too many.
+        for color in state.filmColors.prefix(3) where !colors.contains(where: { FilmPalette.lab($0).distance(FilmPalette.lab(color)) < 0.08 }) { colors.append(color) }
         return colors
     }
 

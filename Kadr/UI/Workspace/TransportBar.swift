@@ -7,14 +7,14 @@ struct TransportBar: View {
 
     /// What fits into this width with the letters of this iPad
     @MainActor static func plan(_ width: CGFloat, _ state: AppState) -> BarPlan {
-        .fitting(width: Double(width), scale: Double(StudioTheme.scaled(11) / 11), hasHours: state.preview.duration >= 3600)
+        .fitting(width: Double(width), scale: Double(StudioTheme.scaled(11) / 11), hasHours: state.preview.duration >= 3600, comparesColours: state.page == .color || state.renderOptions.compareSplit != nil)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             if plan.scrolls {
                 ScrollView(.horizontal) {
-                    HStack(spacing: 0) { EditTools(room: nil, hasTrims: true); ViewTools(room: nil); ZoomTools(room: nil) }
+                    HStack(spacing: 0) { EditTools(room: nil, hasTrims: true); ViewTools(room: nil, hasCompare: true); ZoomTools(room: nil) }
                 }
                 .scrollIndicators(.hidden)
                 .frame(height: 50)
@@ -31,7 +31,7 @@ struct TransportBar: View {
                 HStack(spacing: 0) {
                     Playback()
                     Spacer(minLength: 0)
-                    ViewTools(room: plan.viewing)
+                    ViewTools(room: plan.viewing, hasCompare: plan.hasCompare)
                 }
                 .frame(height: 50)
             } else {
@@ -41,7 +41,7 @@ struct TransportBar: View {
                     Spacer(minLength: 0)
                     Playback()
                     Spacer(minLength: 0)
-                    ViewTools(room: plan.viewing)
+                    ViewTools(room: plan.viewing, hasCompare: plan.hasCompare)
                     ZoomTools(room: nil)
                 }
                 .frame(height: 50)
@@ -57,14 +57,26 @@ struct TransportBar: View {
 private struct ViewTools: View {
     /// Room for a tool with its name; `nil` = only the picture
     let room: Double?
+    let hasCompare: Bool
     @Environment(AppState.self) private var state
 
     var body: some View {
-        Button { state.isPreviewLarge.toggle() } label: { ToolIcon(symbol: state.isPreviewLarge ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", name: L.Tool.large, room: room) }
-            .buttonStyle(.tool(active: state.isPreviewLarge)).accessibilityLabel(L.Preview.large).help(L.Preview.large)
-        BeforeAfterCompareView(room: room).disabled(state.document.clips.isEmpty)
-        Button { state.showsSafeZones.toggle() } label: { ToolIcon(symbol: "rectangle.dashed", name: L.Tool.zones, room: room) }
-            .buttonStyle(.tool(active: state.showsSafeZones)).accessibilityLabel(L.Bar.safeZones).disabled(state.document.clips.isEmpty)
+        @Bindable var state = state
+        let icon = ToolIcon(symbol: state.isPreviewLarge ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", name: L.Tool.large, room: room)
+        if hasCompare {
+            Button { state.isPreviewLarge.toggle() } label: { icon }
+                .buttonStyle(.tool(active: state.isPreviewLarge)).accessibilityLabel(L.Preview.large).help(L.Preview.large)
+            BeforeAfterCompareView(room: room).disabled(state.document.clips.isEmpty)
+            Button { state.showsSafeZones.toggle() } label: { ToolIcon(symbol: "rectangle.dashed", name: L.Tool.zones, room: room) }
+                .buttonStyle(.tool(active: state.showsSafeZones)).accessibilityLabel(L.Bar.safeZones).disabled(state.document.clips.isEmpty)
+        } else {
+            // A longer press shows the rest. Comparing has its place on the page "Kolor", the zones in the panel of the captions.
+            Menu {
+                Toggle(isOn: $state.showsSafeZones) { Label(L.Bar.safeZones, systemImage: "rectangle.dashed") }
+                Button(L.Preview.compare, systemImage: "square.split.2x1") { state.setCompareSplit(0.5) }
+            } label: { icon } primaryAction: { state.isPreviewLarge.toggle() }
+                .menuStyle(.button).buttonStyle(.tool(active: state.isPreviewLarge || state.showsSafeZones)).accessibilityLabel(L.Preview.large).help(L.Preview.large)
+        }
     }
 }
 

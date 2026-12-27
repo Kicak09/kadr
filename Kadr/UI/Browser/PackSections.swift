@@ -300,7 +300,6 @@ private struct PackSettingsRow: View {
 
 /// Lies under the library: loading a pack, choosing several graphics to delete, and one step back after that.
 struct GraphicBar: View {
-    var showsTools = true
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -315,11 +314,6 @@ struct GraphicBar: View {
                 Text(removal.text).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.text).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 // Not "Cofnij": that one belongs to the film.
                 Button(L.Timeline.bringBack) { state.undoRemoval() }
-            }
-        } else if showsTools {
-            row {
-                PackImportButton()
-                Button { state.panels.pickedGraphics = [] } label: { Text(L.Graphics.pick).minimumScaleFactor(0.9).frame(maxWidth: .infinity) }
             }
         }
     }

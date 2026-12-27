@@ -113,7 +113,11 @@ final class TimelineTests: XCTestCase {
 
     /// The two quick cuts are buttons where there is room, and never cost the other tools their names.
     func testTheQuickCutsTakeOnlySpareRoom() {
-        XCTAssertFalse(BarPlan.fitting(width: 1180).hasTrims, "one full row: they are in the menu")
+        XCTAssertTrue(BarPlan.fitting(width: 1180).hasTrims, "the smallest iPad on its side")
+        XCTAssertFalse(BarPlan.fitting(width: 1180).hasCompare)
+        XCTAssertFalse(BarPlan.fitting(width: 1180, comparesColours: true).hasTrims, "one full row: they are in the menu")
+        XCTAssertTrue(BarPlan.fitting(width: 1180, comparesColours: true).hasCompare)
+        XCTAssertEqual(BarPlan.fitting(width: 1180).editing, BarPlan.named)
         XCTAssertTrue(BarPlan.fitting(width: 820).hasTrims, "two rows")
         for width in stride(from: 320.0, through: 1600, by: 10) {
             let plan = BarPlan.fitting(width: width)

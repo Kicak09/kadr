@@ -285,7 +285,16 @@ extension AppState {
         let film = document.aspect.ratio
         aside {
             let plain = graphic.fitted(to: film)
-            let isInk = graphic.hasDarkForm ? await self.isBright(below: plain, at: start) : false
+            var ground = Ground.dark
+            if graphic.hasDarkForm {
+                // Measured where it will stand: moved into the picture and above the captions.
+                let picture = try MediaImporter.inspectPicture(PackLibrary.effectURL(plain.file, of: pack))
+                var trial = plain.clip(of: picture.id)
+                trial.keepClear(of: self.document.aspect, picture)
+                trial.keepWhole(in: self.document.aspect, picture, above: self.document.captionsTop)
+                ground = await self.ground(below: plain, trial, picture, at: start)
+            }
+            let isInk = ground == .bright
             let graphic = isInk ? graphic.fitted(to: film, isDark: true) : plain
             // The same name is not enough: a drawing saved again, or a newer pack, has another picture. Charts and writing get another file with every change.
             let isDrawn = graphic.forms != nil || graphic.template?.chart != nil || graphic.template?.writing != nil
@@ -299,6 +308,8 @@ extension AppState {
             item.title = title
             var clip = graphic.clip(of: item.id)
             if clip.chart?.font == nil { clip.chart?.font = self.document.titleStyle.fontID }
+            // Half of it over a white shirt: a calm card behind the chart keeps every number readable. The panel takes it away with one tap.
+            if ground == .mixed, clip.chart?.ground == ChartSpec.Ground.none { clip.chart?.ground = .dark }
             clip.start = start
             clip.fillsFilm = isWhole ? true : nil
             clip.isInk = isInk ? true : nil

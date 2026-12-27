@@ -1,8 +1,10 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// All graphics of all packs in one place, by what they show. Style and pack are only a filter.
 struct GraphicsBrowser: View {
     @Environment(AppState.self) private var state
+    @State private var isImporting = false
     private static let top = "top"
     /// The quiet drawings of one line, which suit nearly every film
     private static let calmLook = "spokojne linie"
@@ -98,11 +100,19 @@ struct GraphicsBrowser: View {
             Menu(L.Graphics.allPacks) {
                 ForEach(state.packs.filter { !$0.visibleGraphics.isEmpty }) { pack in Toggle(pack.name, isOn: chosen(pack.id, \.graphicPack)) }
             }
+            // Here instead of a bar of their own: the row of drawings above the timeline needs every point.
+            Section {
+                Button(L.Graphics.pick, systemImage: "checklist") { state.panels.pickedGraphics = [] }
+                Button(L.Packs.importFile, systemImage: "shippingbox") { isImporting = true }
+            }
         } label: {
             Image(systemName: "line.3.horizontal.decrease").font(StudioTheme.ui(15)).frame(width: 40, height: 44)
                 .overlay(alignment: .topTrailing) { if isOn { Circle().fill(StudioTheme.accent).frame(width: 8, height: 8).padding(6) } }
         }
         .menuStyle(.button).buttonStyle(.tool)
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.kadrPack, .zip], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result, !urls.isEmpty { state.importPacks(urls) }
+        }
         // What is already in the film is always shown whole.
         .disabled(state.panels.graphicShelf == .used)
         .accessibilityLabel(L.Graphics.filter)

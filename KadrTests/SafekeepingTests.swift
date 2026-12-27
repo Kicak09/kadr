@@ -138,6 +138,7 @@ final class SafekeepingTests: XCTestCase {
         try await wait { state.job == nil }
         XCTAssertTrue(noted, "closed in the middle it goes on after the next start")
         XCTAssertNil(UserDefaults.standard.data(forKey: "exports.waiting"))
+        XCTAssertEqual(state.finished.filter { !before.contains($0.id) }.count, 1, state.message ?? "")
         state.comeBack()
         state.finished.filter { !before.contains($0.id) }.forEach { state.deleteFinished($0.id) }
         state.deleteProject(state.document.id)
