@@ -287,9 +287,11 @@ extension AppState {
             let plain = graphic.fitted(to: film)
             let isInk = graphic.hasDarkForm ? await self.isBright(below: plain, at: start) : false
             let graphic = isInk ? graphic.fitted(to: film, isDark: true) : plain
-            // An older film may have the drawing from the time before it moved.
-            let known = graphic.forms != nil ? nil : self.document.media.values.first { $0.title == title && $0.kind == .image }.flatMap { item in
-                graphic.object == nil || (try? Data(contentsOf: AppFolders.media.appendingPathComponent(item.fileName))).flatMap(MovingPicture.init) != nil ? item : nil
+            // The same name is not enough: a drawing saved again, or a newer pack, has another picture. Charts and writing get another file with every change.
+            let isDrawn = graphic.forms != nil || graphic.template?.chart != nil || graphic.template?.writing != nil
+            let source = PackLibrary.effectURL(graphic.file, of: pack).path
+            let known = isDrawn ? nil : self.document.media.values.first {
+                $0.title == title && $0.kind == .image && FileManager.default.contentsEqual(atPath: AppFolders.media.appendingPathComponent($0.fileName).path, andPath: source)
             }
             var item = if let known { known } else {
                 try MediaImporter.loadPicture(PackLibrary.effectURL(graphic.file, of: pack))

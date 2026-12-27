@@ -209,10 +209,10 @@ final class TextDesk {
     /// Goes to the next word the recogniser was not sure of.
     func nextDoubt() {
         guard let state else { return }
-        if var edit = editing, let word = edit.word, let place = edit.words.firstIndex(where: { $0.id == word }), let next = edit.words[(place + 1)...].first(where: \.isDoubtful) {
+        if var edit = editing, let next = edit.words[((edit.words.firstIndex { $0.id == edit.word } ?? -1) + 1)...].first(where: \.isDoubtful) {
             // In the same sentence, behind what may have been typed already
             let text = editedText as NSString
-            let from = min((edit.chosen?.location ?? 0) + 1, text.length)
+            let from = min(edit.chosen.map { $0.location + 1 } ?? 0, text.length)
             let found = text.range(of: next.text, options: [], range: NSRange(location: from, length: text.length - from))
             if found.location != NSNotFound {
                 (edit.turn, edit.word, edit.chosen) = (UUID(), next.id, found)

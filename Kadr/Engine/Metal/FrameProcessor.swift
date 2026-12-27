@@ -37,6 +37,8 @@ class FrameProcessor: NSObject, AVVideoCompositing, @unchecked Sendable {
     private let queue = DispatchQueue(label: "kadr.render", qos: .userInteractive)
     private let lock = NSLock()
     private var generation = 0
+    /// When the last picture was finished
+    private var lastEnd: UInt64 = 0
     // Only touched on `queue`.
     private var pipeline: RenderPipeline?
     private var memoryObserver: (any NSObjectProtocol)?
@@ -63,16 +65,7 @@ class FrameProcessor: NSObject, AVVideoCompositing, @unchecked Sendable {
                     request.value.finishCancelledRequest()
                     return
                 }
-                do {
-                    let began = DispatchTime.now().uptimeNanoseconds
-                    let picture = try compose(request.value)
-                    let budget = request.value.renderContext.videoComposition.frameDuration.seconds
-                    RenderMeter.shared.add(seconds: Double(DispatchTime.now().uptimeNanoseconds - began) / 1e9, budget: budget)
-                    request.value.finish(withComposedVideoFrame: picture)
-                } catch {
-                    RenderMeter.shared.fail(String(describing: error))
-                    request.value.finish(with: error)
-                }
+                do { try compose(request) } catch { fail(request, error) }
             }
         }
     }
@@ -81,7 +74,26 @@ class FrameProcessor: NSObject, AVVideoCompositing, @unchecked Sendable {
         lock.withLock { generation += 1 }
     }
 
-    private func compose(_ request: AVAsynchronousVideoCompositionRequest) throws -> CVPixelBuffer {
+    private func fail(_ request: Unchecked<AVAsynchronousVideoCompositionRequest>, _ error: any Error) {
+        RenderMeter.shared.fail(String(describing: error))
+        request.value.finish(with: error)
+    }
+
+    private func finish(_ request: Unchecked<AVAsynchronousVideoCompositionRequest>, _ picture: CVPixelBuffer, began: UInt64) {
+        let now = DispatchTime.now().uptimeNanoseconds
+        // Two frames overlap: the time that both take together counts once.
+        let start = lock.withLock {
+            defer { lastEnd = now }
+            return max(began, lastEnd)
+        }
+        let budget = request.value.renderContext.videoComposition.frameDuration.seconds
+        RenderMeter.shared.add(seconds: now > start ? Double(now - start) / 1e9 : 0, budget: budget)
+        request.value.finish(withComposedVideoFrame: picture)
+    }
+
+    /// The next frame is prepared while the graphics processor still draws this one.
+    private func compose(_ handed: Unchecked<AVAsynchronousVideoCompositionRequest>) throws {
+        let (request, began) = (handed.value, DispatchTime.now().uptimeNanoseconds)
         guard let instruction = request.videoCompositionInstruction as? KadrInstruction,
               let output = request.renderContext.newPixelBuffer() else { throw KadrError.metalUnavailable }
         if pipeline == nil {
@@ -91,15 +103,15 @@ class FrameProcessor: NSObject, AVVideoCompositing, @unchecked Sendable {
         let time = request.compositionTime
         let frameDuration = request.renderContext.videoComposition.frameDuration.seconds
         let frameIndex = UInt32(max(0, (time.seconds / max(frameDuration, 1e-3)).rounded()))
-        try pipeline?.render(snapshot: instruction.snapshot, time: time.seconds, frameIndex: frameIndex, output: output) {
-            request.sourceFrame(byTrackID: $0)
-        }
         for (key, value) in [(kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2),
                              (kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2),
                              (kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2)] {
             CVBufferSetAttachment(output, key, value, .shouldPropagate)
         }
-        return output
+        let picture = Unchecked(output)
+        try pipeline?.render(snapshot: instruction.snapshot, time: time.seconds, frameIndex: frameIndex, output: output, sourceFrame: { request.sourceFrame(byTrackID: $0) }, completion: { [self] error in
+            if let error { fail(handed, error) } else { finish(handed, picture.value, began: began) }
+        })
     }
 }
 

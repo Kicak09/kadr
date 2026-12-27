@@ -22,12 +22,19 @@ extension PackNeeds {
         collect(root)
     }
 
+    /// Of something that is not on disk yet
+    init?(of value: some Encodable) {
+        guard let data = try? JSONEncoder().encode(value) else { return nil }
+        self.init(json: data)
+    }
+
     private mutating func collect(_ value: Any) {
         if let list = value as? [Any] { list.forEach { collect($0) } }
         guard let object = value as? [String: Any] else { return }
         for (key, value) in object {
             switch (key, value) {
-            case ("fontID", let font as String), ("accentFontID", let font as String): fonts.insert(font)
+            // A chart calls it only "font".
+            case ("fontID", let font as String), ("accentFontID", let font as String), ("font", let font as String): fonts.insert(font)
             case ("lutFileName", let table as String): tables.insert(table)
             case ("path", let path as String): if object["origin"] as? String == AudioAssetRef.Origin.user.rawValue { sounds.insert(path) }
             default: collect(value)

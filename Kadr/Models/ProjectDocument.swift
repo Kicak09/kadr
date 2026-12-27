@@ -106,7 +106,7 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         recipeID = recipe.id
     }
 
-    var edl: EditDecisionList { EditDecisionList(clips: clips, media: media, usesHandles: usesHandles == true) }
+    var edl: EditDecisionList { CutMemo.shared.edl(clips: clips, media: media, usesHandles: usesHandles == true) }
 
     func captionCues(using edl: EditDecisionList) -> [CaptionCue] {
         CaptionBuilder.cues(from: spokenWords(using: edl), maxWords: captionStyle.maxWordsPerCue,
@@ -505,6 +505,30 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         return right.id
     }
 
+    /// The quick cut: what lies between a moment and the nearest joint before or behind it goes away. A shortened pause and words cut in the text are joints as well.
+    /// - Returns: `false` when the moment stands at the joint already
+    mutating func cutToJoint(at time: Double, isStart: Bool) -> Bool {
+        guard let place = edl.source(at: time), let shot = clips.first(where: { $0.id == place.clipID }) else { return false }
+        let pieces = edl.segments.filter { $0.clipID == shot.id }
+        guard let index = pieces.lastIndex(where: { $0.sourceStart <= place.time + 0.001 }) else { return false }
+        let edge = isStart ? pieces[index].sourceStart : pieces[index].sourceEnd
+        let way = shot.map.time(ofSource: place.time) - shot.map.time(ofSource: edge)
+        guard abs(way) > 0.5 / Double(max(1, frameRate)) else { return false }
+        if index == (isStart ? 0 : pieces.count - 1) {
+            moveEdge(of: shot.id, isStart: isStart, by: way)
+            return true
+        }
+        // The joint lies inside of the shot: what was before it, or comes after it, stays in the film.
+        let other = isStart ? pieces[index - 1].sourceEnd : pieces[index + 1].sourceStart
+        var isDone = false
+        editTimeline { film in
+            guard let right = film.split(at: time) else { return }
+            film.clips.update(isStart ? shot.id : right) { if isStart { $0.trim(end: other) } else { $0.trim(start: other) } }
+            isDone = true
+        }
+        return isDone
+    }
+
     /// Moves one edge of a shot, counted from the edge that is seen: a shortened pause may hide the real one.
     mutating func moveEdge(of id: UUID, isStart: Bool, by seconds: Double) {
         guard let shot = clips.first(where: { $0.id == id }), let item = media[shot.mediaID] else { return }
@@ -554,6 +578,17 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         return shots.isEmpty ? [] : TimeSpan(start: 0, end: item.duration).subtracting(shots)
     }
 
+    /// What was deleted from the film is not offered again.
+    func wordsInFilm(of item: MediaItem) -> [TranscriptWord] {
+        let unused = unusedSpans(of: item.id)
+        return item.transcript.map { word in
+            var word = word
+            let middle = (word.start + word.end) / 2
+            if unused.contains(where: { $0.start <= middle && $0.end > middle }) { word.isCut = true }
+            return word
+        }
+    }
+
     /// The spoken words once more in front of everything else.
     @discardableResult
     mutating func putFirst(words ids: Set<UUID>, of mediaID: UUID) -> UUID? {
@@ -600,7 +635,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         }
     }
 
-    mutating func refreshAutoSFX(catalog: [AudioAssetRef.ID: AudioAssetRef]) {
+    /// - Parameter known: loudness and loudest moment of the sounds
+    mutating func refreshAutoSFX(catalog: [AudioAssetRef.ID: AudioAssetRef], known: [String: LibrarySound] = [:]) {
         audioClips.removeAll { $0.lane == .sfx && $0.isAutomatic }
         guard sfx.isEnabled else { return }
         let edl = self.edl
@@ -611,7 +647,13 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             planned += edl.segments.filter { $0.transition.kind != .cut }.map { ($0.start, sound) }
         }
         if let sound = sfx.emphasisSound, captionsVisible {
-            planned += edl.captionWords(media: media).filter(\.isEmphasized).map { ($0.start, sound) }
+            // Few words are emphasised; the others need no place on the timeline.
+            let spoken = media.mapValues { item in
+                var item = item
+                item.transcript = item.transcript.filter(\.isEmphasized)
+                return item
+            }
+            planned += edl.captionWords(media: spoken).map { ($0.start, sound) }
         }
         var lastTime = -Double.infinity
         var used: [String: Int] = [:]
@@ -621,7 +663,11 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             let turns = sfx.isVaried == false ? [first] : [first] + (AutoSFXSettings.relatives[event.sound] ?? []).compactMap { catalog[$0] }
             let asset = turns[used[event.sound, default: 0] % turns.count]
             used[event.sound, default: 0] += 1
-            audioClips.append(AudioClip(lane: .sfx, asset: asset, start: event.time, volume: sfx.volume, isAutomatic: true))
+            let sound = known[asset.id]
+            let volume = min(1, sfx.volume * (sound?.effectGain ?? 1))
+            var clip = AudioClip.effect(asset, at: event.time, peak: sound?.peak ?? 0, volume: volume)
+            clip.isAutomatic = true
+            audioClips.append(clip)
             lastTime = event.time
         }
     }

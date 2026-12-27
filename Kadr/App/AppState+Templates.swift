@@ -63,7 +63,7 @@ extension AppState {
         }
         template.decorate(&film, pack: pack, media: pictures) { Self.hasSound($0) }
         Self.settleBadges(in: &film)
-        film.refreshAutoSFX(catalog: audioLibrary.catalog)
+        film.refreshAutoSFX(catalog: audioLibrary.catalog, known: audioLibrary.known)
     }
 
     /// The recordings were chosen in the wrong order: they change places, the texts stay with the places.

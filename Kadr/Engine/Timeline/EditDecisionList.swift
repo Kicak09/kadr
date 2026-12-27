@@ -309,6 +309,39 @@ struct EditDecisionList: Sendable, Equatable {
     }
 }
 
+/// The cuts of the last few states of a film. One edit asks for those before and after it many times, and each answer takes a walk through all shots.
+///
+/// States of one film share their shots and recordings in memory, so asking whether they are the same costs next to nothing.
+final class CutMemo: @unchecked Sendable {
+    static let shared = CutMemo()
+
+    private struct Known {
+        var clips: [VideoClip]
+        var media: [UUID: MediaItem]
+        var usesHandles: Bool
+        var edl: EditDecisionList
+    }
+
+    private let lock = NSLock()
+    /// The newest stand at the end.
+    private var known: [Known] = []
+    private var count = 0
+    /// How many lists had to be worked out
+    var made: Int { lock.withLock { count } }
+
+    func edl(clips: [VideoClip], media: [UUID: MediaItem], usesHandles: Bool) -> EditDecisionList {
+        func isSame(_ state: Known) -> Bool { state.usesHandles == usesHandles && state.clips == clips && state.media == media }
+        if let state = lock.withLock({ known }).last(where: isSame) { return state.edl }
+        let edl = EditDecisionList(clips: clips, media: media, usesHandles: usesHandles)
+        lock.withLock {
+            count += 1
+            known.append(Known(clips: clips, media: media, usesHandles: usesHandles, edl: edl))
+            if known.count > 4 { known.removeFirst() }
+        }
+        return edl
+    }
+}
+
 /// What follows from the cuts of a film: worked out once per change and handed on.
 struct CutFilm: Sendable {
     var edl: EditDecisionList

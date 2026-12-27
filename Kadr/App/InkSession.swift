@@ -19,7 +19,7 @@ final class InkSession {
     @ObservationIgnored private let first: InkDrawing
     @ObservationIgnored private let preview: PreviewEngine
     /// Zero of the clock for everything written now, after what was there before
-    @ObservationIgnored private let zero: Double
+    @ObservationIgnored private var zero: Double
 
     var pen = InkSession.kept.pen { didSet { (Self.kept.pen, erases) = (pen, false) } }
     /// Number of the thickness
@@ -44,8 +44,12 @@ final class InkSession {
         self.preview = preview
         self.drawing = drawing
         first = drawing
-        zero = CACurrentMediaTime() - (drawing.strokes.last.map { $0.start + $0.length + InkTiming.pause } ?? 0)
-        color = drawing.strokes.last.map(drawing.color) ?? Self.usual(on: drawing.board)
+        zero = Self.zero(after: drawing)
+        color = drawing.strokes.last.map(drawing.color) ?? InkDrawing.usual(on: drawing.board)
+    }
+
+    private static func zero(after drawing: InkDrawing) -> Double {
+        CACurrentMediaTime() - (drawing.strokes.last.map { $0.start + $0.length + InkTiming.pause } ?? 0)
     }
 
     var isChanged: Bool { drawing != first }
@@ -55,13 +59,12 @@ final class InkSession {
     /// Strokes get the time of the running film.
     var isLive: Bool { drawing.pace == .live && preview.isPlaying }
 
-    private static func usual(on board: InkBoard?) -> RGBAColor { board.map { !$0.paper.isDark } ?? false ? InkDrawing.ink : .cream }
-
     /// When a stroke begins that touches the glass now
     /// - Parameter touch: time of the touch since the iPad was started
     func moment(of touch: Double) -> Double {
         // Written to the film: the film may have been playing for a while when the touch arrives.
         if isLive { return max(0, preview.currentTime - start - max(0, CACurrentMediaTime() - touch)) }
+        if drawing.pace == .live { return drawing.moment(standing: preview.currentTime - start) }
         return max(touch - zero, drawing.strokes.last.map { $0.start + $0.length } ?? 0)
     }
 
@@ -100,25 +103,34 @@ final class InkSession {
     }
 
     func setBoard(_ board: InkBoard?) {
-        let was = drawing.board
-        drawing.board = board
-        // On another ground the usual colour is another one.
-        if color == Self.usual(on: was) { color = Self.usual(on: board) }
+        let (was, erased) = (drawing.board, erases)
+        color = InkDrawing.color(color, from: was, to: board)
+        erases = erased
+        // Steps back must be readable on the new page as well.
+        done = done.map { drawing.recolored($0, from: was, to: board) }
+        undone = undone.map { drawing.recolored($0, from: was, to: board) }
+        drawing.setBoard(board)
     }
 
     /// The film runs as filmed, and what is written gets its moment. What is there already is written first.
-    func toggleLive() {
-        if isLive { return preview.pause() }
+    /// - Returns: `false` = the film ends before anything could be written; nothing has changed then
+    func toggleLive() -> Bool {
+        if isLive {
+            preview.pause()
+            return true
+        }
         let timing = InkTiming(drawing)
         var from = start + timing.total
-        if drawing.pace == .live { from = max(from, preview.currentTime) } else {
+        if drawing.pace == .live { from = max(from, preview.currentTime) }
+        guard from < preview.duration - 0.2 else { return false }
+        if drawing.pace != .live {
             for index in drawing.strokes.indices { drawing.strokes[index].start = timing.spans[index].start }
             drawing.pace = .live
             // Their strokes have the times of another clock.
             (done, undone) = ([], [])
         }
-        guard from < preview.duration - 0.2 else { return }
         preview.play(from: from, to: preview.duration, asFilmed: true)
+        return true
     }
 
     // MARK: Unfinished writing
@@ -130,18 +142,30 @@ final class InkSession {
         var start: Double
         var place: Double
         var drawing: InkDrawing
+        /// "Anuluj" was tapped: it comes back only when somebody asks for it.
+        var isGivenUp: Bool?
     }
 
-    static let draftKey = "ink.draft"
+    /// Every film keeps its own.
+    static func draftKey(_ film: UUID) -> String { "ink.draft." + film.uuidString }
 
-    /// Written down when the app leaves the screen
-    func keepDraft() {
-        guard isChanged, !isEmpty, !isSaving else { return }
-        UserDefaults.standard.set(try? JSONEncoder().encode(Draft(film: film, clip: clip, start: start, place: place, drawing: drawing)), forKey: Self.draftKey)
+    /// Written down when the app leaves the screen, another film is opened, or somebody gives up
+    /// - Returns: `false` = there is nothing to keep
+    @discardableResult
+    func keepDraft(isGivenUp: Bool = false) -> Bool {
+        guard isChanged, !isEmpty else { return false }
+        let draft = Draft(film: film, clip: clip, start: start, place: place, drawing: drawing, isGivenUp: isGivenUp ? true : nil)
+        guard let data = try? JSONEncoder().encode(draft) else { return false }
+        UserDefaults.standard.set(data, forKey: Self.draftKey(film))
+        return true
     }
 
     /// Goes on with the strokes of a draft.
-    func resume(_ draft: Draft) { drawing = draft.drawing }
+    func resume(_ draft: Draft) {
+        drawing = draft.drawing
+        zero = Self.zero(after: drawing)
+        if let last = drawing.strokes.last { color = drawing.color(of: last) } else { color = InkDrawing.usual(on: drawing.board) }
+    }
 
     /// Nothing changes any more while the picture is being made.
     func save(_ isOn: Bool) { isSaving = isOn }

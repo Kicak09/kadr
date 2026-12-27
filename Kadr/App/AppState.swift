@@ -82,8 +82,16 @@ final class AppState {
     // MARK: State
 
     private(set) var document: ProjectDocument {
-        didSet { (cachedEDL, cachedCues, cachedTimeline) = (nil, nil, nil) }
+        didSet {
+            (cachedEDL, cachedCues, cachedTimeline, structure) = (nil, nil, nil, nil)
+            followAspect()
+        }
     }
+    /// The format by itself: a view that needs nothing else of the film is not made anew with every edit.
+    private(set) var filmAspect = AspectPreset.youtube
+    /// Tracks of the present film
+    @ObservationIgnored private var structure: PreviewStructure?
+    @ObservationIgnored private var timelineDrawing: TimelineDrawing?
     @ObservationIgnored private var cachedEDL: EditDecisionList?
     @ObservationIgnored private var cachedCues: [CaptionCue]?
     @ObservationIgnored private var cachedTimeline: TimelineContent?
@@ -92,6 +100,9 @@ final class AppState {
     let audioLibrary = AudioLibraryManager()
     /// Heard under the film before it is added
     private(set) var trial: SoundTrial?
+    /// Loudest value of the whole mix, once it has been heard in the background, and the film it belongs to
+    var mixPeak: Double?
+    @ObservationIgnored var measuredMix: PreviewStructure?
 
     var selection: TimelineSelection? {
         didSet {
@@ -204,7 +215,12 @@ final class AppState {
     /// Films that go into the export together. Kept while the reels are looked at.
     var exportChoice: Set<UUID> = []
     /// Words chosen on the text page
-    var textSelection: Set<UUID> = []
+    var textSelection: Set<UUID> = [] {
+        // Backspace belongs to the words now, never to something that was chosen on another page.
+        didSet { if !textSelection.isEmpty, selection != nil { selection = nil } }
+    }
+    /// The export was opened for the whole series of reels.
+    var exportsSeries = false
     @ObservationIgnored let textMemo = TranscriptPageMemo()
     @ObservationIgnored private var hasWarnedAboutTwoShots = false
     @ObservationIgnored private var hasWarnedAboutRates = false
@@ -218,7 +234,17 @@ final class AppState {
     /// The steps of earlier days are still being read.
     @ObservationIgnored private var undoLoad: Task<Void, Never>?
     /// Films still to be exported, for the case that iPadOS closes the app meanwhile
-    @ObservationIgnored private var exportsLeft: WaitingExport?
+    @ObservationIgnored private var exportsLeft: WaitingExport? { didSet { if isAway { keepExportsLeft() } } }
+    /// Off the screen: what is noted now is what the next start will find.
+    @ObservationIgnored private var isAway = false
+    /// Recordings of the films that are being exported
+    @ObservationIgnored private var exportFiles: Set<String> = []
+    /// Voices whose cleaning has failed
+    @ObservationIgnored private var uncleaned: Set<URL> = []
+    @ObservationIgnored private var cleaning: Task<Void, Never>?
+    private var cleanings = 0
+    /// Space is being freed.
+    var isCleaning: Bool { cleanings > 0 }
     /// How often the app has left the screen
     @ObservationIgnored private var leavings = 0
     @ObservationIgnored var makeFilm: @MainActor (ProjectDocument, CubeLUT?, ExportSettings, URL, @escaping @Sendable (Double) -> Void) async throws -> Double? = {
@@ -263,6 +289,8 @@ final class AppState {
     /// Imports chosen while something else was running
     @ObservationIgnored private var waitingJobs: [() -> Void] = []
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    /// A chart that gets another shape
+    @ObservationIgnored var chartTask: Task<Void, Never>?
     @ObservationIgnored private var masteringTask: Task<Void, Never>?
     @ObservationIgnored private(set) var lut: (name: String, value: CubeLUT)?
 
@@ -293,6 +321,7 @@ final class AppState {
         finished = Self.keptExports()
         reloadRecipes()
         loadLUT()
+        followAspect()
         rebuildPreview()
         rememberTexts()
         if failedStarts < 2 { continueExports() }
@@ -310,6 +339,8 @@ final class AppState {
         return edl
     }
 
+    private func followAspect() { if filmAspect != document.aspect { filmAspect = document.aspect } }
+
     private var cutFilm: CutFilm { CutFilm(edl: edl, cues: captionCues) }
 
     var captionCues: [CaptionCue] {
@@ -324,8 +355,13 @@ final class AppState {
     var timelineContent: TimelineContent {
         let document = self.document
         if let cachedTimeline { return cachedTimeline }
-        timelineRevision += 1
-        let content = TimelineContent(revision: timelineRevision, document: document, edl: edl, cues: captionCues, soundLength: soundRoom)
+        var content = TimelineContent(revision: timelineRevision, document: document, edl: edl, cues: captionCues, soundLength: soundRoom)
+        // A colour or a volume leaves the picture of the timeline as it is.
+        let drawing = TimelineDrawing(content)
+        if drawing != timelineDrawing {
+            timelineRevision += 1
+            (timelineDrawing, content.revision) = (drawing, timelineRevision)
+        }
         cachedTimeline = content
         return content
     }
@@ -365,7 +401,7 @@ final class AppState {
     private func arrangePanels() {
         // The settings of the new page would stay hidden behind those of an element that does not belong to it.
         switch (page, selection) {
-        case (.text, .clip), (.text, .overlay), (.text, .audio), (.sound, .clip), (.sound, .overlay), (.sound, .title), (.sound, .captions): selection = nil
+        case (.text, .clip), (.text, .overlay), (.text, .title), (.text, .audio), (.sound, .clip), (.sound, .overlay), (.sound, .title), (.sound, .captions): selection = nil
         case (.reel, _): selection = nil
         case (.color, .title), (.color, .overlay), (.color, .audio), (.color, .captions): selection = nil
         default: break
@@ -411,8 +447,10 @@ final class AppState {
     }
 
     func zoomTimeline(_ factor: Double) { setTimelineZoom(pointsPerSecond * factor) }
+    /// Points on each side of the playhead for "Całość"
+    var fittingRoom: Double { 340 }
     /// Zoom at which the whole film fits, wherever the playhead stands: it stays in the middle.
-    private var fittingZoom: Double { 340 / max(preview.currentTime, edl.duration - preview.currentTime, 0.5) }
+    private var fittingZoom: Double { fittingRoom / max(preview.currentTime, edl.duration - preview.currentTime, 0.5) }
     func setTimelineZoom(_ value: Double) { pointsPerSecond = min(max(value, min(6, fittingZoom)), 400) }
     /// The whole film at once
     func showWholeTimeline() { setTimelineZoom(fittingZoom) }
@@ -424,7 +462,8 @@ final class AppState {
     private static let importKey = "import-"
 
     /// - Parameter origin: the film that `change` starts from when it is not the present one, as in every step of a gesture
-    func edit(_ key: String? = nil, since origin: ProjectDocument? = nil, _ change: (inout ProjectDocument) -> Void) {
+    /// - Parameter continues: a gesture goes on, however long the hand has rested
+    func edit(_ key: String? = nil, since origin: ProjectDocument? = nil, continues: Bool = false, _ change: (inout ProjectDocument) -> Void) {
         let before = document
         var after = document
         change(&after)
@@ -438,7 +477,7 @@ final class AppState {
         guard after != before else { return }
         // All files of one import are one step back.
         let isImport = key?.hasPrefix(Self.importKey) == true
-        let isContinuation = key != nil && lastEdit?.key == key && (isImport || isDragging || Date().timeIntervalSince(lastEdit?.time ?? .distantPast) < 0.9)
+        let isContinuation = key != nil && lastEdit?.key == key && (isImport || isDragging || continues || Date().timeIntervalSince(lastEdit?.time ?? .distantPast) < 0.9)
         if !isContinuation {
             undoStack.append(before)
             if undoStack.count > 80 { undoStack.removeFirst() }
@@ -473,7 +512,7 @@ final class AppState {
             lastEdit = (gesture.key, Date())
         }
         let (base, date) = (gesture.base, document.modifiedAt)
-        edit(gesture.key, since: base) { film in
+        edit(gesture.key, since: base, continues: gesture.depth == undoStack.count) { film in
             film = base
             film.modifiedAt = date
             change(&film)
@@ -515,12 +554,14 @@ final class AppState {
     private func commit(_ after: ProjectDocument, from before: ProjectDocument) {
         let old = edl
         keepDailyCopy(of: before)
+        let (tracks, new) = (structure ?? PreviewStructure(before), PreviewStructure(after))
         document = after
         document.modifiedAt = Date()
         canUndo = !undoStack.isEmpty
         canRedo = !redoStack.isEmpty
         if after.look.lutFileName != before.look.lutFileName { loadLUT() }
-        if PreviewStructure(after) != PreviewStructure(before) { rebuildPreview() } else { refreshPreview() }
+        structure = new
+        if new != tracks { rebuildPreview() } else { refreshPreview() }
         // The same picture stays under the playhead when something in front of it is cut or comes back.
         if abs(old.duration - edl.duration) > 0.001, old.duration > 0 {
             let place = old.remap(preview.currentTime, to: edl)
@@ -534,13 +575,17 @@ final class AppState {
     func amend(_ change: (inout ProjectDocument) -> Void) {
         var after = document
         change(&after)
-        if after != document { commit(after, from: document) }
+        guard after != document else { return }
+        // "Cofnij" beside a note still takes back the same step.
+        let isNoted = note?.change == document.modifiedAt
+        commit(after, from: document)
+        if isNoted { note?.change = document.modifiedAt }
     }
 
     /// Automatic sounds follow their events; an unchanged plan keeps its identifiers.
     private func syncAutoSFX(_ document: inout ProjectDocument) {
         let before = document.audioClips
-        document.refreshAutoSFX(catalog: audioLibrary.catalog)
+        document.refreshAutoSFX(catalog: audioLibrary.catalog, known: audioLibrary.known)
         if document.audioClips.map(\.withoutID) == before.map(\.withoutID) { document.audioClips = before }
     }
 
@@ -584,11 +629,24 @@ final class AppState {
             let pending = CompositionBuilder.pendingMastering(document)
             for (url, kind) in pending where !Task.isCancelled {
                 let (preset, settings) = voice.treatment(kind)
-                if (try? await AudioMasteringEngine.shared.master(url, preset: preset, settings: settings, isNeeded: false)) != nil { hasNewFiles = true }
+                do {
+                    _ = try await AudioMasteringEngine.shared.master(url, preset: preset, settings: settings, isNeeded: false)
+                    hasNewFiles = true
+                } catch { if !(error is CancellationError), !Task.isCancelled { self?.noteUncleaned(url, error) } }
             }
             guard !Task.isCancelled, hasNewFiles, let self else { return }
             self.preview.rebuild(self.heard, cut: self.cutFilm, lut: self.lut?.value) { [weak self] in self?.renderOptions ?? RenderOptions() }
         }
+    }
+
+    /// Said once for every recording, not after every change of the film
+    private func noteUncleaned(_ url: URL, _ error: any Error) {
+        DiagnosticLog.shared.add("ERROR", "voice not mastered: \((error as NSError).domain) \((error as NSError).code)")
+        // A recording that is gone has a message of its own.
+        guard FileManager.default.fileExists(atPath: url.path), uncleaned.insert(url).inserted else { return }
+        let name = url.lastPathComponent
+        let item = document.media.values.first { $0.fileName == name || $0.externalAudio?.fileName == name }
+        message = L.Errors.notCleaned(item?.title ?? document.audioClips.first { $0.asset.path.hasSuffix(name) }?.asset.title ?? name)
     }
 
     /// Recordings nobody has listened to yet
@@ -892,31 +950,44 @@ final class AppState {
     }
 
     func addSound(_ sound: LibrarySound) {
-        // What was just heard under the film stays where it was heard, and the film goes on.
-        let tried = trial?.sound.id == sound.id && trial?.film == document.id ? trial?.place : nil
-        let place = tried ?? place(for: sound)
+        // A bed that was just heard under the film stays as it was heard, and the film goes on. An effect goes to the red line, wherever that is now.
+        let tried = sound.lane.isBed && trial?.sound.id == sound.id && trial?.film == document.id ? trial : nil
+        let place = tried?.place ?? place(for: sound, at: redLine)
+        let loudness = tried == nil ? sound.loudness : tried?.sound.loudness
         trial = nil
         audioLibrary.stopPlayback()
         edit { $0.put(place) }
         selection = .audio(place.clip.id)
+        if loudness == nil, sound.lane != .narration { settleVolume(of: place.clip) }
+    }
+
+    /// A file that was added before it had been measured gets its level afterwards, unless somebody has moved the slider.
+    private func settleVolume(of clip: AudioClip) {
+        let film = document.id
+        Task {
+            guard let loudness = await audioLibrary.measuredLoudness(of: clip.asset), document.id == film else { return }
+            let change = BedLevel.volume(clip.lane, loudness: loudness) / BedLevel.volume(clip.lane, loudness: nil)
+            amend { film in
+                film.audioClips.update(clip.id) { if $0.volume == clip.volume { $0.volume = min(clip.volume * change, 1) } }
+            }
+        }
+    }
+
+    /// While an effect is tried the film only runs past the red line and comes back to it.
+    private var redLine: Double {
+        guard let trial, trial.isStarting || preview.isPlaying, let span = trial.span(film: preview.duration), span.contains(preview.currentTime) else { return preview.currentTime }
+        return trial.moment
     }
 
     /// Where a new sound comes to lie, and the one that makes room for it
-    private func place(for sound: LibrarySound) -> SoundPlace {
-        let now = preview.currentTime
-        var clip = AudioClip(lane: sound.lane, asset: sound.asset)
+    private func place(for sound: LibrarySound, at now: Double) -> SoundPlace {
+        var clip = AudioClip(lane: sound.lane, asset: sound.asset, volume: sound.volume)
         var replaced: UUID?
         switch sound.lane {
-        case .sfx:
-            // A swell leads up to something: its loudest moment comes to the red line.
-            let lead = sound.peak ?? 0
-            (clip.start, clip.sourceStart, clip.volume) = (max(0, now - lead), max(0, lead - now), 0.4)
-        case .ambient:
-            (clip.volume, clip.loops, clip.fadeIn, clip.fadeOut) = (BedLevel.volume(.ambient, loudness: sound.loudness), true, 1.2, 2)
-        case .music:
-            (clip.volume, clip.loops, clip.fadeIn, clip.fadeOut) = (BedLevel.volume(.music, loudness: sound.loudness), true, 1, 2.5)
-        case .narration:
-            (clip.start, clip.volume) = (now, 1)
+        case .sfx: clip = .effect(sound.asset, at: now, peak: sound.peak ?? 0, volume: sound.volume)
+        case .ambient: (clip.loops, clip.fadeIn, clip.fadeOut) = (true, 1.2, 2)
+        case .music: (clip.loops, clip.fadeIn, clip.fadeOut) = (true, 1, 2.5)
+        case .narration: clip.start = now
         }
         if sound.lane.isBed {
             // Trying one song after another: the new one takes the place of the one that fills the film. Songs with an end follow each other.
@@ -942,17 +1013,48 @@ final class AppState {
         audioLibrary.togglePlayback(sound) { [preview] in !preview.isPlaying }
     }
 
-    /// The film from the red line with this sound under the voice, exactly as it would be after adding it. The film itself stays as it is.
+    /// The film with this sound in it is being heard, or will be in a moment.
+    func isTrying(_ sound: LibrarySound) -> Bool {
+        guard let trial, trial.sound.id == sound.id else { return false }
+        return trial.isStarting || preview.isPlaying
+    }
+
+    /// The film with this sound under the voice, exactly as it would be after adding it: a bed from the red line on, an effect with the seconds around it.
+    /// The film itself stays as it is.
     func tryUnderVoice(_ sound: LibrarySound) {
         guard recorder == nil, !document.clips.isEmpty else { return }
-        guard trial?.sound.id != sound.id else { endTrial(); return }
+        let isEffect = sound.lane == .sfx
+        if isTrying(sound), !isEffect { endTrial(); return }
         audioLibrary.stopPlayback()
-        trial = SoundTrial(film: document.id, sound: sound, place: place(for: sound))
-        rebuildPreview()
-        guard !preview.isPlaying else { return }
+        // A film that runs goes on with the next song.
+        let goesOn = preview.isPlaying && !isEffect && trial?.sound.lane != .sfx
+        let now = redLine
+        var place = place(for: sound, at: now)
+        let old = trial?.film == document.id ? trial?.place : nil
+        // The same again needs no new tracks.
+        if let old { place.clip.id = old.clip.id }
+        let isThere = place == old && !preview.isBuilding
+        place.clip.id = isThere ? place.clip.id : UUID()
+        trial = SoundTrial(film: document.id, sound: sound, place: place, moment: now, isStarting: !goesOn)
+        if !goesOn { preview.pause() }
+        if !isThere { rebuildPreview() }
+        guard !goesOn else { return }
+        let id = place.clip.id
+        if isThere { playTrial(id); return }
         Task {
-            while preview.isBuilding, trial?.sound.id == sound.id { try? await Task.sleep(for: .milliseconds(50)) }
-            if trial?.sound.id == sound.id { preview.play() }
+            while preview.isBuilding, trial?.place.clip.id == id { try? await Task.sleep(for: .milliseconds(50)) }
+            playTrial(id)
+        }
+    }
+
+    /// Always at the speed of the film: a song is judged as it will sound.
+    private func playTrial(_ id: UUID) {
+        guard let trial, trial.place.clip.id == id else { return }
+        self.trial?.isStarting = false
+        if let span = trial.span(film: preview.duration) {
+            preview.play(from: span.start, to: span.end, asFilmed: true, returningTo: trial.moment)
+        } else {
+            preview.play(from: trial.moment, to: preview.duration, asFilmed: true)
         }
     }
 
@@ -962,10 +1064,12 @@ final class AppState {
     }
 
     private func endTrial() {
-        guard trial != nil else { return }
-        trial = nil
+        guard let trial else { return }
+        let place = trial.film == document.id ? redLine : preview.currentTime
+        self.trial = nil
         preview.pause()
         rebuildPreview()
+        if abs(place - preview.currentTime) > 0.01 { preview.showAfterBuild(place) }
     }
 
     /// What the preview plays: the film, and a sound that is only being tried
@@ -1504,7 +1608,8 @@ final class AppState {
 
     /// Starts the interrupted film again after the return to the app, and goes on with the others.
     private func export(_ films: [ProjectDocument], _ settings: ExportSettings, _ report: @escaping @Sendable (Double?, String) -> Void) async throws -> [(film: Int, problem: any Error)] {
-        defer { exportsLeft = nil }
+        exportFiles = films.reduce(into: []) { $0.formUnion($1.usedFileNames) }
+        defer { (exportsLeft, exportFiles) = (nil, []) }
         var isAgain = false
         return try await ExportSeries.run(films.count) { index in
             self.exportsLeft = WaitingExport(films: films[index...].map(\.id), settings: settings)
@@ -1548,10 +1653,19 @@ final class AppState {
         saveUndo()
         reloadProjects()
         Self.startWorked()
-        UserDefaults.standard.set(exportsLeft.flatMap { try? JSONEncoder().encode($0) }, forKey: WaitingExport.key)
+        isAway = true
+        keepExportsLeft()
     }
 
-    func comeBack() { UserDefaults.standard.removeObject(forKey: WaitingExport.key) }
+    /// An export that ends while the app is away leaves no note, so the next start does not make the same film again.
+    private func keepExportsLeft() {
+        if let exportsLeft { UserDefaults.standard.set(try? JSONEncoder().encode(exportsLeft), forKey: WaitingExport.key) } else { UserDefaults.standard.removeObject(forKey: WaitingExport.key) }
+    }
+
+    func comeBack() {
+        isAway = false
+        UserDefaults.standard.removeObject(forKey: WaitingExport.key)
+    }
 
     private func export(_ film: ProjectDocument, _ settings: ExportSettings, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         let lut = film.look.lutFileName.flatMap(PackLibrary.lut)
@@ -1581,6 +1695,7 @@ final class AppState {
         try FileManager.default.moveItem(at: partial, to: url)
         Guide.mark([.export])
         add(finished: url, loudness: loudness)
+        if settings.savesToPhotos == true, let file = finished.first { await storeInPhotos(file.id) }
         return url
     }
 
@@ -1641,8 +1756,9 @@ final class AppState {
                 let target = AppFolders.media.appendingPathComponent(clip.asset.exportName)
                 if !FileManager.default.fileExists(atPath: target.path) { try? FileManager.default.copyItem(at: source, to: target) }
             }
-            let film = document
+            let original = document
             Task {
+                let film = await Self.withDrawnCharts(original)
                 // Songs go round at the same bars as in the app.
                 var seams: [String: LoopSeam] = [:]
                 for clip in film.audioClips where clip.lane == .music && clip.loops {
@@ -1653,6 +1769,27 @@ final class AppState {
                 }, seam: { seams[$0] }) { URL(fileURLWithPath: "/Kadr/Media").appendingPathComponent($0) }, as: fileExtension)
             }
         }
+    }
+
+    /// Other programs get every chart as a picture with its real values instead of the example of the pack.
+    private static func withDrawnCharts(_ film: ProjectDocument) async -> ProjectDocument {
+        var film = film
+        for index in film.overlays.indices where film.overlays[index].chart != nil {
+            let clip = film.overlays[index]
+            guard var item = film.media[clip.mediaID], let live = clip.live, item.width > 0, item.height > 0 else { continue }
+            let scale = 1600 / max(item.width, item.height)
+            let (width, height) = (Int((item.width * scale).rounded()), Int((item.height * scale).rounded()))
+            let url = AppFolders.media.appendingPathComponent("chart-\(clip.id.uuidString.lowercased()).png")
+            let isDrawn = await Task.detached(priority: .userInitiated) {
+                guard let picture = live.image(live.rest, width: width, height: height) else { return false }
+                return (try? FilmSampler.write(picture, to: url)) != nil
+            }.value
+            guard isDrawn else { continue }
+            (item.id, item.fileName, item.width, item.height) = (UUID(), url.lastPathComponent, Double(width), Double(height))
+            film.media[item.id] = item
+            film.overlays[index].mediaID = item.id
+        }
+        return film
     }
 
     private func store(_ text: String, as fileExtension: String) {
@@ -1831,7 +1968,8 @@ final class AppState {
         keepDailyCopy(of: project)
         transcriptMediaID = nil
         transcriptProblem = nil
-        ink = nil
+        // Unfinished writing waits in its film.
+        let leftInk = leaveInk()
         document = project
         rememberTexts()
         findTemplate()
@@ -1842,6 +1980,8 @@ final class AppState {
         if let missing = project.missingMedia.first { message = KadrError.missingFile(missing.title).localizedDescription }
         saveSoon()
         reloadProjects()
+        if leftInk { say(L.Ink.waits) }
+        resumeInk()
     }
 
     /// Removes a project and the media no other project uses.
@@ -1852,17 +1992,46 @@ final class AppState {
         if id == document.id {
             undoLoad?.cancel()
             (undoLoad, undoStack) = (nil, [])
+            leaveInk()
             var fresh = ProjectDocument.fresh(name: L.Project.untitled)
             fresh.apply(.igMinimal, catalog: audioLibrary.catalog)
             open(fresh)
         }
         store.delete(id)
+        UserDefaults.standard.removeObject(forKey: InkSession.draftKey(id))
         reloadProjects()
-        guard let used = store.filesInUse() else { return }
-        remove(files.subtracting(used).subtracting(openFiles))
+        clean { store in store.filesInUse().map { files.subtracting($0) } } finish: { self.remove($0.subtracting(self.openFiles)) }
     }
 
     // MARK: Storage
+
+    /// Reading every film, copy and step takes a while, so it happens beside the work. If anything was saved meanwhile, it is read again:
+    /// what is deleted was in use nowhere at the moment of deleting.
+    /// - Parameter find: names that may go, or `nil` when nobody can tell
+    private func clean(_ find: @escaping @Sendable (ProjectStore) -> Set<String>?, finish: @escaping @MainActor (Set<String>) -> Void) {
+        let (earlier, store) = (cleaning, store)
+        cleanings += 1
+        cleaning = Task {
+            await earlier?.value
+            for _ in 0..<10 {
+                let revision = store.revision
+                guard let names = await Task.detached(priority: .userInitiated, operation: { find(store) }).value else { break }
+                guard store.revision == revision else { continue }
+                finish(names)
+                break
+            }
+            cleanings -= 1
+        }
+    }
+
+    /// Recordings of a running export, and everything that written projects for other programs point to
+    private func filesOutside() -> Set<String> { exportFiles.union(Self.filesOfProjects()) }
+
+    private nonisolated static func filesOfProjects() -> Set<String> {
+        exportedFiles().filter { $0.pathExtension == "fcpxml" }.reduce(into: []) { names, file in
+            if let text = try? String(contentsOf: file, encoding: .utf8) { names.formUnion(FCPXMLExporter.files(in: text)) }
+        }
+    }
 
     /// Films and texts from earlier days, the newest first.
     private static func keptExports() -> [FinishedFile] {
@@ -1910,13 +2079,14 @@ final class AppState {
     /// Looks through all films and their copies, which takes a moment the first time.
     func storageUse() async -> StorageUse {
         saveSoon()
-        let (store, open, film, isWorking) = (store, openFiles, document.usedFileNames, isWorking)
+        let (store, open, film, isWorking, exported) = (store, openFiles, document.usedFileNames, isWorking, exportFiles)
         return await Task.detached(priority: .userInitiated) {
             var use = StorageUse(exports: Self.size(of: Self.exportedFiles()), voices: Self.size(of: Self.preparedVoices()))
             guard let all = store.filesInUse(), let withoutVersions = store.filesInUse(withVersions: false), let withoutSteps = store.filesInUse(withSteps: false) else { return use }
-            use.versions = store.size(of: all.subtracting(withoutVersions).subtracting(open))
-            use.undo = store.size(of: all.union(open).subtracting(withoutSteps).subtracting(film))
-            if !isWorking { use.unused = Self.size(of: Self.recordings(without: all.union(open))) }
+            let outside = Self.filesOfProjects().union(exported)
+            use.versions = store.size(of: all.subtracting(withoutVersions).subtracting(open).subtracting(outside))
+            use.undo = store.size(of: all.union(open).subtracting(withoutSteps).subtracting(film).subtracting(outside))
+            if !isWorking { use.unused = Self.size(of: Self.recordings(without: all.union(open).union(outside))) }
             return use
         }.value
     }
@@ -1931,11 +2101,17 @@ final class AppState {
 
     /// Everything that is in use is worked out at the moment of deleting, never taken from what a list has shown.
     func deleteUnusedFiles() {
-        guard save(), !isWorking, let used = store.filesInUse() else { return }
-        for file in Self.recordings(without: used.union(openFiles)) { try? FileManager.default.removeItem(at: file) }
+        guard !isWorking, save() else { return }
+        clean { store in store.filesInUse().map { Set(Self.recordings(without: $0).map(\.lastPathComponent)) } } finish: { names in
+            // An import that began meanwhile has a file that no film knows yet.
+            if !self.isWorking { self.remove(names.subtracting(self.openFiles)) }
+        }
     }
 
-    private func remove(_ names: Set<String>) { for name in names { try? FileManager.default.removeItem(at: AppFolders.media.appendingPathComponent(name)) } }
+    private func remove(_ names: Set<String>) {
+        guard !names.isEmpty else { return }
+        for name in names.subtracting(filesOutside()) { try? FileManager.default.removeItem(at: AppFolders.media.appendingPathComponent(name)) }
+    }
 
     func deleteVoices() {
         guard !isWorking else { return }
@@ -1956,19 +2132,31 @@ final class AppState {
 
     /// Deletes the copies of earlier days and what only they needed.
     func deleteVersions() {
-        guard !isWorking, let all = store.filesInUse(), let used = store.filesInUse(withVersions: false) else { return }
-        store.deleteVersions()
-        remove(all.subtracting(used).subtracting(openFiles))
+        guard !isWorking else { return }
+        clean { store in
+            guard let all = store.filesInUse(), let used = store.filesInUse(withVersions: false) else { return nil }
+            return all.subtracting(used)
+        } finish: { names in
+            guard !self.isWorking else { return }
+            self.store.deleteVersions()
+            self.remove(names.subtracting(self.openFiles))
+        }
     }
 
     /// The steps back of all films, and what only they needed
     func forgetUndo() {
-        guard !isWorking, let all = store.filesInUse(), let used = store.filesInUse(withSteps: false) else { return }
-        let open = openFiles
-        undoLoad?.cancel()
-        (undoLoad, undoStack, redoStack, canUndo, canRedo) = (nil, [], [], false, false)
-        store.deleteSteps()
-        remove(all.union(open).subtracting(used).subtracting(openFiles))
+        guard !isWorking, save() else { return }
+        let steps = openFiles
+        clean { store in
+            guard let all = store.filesInUse(), let used = store.filesInUse(withSteps: false) else { return nil }
+            return all.union(steps).subtracting(used)
+        } finish: { names in
+            guard !self.isWorking else { return }
+            self.undoLoad?.cancel()
+            (self.undoLoad, self.undoStack, self.redoStack, self.canUndo, self.canRedo) = (nil, [], [], false, false)
+            self.store.deleteSteps()
+            self.remove(names.subtracting(self.openFiles))
+        }
     }
 
     /// A film whose file cannot be read. Its older copies go too.

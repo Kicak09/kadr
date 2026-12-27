@@ -39,6 +39,14 @@ struct HighlightsView: View {
     @State private var withTitle = false
     /// Opening texts written by hand
     @State private var titles: [Double: String] = [:]
+    /// What is spoken in the film, for moving the edges of a card. Worked out once per change, not with every letter of a title.
+    @State private var sentences: [SpokenPhrase] = []
+    @State private var cuts: [TimeSpan] = []
+
+    private struct Speech: Equatable {
+        var item: MediaItem?
+        var clips: [VideoClip]
+    }
 
     var body: some View {
         let item = state.transcriptItem
@@ -52,14 +60,20 @@ struct HighlightsView: View {
             } else if highlights.isEmpty {
                 message(L.Highlights.hint) { EmptyView() }
             } else {
-                let sentences = item.map { SpokenPhrase.split(state.wordsInFilm(of: $0)) } ?? []
-                let cuts = item.map { $0.effectiveCuts + state.document.unusedSpans(of: $0.id) } ?? []
                 ScrollView(.horizontal) {
-                    HStack(spacing: 8) { ForEach(highlights) { card($0, item, sentences, cuts) } }
+                    HStack(spacing: 8) { ForEach(highlights) { card($0, item) } }
                 }
             }
         }
         .padding(12)
+        .task(id: Speech(item: item, clips: state.document.clips)) {
+            guard let item else { (sentences, cuts) = ([], []); return }
+            let film = state.document
+            let found = await Task.detached(priority: .userInitiated) {
+                (SpokenPhrase.split(film.wordsInFilm(of: item)), item.effectiveCuts + film.unusedSpans(of: item.id))
+            }.value
+            if !Task.isCancelled { (sentences, cuts) = found }
+        }
         .onAppear { load(item) }
         .onChange(of: item?.id) { load(item) }
         .onChange(of: titles) { keep(item) }
@@ -86,7 +100,7 @@ struct HighlightsView: View {
             Text(L.Highlights.ready(state.readyReels.count)).font(StudioTheme.ui(14, weight: .medium)).lineLimit(1)
             Spacer(minLength: 4)
             Button(L.Highlights.look) { if let first = state.readyReels.first { state.showReel(first) } }.buttonStyle(.studioPrimary)
-            Button(L.Highlights.export(state.exportCount)) { state.sheet = .export }.buttonStyle(.studio)
+            Button(L.Highlights.export(state.exportCount)) { (state.exportsSeries, state.sheet) = (true, .export) }.buttonStyle(.studio)
             Button { (state.newReels, state.exportChoice) = ([], []) } label: { Image(systemName: "xmark") }.buttonStyle(.tool).accessibilityLabel(L.Highlights.moreReels)
         }
         .frame(height: 44)
@@ -133,11 +147,13 @@ struct HighlightsView: View {
     }
 
     /// The last words, because a short is won or lost there as well
-    private func ending(of highlight: Highlight, _ item: MediaItem) -> String {
-        item.transcript.filter { !$0.isCut && $0.start < highlight.span.end && $0.end > highlight.span.start }.suffix(6).map(\.text).joined(separator: " ")
+    private func ending(of highlight: Highlight) -> String {
+        let span = highlight.span
+        let words = sentences.filter { $0.start < span.end && $0.end > span.start }.suffix(6).flatMap(\.words)
+        return words.filter { $0.start < span.end && $0.end > span.start }.suffix(6).map(\.text).joined(separator: " ")
     }
 
-    private func card(_ highlight: Highlight, _ item: MediaItem?, _ sentences: [SpokenPhrase], _ cuts: [TimeSpan]) -> some View {
+    private func card(_ highlight: Highlight, _ item: MediaItem?) -> some View {
         let isSelected = selected.contains(highlight.id)
         func moved(_ atStart: Bool, _ step: Int) -> Highlight? { HighlightFinder.moved(highlight, atStart: atStart, by: step, phrases: sentences, cuts: cuts) }
         return VStack(alignment: .leading, spacing: 2) {
@@ -167,7 +183,7 @@ struct HighlightsView: View {
                 edge(L.Highlights.endEarlier, "chevron.left", moved(false, -1), item)
                 edge(L.Highlights.endLater, "chevron.right", moved(false, 1), item)
                 if let item {
-                    Text("… " + ending(of: highlight, item)).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                    Text("… " + ending(of: highlight)).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                     Button { state.playEnd(of: highlight.span, in: item.id) } label: { Image(systemName: "forward.end").frame(width: 44) }
                         .buttonStyle(.tool).accessibilityLabel(L.Highlights.playEnd)
                 }
@@ -196,7 +212,7 @@ struct ReelStepBar: View {
                 Button { state.showReel(reels[place + 1]) } label: { Image(systemName: "forward.end").frame(width: 44) }.buttonStyle(.tool).disabled(place == reels.count - 1).accessibilityLabel(L.Highlights.after)
                 Spacer(minLength: 4)
                 ToggleRow(title: L.Highlights.isExported, isOn: state.isExported(state.document.id)).fixedSize()
-                Button(L.Highlights.export(state.exportCount)) { state.sheet = .export }.buttonStyle(.studioPrimary).disabled(state.exportCount == 0)
+                Button(L.Highlights.export(state.exportCount)) { (state.exportsSeries, state.sheet) = (true, .export) }.buttonStyle(.studioPrimary).disabled(state.exportCount == 0)
             }
             .labelStyle(.compact)
             .padding(.horizontal, 10).frame(height: 46)

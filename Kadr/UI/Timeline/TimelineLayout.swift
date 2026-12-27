@@ -60,6 +60,22 @@ enum TimelineLane: Int, CaseIterable, Identifiable {
         }
     }
 
+    /// What the track holds, beside its name
+    var symbol: String {
+        switch self {
+        case .titles: "textformat"
+        case .captions: "captions.bubble"
+        case .effects: "drop"
+        case .overlays: "square.on.square"
+        case .video: "film"
+        case .voice: "waveform"
+        case .narration: "mic"
+        case .music: "music.note"
+        case .ambient: "leaf"
+        case .sfx: "speaker.wave.2"
+        }
+    }
+
     init(_ lane: AudioLane) {
         self = switch lane {
         case .music: .music
@@ -107,16 +123,55 @@ extension Array where Element == TimelineBar {
         }
         return result
     }
+
+    /// The same while something is in the hand: nothing changes its row, and what is carried only steps aside where its row is taken.
+    /// - Parameter rows: where everything stood when the finger came down
+    func stacked(keeping rows: [UUID: Int], moving: Set<UUID>) -> [TimelineBar] {
+        var result = self
+        for lane in TimelineLane.allCases where lane.mostLines > 1 {
+            let own = indices.filter { self[$0].lane == lane }
+            var placed = own.filter { rows[self[$0].id] != nil && !moving.contains(self[$0].id) }
+            for index in placed { result[index].line = rows[self[index].id] ?? 0 }
+            let others = own.filter { !placed.contains($0) }
+            for index in others {
+                let bar = self[index]
+                let near = placed.filter { self[$0].start < bar.end - 0.02 && self[$0].end > bar.start + 0.02 }
+                let taken = Set(near.map { result[$0].line })
+                let wanted = rows[bar.id] ?? 0
+                let free = (0..<lane.mostLines).first { !taken.contains($0) }
+                result[index].line = taken.contains(wanted) ? free ?? wanted : wanted
+                placed.append(index)
+            }
+            result.divide(own)
+        }
+        return result
+    }
+
+    /// Gives everything that hangs together in time the same number of rows.
+    private mutating func divide(_ own: [Int]) {
+        var (group, end): ([Int], Double) = ([], -.infinity)
+        func close(_ bars: inout [TimelineBar]) {
+            let lines = (group.map { bars[$0].line }.max() ?? 0) + 1
+            for index in group { bars[index].lines = lines }
+            group = []
+        }
+        for index in own.sorted(by: { self[$0].start < self[$1].start }) {
+            if end <= self[index].start + 0.02 { close(&self) }
+            group.append(index)
+            end = Swift.max(end, self[index].end)
+        }
+        close(&self)
+    }
 }
 
 /// Everything the timeline draws, made once for every change of the film. The playhead only moves above it.
 struct TimelineContent {
     /// Tells one version from the next without comparing the films
-    let revision: Int
+    var revision: Int
     let document: ProjectDocument
     let edl: EditDecisionList
     let cues: [CaptionCue]
-    let bars: [TimelineBar]
+    private(set) var bars: [TimelineBar]
     let voice: [VoiceSpan]
     /// Pieces of every shot
     let pieces: [UUID: [TimelineSegment]]
@@ -125,7 +180,7 @@ struct TimelineContent {
     /// Moments of the keyframes on the timeline
     let keys: [UUID: [Double]]
     /// Tracks with something in them, and the rows each of them needs
-    let lines: [TimelineLane: Int]
+    private(set) var lines: [TimelineLane: Int]
 
     /// - Parameter soundLength: how long a sound lasts from its start to the end of its file
     init(revision: Int, document: ProjectDocument, edl: EditDecisionList, cues: [CaptionCue], soundLength: (AudioClip) -> Double) {
@@ -145,10 +200,83 @@ struct TimelineContent {
         for title in document.titles where !title.transform.keys.isEmpty { keys[title.id] = title.transform.keys.map { $0.time + title.start } }
         self.keys = keys
         // The picture, its voice and the row for photos are always there, everything else once it is used.
-        var lines: [TimelineLane: Int] = [.video: 1, .overlays: 1, .voice: 1]
+        lines = [.video: 1, .overlays: 1, .voice: 1]
         if !cues.isEmpty { lines[.captions] = 1 }
+        countLines()
+    }
+
+    private mutating func countLines() {
         for bar in bars { lines[bar.lane] = max(lines[bar.lane] ?? 1, bar.lines) }
-        self.lines = lines
+    }
+
+    /// As long as something is in the hand
+    func holding(_ rows: [UUID: Int], moving: Set<UUID>) -> TimelineContent {
+        var content = self
+        content.bars = bars.stacked(keeping: rows, moving: moving)
+        content.countLines()
+        return content
+    }
+}
+
+/// Only what is seen on the timeline. Two equal ones are the same picture, so nothing has to be drawn again.
+struct TimelineDrawing: Equatable {
+    private struct Insert: Equatable {
+        var mediaID: UUID
+        var map: TimeMap
+        var start: Double
+        var duration: Double
+        var isEffect: Bool
+        var isGraphic: Bool
+        var needsLight: Bool
+        var isInk: Bool?
+        var tint: RGBAColor?
+        var colors: ElementColors?
+        var chart: ChartSpec?
+        var writing: InkDrawing?
+    }
+
+    private struct Sound: Equatable {
+        var asset: AudioAssetRef
+        var sourceStart: Double
+        var loops: Bool
+    }
+
+    private let bars: [TimelineBar]
+    private let lines: [TimelineLane: Int]
+    private let segments: [TimelineSegment]
+    private let voice: [VoiceSpan]
+    private let cues: [CaptionCue]
+    private let keys: [UUID: [Double]]
+    private let inserts: [Insert]
+    private let sounds: [UUID: Sound]
+    private let markers: [TimelineMarker]
+    private let chapters: [Double]
+    private let off: Set<String>
+    private let media: [UUID: MediaItem]
+
+    init(_ content: TimelineContent) {
+        let film = content.document
+        (bars, lines, segments, cues, keys) = (content.bars, content.lines, content.edl.segments, content.cues, content.keys)
+        voice = content.voice.map { span in
+            var span = span
+            (span.volume, span.fadeIn, span.fadeOut) = (0, 0, 0)
+            return span
+        }
+        inserts = film.overlays.map { clip in
+            Insert(mediaID: clip.mediaID, map: clip.map, start: clip.start, duration: clip.duration, isEffect: clip.effect != nil, isGraphic: clip.isGraphic == true,
+                   needsLight: clip.blend == .multiply, isInk: clip.isInk, tint: clip.tint, colors: clip.colors, chart: clip.chart, writing: clip.writing)
+        }
+        sounds = content.sounds.mapValues { Sound(asset: $0.asset, sourceStart: $0.sourceStart, loops: $0.loops) }
+        markers = film.markers
+        chapters = film.titles.filter { $0.isChapter == true }.map(\.start)
+        off = film.lanes?.off ?? []
+        // Names and words stand in the bars and in the captions.
+        media = film.media.mapValues { item in
+            var item = item
+            (item.title, item.transcript, item.reframePath) = ("", [], [])
+            (item.pauseCuts, item.joinCuts, item.keptSilences, item.keptPauses) = ([], nil, nil, nil)
+            return item
+        }
     }
 }
 
@@ -162,6 +290,11 @@ struct TimelineLayout: Equatable {
 
     static let rulerHeight: CGFloat = 21
     static let gap: CGFloat = 1
+    static let header: CGFloat = 80
+    /// Lowest row that a finger still finds, also where a track is divided
+    static let leastRow: CGFloat = 22
+    /// A picture that can still be recognised
+    private static let leastFilm: CGFloat = 46
 
     private(set) var size: CGSize
     private(set) var headerWidth: CGFloat
@@ -169,25 +302,61 @@ struct TimelineLayout: Equatable {
     var currentTime: Double
     /// Rows with something in them. An empty one would only take the height of the others.
     let rows: [Row]
+    /// Height of everything, which can be more than there is room for
+    let wholeHeight: CGFloat
+    /// How far the rows are pushed up
+    let scroll: CGFloat
 
-    /// - Parameter lines: tracks that are shown, and the rows each of them is divided into
-    init(size: CGSize, headerWidth: CGFloat, pointsPerSecond: Double, currentTime: Double, lines: [TimelineLane: Int]) {
+    /// - Parameters:
+    ///   - lines: tracks that are shown, and the rows each of them is divided into
+    ///   - scroll: wanted push; it ends where the last row is seen
+    init(size: CGSize, headerWidth: CGFloat, pointsPerSecond: Double, currentTime: Double, lines: [TimelineLane: Int], scroll: CGFloat = 0) {
         (self.size, self.headerWidth, self.pointsPerSecond, self.currentTime) = (size, headerWidth, pointsPerSecond, currentTime)
         let lanes = TimelineLane.allCases.filter { lines[$0] != nil }
-        func wanted(_ lane: TimelineLane) -> CGFloat { lane.baseHeight * (1 + 0.5 * CGFloat((lines[lane] ?? 1) - 1)) }
+        func least(_ lane: TimelineLane) -> CGFloat {
+            let count = CGFloat(lines[lane] ?? 1)
+            return Self.leastRow * count + Self.gap * (count - 1)
+        }
+        func wanted(_ lane: TimelineLane) -> CGFloat { max(least(lane), lane.baseHeight * (1 + 0.5 * CGFloat((lines[lane] ?? 1) - 1))) }
         let free = size.height - Self.rulerHeight - Self.gap * CGFloat(lanes.count + 1)
         let film = lanes.contains(.video) ? TimelineLane.video.baseHeight : 0
         let others = lanes.reduce(0) { $0 + wanted($1) } - film
         // With plenty of room everything grows; without it the film gives up height first, down to a picture that can still be recognised.
         let isRoomy = free >= others + film
-        let shot = isRoomy ? film : min(film, max(free - others, 46))
-        let scale = isRoomy ? min(free / max(others + film, 1), 1.4) : min(max((free - shot) / max(others, 1), 0.5), 1)
-        var y = Self.rulerHeight + Self.gap
-        rows = lanes.map { lane in
-            let height = lane == .video ? shot * (isRoomy ? scale : 1) : wanted(lane) * scale
-            defer { y += height + Self.gap }
-            return Row(lane: lane, y: y, height: height)
+        let shot = isRoomy ? film : min(film, max(free - others, Self.leastFilm))
+        func height(_ lane: TimelineLane, _ scale: CGFloat) -> CGFloat { max(least(lane), wanted(lane) * scale) }
+        var scale = isRoomy ? min(free / max(others + film, 1), 1.4) : 1
+        if !isRoomy {
+            // Rows that are as low as they may be leave the rest of the saving to the others.
+            var (low, high): (CGFloat, CGFloat) = (0, 1)
+            for _ in 0..<12 {
+                let middle = (low + high) / 2
+                let sum = lanes.reduce(shot) { $1 == .video ? $0 : $0 + height($1, middle) }
+                if sum <= free { low = middle } else { high = middle }
+            }
+            scale = low
         }
+        var y = Self.rulerHeight + Self.gap
+        var made: [Row] = []
+        for lane in lanes {
+            let own = lane == .video ? shot * (isRoomy ? scale : 1) : height(lane, scale)
+            made.append(Row(lane: lane, y: y, height: own))
+            y += own + Self.gap
+        }
+        let push = min(max(0, scroll), max(0, y - size.height))
+        (wholeHeight, self.scroll) = (y, push)
+        rows = push == 0 ? made : made.map { Row(lane: $0.lane, y: $0.y - push, height: $0.height) }
+    }
+
+    /// How far the rows can be pushed up; less than a point is not worth a movement
+    var overflow: CGFloat { wholeHeight - size.height > 1 ? wholeHeight - size.height : 0 }
+
+    /// The push at which a bar is seen whole
+    func scroll(showing bar: TimelineBar) -> CGFloat {
+        let rect = rect(bar)
+        let top = Self.rulerHeight + Self.gap
+        if rect.minY < top { return max(0, scroll - (top - rect.minY)) }
+        return rect.maxY > size.height ? min(overflow, scroll + rect.maxY - size.height + Self.gap) : scroll
     }
 
     var playheadX: CGFloat { headerWidth + (size.width - headerWidth) / 2 }

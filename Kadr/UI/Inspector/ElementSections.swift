@@ -204,7 +204,7 @@ struct ElementColorSection: View {
             MatchEverythingButton()
             SaveTemplateButton(suggestion: state.document.shownName(of: clip)) { state.saveTemplate(clip, named: $0) }
         }
-        .task(id: clip.mediaID) {
+        .task(id: clip.colorSource) {
             chosen = 0
             drawn = await state.colors(of: clip)
         }

@@ -112,13 +112,139 @@ final class SafekeepingTests: XCTestCase {
         let undo = AppFolders.undo.appendingPathComponent(id.uuidString + ".json")
         XCTAssertTrue(FileManager.default.fileExists(atPath: undo.path))
         state.deleteProject(id)
-        state.store.finish()
+        try await wait { !state.isCleaning }
         XCTAssertNotEqual(state.document.id, id)
         XCTAssertFalse(FileManager.default.fileExists(atPath: state.store.url(id).path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: undo.path))
         if state.store.filesInUse() != nil { XCTAssertFalse(FileManager.default.fileExists(atPath: file.path)) }
         try? FileManager.default.removeItem(at: file)
         state.deleteProject(state.document.id)
+    }
+
+    /// The film is ready while the app is away: the next start must not make it again.
+    func testAnExportThatEndsWhileAwayLeavesNoNote() async throws {
+        let (film, _, file) = try await self.film()
+        let state = AppState()
+        state.edit { $0 = film }
+        var noted = false
+        state.makeFilm = { _, _, _, url, _ in
+            state.leave()
+            noted = UserDefaults.standard.data(forKey: "exports.waiting") != nil
+            try Data([1]).write(to: url)
+            return nil
+        }
+        let before = Set(state.finished.map(\.id))
+        state.exportVideo(ExportSettings(codec: .h264))
+        try await wait { state.job == nil }
+        XCTAssertTrue(noted, "closed in the middle it goes on after the next start")
+        XCTAssertNil(UserDefaults.standard.data(forKey: "exports.waiting"))
+        state.comeBack()
+        state.finished.filter { !before.contains($0.id) }.forEach { state.deleteFinished($0.id) }
+        state.deleteProject(state.document.id)
+        try await wait { !state.isCleaning }
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    /// A film that waits in the row of the export may be deleted, its recordings stay until the export is over.
+    func testDeletingAFilmKeepsWhatARunningExportNeeds() async throws {
+        let (film, _, file) = try await self.film()
+        let state = AppState()
+        state.newProject()
+        state.edit { $0.media = film.media; $0.clips = film.clips }
+        let id = state.document.id
+        state.newProject()
+        var goesOn = false
+        state.makeFilm = { _, _, _, _, _ in
+            while !goesOn { try await Task.sleep(for: .milliseconds(20)) }
+            throw KadrError.diskFull(5)
+        }
+        state.exportProjects([id], ExportSettings(codec: .h264))
+        XCTAssertNotNil(state.job)
+        try await Task.sleep(for: .milliseconds(200))
+        state.deleteProject(id)
+        XCTAssertTrue(state.isCleaning)
+        try await wait { !state.isCleaning }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        goesOn = true
+        try await wait { state.job == nil }
+        try? FileManager.default.removeItem(at: file)
+        state.deleteProject(state.document.id)
+        try await wait { !state.isCleaning }
+    }
+
+    func testCleaningKeepsTheFilesOfAWrittenProject() async throws {
+        let state = AppState()
+        let name = "test-\(UUID().uuidString)"
+        let places = ["\(name)-a.wav", "\(name)-b.wav"].map { AppFolders.media.appendingPathComponent($0) }
+        for url in places { try Data([1]).write(to: url) }
+        let project = AppFolders.exports.appendingPathComponent(name + ".fcpxml")
+        try "<media-rep src=\"\(places[0].absoluteString)\"/>".write(to: project, atomically: true, encoding: .utf8)
+        let canClean = state.store.filesInUse() != nil
+        state.deleteUnusedFiles()
+        try await wait { !state.isCleaning }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: places[0].path))
+        if canClean { XCTAssertFalse(FileManager.default.fileExists(atPath: places[1].path)) }
+        for url in places + [project] { try? FileManager.default.removeItem(at: url) }
+    }
+
+    func testTypingWithAPauseIsOneStep() async throws {
+        let state = AppState()
+        state.newProject()
+        state.edit { $0.name = "Przed" }
+        var gesture = EditGesture(state.document)
+        state.edit(&gesture) { $0.name = "1" }
+        try await Task.sleep(for: .seconds(1.2))
+        state.edit(&gesture) { $0.name = "12" }
+        state.undo()
+        XCTAssertEqual(state.document.name, "Przed")
+        // After "Cofnij" typing is a new step.
+        state.edit(&gesture) { $0.name = "3" }
+        state.undo()
+        XCTAssertEqual(state.document.name, "Przed")
+        state.deleteProject(state.document.id)
+        try await wait { !state.isCleaning }
+    }
+
+    /// Saved again under the same name, the element comes back with its new picture.
+    func testAnElementSavedAgainComesBackAsItIsNow() async throws {
+        let (film, _, file) = try await self.film()
+        let state = AppState()
+        state.edit { $0 = film }
+        let name = "test-\(UUID().uuidString.prefix(8))"
+        var files = [file]
+        func save(_ width: Int, _ height: Int) throws {
+            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            let url = AppFolders.media.appendingPathComponent("\(name)-\(width).png")
+            try FilmSampler.write(XCTUnwrap(context.makeImage()), to: url)
+            files.append(url)
+            let item = MediaItem(kind: .image, fileName: url.lastPathComponent, title: name, width: Double(width), height: Double(height))
+            let clip = OverlayClip(mediaID: item.id, start: 0, duration: 1)
+            state.edit { $0.media[item.id] = item; $0.overlays = [clip] }
+            state.saveTemplate(clip, named: name)
+        }
+        func added() async throws -> MediaItem? {
+            state.edit { $0.overlays = [] }
+            let own = try XCTUnwrap(state.packs.first { $0.id == PackLibrary.ownID })
+            state.addGraphic(try XCTUnwrap(own.graphics.first { $0.name == name }), of: own)
+            try await wait { !state.document.overlays.isEmpty }
+            return state.document.overlays.first.flatMap { state.document.media[$0.mediaID] }
+        }
+        try save(40, 20)
+        let first = try await added()
+        XCTAssertEqual(first?.width, 40)
+        let again = try await added()
+        XCTAssertEqual(again?.id, first?.id, "the same picture is not copied twice")
+        try save(20, 40)
+        let second = try await added()
+        XCTAssertEqual(second?.width, 20)
+        XCTAssertEqual(second?.height, 40)
+        try PackLibrary.updateOwn { pack in
+            for old in pack.graphics where old.name == name { try? FileManager.default.removeItem(at: PackLibrary.effectURL(old.file, of: pack)) }
+            pack.graphics.removeAll { $0.name == name }
+        }
+        state.deleteProject(state.document.id)
+        try await wait { !state.isCleaning }
+        for url in files { try? FileManager.default.removeItem(at: url) }
     }
 
     /// Five quick touches of a setting leave one new file.

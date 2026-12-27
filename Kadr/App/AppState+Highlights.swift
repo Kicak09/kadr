@@ -6,7 +6,7 @@ extension AppState {
     func findHighlights(length: ClosedRange<Double>, completion: @escaping @MainActor ([Highlight]) -> Void) {
         guard var item = transcriptItem else { message = L.Errors.emptyTimeline; return }
         let unused = document.unusedSpans(of: item.id)
-        item.transcript = wordsInFilm(of: item)
+        item.transcript = document.wordsInFilm(of: item)
         let searched = item
         run(L.Jobs.highlights) { _ in
             let item = searched
@@ -18,17 +18,6 @@ extension AppState {
             let found = await Task.detached { HighlightFinder.find(in: item.transcript, cuts: item.effectiveCuts + unused, envelope: loudness, length: length) }.value
             completion(found)
             if found.isEmpty { self.message = L.Highlights.none }
-        }
-    }
-
-    /// What was deleted from the film is not offered again.
-    func wordsInFilm(of item: MediaItem) -> [TranscriptWord] {
-        let unused = document.unusedSpans(of: item.id)
-        return item.transcript.map { word in
-            var word = word
-            let middle = (word.start + word.end) / 2
-            if unused.contains(where: { $0.start <= middle && $0.end > middle }) { word.isCut = true }
-            return word
         }
     }
 
@@ -55,7 +44,7 @@ extension AppState {
                     title.duration = min(3, reel.edl.duration)
                     if !title.text.isEmpty { reel.titles = [title] }
                 }
-                reel.refreshAutoSFX(catalog: self.audioLibrary.catalog)
+                reel.refreshAutoSFX(catalog: self.audioLibrary.catalog, known: self.audioLibrary.known)
                 try await self.store.save(reel)
                 self.newReels.append(reel.id)
                 self.exportChoice.insert(reel.id)
@@ -70,7 +59,7 @@ extension AppState {
     func proposeReel(from words: [TranscriptWord]) {
         guard let item = transcriptItem else { return }
         let ids = Set(words.map(\.id))
-        guard var own = HighlightFinder.own(wordsInFilm(of: item).filter { ids.contains($0.id) }, cuts: item.effectiveCuts + document.unusedSpans(of: item.id)) else { say(L.Transcript.nothingToCover); return }
+        guard var own = HighlightFinder.own(document.wordsInFilm(of: item).filter { ids.contains($0.id) }, cuts: item.effectiveCuts + document.unusedSpans(of: item.id)) else { say(L.Transcript.nothingToCover); return }
         var known = foundReels[item.id] ?? (list: [], chosen: [], titles: [:], withTitle: false)
         // Two cards may begin with the same word.
         while known.list.contains(where: { $0.id == own.id }) { own.found = own.id + 0.0001 }
@@ -123,7 +112,7 @@ extension AppState {
         let start = preview.currentTime
         let clip = document.clips.first { $0.mediaID == mediaID && span.end - 0.05 >= $0.sourceStart && span.end - 0.05 < $0.sourceEnd }?.id
         let end = edl.timelineTime(of: SourcePosition(mediaID: mediaID, clipID: clip ?? UUID(), time: span.end - 0.05)) ?? start + 4
-        preview.play(from: start, to: max(start + 0.5, end))
+        preview.play(from: start, to: max(start + 0.5, end), asFilmed: true)
     }
 
     // MARK: Takes

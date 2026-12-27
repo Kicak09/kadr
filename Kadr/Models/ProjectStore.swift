@@ -70,12 +70,17 @@ final class ProjectStore: @unchecked Sendable {
     private let lock = NSLock()
     private var known: [URL: Entry] = [:]
     private var hasReadList = false
+    private var changes = 0
     /// What was written last; used on the queue of the films only
     private var written: ProjectDocument?
 
     init(projects: URL, versions: URL, undo: URL, media: URL, list: URL) {
         (self.projects, self.versions, self.undo, self.media, self.list) = (projects, versions, undo, media, list)
     }
+
+    /// Another number means that something was saved or deleted since: what was in use then may not be all that is in use now.
+    var revision: Int { lock.withLock { changes } }
+    private func noteChange() { lock.withLock { changes += 1 } }
 
     // MARK: Films
 
@@ -85,6 +90,7 @@ final class ProjectStore: @unchecked Sendable {
     ///   - prepare: last changes to what goes into the file; they take time, so they are made beside the work too
     ///   - done: called from the background, with the error when the film could not be written
     func save(_ film: ProjectDocument, prepare: @escaping @Sendable (inout ProjectDocument) -> Void = { _ in }, done: @escaping @Sendable ((any Error)?) -> Void = { _ in }) {
+        noteChange()
         films.async { [self] in
             var film = film
             prepare(&film)
@@ -126,6 +132,7 @@ final class ProjectStore: @unchecked Sendable {
 
     /// The film with everything that belongs to it, except its recordings
     func delete(_ id: UUID) {
+        noteChange()
         films.sync {
             if written?.id == id { written = nil }
             try? FileManager.default.removeItem(at: url(id))
@@ -151,6 +158,7 @@ final class ProjectStore: @unchecked Sendable {
 
     /// The film as it was before the first change of a day. The copy of a day is never replaced, and seven of them are kept.
     func keepCopy(of film: ProjectDocument, day: Date = Date()) {
+        noteChange()
         films.async { [self] in
             let format = DateFormatter()
             format.locale = Locale(identifier: "en_US_POSIX")
@@ -171,6 +179,7 @@ final class ProjectStore: @unchecked Sendable {
 
     /// Written when the film is put away.
     func saveSteps(_ list: [ProjectDocument], of film: ProjectDocument, done: @escaping @Sendable () -> Void = {}) {
+        noteChange()
         steps.async { [self] in
             if list.isEmpty { try? FileManager.default.removeItem(at: stepsFile(film.id)) } else {
                 try? JSONEncoder().encode(Steps(modifiedAt: film.modifiedAt, steps: list)).write(to: stepsFile(film.id), options: .atomic)

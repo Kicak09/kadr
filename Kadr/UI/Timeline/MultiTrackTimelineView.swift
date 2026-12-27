@@ -9,6 +9,10 @@ struct MultiTrackTimelineView: View {
     @State private var scrub: Scrub?
     @State private var lift: Lifted?
     @State private var popup: Popup?
+    /// How far the rows are pushed up, when the film has more tracks than there is room for
+    @State private var scroll: CGFloat = 0
+    /// The push at which a finger began to move the rows
+    @State private var scrollStart: CGFloat?
     /// Moves the film on while a finger holds something at the edge of the screen
     @State private var scroller: Task<Void, Never>?
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
@@ -51,6 +55,11 @@ struct MultiTrackTimelineView: View {
         var handle = 0.0
         /// Rows do not get lower again before the finger is up.
         var lines: [TimelineLane: Int]
+        /// Where everything stood, and what is carried: no two bars change places below the finger.
+        var rows: [UUID: Int]
+        var moving: Set<UUID>
+        /// The strip does not come or go meanwhile.
+        var hasStrip: Bool
         var last: CGFloat = 0
         /// Seconds the film has moved on below the finger
         var scroll = 0.0
@@ -68,44 +77,78 @@ struct MultiTrackTimelineView: View {
         VStack(spacing: 0) {
             if state.isPicking { PickBar() } else { CameraBar() }
             GeometryReader { proxy in
-                let content = state.timelineContent
+                let content = held(state.timelineContent)
                 let still = still(content)
-                let layout = layout(proxy.size, content, still)
+                let hasStrip = drag?.hasStrip ?? needsStrip(content, proxy.size.width)
+                let size = CGSize(width: proxy.size.width, height: max(0, proxy.size.height - (hasStrip ? FilmStrip.low : 0)))
+                let layout = layout(size, content, still)
                 let now = { layout.at(still ?? state.preview.currentTime) }
-                ZStack(alignment: .topLeading) {
-                    AtPlayhead(still: still) { time in
-                        MovingTracks(content: content, layout: layout.at(time), selection: state.selection, picked: state.picked, cache: cache)
+                VStack(spacing: 0) {
+                    ZStack(alignment: .topLeading) {
+                        AtPlayhead(still: still) { time in
+                            MovingTracks(content: content, layout: layout.at(time), selection: state.selection, picked: state.picked, cache: cache)
+                        }
+                        if content.document.overlays.isEmpty, layout.row(.overlays).y > TimelineLayout.rulerHeight { overlaysHint(layout) }
+                        if lift == nil { Playhead().offset(x: layout.playheadX - 6) }
+                        TimelineGestureSurface(
+                            onTap: { tap($0, now(), content) },
+                            onPan: { phase, isPencil in pan(phase, isPencil, now(), content) },
+                            onPinch: { scale, isStart in
+                                if isStart { pinchStart = pointsPerSecond }
+                                state.setTimelineZoom(pinchStart * scale)
+                            },
+                            onLift: { phase in lift(phase, now(), content) })
+                        if let lift { liftedShot(lift, layout, content.bars) }
+                        if let drag { bubble(drag, layout, content.bars) }
+                        TimelineHeaders(layout: layout)
+                        if layout.overflow > 0 { scrollMark(layout) }
+                        if isVoiceOverOn { AtPlayhead(still: still) { time in spokenBars(content.bars, layout.at(time)) } }
                     }
-                    if content.document.overlays.isEmpty { overlaysHint(layout) }
-                    if lift == nil { Playhead().offset(x: layout.playheadX - 6) }
-                    TimelineGestureSurface(
-                        onTap: { tap($0, now(), content) },
-                        onPan: { phase, isPencil in pan(phase, isPencil, now(), content) },
-                        onPinch: { scale, isStart in
-                            if isStart { pinchStart = pointsPerSecond }
-                            state.setTimelineZoom(pinchStart * scale)
-                        },
-                        onLift: { phase in lift(phase, now(), content) })
-                    if let lift { liftedShot(lift, layout, content.bars) }
-                    if let drag { bubble(drag, layout, content.bars) }
-                    TimelineHeaders(layout: layout)
-                    if isVoiceOverOn { AtPlayhead(still: still) { time in spokenBars(content.bars, layout.at(time)) } }
-                }
-                .clipped()
-                .popover(item: $popup, attachmentAnchor: .rect(.rect(popup?.place ?? .zero)), arrowEdge: .bottom) { popup in
-                    switch popup.kind {
-                    case .transition(let id): transition(id)
-                    case .pause(let pause): actions { cutPause(pause) }
-                    case .words(let ids, let media): actions { cutWords(ids, media) }
-                    case .element: actions { ElementActions { self.popup = nil } }
-                    case .empty: actions { PlaceActions { self.popup = nil } }
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+                    // What was chosen or added elsewhere is seen at once.
+                    .onChange(of: state.selection) { _, chosen in show(chosen, layout, content) }
+                    .popover(item: $popup, attachmentAnchor: .rect(.rect(popup?.place ?? .zero)), arrowEdge: .bottom) { popup in
+                        switch popup.kind {
+                        case .transition(let id): transition(id)
+                        case .pause(let pause): actions { cutPause(pause) }
+                        case .words(let ids, let media): actions { cutWords(ids, media) }
+                        case .element: actions { ElementActions { self.popup = nil } }
+                        case .empty: actions { PlaceActions { self.popup = nil } }
+                        }
                     }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(L.Bar.timeline)
+                    if hasStrip { FilmStrip() }
                 }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(L.Bar.timeline)
             }
-            FilmStrip()
         }
+    }
+
+    private func held(_ content: TimelineContent) -> TimelineContent {
+        drag.map { content.holding($0.rows, moving: $0.moving) } ?? content
+    }
+
+    /// The strip shows the way through a long film. At "Całość" and nearer everything is on the timeline itself.
+    private func needsStrip(_ content: TimelineContent, _ width: CGFloat) -> Bool {
+        let length = content.edl.duration * pointsPerSecond
+        return length > max(Double(width - TimelineLayout.header) / 2, 2 * state.fittingRoom + 1)
+    }
+
+    private func show(_ chosen: TimelineSelection?, _ layout: TimelineLayout, _ content: TimelineContent) {
+        guard layout.overflow > 0, drag == nil, let bar = content.bars.first(where: { $0.selection == chosen }) else { return }
+        scroll = layout.scroll(showing: bar)
+    }
+
+    /// There is more above or below.
+    private func scrollMark(_ layout: TimelineLayout) -> some View {
+        let top = TimelineLayout.rulerHeight + 2
+        let room = layout.size.height - top - 2
+        let part = max(20, room * layout.size.height / layout.wholeHeight)
+        let place = top + (room - part) * layout.scroll / layout.overflow
+        return Capsule().fill(StudioTheme.secondary.opacity(0.7)).frame(width: 4, height: part)
+            .offset(x: layout.size.width - 7, y: place)
+            .allowsHitTesting(false).accessibilityHidden(true)
     }
 
     private var pointsPerSecond: Double { state.pointsPerSecond }
@@ -117,9 +160,9 @@ struct MultiTrackTimelineView: View {
 
     private func layout(_ size: CGSize, _ content: TimelineContent, _ still: Double?) -> TimelineLayout {
         // A shot in the hand sees all the places it can go to.
-        let zoom = lift == nil ? pointsPerSecond : min(pointsPerSecond, Double(size.width - 156) / max(content.edl.duration, 0.1))
+        let zoom = lift == nil ? pointsPerSecond : min(pointsPerSecond, Double(size.width - TimelineLayout.header - 60) / max(content.edl.duration, 0.1))
         let lines = content.lines.merging(drag?.lines ?? [:]) { max($0, $1) }
-        return TimelineLayout(size: size, headerWidth: 96, pointsPerSecond: zoom, currentTime: still ?? 0, lines: lines)
+        return TimelineLayout(size: size, headerWidth: TimelineLayout.header, pointsPerSecond: zoom, currentTime: still ?? 0, lines: lines, scroll: scroll)
     }
 
     private func overlaysHint(_ layout: TimelineLayout) -> some View {
@@ -371,15 +414,19 @@ struct MultiTrackTimelineView: View {
 
     private func pan(_ phase: TimelineGestureSurface.Phase, _ isPencil: Bool, _ layout: TimelineLayout, _ content: TimelineContent) {
         switch phase {
-        case .began(let point):
+        case .began(let point, let isUpright):
+            if isUpright, layout.overflow > 0 { scrollStart = layout.scroll; return }
             state.preview.pause()
             if isPencil, !usesPencil { usesPencil = true }
             if let (kind, bar) = grip(at: point, layout, content.bars) {
                 begin(kind, bar, at: point.x, layout, content)
                 drag?.isPencil = isPencil
             } else { scrub = Scrub(time: state.preview.currentTime) }
-        case .moved(let x, let place):
-            if let scrub {
+        case .moved(let way, let place):
+            let x = way.x
+            if let scrollStart {
+                scroll = min(max(0, scrollStart - way.y), layout.overflow)
+            } else if let scrub {
                 scrub.time = min(max(0, scrub.time - Double(x - scrub.last) / pointsPerSecond * (isPencil ? 0.25 : 1)), state.preview.duration)
                 scrub.last = x
                 if isPencil {
@@ -394,6 +441,7 @@ struct MultiTrackTimelineView: View {
                 apply(x)
             }
         case .ended:
+            if scrollStart != nil { scrollStart = nil; return }
             if scrub != nil { state.preview.seek(to: state.preview.currentTime) }
             scrub = nil
             if drag != nil { finishDrag() }
@@ -402,7 +450,9 @@ struct MultiTrackTimelineView: View {
 
     private func begin(_ kind: DragState.Kind, _ bar: TimelineBar, at x: CGFloat, _ layout: TimelineLayout, _ content: TimelineContent) {
         state.isDragging = true
-        var new = DragState(kind: kind, bar: bar, startTime: state.preview.currentTime, gesture: EditGesture(state.document), lines: content.lines)
+        var new = DragState(kind: kind, bar: bar, startTime: state.preview.currentTime, gesture: EditGesture(state.document), lines: content.lines,
+                            rows: Dictionary(content.bars.map { ($0.id, $0.line) }, uniquingKeysWith: { first, _ in first }),
+                            moving: state.isPicking ? state.picked : [bar.id], hasStrip: needsStrip(content, layout.size.width))
         (new.place, new.width) = (x, layout.size.width)
         let film = content.document
         // The visible cut lies in the middle of a transition.
@@ -435,7 +485,7 @@ struct MultiTrackTimelineView: View {
     /// Points per second at which the film moves on: the nearer to the edge, the faster.
     private static func scrollSpeed(_ drag: DragState, _ way: CGFloat) -> Double {
         let zone = 80.0
-        let (left, right) = (Double(drag.place) - 96, Double(drag.width - drag.place))
+        let (left, right) = (Double(drag.place) - Double(TimelineLayout.header), Double(drag.width - drag.place))
         // Something that was taken near the edge only pulls when it is taken further out.
         if right < zone, way > 6 { return min(1, (zone - right) / zone) * 900 }
         return left < zone && way < -6 ? -min(1, (zone - left) / zone) * 900 : 0
@@ -485,13 +535,16 @@ struct MultiTrackTimelineView: View {
 
     /// What a finger takes hold of; `nil` = the film itself
     private func grip(at point: CGPoint, _ layout: TimelineLayout, _ bars: [TimelineBar]) -> (DragState.Kind, TimelineBar)? {
+        guard point.y > TimelineLayout.rulerHeight else { return nil }
         if state.isPicking {
             // Every chosen element takes the others along. Shots stay where they are.
             return self.bars(at: point, layout, bars).last { state.picked.contains($0.id) && $0.lane != .video }.map { (.move, $0) }
         }
         guard let selected = bars.first(where: { $0.selection == state.selection }) else { return nil }
         let rect = layout.rect(selected)
-        guard point.y >= rect.minY - 6, point.y <= rect.maxY + 6 else { return nil }
+        // As high as a fingertip, however low the row is
+        let reach = max(6, (38 - rect.height) / 2)
+        guard point.y >= rect.minY - reach, point.y <= rect.maxY + reach else { return nil }
         // Handles stick out, so short bars can still be moved by their middle.
         let inside = min(18, rect.width / 4)
         if point.x > rect.minX - 32, point.x < rect.minX + inside { return (.trimStart, selected) }

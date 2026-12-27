@@ -18,7 +18,9 @@ final class AudioLibraryManager {
     /// Length and loudness of the user's own files, measured once
     @ObservationIgnored private var facts: [String: [Double]] = UserDefaults.standard.dictionary(forKey: AudioLibraryManager.factsKey) as? [String: [Double]] ?? [:]
     @ObservationIgnored private var measuring: Task<Void, Never>?
-    private static let factsKey = "audio.facts"
+    /// Is waited for, so it is measured first
+    @ObservationIgnored private var wanted: String?
+    private static let factsKey = "audio.facts.2"
 
     init() {
         favorites = Set(UserDefaults.standard.stringArray(forKey: "audio.favorites") ?? [])
@@ -27,6 +29,8 @@ final class AudioLibraryManager {
 
     /// Bundled sounds by catalogue id, for recipes. Hidden ones too: a style of an older pack may want them.
     @ObservationIgnored private(set) var catalog: [String: AudioAssetRef] = [:]
+    /// The same with everything that is known about them
+    @ObservationIgnored private(set) var known: [String: LibrarySound] = [:]
     @ObservationIgnored private var bundled: [LibrarySound] = []
 
     func sound(of asset: AudioAssetRef) -> LibrarySound? {
@@ -65,34 +69,55 @@ final class AudioLibraryManager {
                 }
         }
         sounds = result
-        catalog = Dictionary((bundled + result).map { ($0.asset.id, $0.asset) }, uniquingKeysWith: { first, _ in first })
+        known = Dictionary((bundled + result).map { ($0.asset.id, $0) }, uniquingKeysWith: { first, _ in first })
+        catalog = known.mapValues(\.asset)
         measure()
     }
 
     /// Own files are measured one after another in the background, so that they come into the film as loud as the ones of the app.
     private func measure() {
-        guard measuring == nil, let next = sounds.first(where: { $0.asset.origin == .user && facts[$0.asset.path] == nil }), let url = Self.url(for: next.asset) else { return }
-        let path = next.asset.path
+        guard measuring == nil else { return }
+        let waiting = sounds.filter { $0.asset.origin == .user && facts[$0.asset.path] == nil }
+        guard let next = waiting.first(where: { $0.asset.path == wanted }) ?? waiting.first, let url = Self.url(for: next.asset) else { return }
+        let (path, isEffect) = (next.asset.path, next.lane == .sfx)
         measuring = Task { [weak self] in
-            let found = await Task.detached(priority: .utility) { await Self.facts(of: url) }.value
+            let found = await Task.detached(priority: .utility) { await Self.facts(of: url, isEffect: isEffect) }.value
             guard let self else { return }
             facts[path] = found
             UserDefaults.standard.set(facts, forKey: Self.factsKey)
-            if let index = sounds.firstIndex(where: { $0.asset.origin == .user && $0.asset.path == path }) { (sounds[index].seconds, sounds[index].loudness) = (found.first, found.last) }
+            if let index = sounds.firstIndex(where: { $0.asset.origin == .user && $0.asset.path == path }) {
+                (sounds[index].seconds, sounds[index].loudness) = (found.first, found.last)
+                if known[next.asset.id]?.id == next.id { known[next.asset.id] = sounds[index] }
+            }
             measuring = nil
             measure()
         }
     }
 
-    /// - Returns: seconds and LUFS. A file that cannot be read counts as a finished song.
-    private nonisolated static func facts(of url: URL) async -> [Double] {
+    /// Waits until a file has been measured; `nil` when it is gone.
+    func measuredLoudness(of asset: AudioAssetRef) async -> Double? {
+        while let sound = sound(of: asset) {
+            if let loudness = sound.loudness { return loudness }
+            wanted = asset.path
+            measure()
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        return nil
+    }
+
+    /// - Returns: seconds and LUFS, of an effect its loudest tenth of a second. A file that cannot be read counts as a finished song.
+    private nonisolated static func facts(of url: URL, isEffect: Bool) async -> [Double] {
         var meters = [LoudnessMeter(rate: 48_000), LoudnessMeter(rate: 48_000)]
         var count = 0
         try? await AudioFileReader.read(url, sampleRate: 48_000, channels: 2) { samples in
             for index in samples.indices { meters[index & 1].add(Double(samples[index])) }
             count += samples.count / 2
         }
-        return [Double(count) / 48_000, LoudnessMeter.integrated(meters) ?? BedLevel.unmeasured]
+        let seconds = Double(count) / 48_000
+        guard isEffect else { return [seconds, LoudnessMeter.integrated(meters) ?? BedLevel.unmeasured] }
+        // Silence behind it, so that a click shorter than a tenth of a second counts as well.
+        for _ in 0..<4800 { for index in meters.indices { meters[index].add(0) } }
+        return [seconds, LoudnessMeter.loudest(meters) ?? BedLevel.unmeasured]
     }
 
     static let extensions: Set<String> = ["wav", "m4a", "mp3", "aac", "aif", "aiff", "caf", "flac"]
@@ -140,7 +165,8 @@ final class AudioLibraryManager {
         // Heard also with the side switch of the iPad on silent, like the film.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
-        player.volume = Float(min(1, 0.8 * (sound.lane.isBed ? pow(10, (-18 - (sound.loudness ?? BedLevel.unmeasured)) / 20) : 1)))
+        let gain = sound.lane.isBed ? pow(10, (-18 - (sound.loudness ?? BedLevel.unmeasured)) / 20) : sound.lane == .sfx ? sound.effectGain : 1
+        player.volume = Float(min(1, 0.8 * gain))
         player.play()
         self.player = player
         playingID = sound.id

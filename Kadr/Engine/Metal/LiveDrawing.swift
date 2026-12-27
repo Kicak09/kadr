@@ -59,7 +59,7 @@ enum LiveDrawing: Hashable, Sendable {
     func pixels(_ phases: [Double], width: Int, height: Int) -> [UInt8]? {
         if case .writing(let ink, _, _) = self {
             guard width > 0, height > 0 else { return nil }
-            let raster = InkRaster(ink, width: width, height: height)
+            let raster = InkRaster(ink, width: width, height: height, from: phases.first ?? 0)
             _ = raster.write(until: phases.first ?? 0)
             return raster.copy(raster.whole)
         }
@@ -122,18 +122,23 @@ final class LiveTextures {
 
     func removeAll() { known.removeAll() }
 
-    /// The drawing at a moment, in the proportion of its picture file; `nil` for every other clip
-    /// - Parameters:
-    ///   - content: texture that will show it, after the crop
-    ///   - frame: number of the picture being made; a texture used in it is not written again
-    func texture(of clip: OverlayClip, at time: Double, source: SourceGeometry, for content: any MTLTexture, frame: Int) -> (any MTLTexture)? {
-        guard let drawing = clip.live, source.naturalWidth > 0, source.naturalHeight > 0 else { return nil }
-        // As many pixels as the crop shows, so that lines are neither blurred nor jagged.
+    /// As many pixels as the crop shows, so that lines are neither blurred nor jagged
+    static func size(of clip: OverlayClip, source: SourceGeometry, for content: (width: Int, height: Int)) -> (width: Int, height: Int) {
         let crop = clip.crop ?? .full
         let scale = max(Double(content.width) / max(crop.width, 0.05) / source.naturalWidth, Double(content.height) / max(crop.height, 0.05) / source.naturalHeight)
         // Handwriting may cover the whole of a 4K film.
         let limit = min(1, (clip.writing == nil ? 2600 : 5200) / (max(source.naturalWidth, source.naturalHeight) * scale))
-        let (width, height) = (max(2, Int((source.naturalWidth * scale * limit).rounded())), max(2, Int((source.naturalHeight * scale * limit).rounded())))
+        return (max(2, Int((source.naturalWidth * scale * limit).rounded())), max(2, Int((source.naturalHeight * scale * limit).rounded())))
+    }
+
+    /// The drawing at a moment, in the proportion of its picture file; `nil` for every other clip
+    /// - Parameters:
+    ///   - content: texture that will show it, after the crop
+    ///   - frame: number of the picture being made; a texture used in it is not written again
+    ///   - settle: waits until a picture is finished, before a texture that it shows is written over
+    func texture(of clip: OverlayClip, at time: Double, source: SourceGeometry, for content: any MTLTexture, frame: Int, settle: (Int) -> Void = { _ in }) -> (any MTLTexture)? {
+        guard let drawing = clip.live, source.naturalWidth > 0, source.naturalHeight > 0 else { return nil }
+        let (width, height) = Self.size(of: clip, source: source, for: (content.width, content.height))
         let phases = drawing.phases(local: time - clip.start, duration: clip.duration)
         func fits(_ item: Known) -> Bool { item.texture.width == width && item.texture.height == height }
         if let index = known.lastIndex(where: { $0.drawing == drawing && $0.phases == phases && fits($0) }) {
@@ -143,6 +148,7 @@ final class LiveTextures {
             return item.texture
         }
         let old = known.firstIndex { $0.id == clip.id && $0.frame != frame && fits($0) }
+        if let old { settle(known[old].frame) }
         if case .writing(let ink, _, _) = drawing { return written(ink, drawing, phases, width, height, clip.id, old, frame) }
         guard let texture = old.map({ known.remove(at: $0).texture }) ?? RenderStore.texture(device, width, height),
               let data = drawing.pixels(phases, width: width, height: height) else { return nil }
@@ -152,12 +158,12 @@ final class LiveTextures {
         return texture
     }
 
-    /// Only what was written since the last picture goes to the texture. A jump back begins anew.
+    /// Only what was written since the last picture goes to the texture. After a jump back it goes on from the nearest picture that was kept.
     private func written(_ ink: InkDrawing, _ drawing: LiveDrawing, _ phases: [Double], _ width: Int, _ height: Int, _ id: UUID, _ old: Int?, _ frame: Int) -> (any MTLTexture)? {
         let last = old.map { known.remove(at: $0) }
         guard let texture = last?.texture ?? RenderStore.texture(device, width, height), let moment = phases.first else { return nil }
         let goesOn = last?.drawing == drawing && moment >= (last?.phases.first ?? .infinity)
-        let raster = (goesOn ? last?.raster : nil) ?? InkRaster(ink, width: width, height: height)
+        let raster = (goesOn ? last?.raster : nil) ?? InkRaster(ink, width: width, height: height, from: moment)
         if let region = raster.write(until: moment) {
             texture.replace(region: MTLRegionMake2D(region.left, region.top, region.width, region.height), mipmapLevel: 0, withBytes: raster.copy(region), bytesPerRow: region.width * 4)
         }

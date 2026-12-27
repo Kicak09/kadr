@@ -40,7 +40,17 @@ extension AppState {
     func endInk(saves: Bool) {
         guard let session = ink, !session.isSaving else { return }
         preview.pause()
-        guard saves, session.film == document.id, session.isChanged || (session.clip == nil && session.drawing.board != nil) else { return closeInk(session) }
+        guard saves else {
+            // One wrong tap must not cost what was written.
+            let isKept = session.keepDraft(isGivenUp: true)
+            closeInk(session, keepsDraft: isKept)
+            if isKept {
+                say(L.Ink.givenUp, seconds: 10)
+                note?.ink = session.film
+            }
+            return
+        }
+        guard session.film == document.id, session.isChanged || (session.clip == nil && session.drawing.board != nil) else { return closeInk(session) }
         guard session.drawing.board != nil || !session.isEmpty else {
             // Everything was wiped away: then there is no element either.
             if let id = session.clip { edit { film in film.overlays.removeAll { $0.id == id } } }
@@ -60,6 +70,7 @@ extension AppState {
                         let aspect = film.aspect
                         guard let was = film.overlays.first(where: { $0.id == id }), let old = film.media[was.mediaID] else { return }
                         film.overlays.update(id) { Self.rewrite(&$0, drawing, old, item, aspect, at: session.place - was.start, until: end) }
+                        film.dropReplaced(was.mediaID)
                     } else {
                         let clip = Self.clip(drawing, item, film.aspect, start: session.start, until: end)
                         film.overlays.append(clip)
@@ -81,17 +92,36 @@ extension AppState {
     }
 
     /// The app was closed while somebody was writing: the strokes are on the glass again.
-    func resumeInk() {
-        guard ink == nil, let data = UserDefaults.standard.data(forKey: InkSession.draftKey), let draft = try? JSONDecoder().decode(InkSession.Draft.self, from: data), draft.film == document.id else { return }
+    /// - Parameter givenUp: somebody asks for what "Anuluj" has put away
+    func resumeInk(givenUp: Bool = false) {
+        let key = InkSession.draftKey(document.id)
+        guard ink == nil, let data = UserDefaults.standard.data(forKey: key), let draft = try? JSONDecoder().decode(InkSession.Draft.self, from: data) else { return }
+        guard givenUp || draft.isGivenUp != true else { return }
         let old = draft.clip.map { id in document.overlays.first { $0.id == id }?.writing }
         // Its element is gone in the meantime.
-        if case .some(.none) = old { return UserDefaults.standard.removeObject(forKey: InkSession.draftKey) }
+        if case .some(.none) = old { return UserDefaults.standard.removeObject(forKey: key) }
         openInk(draft.clip, start: draft.start, old.flatMap(\.self) ?? InkDrawing(ratio: draft.drawing.ratio), place: draft.place)
         ink?.resume(draft)
     }
 
-    private func closeInk(_ session: InkSession) {
-        UserDefaults.standard.removeObject(forKey: InkSession.draftKey)
+    /// Starts and stops the film below the pen.
+    func toggleInkLive() {
+        guard let ink, !ink.toggleLive() else { return }
+        say(L.Ink.noRoom)
+    }
+
+    /// Another film comes: what is unfinished waits in this one.
+    /// - Returns: whether something waits
+    @discardableResult
+    func leaveInk() -> Bool {
+        guard let session = ink else { return false }
+        let isKept = session.keepDraft()
+        closeInk(session, keepsDraft: isKept)
+        return isKept
+    }
+
+    private func closeInk(_ session: InkSession, keepsDraft: Bool = false) {
+        if !keepsDraft { UserDefaults.standard.removeObject(forKey: InkSession.draftKey(session.film)) }
         isPreviewLarge = session.wasLarge
         ink = nil
     }
@@ -121,7 +151,7 @@ extension AppState {
         change(&board)
         guard board != old.board else { return }
         var ink = old
-        ink.board = board
+        ink.setBoard(board)
         let (drawing, film) = (ink, document.id)
         Task {
             do {
@@ -129,7 +159,9 @@ extension AppState {
                 guard film == document.id, document.overlays.first(where: { $0.id == id })?.writing == old else { return }
                 edit { film in
                     film.media[item.id] = item
+                    let replaced = film.overlays.first { $0.id == id }?.mediaID
                     film.overlays.update(id) { ($0.writing, $0.mediaID, $0.colors) = (drawing, item.id, nil) }
+                    if let replaced { film.dropReplaced(replaced) }
                 }
             } catch { message = error.localizedDescription }
         }

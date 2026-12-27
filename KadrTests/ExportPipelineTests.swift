@@ -99,6 +99,50 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertNotEqual(bytes(output), bytes(fresh))
     }
 
+    /// Frames that overlap on the graphics processor show the same as frames that wait for each other, also while a text writes over its last picture.
+    func testOverlappingFramesShowTheSame() async throws {
+        let context = try XCTUnwrap(MetalContext.shared)
+        var style = CaptionStyle()
+        style.animation = .trackingCollapse
+        let title = TitleClip(text: "Każda litera", start: 0, duration: 3, style: style)
+        var snapshot = RenderSnapshot()
+        snapshot.titles = [RenderSnapshot.Text(cue: title.cue, style: title.style)]
+        snapshot.duration = 3
+        func bytes(_ buffer: CVPixelBuffer) -> Data {
+            CVPixelBufferLockBaseAddress(buffer, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+            return CVPixelBufferGetBaseAddress(buffer).map { Data(bytes: $0, count: CVPixelBufferGetBytesPerRow(buffer) * CVPixelBufferGetHeight(buffer)) } ?? Data()
+        }
+        let (fluid, waiting) = (try RenderPipeline(context: context), try RenderPipeline(context: context))
+        let pictures = try (0..<24).map { _ in (try Self.buffer(270, 480), try Self.buffer(270, 480)) }
+        let done = expectation(description: "All frames are finished")
+        done.expectedFulfillmentCount = pictures.count
+        for (index, picture) in pictures.enumerated() {
+            try fluid.render(snapshot: snapshot, time: Double(index) / 30, frameIndex: 1, output: picture.0, sourceFrame: { _ in nil }, completion: { error in
+                XCTAssertNil(error)
+                done.fulfill()
+            })
+            try waiting.render(snapshot: snapshot, time: Double(index) / 30, frameIndex: 1, output: picture.1) { _ in nil }
+        }
+        await fulfillment(of: [done], timeout: 20)
+        for (index, picture) in pictures.enumerated() { XCTAssertEqual(bytes(picture.0), bytes(picture.1), "\(index)") }
+    }
+
+    /// While a slider moves, a film of two hours is described anew with every step. The limit is generous: a slow machine passes.
+    func testALongFilmIsDescribedInTime() {
+        var film = ProjectDocument(name: "Test", recipe: .essay)
+        var item = MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: 7200, width: 1920, height: 1080)
+        item.transcript = (0..<18_000).map { TranscriptWord(text: "słowo\($0)", start: Double($0) * 0.4, end: Double($0) * 0.4 + 0.3) }
+        film.media[item.id] = item
+        film.clips = (0..<600).map { VideoClip(mediaID: item.id, sourceStart: Double($0) * 12, sourceEnd: Double($0) * 12 + 11) }
+        let cut = CutFilm(film)
+        let build = TimelineBuild(composition: AVMutableComposition(), audioMix: AVMutableAudioMix(), segments: [], overlays: [], duration: cut.edl.duration)
+        let started = Date()
+        let snapshot = CompositionBuilder.snapshot(film, cut: cut, build: build, lut: nil, options: RenderOptions())
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+        XCTAssertEqual(snapshot.captions.count, cut.cues.count)
+    }
+
     /// The picture of an insert is ready before its first frame.
     func testInsertsAreReadAheadOfTime() async throws {
         let context = try XCTUnwrap(MetalContext.shared)
@@ -1399,6 +1443,27 @@ final class ExportPipelineTests: XCTestCase {
         try await Self.capture(window, to: "\(folder)/35-board.png")
         state.endInk(saves: false)
         XCTAssertNil(state.ink)
+
+        // Many tracks with elements above each other, and the panel of a title
+        let notes = try XCTUnwrap(state.packs.first { $0.graphics.contains { $0.id == "clean_list" } })
+        state.preview.seek(to: 0.3)
+        for id in ["bars_dark", "counter_money"] { state.addGraphic(try XCTUnwrap(charts.graphics.first { $0.id == id }), of: charts) }
+        state.addGraphic(try XCTUnwrap(notes.graphics.first { $0.id == "clean_list" }), of: notes)
+        try await Self.wait { state.document.overlays.count == 3 }
+        state.edit { film in
+            for index in film.overlays.indices { (film.overlays[index].start, film.overlays[index].duration) = (0.3 + 0.4 * Double(index), 3) }
+            film.titles.append(TitleClip(text: "Spokojne światło", start: 0.4, duration: 3, style: film.titleStyle))
+            for (lane, path) in [(AudioLane.music, "Music/lofi_jazzy_keys.m4a"), (.sfx, "SFX/keyboard.m4a")] {
+                film.audioClips.append(AudioClip(lane: lane, asset: AudioAssetRef(origin: .bundled, path: path, title: "Klawisze"), start: 0.5))
+            }
+        }
+        state.selection = state.document.titles.last.map { .title($0.id) }
+        try await Task.sleep(for: .seconds(9))
+        state.preview.pause()
+        state.preview.seek(to: 2.2)
+        try await Task.sleep(for: .seconds(3))
+        try await Self.capture(window, to: "\(folder)/38-many-tracks.png")
+        state.edit { $0.overlays.removeAll(); $0.titles.removeAll() }
 
         // The text page with chosen words
         let speech = "Dlaczego większość nagrań brzmi źle? Największy błąd to odległość mikrofonu od ust. Postaw go dwadzieścia centymetrów od siebie. Taka odległość usuwa pogłos. Sprawdź to na jednym zdaniu."

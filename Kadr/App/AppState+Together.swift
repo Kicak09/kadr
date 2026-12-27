@@ -119,13 +119,18 @@ extension AppState {
         let film = document
         guard !film.clips.isEmpty else { message = L.Errors.emptyTimeline; return }
         guard film.missingMedia.isEmpty else { message = KadrError.missingFile(film.missingMedia[0].title).localizedDescription; return }
-        let used = Set([film.captionStyle.fontID, film.titleStyle.fontID] + film.titles.map(\.style.fontID))
-        let fonts = FontLibraryManager.shared.entries.filter { used.contains($0.id) }.flatMap { [$0.file, $0.italicFile].compactMap { $0 } }.filter { $0.path.hasPrefix(AppFolders.userFonts.path) }
+        let entries = FontLibraryManager.shared.entries
         let url = AppFolders.exports.appendingPathComponent(AppFolders.fileName(film.name)).appendingPathExtension(FilmArchive.fileExtension)
         run(L.Travel.saving) { report in
-            let work = Task.detached(priority: .userInitiated) { try FilmArchive.write(film, fonts: fonts, to: url) { report($0, film.name) } }
-            try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+            let work = Task.detached(priority: .userInitiated) { () -> [String] in
+                let used = PackNeeds(of: film)?.fonts ?? []
+                let fonts = entries.filter { used.contains($0.id) }.flatMap { [$0.file, $0.italicFile].compactMap { $0 } }.filter { $0.path.hasPrefix(AppFolders.userFonts.path) }
+                try FilmArchive.write(film, fonts: fonts, to: url) { report($0, film.name) }
+                return film.lost(besides: Set(entries.map(\.id)))
+            }
+            let lost = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
             self.add(finished: url)
+            if !lost.isEmpty { self.message = L.Travel.notInFile(lost.joined(separator: ", ")) }
         }
     }
 
@@ -146,7 +151,11 @@ extension AppState {
             }
             FontLibraryManager.shared.reload()
             self.audioLibrary.reload()
-            if self.openNew(film) { self.say(L.Travel.opened(film.name)) }
+            let fonts = Set(FontLibraryManager.shared.entries.map(\.id))
+            let lost = await Task.detached(priority: .userInitiated) { film.lost(besides: fonts) }.value
+            guard self.openNew(film) else { return }
+            self.say(L.Travel.opened(film.name))
+            if !lost.isEmpty { self.message = L.Travel.notHere(lost.joined(separator: ", ")) }
         }
     }
 

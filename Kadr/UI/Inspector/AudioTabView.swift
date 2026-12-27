@@ -11,7 +11,12 @@ struct AudioTabView: View {
     @State private var offsetCenter: (id: UUID, value: Double)?
 
     var body: some View {
-        voice
+        // Found by itself; the sections below may be closed.
+        if let peak = state.mixPeak, peak > 1.12 {
+            Label(L.Audio.tooLoud(20 * log10(peak) + 1), systemImage: "exclamationmark.triangle").font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.danger)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+        }
+        voice.task(id: state.document.modifiedAt) { await state.watchMix() }
         narration
         external
         DuckingSection()
@@ -23,7 +28,9 @@ struct AudioTabView: View {
                     set: { value in state.edit("volume-\(clip.id)") { $0.audioClips.update(clip.id) { $0.volume = value } } }),
                     range: 0...1, format: ParameterSlider.percent)
                 if let distance = belowVoice(clip) {
-                    Text(L.Audio.belowVoice(distance)).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).frame(maxWidth: .infinity, alignment: .trailing)
+                    let isClose = distance <= BedLevel.closest
+                    Text(L.Audio.belowVoice(Int(distance.rounded()), isClose: isClose)).font(StudioTheme.ui(12)).foregroundStyle(isClose ? StudioTheme.danger : StudioTheme.secondary)
+                        .multilineTextAlignment(.trailing).frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
         }
@@ -35,14 +42,10 @@ struct AudioTabView: View {
         }
     }
 
-    /// Known only for a measured sound and a voice that is brought to its level.
-    private func belowVoice(_ clip: AudioClip) -> Int? {
-        let film = state.document
-        guard film.voice.masteringEnabled, clip.volume > 0.005, let loudness = state.audioLibrary.sound(of: clip.asset)?.loudness else { return nil }
-        let reduction = !film.ducking.isEnabled ? 0 : clip.lane == .music ? film.ducking.musicReductionDB : film.ducking.ambientReductionDB
-        let voice = film.voice.mastering.targetLUFS + 20 * log10(max(film.voice.volume, 0.001))
-        let distance = Int((voice - BedLevel.level(volume: clip.volume, loudness: loudness, reductionDB: reduction)).rounded())
-        return distance > 0 ? distance : nil
+    /// Known only for a sound that has been measured
+    private func belowVoice(_ clip: AudioClip) -> Double? {
+        guard let loudness = state.audioLibrary.sound(of: clip.asset)?.loudness else { return nil }
+        return state.document.distanceToVoice(of: clip, loudness: loudness)
     }
 
     private var voice: some View {

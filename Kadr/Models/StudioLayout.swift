@@ -5,6 +5,8 @@ struct StudioNote: Sendable, Equatable {
     var text: String
     /// Date of the change that "Cofnij" takes back; another change makes the button go away.
     var change: Date?
+    /// Film whose writing was given up a moment ago; a button brings it back.
+    var ink: UUID?
 
     /// Long enough to be read, and to reach the button
     static func seconds(for text: String, undoes: Bool) -> Double { min(max(Double(text.count) * 0.065, undoes ? 6 : 2.2), 10) }

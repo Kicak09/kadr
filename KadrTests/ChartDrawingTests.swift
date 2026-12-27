@@ -63,6 +63,47 @@ final class ChartDrawingTests: XCTestCase {
         XCTAssertGreaterThan(tone(.light, true), 0.9)
     }
 
+    /// Another kind keeps the numbers, gets a picture of its own proportion and is one step back.
+    @MainActor func testAnotherKindIsOneStep() throws {
+        let state = AppState()
+        defer { state.deleteProject(state.document.id) }
+        var film = ProjectDocument(name: "Kinds")
+        let video = MediaItem(kind: .video, fileName: "none.mov", title: "none", duration: 20, width: 1920, height: 1080)
+        let item = MediaItem(kind: .image, fileName: "none.png", title: "Pasek", width: 1000, height: 260)
+        (film.media[video.id], film.media[item.id]) = (video, item)
+        film.clips = [VideoClip(mediaID: video.id, sourceStart: 0, sourceEnd: 20)]
+        var clip = OverlayClip(mediaID: item.id, start: 1, duration: 6)
+        (clip.isGraphic, clip.chart) = (true, ChartSpec(.progress, [.init(60, "Postęp")]))
+        film.overlays = [clip]
+        state.edit { $0 = film }
+        state.turnChart(clip.id, into: .ring)
+        let new = try XCTUnwrap(state.document.overlays.first)
+        XCTAssertEqual(new.chart?.kind, .ring)
+        XCTAssertEqual(new.chart?.values, clip.chart?.values)
+        XCTAssertLessThan(new.frame.scale, clip.frame.scale)
+        let size = try XCTUnwrap(state.document.media[new.mediaID])
+        XCTAssertEqual([size.width, size.height], [600, 600])
+        state.undo()
+        XCTAssertEqual(state.document.overlays.first?.chart, clip.chart)
+        XCTAssertEqual(state.document.overlays.first?.mediaID, item.id)
+    }
+
+    /// The panel of colours names what is really drawn on the card.
+    @MainActor func testColoursOfACardAreItsOwn() async {
+        let state = AppState()
+        defer { state.deleteProject(state.document.id) }
+        let item = MediaItem(kind: .image, fileName: "none.png", title: "Słupki", width: 1000, height: 720)
+        state.edit { $0.media[item.id] = item }
+        var clip = OverlayClip(mediaID: item.id, start: 0, duration: 6)
+        (clip.isGraphic, clip.chart) = (true, ChartSpec(.bars, [.init(3), .init(5)]))
+        let open = await state.colors(of: clip)
+        clip.chart?.ground = .light
+        let card = await state.colors(of: clip)
+        XCTAssertEqual(open.count, 2)
+        XCTAssertEqual(card.count, 3)
+        XCTAssertNotEqual(open[0], card[1])
+    }
+
     func testDigitsKeepTheirWidth() {
         for font in ["Inter", "Playfair Display", "Caveat"] {
             let measure = ChartDrawing.measure(font)

@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import CoreVideo
 import Metal
+import QuartzCore
 import XCTest
 @testable import Kadr
 
@@ -72,19 +73,33 @@ final class InkRenderTests: XCTestCase {
         }
     }
 
-    /// iPadOS may close the app while somebody is writing.
-    func testUnfinishedWritingComesBack() throws {
+    // MARK: Session
+
+    private func studio() -> AppState {
         let state = AppState()
         let item = MediaItem(kind: .video, fileName: "ink-test.mov", title: "A", duration: 10)
         state.edit { film in
             film.media[item.id] = item
             film.clips = [VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: 10)]
         }
+        return state
+    }
+
+    private func line() -> InkCapture {
+        var capture = InkCapture(pen: .fineliner, ratio: 16.0 / 9, time: 0)
+        for step in 0...10 {
+            let share = Double(step) / 10
+            capture.add(x: 0.1 + 0.5 * share, y: 0.5, time: share, force: 0.5)
+        }
+        return capture
+    }
+
+    /// iPadOS may close the app while somebody is writing.
+    func testUnfinishedWritingComesBack() throws {
+        let state = studio()
         state.beginInk()
-        var capture = InkCapture(pen: .fineliner, ratio: state.document.aspect.ratio, time: 0)
-        for step in 0...10 { capture.add(x: 0.1 + 0.05 * Double(step), y: 0.5, time: Double(step) / 10, force: 0.5) }
         let session = try XCTUnwrap(state.ink)
-        session.add(capture, at: 0)
+        session.add(line(), at: 0)
         session.keepDraft()
         state.ink = nil
         state.resumeInk()
@@ -94,6 +109,77 @@ final class InkRenderTests: XCTestCase {
         XCTAssertNil(state.ink)
         state.resumeInk()
         XCTAssertNil(state.ink, "given up on purpose")
+    }
+
+    func testOneTapOnCancelCanBeTakenBack() throws {
+        let state = studio()
+        let film = state.document
+        state.beginInk()
+        try XCTUnwrap(state.ink).add(line(), at: 0)
+        state.endInk(saves: false)
+        XCTAssertEqual(state.document, film)
+        XCTAssertEqual(state.note?.ink, film.id)
+        state.resumeInk(givenUp: true)
+        XCTAssertEqual(state.ink?.drawing.strokes.count, 1)
+        state.endInk(saves: false)
+        // Nothing written, nothing to ask
+        state.note = nil
+        state.beginInk()
+        state.endInk(saves: false)
+        XCTAssertNil(state.note)
+    }
+
+    func testAnotherFilmDoesNotTakeTheWritingAlong() throws {
+        let state = studio()
+        let film = state.document
+        state.beginInk()
+        try XCTUnwrap(state.ink).add(line(), at: 0)
+        XCTAssertTrue(state.openNew(ProjectDocument.fresh(name: "B")))
+        XCTAssertNil(state.ink)
+        XCTAssertFalse(state.isPreviewLarge)
+        XCTAssertTrue(state.openNew(film))
+        XCTAssertEqual(state.ink?.drawing.strokes.count, 1)
+        let ids = [state.document.id, film.id]
+        state.leaveInk()
+        for id in ids { UserDefaults.standard.removeObject(forKey: InkSession.draftKey(id)) }
+    }
+
+    func testTheStandingFilmGivesItsOwnTime() {
+        var drawing = InkDrawing(ratio: 16.0 / 9)
+        drawing.pace = .live
+        drawing.colors = [.cream]
+        drawing.strokes = [line().stroke(color: 0, width: 0.01, start: 2)]
+        let preview = PreviewEngine()
+        preview.seek(to: 6)
+        let session = InkSession(film: UUID(), clip: nil, start: 1, place: 1, drawing: drawing, wasLarge: false, preview: preview)
+        let now = CACurrentMediaTime() + 60
+        XCTAssertEqual(session.moment(of: now), 5, accuracy: 0.001)
+        session.add(line(), at: 5)
+        XCTAssertEqual(session.moment(of: now), 6.25, accuracy: 0.01)
+    }
+
+    /// The end of the film is reached: nothing happens, and nothing is lost.
+    func testWritingToTheFilmNeedsRoom() {
+        var drawing = InkDrawing(ratio: 16.0 / 9)
+        drawing.colors = [.cream]
+        let session = InkSession(film: UUID(), clip: nil, start: 0, place: 0, drawing: drawing, wasLarge: false, preview: PreviewEngine())
+        session.add(line(), at: 0)
+        XCTAssertFalse(session.toggleLive())
+        XCTAssertEqual(session.drawing.pace, .written)
+        XCTAssertTrue(session.canUndo)
+    }
+
+    func testStepsBackCanBeReadOnTheNewPage() {
+        let drawing = InkDrawing(ratio: 16.0 / 9)
+        let session = InkSession(film: UUID(), clip: nil, start: 0, place: 0, drawing: drawing, wasLarge: false, preview: PreviewEngine())
+        session.color = .cream
+        session.add(line(), at: 0)
+        session.add(line(), at: 2)
+        session.setBoard(InkBoard(paper: .cream))
+        session.undo()
+        let stroke = session.drawing.strokes[0]
+        XCTAssertEqual(session.drawing.color(of: stroke), InkDrawing.ink)
+        XCTAssertEqual(session.color, InkDrawing.ink)
     }
 
     // MARK: Title animation "Pismo"

@@ -20,7 +20,7 @@ struct InspectorPanelView: View {
                         TrimButtons()
                         SelectionInspector()
                         // Font, colours and movement of the chosen text
-                        if case .title = state.selection { CaptionsTabView() }
+                        if case .title = state.selection { CaptionsTabView(part: .shape) }
                         if state.selectedElementID != nil { TimeSection() }
                         TransformSection()
                         if state.selectedElementID == nil {
@@ -267,6 +267,7 @@ private struct SelectionInspector: View {
         // The words themselves stand above all their settings.
         TitleField(text: bind(\.titles, title, \.text), id: title.id).padding(.horizontal, 12).padding(.bottom, 8)
         countsUp(title)
+        CaptionsTabView(part: .colours)
         InspectorSection(title: L.Timeline.titleText) {
             if title.plate != nil { Text(L.Plates.hint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
             if !title.text.contains(where: \.isNewline) { Text(L.Captions.returnHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
@@ -275,7 +276,6 @@ private struct SelectionInspector: View {
             let repeated = state.document.captionsVisible ? title.wordsBelow(among: state.captionCues) : []
             if !repeated.isEmpty { Button { state.edit { $0.hideWords(repeated, true) } } label: { Text(L.Captions.hideUnderTitle).frame(maxWidth: .infinity) }.buttonStyle(.studio) }
             BlurBelowButton(title: title.id)
-            MatchFilmButton()
             SaveTemplateButton(suggestion: title.text) { state.saveTemplate(title, named: $0) }
         }
         InspectorSection(title: L.Captions.arrangement) {

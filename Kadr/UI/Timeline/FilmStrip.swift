@@ -14,6 +14,7 @@ struct AtPlayhead<Content: View>: View {
 struct FilmStrip: View {
     /// Under the words it is the only way through the film, so it is taller and has a handle.
     var isLarge = false
+    static let low: CGFloat = 26
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -34,7 +35,7 @@ struct FilmStrip: View {
                 state.followText()
             })
         }
-        .frame(height: isLarge ? 44 : 26)
+        .frame(height: isLarge ? 44 : Self.low)
         .background(StudioTheme.bar)
         .overlay(alignment: isLarge ? .bottom : .top) { StudioTheme.separator.frame(height: 1) }
     }

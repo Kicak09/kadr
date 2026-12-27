@@ -181,6 +181,43 @@ struct InkDrawing: Codable, Sendable, Hashable {
         return colors.count - 1
     }
 
+    // MARK: Page
+
+    /// The colour of the pen until somebody chooses another one
+    static func usual(on board: InkBoard?) -> RGBAColor { board.map { !$0.paper.isDark } ?? false ? ink : .cream }
+
+    /// A colour after a change of the page. An own one stays as long as it can be seen; honey on cream paper can.
+    static func color(_ color: RGBAColor, from old: InkBoard?, to new: InkBoard?) -> RGBAColor {
+        if color == usual(on: old) { return usual(on: new) }
+        guard let paper = new?.paper.color else { return color }
+        let contrast = FilmPalette.contrast(FilmPalette.luminance(color), FilmPalette.luminance(paper))
+        return contrast < 1.4 ? usual(on: new) : color
+    }
+
+    /// Strokes on another page, with colours that can be read there
+    mutating func recolored(_ strokes: [InkStroke], from old: InkBoard?, to new: InkBoard?) -> [InkStroke] {
+        strokes.map { stroke in
+            var stroke = stroke
+            let was = color(of: stroke)
+            // A highlighter is meant to be pale.
+            let isOwn = stroke.pen == .highlighter && was != Self.usual(on: old)
+            if !isOwn { stroke.color = index(of: Self.color(was, from: old, to: new)) }
+            return stroke
+        }
+    }
+
+    mutating func setBoard(_ new: InkBoard?) {
+        strokes = recolored(strokes, from: board, to: new)
+        board = new
+    }
+
+    /// When a stroke begins that is written while the film of a live drawing stands: never before the last one, and never by the clock on the wall
+    /// - Parameter film: where the film stands, in seconds since the element came
+    func moment(standing film: Double) -> Double {
+        guard !strokes.isEmpty else { return max(0, film) }
+        return max(InkTiming(self).total + InkTiming.pause, film)
+    }
+
     /// Length of one unit of width in shares of the frame
     var unit: (x: Double, y: Double) { ratio >= 1 ? (1 / ratio, 1) : (1, ratio) }
 
@@ -297,8 +334,19 @@ struct InkTiming: Sendable, Equatable {
     func written(at local: Double, of duration: Double, lead: Double, exit: Double) -> Double {
         let (from, to) = range
         guard ink.pace != .still else { return to }
-        let share = (local - lead) / max(length(in: duration, lead: lead, exit: exit), 0.001)
+        let length = length(in: duration, lead: lead, exit: exit)
+        if ink.pace == .live, from == 0, to == total { return film(local - lead, in: length) }
+        let share = (local - lead) / max(length, 0.001)
         return share >= 1 ? to : from + (to - from) * max(0, share)
+    }
+
+    /// Strokes written to the film keep their moment. Without room for all of them only the last ones hurry.
+    private func film(_ local: Double, in length: Double) -> Double {
+        if local >= length { return total }
+        guard total > length else { return max(0, local) }
+        let calm = spans.last { $0.start < length && total - $0.start <= (length - $0.start) * 4 }?.start ?? 0
+        if local <= calm { return max(0, local) }
+        return calm + (local - calm) * (total - calm) / max(length - calm, 0.001)
     }
 }
 

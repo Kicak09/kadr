@@ -141,7 +141,8 @@ def scene(archive, pack, template, graphic, size):
 
 
 # Kinds that the app can draw from values, and how many values each takes (ChartSpec.swift)
-CHARTS = {"number": (1, 1), "ring": (1, 1), "progress": (1, 1), "battery": (1, 1), "pie": (2, 8), "bars": (2, 8), "rows": (2, 8), "line": (2, 8), "comparison": (2, 4)}
+CHARTS = {"number": (1, 1), "ring": (1, 1), "progress": (1, 1), "battery": (1, 1), "pie": (2, 8), "bars": (2, 8), "rows": (2, 8), "line": (2, 8), "comparison": (2, 4),
+          "axis": (2, 8), "steps": (2, 5), "map": (3, 7), "venn": (2, 3)}
 
 
 def wrong_chart(graphic) -> str | None:
@@ -152,7 +153,7 @@ def wrong_chart(graphic) -> str | None:
     low, high = CHARTS[chart["kind"]]
     values = [item["value"] if isinstance(item, dict) else item for item in chart.get("values", [])]
     if not low <= len(values) <= high: return f"{len(values)} values"
-    if chart["kind"] != "line" and min(values) < 0: return "below zero"
+    if chart["kind"] not in ("line", "bars") and min(values) < 0: return "below zero"
     if "second" in chart and (chart["kind"] != "line" or len(chart["second"]) != len(values)): return "second line does not fit"
     if chart.get("highlight", 0) not in range(-1, len(values)): return "highlight outside of the values"
     if chart.get("ground", "none") not in ("none", "dark", "light"): return f"unknown ground {chart['ground']!r}"

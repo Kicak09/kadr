@@ -131,6 +131,67 @@ final class InkTests: XCTestCase {
         XCTAssertEqual(timing.written(at: 7.5, of: 12, lead: 0, exit: 0.4), 7.5, accuracy: 1e-9)
     }
 
+    /// A letter corrected on the standing film, a minute later by the clock on the wall
+    func testAStrokeAddedOnTheStandingFilmLeavesTheOthersInTime() {
+        var ink = drawing([wave(from: 2), wave(from: 5)])
+        ink.pace = .live
+        XCTAssertEqual(ink.moment(standing: 5.5), 6.25, accuracy: 0.01)
+        XCTAssertEqual(ink.moment(standing: 8), 8, accuracy: 0.01)
+        ink.strokes.append(wave(from: ink.moment(standing: 5.5)))
+        let timing = InkTiming(ink)
+        XCTAssertEqual(timing.spans[0].start, 2, accuracy: 0.001)
+        XCTAssertEqual(timing.spans[1].start, 5, accuracy: 0.001)
+        XCTAssertEqual(timing.total, 7.25, accuracy: 0.02)
+        XCTAssertEqual(drawing([]).moment(standing: 3), 3)
+    }
+
+    /// Too little room at the end of the film: only the last stroke hurries.
+    func testWithoutRoomOnlyTheLastStrokesHurry() {
+        var ink = drawing([wave(from: 2), wave(from: 5), wave(from: 6.3)])
+        ink.pace = .live
+        let timing = InkTiming(ink)
+        for time in [1, 2.5, 5, 5.9] {
+            XCTAssertEqual(timing.written(at: time, of: 7.5, lead: 0, exit: 0.2), time, accuracy: 0.001)
+        }
+        XCTAssertEqual(timing.written(at: 7.3, of: 7.5, lead: 0, exit: 0.2), timing.total, accuracy: 0.001)
+        var last = 0.0
+        for step in 0...150 {
+            let now = timing.written(at: Double(step) * 0.05, of: 7.5, lead: 0, exit: 0.2)
+            XCTAssertGreaterThanOrEqual(now, last)
+            last = now
+        }
+    }
+
+    // MARK: Page
+
+    func testUsualInkCanBeReadOnEveryPage() {
+        let boards = [nil] + InkBoard.Paper.allCases.map { InkBoard(paper: $0) }
+        for old in boards {
+            for paper in InkBoard.Paper.allCases {
+                var ink = drawing([wave(from: 0)])
+                ink.board = old
+                ink.colors = [InkDrawing.usual(on: old)]
+                ink.setBoard(InkBoard(paper: paper))
+                let color = ink.color(of: ink.strokes[0])
+                let contrast = FilmPalette.contrast(FilmPalette.luminance(color), FilmPalette.luminance(paper.color))
+                XCTAssertGreaterThan(contrast, 7, "\(paper)")
+            }
+        }
+    }
+
+    func testOwnColoursStayWhileTheyCanBeSeen() {
+        let honey = RGBAColor(hex: 0xE8C15A)
+        let night = RGBAColor(hex: 0x2B2D30)
+        var ink = drawing([wave(from: 0), wave(from: 1)])
+        ink.colors = [honey, night]
+        ink.strokes[1].color = 1
+        ink.setBoard(InkBoard(paper: .cream))
+        XCTAssertEqual(ink.strokes.map(ink.color), [honey, night])
+        // Nearly the colour of the page
+        ink.setBoard(InkBoard(paper: .graphite))
+        XCTAssertEqual(ink.strokes.map(ink.color), [honey, .cream])
+    }
+
     func testBothHalvesOfADividedElementGoOn() {
         let ink = drawing([wave(from: 0, seconds: 2), wave(from: 2.1, seconds: 2)])
         let whole = InkTiming(ink)
@@ -158,6 +219,22 @@ final class InkTests: XCTestCase {
         var right: UInt8 = 0
         for row in 0..<80 { for column in 180..<320 { right = max(right, picture[(row * 320 + column) * 4 + 3]) } }
         XCTAssertEqual(right, 0, "Nothing is written there yet")
+    }
+
+    /// A jump back goes on from a picture that was kept, and shows the same as writing everything anew.
+    func testAJumpBackShowsTheSamePicture() {
+        var ink = drawing((0..<9).map { wave(from: Double($0) * 0.6, seconds: 0.5, y: 0.1 + Double($0) * 0.09, pen: $0 % 3 == 1 ? .highlighter : .pen) })
+        ink.board = InkBoard(paper: .cream, pattern: .dots)
+        let all = InkTiming(ink).total
+        InkStops.shared.purge()
+        let expected = stride(from: 0.0, through: all, by: all / 23).map { ($0, pixels(ink, at: $0, width: 200, height: 120)) }
+        for (moment, picture) in expected.reversed() {
+            let raster = InkRaster(ink, width: 200, height: 120, from: moment)
+            XCTAssertEqual(raster.write(until: moment), raster.whole)
+            XCTAssertEqual(raster.copy(raster.whole), picture, "\(moment)")
+        }
+        XCTAssertTrue(InkRaster(ink, width: 200, height: 120, from: all).isFinished)
+        XCTAssertFalse(InkRaster(ink, width: 201, height: 120, from: all).isFinished, "Another size")
     }
 
     func testStepByStepAndAtOnceAreTheSamePicture() {

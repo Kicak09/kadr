@@ -27,7 +27,7 @@ struct GraphicsBrowser: View {
         let calm = state.panels.graphicShelf == .pictures && state.panels.graphicLook == nil ? items.filter { $0.graphic.look == Self.calmLook } : []
         ScrollViewReader { reader in
             VStack(spacing: 0) {
-                CategoryRow(present: present, chosen: Binding(get: { chosen }, set: { state.panels.graphicCategory = $0 }))
+                CategoryRow(present: present, chosen: Binding(get: { chosen }, set: { state.panels.graphicCategory = $0 }), filters: filters)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
                         Color.clear.frame(height: 0).id(Self.top)
@@ -36,6 +36,9 @@ struct GraphicsBrowser: View {
                         }
                         if let chosen {
                             GraphicGrid(items: groups[chosen] ?? [])
+                        } else if state.panels.graphicLook != nil {
+                            // Few enough to be seen whole. The groups are one tap away.
+                            GraphicGrid(items: items).padding(.top, 8)
                         } else {
                             // The first thing on the shelf, before everything that is louder.
                             if !calm.isEmpty {
@@ -50,8 +53,10 @@ struct GraphicsBrowser: View {
                             }
                             ForEach(present) { category in
                                 let found = groups[category] ?? []
+                                // Nothing stands on the shelf twice.
+                                let others = calm.isEmpty ? found : found.filter { $0.graphic.look != Self.calmLook }
                                 GraphicHeader(title: L.Graphics.category(category))
-                                GraphicGrid(items: Array(found.prefix(count)))
+                                GraphicGrid(items: Array(others.prefix(count)))
                                 if found.count > count { all(found.count) { state.panels.graphicCategory = category } }
                             }
                         }
@@ -59,15 +64,26 @@ struct GraphicsBrowser: View {
                     .padding(.horizontal, 10).padding(.bottom, 10)
                 }
             }
-            .onChange(of: state.panels.graphicCategory) { reader.scrollTo(Self.top, anchor: .top) }
+            .onChange(of: [state.panels.graphicCategory?.rawValue, state.panels.graphicLook, state.panels.graphicPack]) { reader.scrollTo(Self.top, anchor: .top) }
         }
+    }
+
+    /// What narrows the library now. Each one can be taken away with a tap.
+    private var filters: [GraphicFilter] {
+        var filters: [GraphicFilter] = []
+        if let id = state.panels.graphicPack, let pack = state.packs.first(where: { $0.id == id }) {
+            filters.append(GraphicFilter(name: pack.name) { state.panels.graphicPack = nil })
+        }
+        if let look = state.panels.graphicLook { filters.append(GraphicFilter(name: Self.named(look)) { state.panels.graphicLook = nil }) }
+        if state.panels.showsMovingOnly { filters.append(GraphicFilter(name: L.Graphics.moving) { state.panels.showsMovingOnly = false }) }
+        return filters
     }
 
     private func all(_ count: Int, _ open: @escaping () -> Void) -> some View {
         Button(action: open) { Text(L.Graphics.showAll(count)).frame(maxWidth: .infinity) }.buttonStyle(.studio)
     }
 
-    /// Style, pack and movement behind one button; a dot says that something is left out.
+    /// Style, pack and movement behind one button. What is chosen also stands in the row of groups.
     private var filter: some View {
         let isOn = state.panels.graphicLook != nil || state.panels.graphicPack != nil || state.panels.showsMovingOnly
         return Menu {
@@ -123,15 +139,24 @@ extension GraphicItem {
     }
 }
 
+/// A pack, a style or movement that the library is narrowed to
+struct GraphicFilter: Identifiable {
+    let name: String
+    let remove: () -> Void
+    var id: String { "filter." + name }
+}
+
 /// One row of words that moves sideways
 struct CategoryRow: View {
     let present: [GraphicCategory]
     @Binding var chosen: GraphicCategory?
+    var filters: [GraphicFilter] = []
 
     var body: some View {
         ScrollViewReader { reader in
             ScrollView(.horizontal) {
                 HStack(spacing: 4) {
+                    ForEach(filters) { removable($0) }
                     chip(L.Graphics.all, nil)
                     ForEach(present) { chip(L.Graphics.category($0), $0) }
                 }
@@ -139,9 +164,26 @@ struct CategoryRow: View {
             }
             .scrollIndicators(.hidden)
             .onChange(of: chosen) { withAnimation(StudioTheme.spring) { reader.scrollTo(chosen?.rawValue ?? "all", anchor: .center) } }
+            .onChange(of: filters.first?.id, initial: true) { _, first in if let first { reader.scrollTo(first, anchor: .leading) } }
         }
         .frame(height: 48)
         .overlay(alignment: .bottom) { StudioTheme.separator.frame(height: 1) }
+    }
+
+    private func removable(_ filter: GraphicFilter) -> some View {
+        Button(action: filter.remove) {
+            HStack(spacing: 6) {
+                Text(filter.name).font(StudioTheme.ui(12, weight: .semibold)).lineLimit(1)
+                Image(systemName: "xmark").font(StudioTheme.ui(10, weight: .semibold))
+            }
+            .foregroundStyle(StudioTheme.accent)
+            .padding(.horizontal, 10).frame(height: 32)
+            .background(StudioTheme.raised, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+            .frame(height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .id(filter.id)
+        .accessibilityLabel(L.Graphics.without(filter.name))
     }
 
     private func chip(_ name: String, _ category: GraphicCategory?) -> some View {
@@ -186,7 +228,7 @@ struct GraphicCard: View {
 
     var body: some View {
         // The form that this film would get
-        let graphic = item.graphic.fitted(to: state.document.aspect.ratio)
+        let graphic = item.graphic.fitted(to: state.filmAspect.ratio)
         let url = PackLibrary.effectURL(graphic.file, of: item.pack)
         let clip = graphic.clip(of: FilmEffect.mediaID)
         let words = CardWords(graphic.text, clip)
@@ -214,13 +256,24 @@ struct GraphicCard: View {
         .contextMenu {
             Section("\(item.graphic.name) · \(item.pack.name)") {
                 Button(L.Graphics.add, systemImage: "plus", action: add)
-                if case .overlay(let id) = state.placedSelection, state.document.overlays.contains(where: { $0.id == id && !$0.isInsert }) {
-                    Button(L.Again.replace, systemImage: "arrow.triangle.2.circlepath") { state.replaceGraphic(id, with: item.graphic, of: item.pack); done() }
-                }
+                ReplaceButton(item: item, done: done)
             }
             GraphicRemoval(item: item)
         } preview: {
             DrawingPicture(url: url, motion: item.motion, maximumSize: 420, repeats: true, words: words, live: clip.live).padding(20).frame(width: 300, height: 300).background(Color(hex: 0x4C5055))
+        }
+    }
+}
+
+/// Reads the film by itself, so that an edit does not draw every card of the library again
+private struct ReplaceButton: View {
+    let item: GraphicItem
+    let done: () -> Void
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        if case .overlay(let id) = state.placedSelection, state.document.overlays.contains(where: { $0.id == id && !$0.isInsert }) {
+            Button(L.Again.replace, systemImage: "arrow.triangle.2.circlepath") { state.replaceGraphic(id, with: item.graphic, of: item.pack); done() }
         }
     }
 }
@@ -248,8 +301,8 @@ struct DrawingPicture: View {
     @Environment(\.accessibilityReduceMotion) private var isCalm
     @State private var still: CGImage?
     @State private var picture: CGImage?
-    /// Pixels of the picture at rest
-    @State private var size = (width: 0, height: 0)
+    /// As it was read
+    @State private var file: CGImage?
 
     var body: some View {
         ZStack {
@@ -264,8 +317,10 @@ struct DrawingPicture: View {
             .task(id: Key(url: url, tint: tint, colors: colors, crop: crop, videoTime: videoTime, live: live)) {
                 tone = nil
                 if let plain = try? await FrameGrabber.picture(at: url, isImage: videoTime == nil, time: videoTime ?? 0, maximumSize: maximumSize).value {
-                    size = (plain.width, plain.height)
-                    still = finished(live.flatMap { $0.image($0.rest, width: plain.width, height: plain.height) } ?? plain)
+                    file = plain
+                    let drawn = await finished(Unchecked(plain), live?.rest)
+                    guard !Task.isCancelled else { return }
+                    still = drawn
                 }
                 await play()
                 picture = nil
@@ -281,17 +336,33 @@ struct DrawingPicture: View {
         var live: LiveDrawing?
     }
 
-    /// Cut out and coloured as in the film
-    private func finished(_ plain: CGImage) -> CGImage {
-        var image = plain
-        if let crop, !crop.isFull {
-            let (width, height) = (Double(image.width), Double(image.height))
-            image = image.cropping(to: CGRect(x: crop.x * width, y: crop.y * height, width: crop.width * width, height: crop.height * height)) ?? image
+    /// How a picture gets from its file to the screen; worked out away from the main thread
+    private struct Finish: Sendable {
+        var live: LiveDrawing?
+        var crop: CropArea?
+        var tint: RGBAColor?
+        var colors: ElementColors?
+        var tone: Double?
+
+        /// - Parameter phases: moment of a drawing made by the app, which then takes the place of the file
+        func picture(_ plain: Unchecked<CGImage>, _ phases: [Double]?) async -> (image: Unchecked<CGImage>, tone: Double?) {
+            var image = plain.value
+            if let live, let phases { image = live.image(phases, width: image.width, height: image.height) ?? image }
+            if let crop, !crop.isFull {
+                let (width, height) = (Double(image.width), Double(image.height))
+                image = image.cropping(to: CGRect(x: crop.x * width, y: crop.y * height, width: crop.width * width, height: crop.height * height)) ?? image
+            }
+            if tint == nil, let colors, !colors.isPlain { return (Unchecked(Tinting.apply(colors, to: image) ?? image), tone) }
+            guard let tint, let result = Tinting.apply(tint, to: image, tone: tone) else { return (Unchecked(image), tone) }
+            return (Unchecked(result.image), result.tone)
         }
-        if tint == nil, let colors, !colors.isPlain { return Tinting.apply(colors, to: image) ?? image }
-        guard let tint, let result = Tinting.apply(tint, to: image, tone: tone) else { return image }
-        tone = result.tone
-        return result.image
+    }
+
+    /// Cut out and coloured as in the film
+    private func finished(_ plain: Unchecked<CGImage>, _ phases: [Double]? = nil) async -> CGImage {
+        let result = await Finish(live: live, crop: crop, tint: tint, colors: colors, tone: tone).picture(plain, phases)
+        if !Task.isCancelled { tone = result.tone }
+        return result.image.value
     }
 
     private func play() async {
@@ -305,7 +376,11 @@ struct DrawingPicture: View {
         repeat {
             for number in stride(from: 0, to: motion.count, by: step) {
                 guard !Task.isCancelled else { return }
-                if let next = await player.frame(number) { picture = finished(next.value) }
+                if let next = await player.frame(number) {
+                    let drawn = await finished(next)
+                    guard !Task.isCancelled else { return }
+                    picture = drawn
+                }
                 try? await Task.sleep(for: .seconds(Double(step) / motion.rate))
             }
             if repeats, motion.play != .loop { try? await Task.sleep(for: .seconds(0.6)) }
@@ -315,13 +390,14 @@ struct DrawingPicture: View {
     private func play(_ live: LiveDrawing) async {
         guard !isCalm, live.length > 0.5 else { return }
         try? await Task.sleep(for: .seconds(repeats ? 0.05 : 0.5))
-        guard !Task.isCancelled, !state.preview.isPlaying || repeats else { return }
-        let (width, height, rate) = (size.width, size.height, repeats ? 30.0 : 15.0)
+        guard let file, !Task.isCancelled, !state.preview.isPlaying || repeats else { return }
+        let (plain, rate) = (Unchecked(file), repeats ? 30.0 : 15.0)
         repeat {
             for step in 0...Int(live.length * rate) {
                 guard !Task.isCancelled else { return }
-                let phases = live.phases(local: Double(step) / rate, duration: 86_400)
-                if let next = await Task.detached(priority: .userInitiated, operation: { live.image(phases, width: width, height: height).map { Unchecked($0) } }).value { picture = finished(next.value) }
+                let drawn = await finished(plain, live.phases(local: Double(step) / rate, duration: 86_400))
+                guard !Task.isCancelled else { return }
+                picture = drawn
                 try? await Task.sleep(for: .seconds(1 / rate))
             }
             if repeats { try? await Task.sleep(for: .seconds(1.2)) }

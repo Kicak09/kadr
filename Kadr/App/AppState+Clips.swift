@@ -240,28 +240,25 @@ extension AppState {
         }
     }
 
-    /// The quick way to cut: the shot below the playhead loses what lies before or behind it. A chosen insert, text or sound goes first.
+    /// The quick way to cut: the shot below the playhead loses what lies between it and the nearest joint. What was added last may still be chosen; it has its own buttons.
     func trimHere(isStart: Bool) {
         guard !isPicking, !document.clips.isEmpty else { return }
-        switch selection {
-        case .overlay, .title, .audio: trimToPlayhead(isStart: isStart)
-        case .clip, .captions, nil:
-            guard let id = edl.source(at: preview.currentTime)?.clipID else { return }
-            guard !isLocked(id) else { say(L.Timeline.isLocked); return }
-            trimShot(id, isStart: isStart)
-        }
+        guard let id = edl.source(at: preview.currentTime)?.clipID else { return }
+        guard !isLocked(id) else { say(L.Timeline.isLocked); return }
+        trimShot(id, isStart: isStart)
     }
 
     private func trimShot(_ id: UUID, isStart: Bool) {
-        guard let shot = document.clips.first(where: { $0.id == id }), let place = edl.source(at: preview.currentTime), place.clipID == id else { message = L.Timeline.trimOutside; return }
-        let pieces = edl.segments.filter { $0.clipID == id }
-        guard let first = pieces.first, let last = pieces.last else { return }
-        let way = shot.map.time(ofSource: place.time) - shot.map.time(ofSource: isStart ? first.sourceStart : last.sourceEnd)
-        // The line stands at this edge already.
-        guard abs(way) > 0.5 / Double(max(1, document.frameRate)) else { say(L.Timeline.noSplit); return }
-        edit { $0.moveEdge(of: id, isStart: isStart, by: way) }
-        // A start moves everything behind it to the left.
-        if isStart, let first = edl.segments.first(where: { $0.clipID == id }) { preview.showAfterBuild(first.start + first.head) }
+        let time = preview.currentTime
+        guard let place = edl.source(at: time), place.clipID == id else { message = L.Timeline.trimOutside; return }
+        // A start moves everything behind it to the left, and the playhead goes along to the joint.
+        let joint = edl.segments.last { $0.clipID == id && $0.sourceStart <= place.time + 0.001 }.map { $0.start + $0.head }
+        let length = edl.duration
+        var isDone = false
+        edit { isDone = $0.cutToJoint(at: time, isStart: isStart) }
+        guard isDone else { say(L.Timeline.noSplit); return }
+        if isStart, let joint { preview.showAfterBuild(joint) }
+        say(L.Timeline.cutAway(TimeFormat.decimal(max(0, length - edl.duration))), undoes: true)
     }
 
     /// Begins or ends the chosen element where the playhead stands.

@@ -21,6 +21,9 @@ extension ProjectDocument {
         }
     }
 
+    /// A drawing of the app that was replaced by a new version. "Cofnij" brings it back together with its element.
+    mutating func dropReplaced(_ id: UUID) { if !isPlaced(id) { media[id] = nil } }
+
     /// The same file under all recordings that share it: a recorder often runs through the whole day.
     mutating func replaceSound(_ old: String, with new: String, duration: Double) {
         for (id, item) in media {

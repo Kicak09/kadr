@@ -1,5 +1,4 @@
 import Foundation
-import ImageIO
 
 /// Own numbers in the drawings that show some.
 extension AppState {
@@ -46,18 +45,52 @@ extension AppState {
 
     /// The picture file says how wide and how high a chart is, so another shape is another file.
     func shapeChart(_ id: UUID, _ shape: ChartSpec.Shape) {
-        guard let clip = document.overlays.first(where: { $0.id == id }), let live = clip.live, let old = document.media[clip.mediaID] else { return }
-        do {
-            let url = AppFolders.media.appendingPathComponent("chart-\(UUID().uuidString.lowercased()).png")
-            guard let picture = live.image(live.rest, width: shape.size.width, height: shape.size.height),
-                  let target = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { throw KadrError.cannotReadFrames }
-            CGImageDestinationAddImage(target, picture, nil)
-            guard CGImageDestinationFinalize(target) else { throw KadrError.cannotReadFrames }
-            let item = MediaItem(kind: .image, fileName: url.lastPathComponent, title: old.title, width: Double(shape.size.width), height: Double(shape.size.height))
-            edit { film in
-                film.media[item.id] = item
-                film.overlays.update(id) { ($0.mediaID, $0.crop) = (item.id, nil) }
-            }
-        } catch { message = error.localizedDescription }
+        guard let chart = document.overlays.first(where: { $0.id == id })?.chart else { return }
+        redraw(id, as: chart, size: chart.kind.size(shape))
+    }
+
+    /// The same numbers in another kind of chart
+    func turnChart(_ id: UUID, into kind: ChartSpec.Kind) {
+        guard let clip = document.overlays.first(where: { $0.id == id }), let chart = clip.chart, chart.kind != kind, let item = document.media[clip.mediaID] else { return }
+        let new = chart.turned(into: kind)
+        let shape = ChartSpec.Shape(ratio: item.width / max(item.height, 1))
+        if kind.size(shape) == chart.kind.size(shape) { editChart(id) { $0 = new } } else { redraw(id, as: new, size: kind.size(shape)) }
+    }
+
+    private func redraw(_ id: UUID, as chart: ChartSpec, size: (width: Int, height: Int)) {
+        guard var clip = document.overlays.first(where: { $0.id == id }), let old = clip.chart, let known = document.media[clip.mediaID] else { return }
+        clip.chart = chart
+        guard let live = clip.live else { return }
+        let growth = chart.kind.usualWidth / old.kind.usualWidth
+        let url = AppFolders.media.appendingPathComponent("chart-\(UUID().uuidString.lowercased()).png")
+        // Of several quick choices only the last one counts.
+        chartTask?.cancel()
+        chartTask = Task {
+            do {
+                try await Self.draw(live, size, to: url)
+                // Changed or deleted meanwhile
+                guard !Task.isCancelled, document.overlays.first(where: { $0.id == id })?.chart == old else {
+                    try? FileManager.default.removeItem(at: url)
+                    return
+                }
+                let item = MediaItem(kind: .image, fileName: url.lastPathComponent, title: known.title, width: Double(size.width), height: Double(size.height))
+                let end = edl.duration
+                edit { film in
+                    film.media[item.id] = item
+                    film.overlays.update(id) { clip in
+                        (clip.mediaID, clip.crop) = (item.id, nil)
+                        clip.frame.scale = min(max(clip.frame.scale * growth, 0.05), max(0.95, clip.frame.scale))
+                    }
+                    Self.change(&film, id, until: end) { $0 = chart }
+                }
+                showGrown(id)
+            } catch { message = error.localizedDescription }
+        }
+    }
+
+    /// Away from the main thread: a large picture takes as long as several frames of the film.
+    private nonisolated static func draw(_ live: LiveDrawing, _ size: (width: Int, height: Int), to url: URL) async throws {
+        guard let picture = live.image(live.rest, width: size.width, height: size.height) else { throw KadrError.cannotReadFrames }
+        try FilmSampler.write(picture, to: url)
     }
 }

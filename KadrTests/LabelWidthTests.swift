@@ -47,8 +47,17 @@ final class LabelWidthTests: XCTestCase {
         for (left, right) in zip(names, names.dropFirst()) { XCTAssertGreaterThanOrEqual((max(tool, left + 6) - left) / 2 + (max(tool, right + 6) - right) / 2, 6) }
     }
 
+    func testWritingToolsHaveNames() {
+        // Each name stands below its picture in 44 points, with 3 points on both sides.
+        let names = InkPen.allCases.map(L.Ink.short) + [L.Ink.eraser, L.Ink.board, L.Bar.undo, L.Bar.redo]
+        for name in names { XCTAssertLessThanOrEqual(width(name, 11, .regular), 40, name) }
+        let tools = 7 * 44 + 3 * 44 + 7 * 44.0
+        let words = width(L.Common.cancel, 13) + 52 + 44 + width(L.Ink.live, 13) + 24 + 22
+        XCTAssertLessThanOrEqual(tools + words + 4 * 9 + 4 + 8, 1180 - 20, "one row")
+    }
+
     func testTrackNamesFit() {
-        for lane in TimelineLane.allCases { XCTAssertLessThanOrEqual(width(lane.title, 11, .regular) + width(lane.code, 11) + 5 + 16, 96, lane.title) }
+        for lane in TimelineLane.allCases { XCTAssertLessThanOrEqual(width(lane.title, 11, .regular) + 14 + 5 + 10, TimelineLayout.header, lane.title) }
     }
 }
 #endif

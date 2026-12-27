@@ -263,6 +263,9 @@ struct ParameterSlider: View {
     var format: (Double) -> String = { String(format: "%+.0f", $0 * 100) }
 
     @State private var dragStart = 0.0
+    @State private var isTyping = false
+    @State private var typed = ""
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         HStack(spacing: 8) {
@@ -284,6 +287,13 @@ struct ParameterSlider: View {
                 .padding(.horizontal, 5)
                 .frame(width: 60, height: 22, alignment: .trailing)
                 .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: 2))
+                .frame(height: 44).contentShape(Rectangle())
+                .onTapGesture {
+                    guard SliderNumber.canType(in: range, format: format) else { return }
+                    typed = ""
+                    isTyping = true
+                }
+                .popover(isPresented: $isTyping) { field }
         }
         .frame(height: 44)
         .contentShape(Rectangle())
@@ -294,6 +304,21 @@ struct ParameterSlider: View {
             let step = (range.upperBound - range.lowerBound) / 20 * (direction == .increment ? 1 : -1)
             value = min(max(value + step, range.lowerBound), range.upperBound)
         }
+    }
+
+    /// The exact number, typed as it is shown
+    private var field: some View {
+        TextField(format(value).replacingOccurrences(of: ".", with: ","), text: $typed)
+            .font(StudioTheme.number(15)).multilineTextAlignment(.trailing)
+            .keyboardType(.numbersAndPunctuation).submitLabel(.done).focused($isFocused)
+            .padding(.horizontal, 12).frame(width: 130, height: 48)
+            .onAppear { isFocused = true }
+            .onSubmit {
+                if let new = SliderNumber.value(of: typed, in: range, format: format) { value = new }
+                isTyping = false
+            }
+            .presentationCompactAdaptation(.popover)
+            .preferredColorScheme(.dark)
     }
 
     private func position(_ value: Double) -> Double { min(max((value - range.lowerBound) / (range.upperBound - range.lowerBound), 0), 1) }

@@ -66,13 +66,17 @@ final class RenderMeter: @unchecked Sendable {
 
     private let lock = NSLock()
     private var report = Report()
+    private var tempo = 1.0
+
+    /// A film that runs twice as fast leaves half the time for a frame.
+    func setTempo(_ value: Double) { lock.withLock { tempo = max(value, 1) } }
 
     func add(seconds: Double, budget: Double) {
         lock.withLock {
             report.frames += 1
             report.totalMilliseconds += seconds * 1000
             report.worstMilliseconds = max(report.worstMilliseconds, seconds * 1000)
-            if seconds > budget { report.late += 1 }
+            if seconds > budget / tempo { report.late += 1 }
         }
     }
 
@@ -96,6 +100,8 @@ final class MainThreadWatch: @unchecked Sendable {
     private let queue = DispatchQueue(label: "pl.kadr.watch", qos: .utility)
     private var timer: (any DispatchSourceTimer)?
     private var asked: DispatchTime?
+    /// Seconds of work of the whole app when the question was asked, and of the main thread at its last answer
+    private var (appWork, mainWork) = (0.0, 0.0)
     private var round = 0
     private var hasWarned = false
     private var isActive = false
@@ -125,22 +131,34 @@ final class MainThreadWatch: @unchecked Sendable {
             // Written while it lasts, because a long hang can end with the system closing the app.
             if !hasWarned, seconds(since: asked) > 3 {
                 hasWarned = true
-                log.add("HANG", "screen has not answered for 3 s, still waiting")
+                log.add("HANG", String(format: "screen has not answered for 3 s, still waiting (processor: app %.1f s)", Self.work(CLOCK_PROCESS_CPUTIME_ID) - appWork))
             }
             return
         }
         let (now, current) = (DispatchTime.now(), round)
         asked = now
         hasWarned = false
+        appWork = Self.work(CLOCK_PROCESS_CPUTIME_ID)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            let (main, app) = (Self.work(CLOCK_THREAD_CPUTIME_ID), Self.work(CLOCK_PROCESS_CPUTIME_ID))
             self.queue.async {
+                let worked = main - self.mainWork
+                self.mainWork = main
                 guard self.round == current else { return }
                 self.asked = nil
                 let delay = self.seconds(since: now)
-                if delay > 0.4 { self.log.add("HANG", String(format: "screen stood still for %.1f s", delay)) }
+                // Much work here is slow code; little work means that it waited for something, or that the iPad was busy.
+                if delay > 0.4 { self.log.add("HANG", String(format: "screen stood still for %.1f s (processor: main thread %.1f s, app %.1f s)", delay, min(worked, delay), app - self.appWork)) }
             }
         }
+    }
+
+    /// Processor time in seconds
+    private static func work(_ clock: clockid_t) -> Double {
+        var time = timespec()
+        clock_gettime(clock, &time)
+        return Double(time.tv_sec) + Double(time.tv_nsec) / 1e9
     }
 
     private func seconds(since start: DispatchTime) -> Double { Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e9 }

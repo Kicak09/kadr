@@ -168,7 +168,7 @@ enum PackLibrary {
             pack.templates[index].recipe?.look.lutFileName = nil
         }
         for index in pack.styles.indices { packed(&pack.styles[index].look) }
-        let used = Set((pack.titles.map(\.style) + pack.templates.flatMap { $0.titles.compactMap(\.title?.style) } + styles.flatMap { [$0.captionStyle, $0.titleStyle] }).flatMap { [$0.fontID, $0.accentFontID] })
+        let used = PackNeeds(of: pack)?.fonts ?? []
         pack.fonts = []
         for font in FontLibraryManager.shared.entries where used.contains(font.id) {
             // Fonts of the app itself are on every device.

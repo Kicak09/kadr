@@ -17,6 +17,8 @@ struct ExportSettings: Codable, Sendable, Equatable {
     var quality: Double = 16
     /// A film without a voice comes out as loud as one with a voice.
     var levelsSound: Bool?
+    /// Every finished film goes to Photos by itself.
+    var savesToPhotos: Bool?
 
     /// Bits per second of the picture
     func bitrate(width: Double, height: Double, frameRate: Int) -> Double {
@@ -184,7 +186,7 @@ enum VideoExporter {
         let tracks = try await build.composition.loadTracks(withMediaType: .audio)
         guard !tracks.isEmpty else { return (nil, 0) }
         let source = Unchecked((composition: build.composition, tracks: tracks, mix: build.audioMix))
-        return try await Task.detached(priority: .userInitiated) {
+        let work = Task.detached(priority: .userInitiated) {
             let reader = try AVAssetReader(asset: source.value.composition)
             let output = AVAssetReaderAudioMixOutput(audioTracks: source.value.tracks, audioSettings: [
                 AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
@@ -200,8 +202,9 @@ enum VideoExporter {
                 return true
             }) { try Task.checkCancellation() }
             if reader.status == .failed { throw KadrError.exportFailed(reader.error?.localizedDescription ?? "AVAssetReader") }
-            return (limiter.loudness, limiter.highestPeak)
-        }.value
+            return (loudness: limiter.loudness, peak: limiter.highestPeak)
+        }
+        return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
     }
 
     private static func pump(_ output: Unchecked<some AVAssetReaderOutput>, into input: Unchecked<AVAssetWriterInput>, label: String, watch: ExportWatch, limiter: MasterLimiter? = nil,

@@ -90,6 +90,98 @@ final class PlaybackTests: XCTestCase {
         XCTAssertFalse(cut.cues.isEmpty)
     }
 
+    // MARK: One edit
+
+    /// Two hours with everything that follows from the words
+    private func longFilm() -> ProjectDocument {
+        var film = film(shots: 600, words: 18_000)
+        (film.sfx.isEnabled, film.sfx.emphasisSound, film.captionsVisible) = (true, "click", true)
+        for key in film.media.keys { for index in film.media[key]?.transcript.indices ?? 0..<0 where index % 200 == 0 { film.media[key]?.transcript[index].isEmphasized = true } }
+        film.titles = (0..<60).map { TitleClip(text: "Rozdział \($0)", start: Double($0) * 100, duration: 4, style: film.titleStyle) }
+        film.overlays = (0..<150).map { OverlayClip(mediaID: UUID(), start: Double($0) * 40, duration: 5) }
+        film.overlays[0].fillsFilm = true
+        return film
+    }
+
+    private func content(_ film: ProjectDocument) -> TimelineContent {
+        TimelineContent(revision: 0, document: film, edl: film.edl, cues: film.captionCues(using: film.edl), soundLength: { _ in 1 })
+    }
+
+    /// What the app works out after every edit
+    private func step(_ film: ProjectDocument, _ change: (inout ProjectDocument) -> Void) -> ProjectDocument {
+        var after = film
+        change(&after)
+        after.stretchWholeFilm(since: film)
+        after.refreshAutoSFX(catalog: [:])
+        _ = PreviewStructure(after)
+        _ = CutFilm(after)
+        _ = TimelineDrawing(content(after))
+        return after
+    }
+
+    func testAnEditWorksOutItsCutsOnce() {
+        let film = longFilm()
+        _ = film.edl
+        var made = CutMemo.shared.made
+        _ = step(film) { $0.titles[3].start += 1 }
+        XCTAssertEqual(CutMemo.shared.made - made, 0, "The shots are as they were.")
+        made = CutMemo.shared.made
+        let shorter = step(film) { film in film.editTimeline { $0.clips[5].trim(end: $0.clips[5].sourceEnd - 1) } }
+        XCTAssertEqual(CutMemo.shared.made - made, 1)
+        XCTAssertEqual(shorter.edl, EditDecisionList(clips: shorter.clips, media: shorter.media, usesHandles: shorter.usesHandles == true))
+        // A step back finds what was known before.
+        made = CutMemo.shared.made
+        XCTAssertGreaterThan(film.edl.duration, shorter.edl.duration)
+        XCTAssertEqual(CutMemo.shared.made - made, 0)
+    }
+
+    /// Generous limits: a slow machine passes, a walk through all words for every shot does not.
+    func testALongFilmIsEditedAndSavedInTime() throws {
+        let film = longFilm()
+        func seconds(_ work: () throws -> Void) rethrows -> Double {
+            let started = Date()
+            try work()
+            return Date().timeIntervalSince(started)
+        }
+        _ = film.edl
+        XCTAssertLessThan(seconds { _ = step(film) { $0.titles[3].start += 1 } }, 4)
+        XCTAssertLessThan(seconds { _ = step(film) { film in film.editTimeline { $0.clips[300].trim(end: $0.clips[300].sourceEnd - 1) } } }, 8)
+        var data = Data()
+        XCTAssertLessThan(try seconds { data = try JSONEncoder().encode(film) }, 8)
+        XCTAssertLessThan(try seconds { _ = try JSONDecoder().decode(ProjectDocument.self, from: data) }, 12)
+    }
+
+    func testTheTimelineIsDrawnOnlyForWhatIsSeenOnIt() {
+        var film = film(shots: 4, words: 60)
+        film.overlays = [OverlayClip(mediaID: UUID(), start: 1, duration: 2)]
+        film.audioClips = [AudioClip(lane: .music, asset: AudioAssetRef(origin: .user, path: "a.m4a", title: "a"), start: 0, duration: 5)]
+        let drawing = TimelineDrawing(content(film))
+        func isSame(_ change: (inout ProjectDocument) -> Void) -> Bool {
+            var after = film
+            change(&after)
+            return TimelineDrawing(content(after)) == drawing
+        }
+        XCTAssertTrue(isSame { $0.lookIntensity = 0.3 })
+        XCTAssertTrue(isSame { $0.clips[1].volume = 0.4 })
+        XCTAssertTrue(isSame { $0.audioClips[0].volume = 0.1 })
+        XCTAssertTrue(isSame { $0.overlays[0].frame.scale = 0.7 })
+        XCTAssertFalse(isSame { $0.overlays[0].start = 1.5 })
+        XCTAssertFalse(isSame { $0.overlays[0].tint = RGBAColor(hex: 0xFF0000) })
+        XCTAssertFalse(isSame { $0.clips[1].trim(end: $0.clips[1].sourceEnd - 1) })
+        XCTAssertFalse(isSame { $0.audioClips[0].sourceStart = 1 })
+        XCTAssertFalse(isSame { $0.markers = [TimelineMarker(time: 2)] })
+        XCTAssertFalse(isSame { $0.setLane("A3", isOff: true) })
+    }
+
+    func testAFasterFilmLeavesLessTimeForAFrame() {
+        let meter = RenderMeter()
+        meter.add(seconds: 0.025, budget: 1.0 / 30)
+        XCTAssertEqual(meter.take().late, 0)
+        meter.setTempo(2)
+        meter.add(seconds: 0.025, budget: 1.0 / 30)
+        XCTAssertEqual(meter.take().late, 1)
+    }
+
     // MARK: The patch behind texts
 
     private func patch(lines count: Int, share: Double = 1) throws -> (patch: TextPatch, rests: [CGRect]) {

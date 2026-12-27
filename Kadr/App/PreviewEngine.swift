@@ -15,7 +15,7 @@ final class PreviewEngine {
     var tempo = PlaybackTempo.remembered {
         didSet {
             PlaybackTempo.remembered = tempo
-            if isPlaying { player.rate = rate }
+            if isPlaying { run() }
         }
     }
     private(set) var errorMessage: String?
@@ -30,6 +30,7 @@ final class PreviewEngine {
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var watchedRate: Float = 0
     @ObservationIgnored private var seeks = SeekQueue()
     /// New tracks are in the player, but it has not found the moment to show yet.
     var isArriving: Bool { arrivalStart.map { Date().timeIntervalSince($0) < 3 } ?? false }
@@ -42,6 +43,8 @@ final class PreviewEngine {
     @ObservationIgnored private var timeAfterBuild: Double?
     /// End of a short part that is played
     @ObservationIgnored private var stopTime: Double?
+    /// Where the playhead goes after that part, when it does not stay at the end
+    @ObservationIgnored private var returnTime: Double?
     /// This run goes at the speed of the film, whatever the button says.
     @ObservationIgnored private var isAsFilmed = false
 
@@ -55,18 +58,7 @@ final class PreviewEngine {
     init(builder: @escaping Builder = { try await CompositionBuilder.build($0, cut: $1, requiresMastering: false) }) {
         self.builder = builder
         player.actionAtItemEnd = .pause
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] time in
-            MainActor.assumeIsolated {
-                // While new tracks are on their way the player still counts in the old film.
-                guard let self, self.isPlaying, self.seeks.running == nil, self.timeAfterBuild == nil else { return }
-                if let end = self.stopTime, time.seconds >= end {
-                    self.pause()
-                    self.seek(to: end)
-                    return
-                }
-                self.currentTime = min(max(0, time.seconds), self.duration)
-            }
-        }
+        watchTime(at: 1)
         observers.append(NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
             let item = note.object as? AVPlayerItem
             let identifier = item.map(ObjectIdentifier.init)
@@ -76,6 +68,7 @@ final class PreviewEngine {
                 self.isPlaying = false
                 self.stopTime = nil
                 self.currentTime = self.duration
+                if let place = self.returnTime { self.seek(to: place) }
                 self.stopped()
             }
         })
@@ -90,7 +83,12 @@ final class PreviewEngine {
         })
         observers.append(NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
             MetalContext.shared?.releaseMemory()
-            Task { await AudioAnalyzer.shared.purge() }
+            InkStops.shared.purge()
+            Task {
+                await AudioAnalyzer.shared.purge()
+                await TilePictures.shared.purge()
+            }
+            MainActor.assumeIsolated { TimelineMediaCache.shared.purge() }
         })
     }
 
@@ -99,6 +97,31 @@ final class PreviewEngine {
     func togglePlayback() { isPlaying ? pause() : play() }
 
     private var rate: Float { isAsFilmed || isRecording ? 1 : Float(tempo.rawValue) }
+
+    private func run() {
+        RenderMeter.shared.setTempo(Double(rate))
+        if watchedRate != rate { watchTime(at: rate) }
+        player.rate = rate
+    }
+
+    /// The player counts in seconds of the film, so a faster run would move the playhead more often than anybody sees.
+    private func watchTime(at rate: Float) {
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        watchedRate = rate
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: CMTimeValue(20 * rate), timescale: 600), queue: .main) { [weak self] time in
+            MainActor.assumeIsolated {
+                // While new tracks are on their way the player still counts in the old film.
+                guard let self, self.isPlaying, self.seeks.running == nil, self.timeAfterBuild == nil else { return }
+                if let end = self.stopTime, time.seconds >= end {
+                    let place = self.returnTime ?? end
+                    self.pause()
+                    self.seek(to: place)
+                    return
+                }
+                self.currentTime = min(max(0, time.seconds), self.duration)
+            }
+        }
+    }
 
     /// - Parameter isRecording: the microphone is on, so the audio session has to stay as it is and the film runs as filmed
     func play(isRecording: Bool = false) {
@@ -112,7 +135,7 @@ final class PreviewEngine {
         isPlaying = true
         _ = RenderMeter.shared.take()
         playbackStart = Date()
-        player.rate = rate
+        run()
     }
 
     /// The key L: plays, and once the film runs, plays faster. A commentary is spoken to the film as it is.
@@ -140,7 +163,7 @@ final class PreviewEngine {
     }
 
     func pause(isInterrupted: Bool = false) {
-        stopTime = nil
+        (stopTime, returnTime) = (nil, nil)
         finishPlaybackReport()
         isPlaying = false
         player.pause()
@@ -176,7 +199,7 @@ final class PreviewEngine {
     private func look(at time: Double, tolerance: Double) {
         // Words that go on after a jump would belong to another picture.
         if isRecording, isPlaying { pause() }
-        stopTime = nil
+        (stopTime, returnTime) = (nil, nil)
         // Before the first build is ready the length is unknown: remember the wish, install() applies it.
         guard build != nil else {
             currentTime = max(0, time)
@@ -216,14 +239,15 @@ final class PreviewEngine {
 
     /// Plays a short part, for example the sound around a cut, and stands at its end.
     /// - Parameter asFilmed: a movement is judged at its real speed
-    func play(from start: Double, to end: Double, asFilmed: Bool = false) {
+    ///   - place: where the playhead stands afterwards; `nil` = at the end of the part
+    func play(from start: Double, to end: Double, asFilmed: Bool = false, returningTo place: Double? = nil) {
         pause()
         seek(to: start)
         play()
         guard isPlaying else { return }
-        stopTime = max(end, start + 0.2)
+        (stopTime, returnTime) = (max(end, start + 0.2), place)
         isAsFilmed = asFilmed
-        player.rate = rate
+        run()
     }
 
     // MARK: Edge
@@ -403,7 +427,7 @@ final class PreviewEngine {
         seeks.startAgain()
         player.replaceCurrentItem(with: item)
         ask(currentTime)
-        if isPlaying { player.rate = rate }
+        if isPlaying { run() }
     }
 
     /// Colours, captions, motion or layout changed: the tracks stay, only the description is replaced.

@@ -158,6 +158,158 @@ final class ChartTests: XCTestCase {
         XCTAssertTrue(all.contains { if case .words(let words) = $0.shape { words.shown == "−1" } else { false } })
     }
 
+    /// At rest and while it is drawn: numbers stand beside the lines and beside each other.
+    func testNumbersNeverTouchTheLine() {
+        let rows: [[Double]] = [[4, 9, 7, 15, 21], [21, 3, 19, 2, 16], [120, 45, 180, 175, 60, 90], [5, 1, 5, 1, 1, 6, 5], [9, 7, 5, 2], [2, 30, 31, 90], [1, 1, 1], [100, 3]]
+        for values in rows {
+            for (unit, ratio) in [("", 1.39), ("", 0.8), ("km", 1.39), ("km", 0.8), ("", 1.0)] {
+                var spec = ChartSpec(.line, values.map { .init($0, "Pn") })
+                spec.unit = unit
+                for pause in [0.0, 0.5] {
+                    spec.pause = pause
+                    for step in 0...30 {
+                        let parts = spec.parts(local: Double(step) / 30 * spec.growth, duration: 100)
+                        let all = marks(spec, ratio, parts)
+                        let line = all.compactMap { mark -> [CGPoint]? in
+                            guard case .path(let points, false, let width, _) = mark.shape, width > 10, mark.tone == .accent else { return nil }
+                            return points
+                        }.first ?? []
+                        // Numbers of the line, which can be seen
+                        let numbers = zip(all.filter { if case .words = $0.shape { true } else { false } }, boxes(all)).filter { $0.0.opacity > 0.4 && $0.1.text != "Pn" && $0.1.text != unit }.map(\.1.box)
+                        for (index, box) in numbers.enumerated() {
+                            let letters = CGRect(x: box.minX, y: box.minY, width: box.width, height: box.height * 0.78)
+                            XCTAssertGreaterThan(ChartLayout.distance(line, letters), 9, "\(values) \(unit) \(ratio) \(pause) \(step)")
+                            for other in numbers[..<index] {
+                                let shared = box.intersection(other)
+                                XCTAssertTrue(shared.isNull || shared.width < 3 || shared.height < 14, "\(values) \(ratio) \(step)")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testDistanceToALine() {
+        let box = CGRect(x: 10, y: 10, width: 20, height: 10)
+        XCTAssertEqual(ChartLayout.distance([CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0)], box), 10, accuracy: 0.01)
+        XCTAssertEqual(ChartLayout.distance([CGPoint(x: 0, y: 15), CGPoint(x: 100, y: 15)], box), 0, accuracy: 0.01)
+        XCTAssertEqual(ChartLayout.distance([CGPoint(x: 33, y: 24), CGPoint(x: 50, y: 50)], box), 5, accuracy: 0.01)
+    }
+
+    func testBarsHangBelowZero() {
+        for values in [[12.0, -7, 16], [-3, -8], [-5, 0]] {
+            let spec = ChartSpec(.bars, values.map { .init($0) })
+            XCTAssertEqual(spec.values.map(\.value), values)
+            let all = marks(spec, 1.39)
+            let bars = all.compactMap { mark -> [CGPoint]? in if case .path(let points, false, _, _) = mark.shape, points.count == 4 { points } else { nil } }
+            let filled = values.filter { $0 != 0 }
+            XCTAssertEqual(bars.count, filled.count)
+            for (bar, value) in zip(bars, filled) { XCTAssertEqual(bar[1].y > bar[0].y, value < 0, "\(values)") }
+            let zero = bars[0][0].y
+            XCTAssertTrue(bars.allSatisfy { $0[0].y == zero })
+            for (text, value) in zip(boxes(all), values) { XCTAssertEqual(text.box.midY > zero, value < 0, "\(text)") }
+        }
+        // Everything else starts at zero.
+        for kind in ChartSpec.Kind.allCases { XCTAssertEqual(ChartSpec(kind, [.init(-4), .init(2), .init(3)]).values[0].value, kind == .line || kind == .bars ? -4 : 0) }
+    }
+
+    func testSharesFillTheirPartOfTheWidth() {
+        var rows = ChartSpec(.rows, [.init(33), .init(20)])
+        XCTAssertEqual(rows.top, 33)
+        rows.unit = "%"
+        XCTAssertEqual(rows.top, 100)
+        rows.maximum = 40
+        XCTAssertEqual(rows.top, 40)
+        rows.maximum = nil
+        rows.values[0].value = 140
+        XCTAssertEqual(rows.top, 140)
+        rows.values[0].value = 50
+        // Half of the track
+        let beams = marks(rows, 1.39).compactMap { mark -> (Double, Double)? in if case .path(let points, false, let width, _) = mark.shape { (width, Double(points[1].x - points[0].x)) } else { nil } }
+        XCTAssertEqual(beams[1].1 / beams[0].1, 0.5, accuracy: 0.03)
+    }
+
+    func testLargeNumberStandsBareUnlessARingIsWanted() throws {
+        var number = try spec(#"{"kind": "number", "values": [{"value": 1850, "label": "widzów"}]}"#)
+        func paths(_ spec: ChartSpec) -> Int { marks(spec, 1).filter { if case .path = $0.shape { true } else { false } }.count }
+        func size(_ spec: ChartSpec) -> Double { marks(spec, 1).compactMap { if case .words(let words) = $0.shape { words.size } else { nil } }.max() ?? 0 }
+        XCTAssertEqual(paths(number), 0)
+        let bare = size(number)
+        number.circle = true
+        XCTAssertEqual(paths(number), 1)
+        XCTAssertGreaterThan(bare, size(number) * 1.3)
+        XCTAssertTrue(try JSONDecoder().decode(ChartSpec.self, from: JSONEncoder().encode(number)).circle)
+    }
+
+    func testAnotherKindForTheSameNumbers() {
+        var bars = ChartSpec(.bars, [.init(3, "a"), .init(5, "b"), .init(9, "c")])
+        XCTAssertEqual(Set(bars.fitting), [.bars, .rows, .line, .pie, .comparison])
+        bars.unit = "zł"
+        bars.maximum = 20
+        for kind in bars.fitting {
+            let other = bars.turned(into: kind)
+            XCTAssertEqual(other.kind, kind)
+            XCTAssertEqual(other.values, bars.values)
+            XCTAssertEqual(other.unit, "zł")
+        }
+        XCTAssertNil(bars.turned(into: .pie).maximum)
+        XCTAssertEqual(bars.turned(into: .rows).maximum, 20)
+        bars.values[1].value = -5
+        XCTAssertEqual(Set(bars.fitting), [.bars, .line])
+        XCTAssertEqual(Set(ChartSpec(.ring, [.init(3)]).fitting), [.number, .ring, .progress, .battery])
+        XCTAssertFalse(ChartSpec(.rows, (0..<5).map { .init(Double($0)) }).fitting.contains(.comparison))
+        XCTAssertEqual(Set(ChartSpec(.axis, (0..<3).map { .init(0, "\($0)") }).fitting), [.axis, .steps, .map, .venn])
+    }
+
+    func testSchemesHaveOwnWordsAtEveryPlace() throws {
+        let words = ["Zaplanuj", "Nagraj", "Opublikuj", "Odpocznij", "Zacznij od nowa"]
+        for kind in ChartSpec.Kind.allCases where kind.isScheme {
+            let spec = ChartSpec(kind, words.prefix(kind.room.upperBound).map { .init(0, $0) })
+            for ratio in [Double(kind.size(.wide).width) / Double(kind.size(.wide).height), 1, 0.8] {
+                let shown = boxes(marks(spec, ratio)).map(\.text).joined(separator: " ")
+                if ratio != 1, spec.values.count < 5 || ratio < 1 { for value in spec.values { XCTAssertTrue(shown.contains(value.label ?? "-"), "\(kind) \(ratio): \(shown)") } }
+                XCTAssertTrue(boxes(marks(spec, ratio, Array(repeating: 0, count: spec.values.count))).isEmpty)
+            }
+            XCTAssertFalse(marks(spec, 1.39).contains { if case .words(let words) = $0.shape { words.whole == "0" } else { false } })
+        }
+        XCTAssertEqual(ChartSpec.names("Zaplanuj\nNagraj, zmontuj\n\nOpublikuj").map(\.label), ["Zaplanuj", "Nagraj, zmontuj", "Opublikuj"])
+        XCTAssertEqual(ChartSpec.names("Zaplanuj, Nagraj").map(\.label), ["Zaplanuj", "Nagraj"])
+        // Numbers and words do not overwrite each other.
+        let axis = ChartSpec(.axis, [.init(0, "1957"), .init(0, "1961")])
+        XCTAssertEqual(ChartSpec(.bars, [.init(3), .init(5)]).taking(valuesOf: axis).values, [.init(3), .init(5)])
+        XCTAssertEqual(ChartSpec(.steps, [.init(0, "a"), .init(0, "b")]).taking(valuesOf: axis).values, axis.values)
+    }
+
+    /// What stands in the app has words at every place and no movement of a file.
+    func testSchemesOfThePack() throws {
+        struct Pack: Decodable {
+            struct Graphic: Decodable { var id: String; var chart: ChartSpec?; var object: ObjectMotion? }
+            var graphics: [Graphic]
+        }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let file = root.appendingPathComponent("Packs/wykresy.kadrpack")
+        guard FileManager.default.fileExists(atPath: file.path) else { throw XCTSkip("packs are not here") }
+        let data = try XCTUnwrap(ZipArchive(Data(contentsOf: file)).contents(of: "pack.json"))
+        let pack = try JSONDecoder().decode(Pack.self, from: data)
+        for (id, count) in [("time_axis", 4), ("mind_map", 7), ("flow_blocks", 3), ("venn_circles", 3)] {
+            let graphic = try XCTUnwrap(pack.graphics.first { $0.id == id })
+            XCTAssertNil(graphic.object)
+            XCTAssertEqual(graphic.chart?.values.compactMap(\.label).count, count, id)
+            for item in pack.graphics where item.chart?.kind == .number { XCTAssertEqual(item.chart?.circle, false, item.id) }
+        }
+    }
+
+    func testColoursAreReadAgainForAnotherGround() {
+        var clip = OverlayClip(mediaID: UUID(), start: 0, duration: 6)
+        clip.chart = ChartSpec(.bars, [.init(3), .init(5)])
+        let before = clip.colorSource
+        clip.chart?.values[0].value = 9
+        XCTAssertEqual(clip.colorSource, before)
+        clip.chart?.ground = .light
+        XCTAssertNotEqual(clip.colorSource, before)
+    }
+
     func testNeighboursAreMovedApartAsLittleAsPossible() {
         XCTAssertEqual(ChartLayout.spread([100, 300], apart: 50, from: 0, to: 400), [100, 300])
         XCTAssertEqual(ChartLayout.spread([100, 110], apart: 50, from: 0, to: 400), [80, 130])

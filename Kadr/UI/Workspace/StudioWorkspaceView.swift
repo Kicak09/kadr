@@ -79,7 +79,7 @@ struct StudioWorkspaceView: View {
                 }
             }
             .animation(StudioTheme.spring, value: state.document.aspect)
-            if let ink = state.ink { InkBar(session: ink, width: size.width) } else { TransportBar(plan: bar) }
+            if let ink = state.ink { InkBar(session: ink) } else { TransportBar(plan: bar) }
             if !state.isPreviewLarge, !isEmpty || state.showsTimeline { BottomPanel().frame(height: bottomHeight(size, isTyping)).clipped() }
         }
         .padding(.bottom, isTyping ? keyboard : 0)
@@ -94,7 +94,7 @@ struct StudioWorkspaceView: View {
         VStack(spacing: 0) {
             if state.ink == nil { TopBar(isWide: false, isUpright: true) }
             PreviewArea()
-            if let ink = state.ink { InkBar(session: ink, width: size.width) } else { TransportBar(plan: TransportBar.plan(size.width, state)) }
+            if let ink = state.ink { InkBar(session: ink) } else { TransportBar(plan: TransportBar.plan(size.width, state)) }
             if !state.isPreviewLarge {
                 if !state.document.clips.isEmpty || state.showsTimeline { BottomPanel().frame(height: isTyping && !state.writesBelow ? 0 : size.height * (state.bottomMode == .transcript ? 0.32 : 0.25)).clipped() }
                 StudioTheme.separator.frame(height: 1)
@@ -225,17 +225,21 @@ private struct NoteCapsule: View {
         if let note = state.note {
             // Another change came in between: "Cofnij" would take back the wrong one.
             let canUndo = note.change != nil && note.change == state.document.modifiedAt && state.canUndo
+            let canResume = note.ink == state.document.id && state.ink == nil
             HStack(spacing: 12) {
                 Text(note.text).font(StudioTheme.ui(13, weight: .medium)).multilineTextAlignment(.leading).lineLimit(4).fixedSize(horizontal: false, vertical: true)
-                    .padding(.trailing, canUndo ? 0 : 10).frame(maxWidth: 420, minHeight: 30, alignment: .leading)
+                    .padding(.trailing, canUndo || canResume ? 0 : 10).frame(maxWidth: 420, minHeight: 30, alignment: .leading)
                     .fixedSize(horizontal: note.text.count < 60, vertical: false)
                 if canUndo {
                     Button(L.Bar.undo) { state.undo(); state.note = nil }.buttonStyle(.studio).frame(minHeight: 44)
                 }
+                if canResume {
+                    Button(L.Ink.resume) { state.note = nil; state.resumeInk(givenUp: true) }.buttonStyle(.studio).frame(minHeight: 44)
+                }
             }
             .capsulePanel()
             // Without the button the picture below can still be touched.
-            .allowsHitTesting(canUndo).transition(.opacity)
+            .allowsHitTesting(canUndo || canResume).transition(.opacity)
         }
     }
 }

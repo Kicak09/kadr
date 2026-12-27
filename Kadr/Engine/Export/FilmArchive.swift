@@ -30,7 +30,7 @@ enum FilmArchive {
             found.append((Entry(folder: folder, name: name, size: size), url))
         }
         for name in film.usedFileNames.sorted() { add("Media", name, AppFolders.media.appendingPathComponent(name)) }
-        for clip in film.audioClips where clip.asset.origin == .user { add("UserAudio", clip.asset.path, AppFolders.userAudio.appendingPathComponent(clip.asset.path)) }
+        for sound in film.ownSounds { add("UserAudio", sound.path, AppFolders.userAudio.appendingPathComponent(sound.path)) }
         for name in film.lookTables { add("LUT", name, AppFolders.luts.appendingPathComponent(name)) }
         for url in fonts { add("UserFonts", url.lastPathComponent, url) }
         return found
@@ -128,6 +128,22 @@ extension ProjectDocument {
     /// Colour tables of the film and of single shots
     var lookTables: Set<String> { Set([look.lutFileName].compactMap { $0 } + clips.compactMap { $0.look?.lutFileName }) }
 
+    /// Sounds that do not come with the app, also those whose scene is cut out
+    fileprivate var ownSounds: [AudioAssetRef] { (audioClips + (parked ?? []).compactMap(\.audio)).map(\.asset).filter { $0.origin == .user } }
+
+    /// What the film asks for and this iPad does not have. A file of the film cannot bring it along either.
+    /// - Parameter fonts: all that are here
+    func lost(besides fonts: Set<String>) -> [String] {
+        func isGone(_ folder: URL, _ name: String) -> Bool { !FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path) }
+        var film = self
+        // Only a pattern: it is neither seen nor heard.
+        film.templateCopy = nil
+        let sounds = Set(ownSounds.filter { isGone(AppFolders.userAudio, $0.path) }.map { L.Travel.sound($0.title) }).sorted()
+        let tables = lookTables.filter { isGone(AppFolders.luts, $0) }.sorted().map { L.Travel.table(($0 as NSString).deletingPathExtension) }
+        let unknown = (PackNeeds(of: film)?.fonts ?? []).subtracting(fonts).sorted().map { L.Travel.font($0) }
+        return sounds + tables + unknown
+    }
+
     fileprivate mutating func rename(_ folder: String, _ old: String, to new: String) {
         switch folder {
         case "Media":
@@ -137,6 +153,7 @@ extension ProjectDocument {
             }
         case "UserAudio":
             for index in audioClips.indices where audioClips[index].asset.origin == .user && audioClips[index].asset.path == old { audioClips[index].asset.path = new }
+            for index in (parked ?? []).indices where parked?[index].audio?.asset.origin == .user && parked?[index].audio?.asset.path == old { parked?[index].audio?.asset.path = new }
         case "LUT":
             if look.lutFileName == old { look.lutFileName = new }
             for index in clips.indices where clips[index].look?.lutFileName == old { clips[index].look?.lutFileName = new }

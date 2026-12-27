@@ -4,28 +4,24 @@ import UIKit
 /// Everything for writing on the film, below the picture. It takes the place of the playback bar, so nothing covers the film.
 struct InkBar: View {
     let session: InkSession
-    let width: CGFloat
     @Environment(AppState.self) private var state
 
-    /// Room that all tools need in one row
-    private static let whole: CGFloat = 1060
-
     var body: some View {
-        VStack(spacing: 0) {
-            if width >= Self.whole {
-                HStack(spacing: 0) {
-                    cancel
-                    Spacer(minLength: 4)
-                    tools
-                    divider
-                    steps
-                    divider
-                    film
-                    Spacer(minLength: 4)
-                    finish
-                }
-                .frame(height: 52)
-            } else {
+        // One row where everything fits, however large the letters are; otherwise two.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                cancel
+                Spacer(minLength: 4)
+                tools
+                divider
+                steps
+                divider
+                film
+                Spacer(minLength: 4)
+                finish
+            }
+            .frame(height: 52)
+            VStack(spacing: 0) {
                 HStack(spacing: 0) { cancel; Spacer(minLength: 4); steps; divider; film; Spacer(minLength: 4); finish }.frame(height: 52)
                 StudioTheme.separator.frame(height: 1)
                 ViewThatFits(in: .horizontal) {
@@ -42,7 +38,7 @@ struct InkBar: View {
         .disabled(session.isSaving)
     }
 
-    private var divider: some View { StudioTheme.hairline.frame(width: 1, height: 20).padding(.horizontal, 6) }
+    private var divider: some View { StudioTheme.hairline.frame(width: 1, height: 20).padding(.horizontal, 4) }
 
     private var cancel: some View { Button(L.Common.cancel) { state.endInk(saves: false) }.buttonStyle(.studio) }
 
@@ -56,7 +52,7 @@ struct InkBar: View {
     private var tools: some View {
         HStack(spacing: 0) {
             ForEach(InkPen.allCases) { pen in
-                tool(Self.symbol(pen), L.Ink.pen(pen), isOn: session.pen == pen && !session.erases) { session.pen = pen }
+                tool(Self.symbol(pen), L.Ink.pen(pen), short: L.Ink.short(pen), isOn: session.pen == pen && !session.erases) { session.pen = pen }
             }
             tool("eraser", L.Ink.eraser, isOn: session.erases) { session.erases = true }
             divider
@@ -70,6 +66,8 @@ struct InkBar: View {
             divider
             ForEach(colors, id: \.self) { color in swatch(color) }
             ColorRow(title: L.Colors.mine, color: Binding(get: { session.color }, set: { session.color = $0 })).labelsHidden().frame(width: 44, height: 44)
+                // An own colour is seen in the button itself, so the row keeps its width.
+                .overlay { if !colors.contains(session.color) { Circle().strokeBorder(StudioTheme.accent, lineWidth: 2).frame(width: 40, height: 40).allowsHitTesting(false) } }
         }
         .fixedSize()
     }
@@ -95,9 +93,9 @@ struct InkBar: View {
                         ForEach(InkBoard.Pattern.allCases) { Text(L.Ink.pattern($0)).tag($0) }
                     }
                 }
-            } label: { Image(systemName: "note").frame(width: 44, height: 44) }
+            } label: { ToolIcon(symbol: "note", name: L.Ink.board, room: 44).frame(height: 44) }
                 .menuStyle(.button).buttonStyle(.tool(active: session.drawing.board != nil)).accessibilityLabel(L.Ink.board)
-            Button { session.toggleLive() } label: {
+            Button { state.toggleInkLive() } label: {
                 Label(session.isLive ? L.Ink.stopLive : L.Ink.live, systemImage: session.isLive ? "stop.fill" : "play.fill").lineLimit(1).fixedSize()
             }
             .buttonStyle(.studio)
@@ -105,8 +103,8 @@ struct InkBar: View {
         .fixedSize()
     }
 
-    private func tool(_ symbol: String, _ name: String, isOn: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).font(StudioTheme.ui(17)).frame(width: 44, height: 44) }
+    private func tool(_ symbol: String, _ name: String, short: String? = nil, isOn: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { ToolIcon(symbol: symbol, name: short ?? name, room: 44).frame(height: 44) }
             .buttonStyle(.tool(active: isOn)).accessibilityLabel(name).help(name).accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
@@ -120,10 +118,10 @@ struct InkBar: View {
 
     private static let usual = [RGBAColor.cream, InkDrawing.ink, RGBAColor(hex: 0xE8C15A)]
 
-    /// The three usual ones, those of the film, and the own one while it is used
+    /// The three usual ones and those of the film
     private var colors: [RGBAColor] {
         var colors = Self.usual
-        for color in state.filmColors.prefix(3) + [session.color] where !colors.contains(color) { colors.append(color) }
+        for color in state.filmColors.prefix(3) where !colors.contains(color) { colors.append(color) }
         return colors
     }
 
@@ -146,7 +144,7 @@ struct InkShortcuts: View {
 
     var body: some View {
         Group {
-            Button("") { session.toggleLive() }.keyboardShortcut(.space, modifiers: [])
+            Button("") { state.toggleInkLive() }.keyboardShortcut(.space, modifiers: [])
             Button("") { session.undo() }.keyboardShortcut("z", modifiers: .command)
             Button("") { session.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])
             Button("") { state.endInk(saves: true) }.keyboardShortcut(.return, modifiers: [])

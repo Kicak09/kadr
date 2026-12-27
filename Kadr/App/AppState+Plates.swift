@@ -4,7 +4,7 @@ import Foundation
 /// Words that are written on notes, cards and bubbles
 extension AppState {
     /// Resting place of an insert, 0...1
-    static func restingBox(_ clip: OverlayClip, _ item: MediaItem, _ aspect: AspectPreset) -> CGRect {
+    nonisolated static func restingBox(_ clip: OverlayClip, _ item: MediaItem, _ aspect: AspectPreset) -> CGRect {
         let canvas = CGSize(width: aspect.canvasWidth, height: aspect.canvasHeight)
         let source = clip.crop?.ratio(source: item.width / item.height) ?? item.width / item.height
         let rect = RenderPipeline.overlayRect(layout: clip.layout, scale: clip.frame.scale, sourceAspect: source, canvas: canvas, insets: aspect.safeInsets)
@@ -12,7 +12,9 @@ extension AppState {
     }
 
     /// The words follow their card, and their letters get as large as the card allows.
-    static func settleWords(in film: inout ProjectDocument, since old: ProjectDocument? = nil) {
+    static func settleWords(in film: inout ProjectDocument, since old: ProjectDocument? = nil) { settleWords(in: &film, since: old, by: .measuring) }
+
+    nonisolated static func settleWords(in film: inout ProjectDocument, since old: ProjectDocument? = nil, by renderer: CaptionRenderer) {
         film.tieWords(since: old)
         for index in film.titles.indices {
             guard var plate = film.titles[index].plate, let card = film.overlays.first(where: { $0.id == plate.overlay }), let item = film.media[card.mediaID], item.width > 0, item.height > 0 else { continue }
@@ -32,7 +34,7 @@ extension AppState {
                 title.style.size = TextPlate.fitting(plate.size, into: room.size) { size in
                     var style = title.style
                     style.size = size
-                    return textBox(title.cue, style, film.aspect)?.size
+                    return textBox(title.cue, style, film.aspect, by: renderer)?.size
                 }
             }
             title.transform = TextPlate.follow(card.transform, box: box, room: room, side: title.style.side, pivot: title.style.pivot(in: film.aspect), aspect: film.aspect.ratio)
@@ -45,6 +47,8 @@ extension AppState {
     func refit(_ film: inout ProjectDocument, _ index: Int, from old: AspectPreset, to new: AspectPreset) {
         var clip = film.overlays[index]
         guard let title = film.media[clip.mediaID]?.title, let (pack, graphic) = packed(title), graphic.forms != nil else { return }
+        // The forms of a bar chart are of no use to the ring it has become.
+        if let kind = clip.chart?.kind, let own = graphic.chart?.kind, kind.size(.wide) != own.size(.wide) { return }
         let isDark = clip.isInk == true
         let (was, now) = (graphic.fitted(to: old.ratio, isDark: isDark), graphic.fitted(to: new.ratio, isDark: isDark))
         guard was != now else { return }

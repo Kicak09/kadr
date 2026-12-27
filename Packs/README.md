@@ -5,7 +5,7 @@
 Te paczki są już w aplikacji. Linki przydadzą się, gdy usuniesz paczkę i chcesz ją odzyskać. Razem mają 250 grafik: tylko takie, które pomagają w spokojnym filmie. Obrazki tematyczne są w paczkach dodatkowych niżej.
 
 - [Notatki i ramki](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/notatki.kadrpack): elementy pod tekst na co dzień: 125 kart, karteczek, plakietek, dymków, ramek, kształtów, strzałek i kinowych przyciemnień, 5 czcionek
-- [Wykresy](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/wykresy.kadrpack): 29 grafik: słupki, paski, linie, koła, pierścień, porównanie, postęp, bateria i duże liczby (zł, %, km). Wpisujesz własne wartości i podpisy, a wykres rysuje się w filmie sam. Część jest też na ciemnej i jasnej karcie. Do tego cztery schematy, na przykład oś czasu i mapa myśli
+- [Wykresy](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/wykresy.kadrpack): 29 grafik: słupki, paski, linie, koła, pierścień, porównanie, postęp, bateria i duże liczby (zł, %, km). Wpisujesz własne wartości i podpisy, a wykres rysuje się w filmie sam. Część jest też na ciemnej i jasnej karcie. Do tego cztery schematy z własnymi podpisami: oś czasu, mapa myśli, kroki po kolei i część wspólna
 - [Analog](https://github.com/Kicak09/kadr/raw/claude/zen-albattani-rw73gt/Packs/analog.kadrpack) (17 MB): 12 filtrów filmowych, 3 style, 14 czcionek z polskimi znakami, 10 ramek i śladów filmu, 9 efektów świetlnych, 5 pętli lo-fi
 
 | Paczka | Co w niej jest | Szablony | Napisy | Grafiki | Filtry | Style | Czcionki | Efekty |

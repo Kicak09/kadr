@@ -101,7 +101,8 @@ final class TexturePool {
         return texture
     }
 
-    /// Call after the command buffer has completed.
+    /// Call after the frame was handed over. Only the graphics processor writes to these textures, one command buffer after the other,
+    /// so the next frame may use them while this one is still being drawn.
     func recycle() {
         for texture in used {
             let key = Key(width: texture.width, height: texture.height, format: texture.pixelFormat.rawValue)

@@ -64,6 +64,7 @@ private struct PinnedNames: View {
             for bar in bars {
                 let rect = layout.rect(bar)
                 var inner = context
+                inner.clip(to: Path(CGRect(x: 0, y: TimelineLayout.rulerHeight, width: layout.size.width, height: layout.size.height)))
                 inner.clip(to: Path(CGRect(x: layout.headerWidth, y: rect.minY, width: max(0, rect.maxX - layout.headerWidth), height: rect.height)))
                 let isPicture = bar.lane == .video || bar.lane == .overlays
                 let name = inner.resolve(Text(bar.title).font(StudioTheme.ui(10.5, weight: .medium)).foregroundStyle(StudioTheme.text))
@@ -91,22 +92,24 @@ private struct TimelineCanvas: View, Equatable {
     private var edl: EditDecisionList { content.edl }
 
     nonisolated static func == (left: Self, right: Self) -> Bool {
-        left.content.revision == right.content.revision && left.layout == right.layout && left.selection == right.selection && left.picked == right.picked && left.revision == right.revision
+        left.content.revision == right.content.revision && left.content.bars == right.content.bars && left.layout == right.layout && left.selection == right.selection && left.picked == right.picked && left.revision == right.revision
     }
 
     var body: some View {
         Canvas { context, _ in
             let chosen = content.bars.first { $0.selection == selection }
-            drawRuler(context)
+            cache.startRound()
             drawRows(context)
             drawVoice(context)
             drawCues(context)
             for bar in content.bars { draw(bar, chosen, context) }
             drawSwitchedOff(context)
             drawCuts(context)
-            drawMarkers(context)
             drawKeys(context)
             if let chosen { drawHandles(chosen, context) }
+            // Rows that were pushed up go below the ruler.
+            drawRuler(context)
+            drawMarkers(context)
         }
     }
 
@@ -209,7 +212,7 @@ private struct TimelineCanvas: View, Equatable {
         var x = left + max(0, ((layout.headerWidth - left) / width).rounded(.down)) * width
         while x < min(right, layout.size.width) {
             let time = max(0, map.source(at: Double(x - left) / layout.pointsPerSecond))
-            if let image = cache.thumbnail(item, at: time, paint: paint) {
+            if let image = cache.thumbnail(item, at: time, paint: paint, isPassing: true) {
                 clipped.draw(Image(decorative: image, scale: 1), in: CGRect(x: x, y: rect.minY, width: width, height: rect.height))
             }
             x += width

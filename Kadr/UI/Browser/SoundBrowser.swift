@@ -112,13 +112,16 @@ struct SoundRow: View {
     var body: some View {
         let library = state.audioLibrary
         let isAlone = library.playingID == sound.id
-        let isPlaying = isAlone || state.trial?.sound.id == sound.id
+        let isTried = state.isTrying(sound)
+        let isPlaying = isAlone || isTried
+        // An effect is over at once: the same tap plays it again.
+        let isRepeated = isTried && sound.lane == .sfx
         let isFavorite = library.favorites.contains(sound.id)
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Button { state.panels.triesUnderVoice && !state.document.clips.isEmpty ? state.tryUnderVoice(sound) : state.listen(to: sound) } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: isPlaying ? "stop.fill" : "play.fill").font(StudioTheme.ui(11)).foregroundStyle(isPlaying ? StudioTheme.playhead : StudioTheme.secondary).frame(width: 18)
+                        Image(systemName: isRepeated ? "arrow.counterclockwise" : isPlaying ? "stop.fill" : "play.fill").font(StudioTheme.ui(11)).foregroundStyle(isPlaying ? StudioTheme.playhead : StudioTheme.secondary).frame(width: 18)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(sound.asset.title).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.text).lineLimit(2).minimumScaleFactor(0.85)
                             if let about { Text(about).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(1).minimumScaleFactor(0.85) }
@@ -131,7 +134,7 @@ struct SoundRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(isPlaying ? L.Audio.stop : L.Preview.play): \(sound.asset.title)")
+                .accessibilityLabel("\(isPlaying && !isRepeated ? L.Audio.stop : L.Preview.play): \(sound.asset.title)")
                 .accessibilityValue([sound.length, about].compactMap { $0 }.joined(separator: ", "))
                 Button { library.toggleFavorite(sound) } label: { Image(systemName: isFavorite ? "star.fill" : "star").font(StudioTheme.ui(13)).frame(width: 44, height: 44) }
                     .buttonStyle(.tool(active: isFavorite)).accessibilityLabel("\(L.Audio.favorites): \(sound.asset.title)")

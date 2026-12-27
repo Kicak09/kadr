@@ -86,9 +86,11 @@ extension AppState {
 
     func textBox(_ cue: CaptionCue, _ style: CaptionStyle) -> CGRect? { Self.textBox(cue, style, document.aspect) }
 
-    static func textBox(_ cue: CaptionCue, _ style: CaptionStyle, _ aspect: AspectPreset) -> CGRect? {
+    static func textBox(_ cue: CaptionCue, _ style: CaptionStyle, _ aspect: AspectPreset) -> CGRect? { textBox(cue, style, aspect, by: .measuring) }
+
+    nonisolated static func textBox(_ cue: CaptionCue, _ style: CaptionStyle, _ aspect: AspectPreset, by renderer: CaptionRenderer) -> CGRect? {
         let (width, height) = (aspect.canvasWidth, aspect.canvasHeight)
-        return CaptionRenderer.measuring.bounds(cue: cue, style: style, canvasWidth: width, canvasHeight: height, aspect: aspect).map {
+        return renderer.bounds(cue: cue, style: style, canvasWidth: width, canvasHeight: height, aspect: aspect).map {
             CGRect(x: $0.minX / Double(width), y: $0.minY / Double(height), width: $0.width / Double(width), height: $0.height / Double(height))
         }
     }

@@ -80,6 +80,7 @@ struct SettingsSheet: View {
                     }
                 }
                 StudioSection(L.Project.storage) {
+                    if state.isCleaning { HStack(spacing: 8) { ProgressView(); Text(L.Project.cleaning).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) } }
                     let damaged = state.damagedProjects
                     if !damaged.isEmpty {
                         Text(L.Project.damaged(damaged.count)).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.danger)
@@ -144,10 +145,10 @@ struct SettingsSheet: View {
             fillers = state.document.fillerWords.joined(separator: ", ")
         }
         .task(id: lookAgain) { use = await state.storageUse() }
+        .onChange(of: state.isCleaning) { _, isCleaning in if !isCleaning { lookAgain += 1 } }
         .confirmationDialog(L.Project.unusedQuestion, isPresented: $asksAboutUnused, titleVisibility: .visible) {
             Button(L.Common.delete, role: .destructive) {
                 state.deleteUnusedFiles()
-                lookAgain += 1
             }
         }
         .confirmationDialog(L.Project.exportsQuestion(state.finished.filter { $0.isFilm && !$0.isSaved }.count), isPresented: $asksAboutExports, titleVisibility: .visible) {
@@ -163,7 +164,7 @@ struct SettingsSheet: View {
             }
         }
         .confirmationDialog(L.Project.undoQuestion, isPresented: $asksAboutUndo, titleVisibility: .visible) {
-            Button(L.Common.delete, role: .destructive) { state.forgetUndo(); lookAgain += 1 }
+            Button(L.Common.delete, role: .destructive) { state.forgetUndo() }
         }
         .confirmationDialog(L.Project.deleteDamagedQuestion, isPresented: $asksAboutDamaged, titleVisibility: .visible) {
             Button(L.Common.delete, role: .destructive) {
@@ -174,7 +175,6 @@ struct SettingsSheet: View {
         .confirmationDialog(L.Project.versionsQuestion, isPresented: $asksAboutVersions, titleVisibility: .visible) {
             Button(L.Common.delete, role: .destructive) {
                 state.deleteVersions()
-                lookAgain += 1
             }
         }
         .onChange(of: fillers) { _, text in
@@ -185,7 +185,6 @@ struct SettingsSheet: View {
             Button(L.Project.delete, role: .destructive) {
                 if let project = projectToDelete { state.deleteProject(project.id) }
                 projectToDelete = nil
-                lookAgain += 1
             }
         }
     }

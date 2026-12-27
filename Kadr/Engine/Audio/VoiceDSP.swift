@@ -80,6 +80,13 @@ struct LoudnessMeter {
     /// LUFS, or `nil` when the signal is too short or silent.
     var integrated: Double? { Self.integrated([self]) }
 
+    /// LUFS of the loudest tenth of a second, for sounds that are too short for blocks
+    static func loudest(_ channels: [LoudnessMeter]) -> Double? {
+        let count = channels.map(\.quarters.count).min() ?? 0
+        let power = (0..<count).map { index in channels.reduce(0) { $0 + $1.quarters[index] } }.max() ?? 0
+        return power > 1e-7 ? -0.691 + 10 * log10(power) : nil
+    }
+
     /// The channels add up block by block, as the standard asks.
     static func integrated(_ channels: [LoudnessMeter]) -> Double? {
         guard let count = channels.map(\.quarters.count).min(), count >= 4 else { return nil }

@@ -69,4 +69,16 @@ final class FCPXMLExporterTests: XCTestCase {
         XCTAssertTrue(collector.elements.contains { $0.name == "format" && $0.attributes["frameDuration"] == "1001/30000s" })
         XCTAssertTrue(xml.contains("dzwiek-song.m4a"))
     }
+
+    /// The written project only points to its files: cleaning up has to know them.
+    func testTheWrittenProjectNamesItsFiles() {
+        var film = ProjectDocument(name: "Pliki")
+        let video = MediaItem(kind: .video, fileName: "Żółw & \"raz\" <2>.mov", title: "a", duration: 20, width: 3840, height: 2160, frameRate: 30, hasAudio: true)
+        film.media = [video.id: video]
+        film.clips = [VideoClip(mediaID: video.id, sourceStart: 2, sourceEnd: 12)]
+        film.audioClips = [AudioClip(lane: .music, asset: AudioAssetRef(origin: .user, path: "music/song.m4a", title: "Song"), volume: 0.5, loops: true)]
+        let xml = FCPXMLExporter.export(film, soundLength: { _ in 6 }) { URL(fileURLWithPath: "/Media/\($0)") }
+        XCTAssertEqual(FCPXMLExporter.files(in: xml), [video.fileName, film.audioClips[0].asset.exportName])
+        XCTAssertEqual(FCPXMLExporter.files(in: ""), [])
+    }
 }

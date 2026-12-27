@@ -2,6 +2,26 @@ import AVFoundation
 import CoreGraphics
 import MetalKit
 
+/// Pictures that the graphics processor is still drawing. What the processor writes to a texture has to wait for them.
+private final class FramesInFlight: @unchecked Sendable {
+    private let lock = NSCondition()
+    private var numbers: Set<Int> = []
+
+    func begin(_ number: Int) { lock.withLock { _ = numbers.insert(number) } }
+
+    func end(_ number: Int) {
+        lock.withLock {
+            numbers.remove(number)
+            lock.broadcast()
+        }
+    }
+
+    /// Until this frame and all before it are finished
+    func wait(for number: Int) {
+        lock.withLock { while numbers.contains(where: { $0 <= number }) { lock.wait() } }
+    }
+}
+
 /// Encodes one finished frame: decode, transition, film look, inserts, text, output.
 /// Used by the preview and by the export, each on its own serial queue.
 final class RenderPipeline {
@@ -15,6 +35,13 @@ final class RenderPipeline {
     private let hasNonUniformGroups: Bool
     private var files: [URL: RenderStore.File] = [:]
     private var prepared: [RenderStore.Key] = []
+    private struct Sheet: Equatable {
+        var ink: InkDrawing
+        var width: Int
+        var height: Int
+    }
+    /// Handwriting that was asked for ahead of time
+    private var sheets: [UUID: Sheet] = [:]
     /// What a text adds to the picture: its letters or the soft patch behind them
     private enum Ink: Equatable {
         case letters(TextScene)
@@ -23,6 +50,7 @@ final class RenderPipeline {
     /// Texts that rest are not drawn again. The ones used last stand at the end.
     private var written: [(ink: Ink, id: UUID, texture: any MTLTexture, frame: Int)] = []
     private var frameNumber = 0
+    private let flight = FramesInFlight()
     private let live: LiveTextures
     /// Last frame per track: covers the rare moment when the decoder delivers nothing at a cut.
     private var lastFrames: [Int32: CVPixelBuffer] = [:]
@@ -47,6 +75,7 @@ final class RenderPipeline {
     func releaseCaches() {
         files.removeAll()
         prepared.removeAll()
+        sheets.removeAll()
         written.removeAll()
         live.removeAll()
         lastFrames.removeAll()
@@ -58,15 +87,18 @@ final class RenderPipeline {
 
     // MARK: Frame
 
-    /// Renders synchronously, so at most one frame of memory is in flight.
+    /// One frame may still be drawn by the graphics processor while the next one is prepared, never more.
+    /// - Parameter completion: called once the picture is finished, on any thread; not called when this function throws. Without it the function waits.
     func render(snapshot: RenderSnapshot, time: Double, frameIndex: UInt32, output: CVPixelBuffer,
-                sourceFrame: (Int32) -> CVPixelBuffer?) throws {
+                sourceFrame: (Int32) -> CVPixelBuffer?, completion: (@Sendable ((any Error)?) -> Void)? = nil) throws {
         defer { pool.recycle() }
         freshMattes.removeAll()
         frameNumber += 1
-        prepare(snapshot, at: time)
+        let number = frameNumber
+        flight.wait(for: number - 2)
         let width = CVPixelBufferGetWidth(output)
         let height = CVPixelBufferGetHeight(output)
+        prepare(snapshot, at: time, for: CGSize(width: width, height: height))
         // The master is written with more than 8 bits.
         let isFine = CVPixelBufferGetPixelFormatType(output) == kCVPixelFormatType_64RGBAHalf
         guard let commands = context.queue.makeCommandBuffer(),
@@ -188,10 +220,23 @@ final class RenderPipeline {
         dispatch(.encodeOutput, [image, outputTexture], size: outputTexture, encoder: encoder)
         encoder.endEncoding()
         isEncoding = false
+        // Masks of a person come out of a system that may write the next one to the same place.
+        if let completion, freshMattes.isEmpty {
+            let (kept, running) = (Unchecked(retained), flight)
+            running.begin(number)
+            commands.addCompletedHandler { commands in
+                withExtendedLifetime(kept) {}
+                running.end(number)
+                completion(commands.error)
+            }
+            commands.commit()
+            return
+        }
         commands.commit()
         commands.waitUntilCompleted()
         withExtendedLifetime(retained) {}
         if let error = commands.error { throw error }
+        completion?(nil)
     }
 
     // MARK: Helpers
@@ -579,6 +624,7 @@ final class RenderPipeline {
         }
         // A moving text writes over its last picture, unless this frame has used it already.
         let old = written.firstIndex { $0.id == id && $0.frame != frameNumber && $0.texture.width == width && $0.texture.height == height && $0.texture.pixelFormat == format }
+        if let old { flight.wait(for: written[old].frame) }
         guard let texture = old.map({ written.remove(at: $0).texture }) ?? RenderStore.texture(context.device, width, height, format: format) else { return nil }
         let region = MTLRegionMake2D(0, 0, width, height)
         switch ink {
@@ -599,23 +645,30 @@ final class RenderPipeline {
 
     // MARK: Inserts
 
+    /// Resting place of an element on the canvas, and the size in which its content is made
+    private static func contentPlace(of overlay: RenderSnapshot.Overlay, canvas: CGSize, insets: SafeInsets) -> (rect: CGRect, geometry: SourceGeometry, width: Int, height: Int)? {
+        let (clip, source) = (overlay.clip, overlay.geometry.displayedSize)
+        guard source.width > 0, source.height > 0 else { return nil }
+        let rect = overlayRect(layout: clip.layout, scale: clip.frame.scale, sourceAspect: source.width / source.height, canvas: canvas, insets: insets)
+        // Content is decoded at one size for the whole movement, so it is not resampled every frame.
+        // Smaller ones as well: a large picture reduced in one step would shimmer.
+        let detail = min(max(clip.transform.largestScale, 0.05), 2)
+        var geometry = overlay.geometry
+        // A page has the shape of the film, whatever it was when somebody wrote on it.
+        if clip.writing?.board != nil { (geometry.naturalWidth, geometry.naturalHeight) = (rect.width, rect.height) }
+        return (rect, geometry, max(2, Int((rect.width * detail).rounded(.up))), max(2, Int((rect.height * detail).rounded(.up))))
+    }
+
     private func composite(_ overlay: RenderSnapshot.Overlay, over image: any MTLTexture, time: Double, snapshot: RenderSnapshot,
                            frameIndex: UInt32, encoder: any MTLComputeCommandEncoder, sourceFrame: (Int32) -> CVPixelBuffer?,
                            retained: inout [CVMetalTexture]) throws -> any MTLTexture {
         let clip = overlay.clip
         let canvas = CGSize(width: image.width, height: image.height)
-        let source = overlay.geometry.displayedSize
-        guard source.width > 0, source.height > 0 else { return image }
-        var rect = Self.overlayRect(layout: clip.layout, scale: clip.frame.scale, sourceAspect: source.width / source.height,
-                                    canvas: canvas, insets: snapshot.aspect.safeInsets)
+        guard let place = Self.contentPlace(of: overlay, canvas: canvas, insets: snapshot.aspect.safeInsets) else { return image }
+        let geometry = place.geometry
+        var rect = place.rect
         let placement = clip.transform.value(at: time - clip.start)
-        // Content is decoded at one size for the whole movement, so it is not resampled every frame.
-        // Smaller ones as well: a large picture reduced in one step would shimmer.
-        let detail = min(max(clip.transform.largestScale, 0.05), 2)
-        let content = try makeTexture(max(2, Int((rect.width * detail).rounded(.up))), max(2, Int((rect.height * detail).rounded(.up))))
-        var geometry = overlay.geometry
-        // A page has the shape of the film, whatever it was when somebody wrote on it.
-        if clip.writing?.board != nil { (geometry.naturalWidth, geometry.naturalHeight) = (rect.width, rect.height) }
+        let content = try makeTexture(place.width, place.height)
         let uv = geometry.textureTransform(aspect: rect.width / rect.height, fits: false)
         var mask: (any MTLTexture)?
         var maskMap = Affine2D.identity
@@ -628,7 +681,7 @@ final class RenderPipeline {
                 mask = person?.texture
                 maskMap = person?.map ?? .identity
             }
-        } else if let url = overlay.imageURL, let texture = live.texture(of: clip, at: time, source: geometry, for: content, frame: frameNumber) ?? clip.objectPicture(at: time).flatMap({ moving(url, $0) }) ?? still(url)?.texture {
+        } else if let url = overlay.imageURL, let texture = live.texture(of: clip, at: time, source: geometry, for: content, frame: frameNumber, settle: flight.wait(for:)) ?? clip.objectPicture(at: time).flatMap({ moving(url, $0) }) ?? still(url)?.texture {
             var uniforms = FrameColor.rgb.uniforms(uv: uv, mirror: true)
             uniforms.correct(clip.color)
             encoder.setBytes(&uniforms, length: MemoryLayout<KadrDecodeUniforms>.stride, index: 0)
@@ -794,9 +847,20 @@ final class RenderPipeline {
         return store.object(file)
     }
 
+    /// Handwriting is written once in the background, in the size in which it will be shown.
+    private func prepareInk(_ overlay: RenderSnapshot.Overlay, _ snapshot: RenderSnapshot, _ canvas: CGSize) {
+        guard let ink = overlay.clip.writing, let place = Self.contentPlace(of: overlay, canvas: canvas, insets: snapshot.aspect.safeInsets) else { return }
+        let size = LiveTextures.size(of: overlay.clip, source: place.geometry, for: (place.width, place.height))
+        let sheet = Sheet(ink: ink, width: size.width, height: size.height)
+        guard sheets[overlay.clip.id] != sheet else { return }
+        sheets[overlay.clip.id] = sheet
+        InkStops.shared.prepare(ink, size.width, size.height)
+    }
+
     /// Has the pictures of the next three seconds read in the background, so that no frame waits for a file.
-    private func prepare(_ snapshot: RenderSnapshot, at time: Double) {
+    private func prepare(_ snapshot: RenderSnapshot, at time: Double, for canvas: CGSize) {
         guard !snapshot.showsOriginal else { return }
+        for overlay in snapshot.overlays where overlay.clip.writing != nil && overlay.clip.start < time + 3 && overlay.clip.end > time { prepareInk(overlay, snapshot, canvas) }
         var (keys, moving): ([RenderStore.Key], [RenderStore.Key]) = ([], [])
         let coming = snapshot.overlays.filter { $0.imageURL != nil && $0.clip.writing == nil && $0.clip.start < time + 3 && $0.clip.end > time }.sorted { $0.clip.start < $1.clip.start }
         for overlay in coming.prefix(8) {

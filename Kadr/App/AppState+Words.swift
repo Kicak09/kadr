@@ -29,7 +29,7 @@ extension AppState {
         guard let first = words.first, let last = words.last else { return }
         if let clip = shownNarration {
             let start = max(0, clip.start + first.start - clip.sourceStart)
-            return preview.play(from: start, to: start + last.end - first.start + 0.2)
+            return preview.play(from: start, to: start + last.end - first.start + 0.2, asFilmed: true)
         }
         guard let item = transcriptItem else { return }
         func time(_ word: TranscriptWord, _ moment: Double) -> Double? { edl.timelineTime(of: SourcePosition(mediaID: item.id, clipID: shot(with: word, of: item.id) ?? UUID(), time: moment)) }
@@ -37,7 +37,7 @@ extension AppState {
         // Of words that are cut out the joint is heard.
         let isGone = words.allSatisfy(\.isCut)
         let end = max(start, time(last, last.end) ?? start)
-        preview.play(from: max(0, start - (isGone ? 1.2 : 0.1)), to: end + (isGone ? 1.2 : 0.2))
+        preview.play(from: max(0, start - (isGone ? 1.2 : 0.1)), to: end + (isGone ? 1.2 : 0.2), asFilmed: true)
     }
 
     // MARK: Chosen words
@@ -93,7 +93,7 @@ extension AppState {
         let place = max(0, pause.span.start - 0.01)
         let clip = document.clips.first { $0.mediaID == pause.mediaID && place >= $0.sourceStart && place < $0.sourceEnd }?.id
         guard let time = edl.timelineTime(of: SourcePosition(mediaID: pause.mediaID, clipID: clip ?? UUID(), time: place)) else { return }
-        preview.play(from: max(0, time - 1.2), to: time + (pause.isCut ? 0 : pause.span.duration) + 1.2)
+        preview.play(from: max(0, time - 1.2), to: time + (pause.isCut ? 0 : pause.span.duration) + 1.2, asFilmed: true)
     }
 
     /// Brings one pause back. It stays when all pauses are cut again, with any limit.

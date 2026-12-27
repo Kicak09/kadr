@@ -5,9 +5,10 @@ import UIKit
 /// they tell a finger from an Apple Pencil: the Pencil scrubs four times slower and frame by frame.
 struct TimelineGestureSurface: UIViewRepresentable {
     enum Phase {
-        case began(CGPoint)
+        /// - Parameter isUpright: the finger sets off up or down
+        case began(CGPoint, isUpright: Bool)
         /// How far the finger has come, and where it is now
-        case moved(CGFloat, at: CGFloat)
+        case moved(CGPoint, at: CGFloat)
         case ended
     }
     enum Lift { case began(CGPoint), moved(CGPoint), ended, cancelled }
@@ -57,8 +58,9 @@ struct TimelineGestureSurface: UIViewRepresentable {
             case .began:
                 // The recogniser starts a few points late; hit testing needs the first touch.
                 let location = recognizer.location(in: recognizer.view)
-                surface.onPan(.began(CGPoint(x: location.x - translation.x, y: location.y - translation.y)), isPencil)
-            case .changed: surface.onPan(.moved(translation.x, at: recognizer.location(in: recognizer.view).x), isPencil)
+                let first = CGPoint(x: location.x - translation.x, y: location.y - translation.y)
+                surface.onPan(.began(first, isUpright: abs(translation.y) > abs(translation.x) * 1.5), isPencil)
+            case .changed: surface.onPan(.moved(translation, at: recognizer.location(in: recognizer.view).x), isPencil)
             case .ended, .cancelled, .failed: surface.onPan(.ended, isPencil)
             default: break
             }

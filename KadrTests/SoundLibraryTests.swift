@@ -136,4 +136,67 @@ final class SoundLibraryTests: XCTestCase {
         XCTAssertNil(old.voiceReductionDB)
         XCTAssertEqual(old.musicReductionDB, -12)
     }
+
+    private func effect(_ path: String, origin: AudioAssetRef.Origin = .bundled, seconds: Double, loudness: Double? = -15, peak: Double? = nil) -> LibrarySound {
+        LibrarySound(asset: AudioAssetRef(origin: origin, path: path, title: path), lane: .sfx, category: "", license: "", seconds: seconds, loudness: loudness, peak: peak)
+    }
+
+    /// The whole swell is heard, and the seconds around it.
+    func testTriedEffectIsHeardWhole() throws {
+        let riser = effect("SFX/riser.m4a", seconds: 2.01, peak: 1.55)
+        for moment in [0.5, 10, 29.9] {
+            let clip = AudioClip.effect(riser.asset, at: moment, peak: 1.55, volume: 0.4)
+            XCTAssertEqual(clip.start + 1.55 - clip.sourceStart, moment, accuracy: 0.001, "its peak lies at the red line")
+            let trial = SoundTrial(film: UUID(), sound: riser, place: SoundPlace(clip: clip), moment: moment)
+            let span = try XCTUnwrap(trial.span(film: 30))
+            XCTAssertLessThanOrEqual(span.start, max(0, clip.start - 1.4))
+            XCTAssertGreaterThanOrEqual(span.end, min(30, clip.start + 2.01 - clip.sourceStart + 1.4))
+            XCTAssertTrue(span.contains(moment))
+        }
+        let song = LibrarySound(asset: riser.asset, lane: .music, category: "", license: "")
+        XCTAssertNil(SoundTrial(film: UUID(), sound: song, place: SoundPlace(clip: AudioClip(lane: .music, asset: song.asset)), moment: 3).span(film: 30))
+    }
+
+    func testOwnEffectsAreLevelled() {
+        XCTAssertEqual(effect("sfx/a.wav", origin: .user, seconds: 1, loudness: -5).volume, 0.13, accuracy: 0.01)
+        XCTAssertEqual(effect("sfx/a.wav", origin: .user, seconds: 1, loudness: -40).volume, 1)
+        XCTAssertEqual(effect("sfx/a.wav", origin: .user, seconds: 1, loudness: nil).volume, 0.4)
+        XCTAssertEqual(effect("SFX/click.m4a", seconds: 1, loudness: -21).volume, 0.4, "a quiet click of the library stays quiet")
+    }
+
+    func testLoudestTenthOfASecond() throws {
+        var meter = LoudnessMeter(rate: 48_000)
+        for index in 0..<48_000 { meter.add(index < 9_600 ? 0.5 * sin(Double(index) * 2 * .pi * 997 / 48_000) : 0) }
+        // A sine at half of full scale, on one channel
+        XCTAssertEqual(try XCTUnwrap(LoudnessMeter.loudest([meter])), -9.03, accuracy: 0.3)
+        XCTAssertNil(LoudnessMeter.loudest([LoudnessMeter(rate: 48_000)]))
+    }
+
+    func testAutomaticWhooshHasItsPeakAtTheEvent() throws {
+        var film = ProjectDocument(name: "Próba")
+        let item = MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: 20)
+        film.media = [item.id: item]
+        film.clips = [VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: 20)]
+        film.titles = [TitleClip(text: "a", start: 0.5, style: film.titleStyle), TitleClip(text: "b", start: 8, style: film.titleStyle)]
+        film.sfx = AutoSFXSettings(isEnabled: true, titleSound: "whoosh_title", volume: 0.2)
+        let whoosh = effect("SFX/whoosh_title.m4a", seconds: 2.22, peak: 1.19)
+        film.refreshAutoSFX(catalog: ["whoosh_title": whoosh.asset], known: ["whoosh_title": whoosh])
+        XCTAssertEqual(film.audioClips.count, 2)
+        for (clip, event) in zip(film.audioClips, [0.5, 8]) {
+            XCTAssertEqual(clip.start + 1.19 - clip.sourceStart, event, accuracy: 0.001)
+            XCTAssertTrue(clip.isAutomatic)
+        }
+    }
+
+    func testDistanceToTheVoiceIsKnownWhenItIsTooSmall() throws {
+        var film = ProjectDocument(name: "Próba")
+        let song = AudioAssetRef(origin: .bundled, path: "Music/a.m4a", title: "a")
+        let bed = AudioClip(lane: .music, asset: song, volume: 1)
+        film.audioClips = [bed]
+        XCTAssertNil(film.distanceToVoice(of: bed, loudness: -8), "nobody speaks")
+        film.audioClips.append(AudioClip(lane: .narration, asset: song))
+        XCTAssertLessThan(try XCTUnwrap(film.distanceToVoice(of: bed, loudness: -2)), 0)
+        film.ducking.isEnabled = false
+        XCTAssertEqual(try XCTUnwrap(film.distanceToVoice(of: bed, loudness: -14)), 0, accuracy: 0.01)
+    }
 }

@@ -38,6 +38,8 @@ extension String {
 extension ProjectDocument {
     /// Name of an insert as it is shown. Own films and photos keep everything their file is called.
     func shownName(of clip: OverlayClip) -> String {
+        // A chart may have become another one than its file was.
+        if let chart = clip.chart { return L.Charts.kindName(chart.kind) }
         let title = media[clip.mediaID]?.title ?? ""
         return clip.isInsert ? title : title.withoutPack
     }

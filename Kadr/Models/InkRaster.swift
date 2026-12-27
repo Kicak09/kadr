@@ -34,7 +34,8 @@ final class InkRaster {
     var isFinished: Bool { stroke >= drawing.strokes.count }
 
     /// The part of the frame with ink fills the picture. On a page the frame lies whole in the middle of it.
-    init(_ drawing: InkDrawing, width: Int, height: Int) {
+    /// - Parameter moment: first one that will be asked for; what was written before is taken over from an earlier pass
+    init(_ drawing: InkDrawing, width: Int, height: Int, from moment: Double = 0) {
         (self.drawing, self.width, self.height, timing) = (drawing, width, height, InkTiming(drawing))
         if drawing.board == nil, let area = drawing.area {
             let size = CGSize(width: CGFloat(width) / area.width, height: CGFloat(height) / area.height)
@@ -44,7 +45,10 @@ final class InkRaster {
             let high = wide / drawing.ratio
             frame = CGRect(x: (Double(width) - wide) / 2, y: (Double(height) - high) / 2, width: wide, height: high)
         }
-        pixels = drawing.board.map { Self.page($0, width, height) } ?? [UInt8](repeating: 0, count: width * height * 4)
+        let done = timing.spans.prefix { $0.end <= moment }.count
+        if let stop = InkStops.shared.last(of: drawing, width, height, upTo: done) { (pixels, stroke) = stop } else {
+            pixels = drawing.board.map { InkStops.shared.page($0, width, height) } ?? [UInt8](repeating: 0, count: width * height * 4)
+        }
         coverage = [UInt8](repeating: 0, count: width * height)
     }
 
@@ -106,6 +110,7 @@ final class InkRaster {
         }
         (touched, samples, next) = (nil, [], 0)
         stroke += 1
+        InkStops.shared.keep(pixels, of: drawing, width, height, after: stroke)
     }
 
     /// Lays the stroke that is being written over a picture.
@@ -171,7 +176,7 @@ final class InkRaster {
     }
 
     /// The empty page with its dots or lines
-    private static func page(_ board: InkBoard, _ width: Int, _ height: Int) -> [UInt8] {
+    fileprivate static func page(_ board: InkBoard, _ width: Int, _ height: Int) -> [UInt8] {
         func bytes(_ color: RGBAColor) -> (UInt8, UInt8, UInt8) { (UInt8((color.blue * 255).rounded()), UInt8((color.green * 255).rounded()), UInt8((color.red * 255).rounded())) }
         let (paper, ruling) = (board.paper.color, board.paper.ruling)
         let shades = (0...255).map { bytes(paper.mixed(with: ruling, Double($0) / 255)) }
@@ -202,5 +207,91 @@ final class InkRaster {
             }
         }
         return result
+    }
+}
+
+/// Empty pages and half-written drawings, shared by all renderers. A jump back, new tracks or the first frame of a page
+/// go on from here instead of writing everything again.
+final class InkStops: @unchecked Sendable {
+    static let shared = InkStops()
+
+    private struct Size: Hashable {
+        var width: Int
+        var height: Int
+        var bytes: Int { width * height * 4 }
+    }
+
+    private struct Page: Hashable {
+        var board: InkBoard
+        var size: Size
+    }
+
+    private struct Sheet: Hashable {
+        var drawing: InkDrawing
+        var size: Size
+    }
+
+    private struct Stop: Hashable {
+        var sheet: Sheet
+        /// Finished strokes
+        var count: Int
+    }
+
+    /// In how many places a jump back can land
+    private static let places = 6
+    /// Pictures of a 4K export are not kept: it never goes back.
+    private static let largest = 12_000_000
+
+    private let lock = NSLock()
+    private var pages = LimitedCache<Page, [UInt8]>(limit: 36_000_000)
+    private var stops = LimitedCache<Stop, [UInt8]>(limit: 72_000_000)
+    private var asked: Set<Sheet> = []
+    private let queue = DispatchQueue(label: "kadr.ink", qos: .utility)
+
+    func purge() {
+        lock.withLock {
+            pages.removeAll()
+            stops.removeAll()
+        }
+    }
+
+    /// Writes the drawing once in the background, so that every moment of it is close to a picture that is there.
+    func prepare(_ drawing: InkDrawing, _ width: Int, _ height: Int) {
+        let sheet = Sheet(drawing: drawing, size: Size(width: width, height: height))
+        guard width > 0, height > 0, lock.withLock({ asked.insert(sheet).inserted }) else { return }
+        queue.async {
+            if sheet.size.bytes <= Self.largest {
+                let raster = InkRaster(drawing, width: width, height: height, from: .infinity)
+                if !raster.isFinished { _ = raster.write(until: .infinity) }
+            } else if let board = drawing.board { _ = self.page(board, width, height) }
+            self.lock.withLock { _ = self.asked.remove(sheet) }
+        }
+    }
+
+    fileprivate func page(_ board: InkBoard, _ width: Int, _ height: Int) -> [UInt8] {
+        let key = Page(board: board, size: Size(width: width, height: height))
+        if let known = lock.withLock({ pages.value(for: key) }) { return known }
+        let page = InkRaster.page(board, width, height)
+        lock.withLock { pages.insert(page, for: key, size: key.size.bytes) }
+        return page
+    }
+
+    /// The numbers of finished strokes after which a picture is kept
+    private static func isStop(_ count: Int, of all: Int) -> Bool { count == all || count.isMultiple(of: max(1, (all + places - 1) / places)) }
+
+    fileprivate func keep(_ pixels: [UInt8], of drawing: InkDrawing, _ width: Int, _ height: Int, after count: Int) {
+        guard Self.isStop(count, of: drawing.strokes.count), pixels.count <= Self.largest else { return }
+        let stop = Stop(sheet: Sheet(drawing: drawing, size: Size(width: width, height: height)), count: count)
+        lock.withLock { if !stops.contains(stop) { stops.insert(pixels, for: stop, size: pixels.count) } }
+    }
+
+    fileprivate func last(of drawing: InkDrawing, _ width: Int, _ height: Int, upTo count: Int) -> ([UInt8], Int)? {
+        let size = Size(width: width, height: height)
+        guard count > 0, size.bytes <= Self.largest else { return nil }
+        let sheet = Sheet(drawing: drawing, size: size)
+        for count in stride(from: count, to: 0, by: -1) where Self.isStop(count, of: drawing.strokes.count) {
+            if let pixels = lock.withLock({ stops.value(for: Stop(sheet: sheet, count: count)) }) { return (pixels, count) }
+        }
+        return nil
     }
 }

@@ -313,7 +313,8 @@ struct GraphicBar: View {
         } else if let removal = state.panels.removal {
             row {
                 Text(removal.text).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.text).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                Button(L.Bar.undo) { state.undoRemoval() }
+                // Not "Cofnij": that one belongs to the film.
+                Button(L.Timeline.bringBack) { state.undoRemoval() }
             }
         } else if showsTools {
             row {

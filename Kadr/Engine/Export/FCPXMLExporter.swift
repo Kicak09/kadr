@@ -167,6 +167,15 @@ enum FCPXMLExporter {
         return "                        <timeMap>\n" + points.joined() + "                        </timeMap>\n"
     }
 
+    /// Names of the files that a written project points to
+    static func files(in xml: String) -> Set<String> {
+        Set(xml.components(separatedBy: " src=\"").dropFirst().compactMap { part in
+            let address = part.prefix { $0 != "\"" }.replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&lt;", with: "<")
+                .replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&amp;", with: "&")
+            return URL(string: address)?.lastPathComponent
+        })
+    }
+
     static func escape(_ text: String) -> String {
         text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")

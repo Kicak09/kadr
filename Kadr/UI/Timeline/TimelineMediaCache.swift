@@ -17,7 +17,25 @@ final class TimelineMediaCache {
 
         init?(_ clip: OverlayClip) {
             guard clip.tint != nil || clip.colors?.isPlain == false || clip.live != nil else { return nil }
-            (tint, colors, live) = (clip.tint, clip.tint == nil ? clip.colors : nil, clip.live)
+            (tint, colors) = (clip.tint, clip.tint == nil ? clip.colors : nil)
+            // At rest it does not matter how it came.
+            live = switch clip.live {
+            case .chart(let spec, let isInk, _): .chart(spec, isInk: isInk, delay: 0)
+            case .writing(let ink, _, _): .writing(ink, lead: 0, exit: 0)
+            case nil: nil
+            }
+        }
+
+        /// Handwriting has thousands of points, and the canvas asks for its picture many times: a few of them tell one drawing from the next.
+        /// `==` still compares all of them, which costs nothing while the drawing is the same one.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(tint)
+            hasher.combine(colors)
+            guard case .writing(let ink, _, _) = live else { hasher.combine(live); return }
+            hasher.combine(ink.strokes.count)
+            hasher.combine(ink.strokes.last?.start)
+            hasher.combine(ink.strokes.last?.points.count)
+            hasher.combine(ink.board)
         }
 
         func on(_ file: CGImage) -> CGImage {
@@ -34,51 +52,74 @@ final class TimelineMediaCache {
     }
 
     private(set) var revision = 0
-    @ObservationIgnored private var images: [Key: CGImage] = [:]
-    @ObservationIgnored private var order: [Key] = []
+    @ObservationIgnored private var images = LimitedCache<Key, CGImage>(limit: 60_000_000)
     /// What is shown of a file until the right picture is there
     @ObservationIgnored private var newest: [String: Key] = [:]
-    @ObservationIgnored private var requested: Set<Key> = []
+    /// Files without a picture are not asked again and again.
+    @ObservationIgnored private var failed: Set<Key> = []
     @ObservationIgnored private var generators: [String: AVAssetImageGenerator] = [:]
     @ObservationIgnored private var waves: [URL: [Float]] = [:]
     @ObservationIgnored private var requestedWaves: Set<URL> = []
-    @ObservationIgnored private var queue: [(Key, MediaItem)] = []
+
+    private struct Request {
+        var item: MediaItem
+        /// The newest go first: they are the ones on screen.
+        var number: Int
+        /// Drawing of the timeline that asked last; `nil` = a card, which stays
+        var round: Int?
+    }
+
+    @ObservationIgnored private var queue: [Key: Request] = [:]
     @ObservationIgnored private var isWorking = false
+    @ObservationIgnored private var working: Key?
+    @ObservationIgnored private var number = 0
+    @ObservationIgnored private var round = 0
+
+    /// The timeline is drawn again and asks for all it shows. What it does not ask for any more has been scrolled past.
+    func startRound() { round += 1 }
+
+    func purge() {
+        images.removeAll()
+        failed.removeAll()
+        newest.removeAll()
+        generators.removeAll()
+    }
 
     /// Thumbnail for a second of a film, or for a photo.
-    func thumbnail(_ item: MediaItem, at time: Double, paint: Paint? = nil) -> CGImage? {
+    /// - Parameter isPassing: asked by the timeline, which moves on
+    func thumbnail(_ item: MediaItem, at time: Double, paint: Paint? = nil, isPassing: Bool = false) -> CGImage? {
         let key = Key(file: item.fileName, second: item.kind == .image ? 0 : Int(time), paint: paint)
-        if let image = images[key] { return image }
-        if requested.insert(key).inserted {
-            if paint != nil {
-                // While a colour is being chosen only its last shade counts.
-                let isOld: (Key) -> Bool = { $0.file == key.file && $0.paint != nil && $0 != key }
-                for (old, _) in queue where isOld(old) { requested.remove(old) }
-                queue.removeAll { isOld($0.0) }
-            }
-            queue.append((key, item))
+        if let image = images.value(for: key) { return image }
+        if !failed.contains(key), working != key {
+            // While a colour is being chosen only its last shade counts.
+            if paint != nil, queue[key] == nil { queue = queue.filter { $0.key.file != key.file || $0.key.paint == nil } }
+            number += 1
+            let isForCard = queue[key].map { $0.round == nil } ?? false
+            queue[key] = Request(item: item, number: number, round: isPassing && !isForCard ? round : nil)
             work()
         }
-        return images[Key(file: item.fileName, second: 0)] ?? newest[item.fileName].flatMap { images[$0] }
+        return images.value(for: Key(file: item.fileName, second: 0)) ?? newest[item.fileName].flatMap { images.value(for: $0) }
+    }
+
+    private func next() -> (Key, MediaItem)? {
+        queue = queue.filter { ($0.value.round ?? round) == round }
+        guard let found = queue.max(by: { $0.value.number < $1.value.number }) else { return nil }
+        queue[found.key] = nil
+        return (found.key, found.value.item)
     }
 
     private func work() {
         guard !isWorking else { return }
         isWorking = true
         Task {
-            // Newest requests first: they are the ones on screen.
             var (shown, hasNews) = (Date.distantPast, false)
-            while let (key, item) = queue.popLast() {
-                guard var image = await load(key, item) else { continue }
+            while let (key, item) = next() {
+                working = key
+                defer { working = nil }
+                guard var image = await load(key, item) else { failed.insert(key); continue }
                 if let paint = key.paint { image = await Self.painted(Unchecked(image), paint).value }
-                images[key] = image
+                images.insert(image, for: key, size: image.bytesPerRow * image.height)
                 newest[key.file] = key
-                order.append(key)
-                if order.count > 500 {
-                    let old = order.removeFirst()
-                    images[old] = nil
-                    requested.remove(old)
-                }
                 // Several pictures that arrive together are drawn together.
                 hasNews = Date().timeIntervalSince(shown) < 0.1
                 if !hasNews { (revision, shown) = (revision + 1, Date()) }

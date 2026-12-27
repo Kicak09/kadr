@@ -70,20 +70,23 @@ struct TimelineHeaders: View {
                 let isLocked = state.document.isLocked(lane.code)
                 Menu { actions(lane, isOff, isLocked) } label: {
                     HStack(spacing: 5) {
-                        Text(lane.code).font(StudioTheme.number(11)).foregroundStyle(isOff ? StudioTheme.secondary : StudioTheme.text)
-                        if isOff { Image(systemName: lane.isSound ? "speaker.slash.fill" : "eye.slash.fill").font(StudioTheme.ui(10)).foregroundStyle(StudioTheme.accent) }
-                        if isLocked { Image(systemName: "lock.fill").font(StudioTheme.ui(10)).foregroundStyle(StudioTheme.accent) }
+                        // A track that is off is also darkened, so the lock goes first.
+                        let sign = isLocked ? "lock.fill" : isOff ? (lane.isSound ? "speaker.slash.fill" : "eye.slash.fill") : lane.symbol
+                        Image(systemName: sign).font(StudioTheme.ui(10)).frame(width: 14).foregroundStyle(isOff || isLocked ? StudioTheme.accent : StudioTheme.secondary)
+                        Text(lane.title).font(StudioTheme.ui(11)).foregroundStyle(isOff ? StudioTheme.secondary : StudioTheme.text).lineLimit(1).minimumScaleFactor(0.9)
                         Spacer(minLength: 0)
-                        Text(lane.title).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(1).minimumScaleFactor(0.9)
                     }
-                    .padding(.horizontal, 8)
+                    .padding(.leading, 6).padding(.trailing, 4)
                     .frame(width: layout.headerWidth, height: row.height)
                     .background(StudioTheme.bar)
                 }
                 .menuStyle(.button).buttonStyle(.plain)
                 .accessibilityLabel(L.Desk.track(lane.title))
+                .accessibilityValue([isOff ? L.Desk.off : nil, isLocked ? L.Desk.locked : nil].compactMap { $0 }.joined(separator: ", "))
                 .offset(y: row.y)
             }
+            // Rows that were pushed up go below it, and cannot be touched there.
+            StudioTheme.bar.frame(width: layout.headerWidth, height: TimelineLayout.rulerHeight).contentShape(Rectangle()).onTapGesture {}
         }
         .overlay(alignment: .trailing) { StudioTheme.separator.frame(width: 1) }
         .frame(width: layout.headerWidth)

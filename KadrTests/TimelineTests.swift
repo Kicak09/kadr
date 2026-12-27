@@ -18,10 +18,10 @@ final class TimelineTests: XCTestCase {
         return film
     }
 
-    private func layout(_ bars: [TimelineBar], height: CGFloat = 260) -> TimelineLayout {
+    private func layout(_ bars: [TimelineBar], height: CGFloat = 260, scroll: CGFloat = 0) -> TimelineLayout {
         var lines: [TimelineLane: Int] = [.video: 1, .overlays: 1, .voice: 1]
         for bar in bars { lines[bar.lane] = max(lines[bar.lane] ?? 1, bar.lines) }
-        return TimelineLayout(size: CGSize(width: 1180, height: height), headerWidth: 96, pointsPerSecond: 60, currentTime: 2, lines: lines)
+        return TimelineLayout(size: CGSize(width: 1180, height: height), headerWidth: TimelineLayout.header, pointsPerSecond: 60, currentTime: 2, lines: lines, scroll: scroll)
     }
 
     // MARK: Rows
@@ -56,6 +56,59 @@ final class TimelineTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(layout.row(.video).height, 46 - 0.01)
         }
         XCTAssertLessThan(layout(double, height: 262).row(.video).height, layout(single, height: 262).row(.video).height)
+    }
+
+    /// Every track, three titles and three graphics at once
+    private func fullFilm() -> [TimelineBar] {
+        let single = TimelineLane.allCases.map { bar(0, 2, $0) }
+        return (single + [bar(0.5, 3, .titles), bar(1, 3, .titles), bar(0.5, 3), bar(1, 3)]).stacked()
+    }
+
+    func testEveryRowIsHighEnoughForAFingerAndCanBeReached() {
+        for height in [CGFloat(150), 208, 254, 400, 900] {
+            let bars = fullFilm()
+            let start = layout(bars, height: height)
+            for bar in bars { XCTAssertGreaterThanOrEqual(start.rect(bar).height, 22 - 0.01) }
+            for (upper, lower) in zip(start.rows, start.rows.dropFirst()) { XCTAssertGreaterThanOrEqual(lower.y, upper.y + upper.height) }
+            let end = layout(bars, height: height, scroll: 10_000)
+            XCTAssertEqual(end.scroll, start.wholeHeight > height ? start.wholeHeight - height : 0, accuracy: 0.01)
+            XCTAssertLessThanOrEqual(end.rows.last.map { $0.y + $0.height } ?? .infinity, height + 0.01, "the last track is seen")
+            XCTAssertEqual(layout(bars, height: height, scroll: -50).scroll, 0)
+            // Whatever is chosen can be brought into sight, from above and from below.
+            for bar in bars {
+                for from in [start, end] {
+                    let shown = layout(bars, height: height, scroll: from.scroll(showing: bar)).rect(bar)
+                    XCTAssertGreaterThanOrEqual(shown.minY, TimelineLayout.rulerHeight)
+                    XCTAssertLessThanOrEqual(shown.maxY, height + 0.01)
+                }
+            }
+        }
+        XCTAssertGreaterThan(layout(fullFilm(), height: 254).overflow, 0)
+        XCTAssertEqual(layout([bar(0, 2, .titles), bar(0, 2, .captions)], height: 254).overflow, 0)
+    }
+
+    func testNothingChangesItsRowInTheHand() {
+        let before = [bar(0, 3), bar(1, 4), bar(8, 10)].stacked()
+        let rows = Dictionary(uniqueKeysWithValues: before.map { ($0.id, $0.line) })
+        XCTAssertEqual(before.stacked(keeping: rows, moving: [before[1].id]), before, "taken up, not moved yet")
+        // The second one goes past the start of the first: sorted anew they would swap.
+        var moved = before
+        (moved[1].start, moved[1].end) = (-0.5, 2.5)
+        XCTAssertEqual(moved.stacked().map(\.line), [1, 0, 0])
+        XCTAssertEqual(moved.stacked(keeping: rows, moving: [before[1].id]).map(\.line), [0, 1, 0])
+        // Far away it still keeps its row, and the others get their height back.
+        (moved[1].start, moved[1].end) = (5, 7)
+        let away = moved.stacked(keeping: rows, moving: [before[1].id])
+        XCTAssertEqual(away.map(\.line), [0, 1, 0])
+        XCTAssertEqual(away.map(\.lines), [1, 2, 1])
+        // Over one that stands in its row it steps aside, and the other one stays.
+        (moved[0].start, moved[0].end) = (8, 11)
+        XCTAssertEqual(moved.stacked(keeping: rows, moving: [before[0].id]).map(\.line), [1, 1, 0])
+    }
+
+    func testTracksHaveDifferentNames() {
+        XCTAssertEqual(Set(TimelineLane.allCases.map(\.title)).count, TimelineLane.allCases.count)
+        XCTAssertNotEqual(L.Captions.arrangement, L.Captions.placement)
     }
 
     /// The two quick cuts are buttons where there is room, and never cost the other tools their names.

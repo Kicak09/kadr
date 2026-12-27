@@ -28,6 +28,7 @@ struct ExportSheet: View {
                 }
                 if let message = state.message { Section { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(StudioTheme.danger); if message == L.Export.photosDenied { OpenSettingsButton() } } }
                 files(state.finished.filter { !older.contains($0.id) }, L.Export.ready)
+                if state.exportsSeries { series(isFirst: true) }
                 StudioSection(L.Export.video) {
                     MenuRow(title: L.Export.codec, selection: $settings.codec, options: [ExportSettings.Codec.hevc, .h264] + (VideoExporter.canWriteMaster || settings.codec == .master ? [.master] : [])) { codec in
                         switch codec {
@@ -44,30 +45,18 @@ struct ExportSheet: View {
                     if CompositionBuilder.masteredFiles(state.document).isEmpty {
                         ToggleRow(title: L.Export.levelsSound, isOn: Binding(get: { settings.levelsSound == true }, set: { settings.levelsSound = $0 }))
                     }
+                    ToggleRow(title: L.Export.savesToPhotos, isOn: Binding(get: { settings.savesToPhotos == true }, set: { settings.savesToPhotos = $0 }))
                     Text(L.Export.size(ByteCountFormatter.string(fromByteCount: settings.size(of: state.document), countStyle: .file))).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                     let waiting = state.document.overlays.filter { $0.needsFilm == true }.count
                     if waiting > 0 { Label(L.Export.waiting(waiting), systemImage: "exclamationmark.triangle").font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.accent) }
-                    Button {
+                    let start = Button {
                         ExportSettings.remembered = settings
                         state.exportVideo(settings)
-                    } label: { Text(L.Export.start).frame(maxWidth: .infinity) }
-                    .buttonStyle(.studioPrimary).disabled(state.isWorking)
+                    } label: { Text(state.exportsSeries ? L.Export.startOpen : L.Export.start).frame(maxWidth: .infinity) }.disabled(state.isWorking)
+                    if state.exportsSeries { start.buttonStyle(.studio) } else { start.buttonStyle(.studioPrimary) }
                 }
                 files(state.finished.filter { older.contains($0.id) }, L.Export.earlier)
-                if state.projectList.count > 1 {
-                    let chosen = state.projectList.map(\.id).filter(state.exportChoice.contains)
-                    StudioSection(L.Export.several) {
-                        ForEach(state.projectList.prefix(12)) { film in
-                            ToggleRow(title: "\(film.name)  \(TimeFormat.ruler(film.duration))", isOn: state.isExported(film.id))
-                        }
-                        Button {
-                            ExportSettings.remembered = settings
-                            state.exportProjects(chosen, settings)
-                        } label: { Text(L.Export.startSeveral(chosen.count)).frame(maxWidth: .infinity) }
-                        .buttonStyle(.studio)
-                        .disabled(chosen.isEmpty || state.isWorking)
-                    }
-                }
+                if !state.exportsSeries, state.projectList.count > 1 { series(isFirst: false) }
                 StudioSection(L.Export.files) {
                     textRow(L.Export.srt, "srt")
                     textRow(L.Export.vtt, "vtt")
@@ -99,7 +88,25 @@ struct ExportSheet: View {
             // The first export keeps the size of the footage.
             if !ExportSettings.hasRemembered, let main = state.document.clips.first.flatMap({ state.document.media[$0.mediaID] }), max(main.width, main.height) >= 3000 { settings.is4K = true }
         }
-        .onDisappear { state.message = nil }
+        .onDisappear { (state.message, state.exportsSeries) = (nil, false) }
+    }
+
+    /// Several films one after another. Opened from the reels, this is what the sheet is for.
+    private func series(isFirst: Bool) -> some View {
+        let films = state.projectList
+        let chosen = films.map(\.id).filter(state.exportChoice.contains)
+        // The chosen ones are always on the list, however old they are.
+        let shown = films.filter { state.exportChoice.contains($0.id) } + films.filter { !state.exportChoice.contains($0.id) }.prefix(isFirst ? 0 : 12)
+        return StudioSection(L.Export.several) {
+            ForEach(shown) { film in
+                ToggleRow(title: "\(film.name)  \(TimeFormat.ruler(film.duration))", isOn: state.isExported(film.id))
+            }
+            let start = Button {
+                ExportSettings.remembered = settings
+                state.exportProjects(chosen, settings)
+            } label: { Text(L.Export.startSeveral(chosen.count)).frame(maxWidth: .infinity) }.disabled(chosen.isEmpty || state.isWorking)
+            if isFirst { start.buttonStyle(.studioPrimary) } else { start.buttonStyle(.studio) }
+        }
     }
 
     @ViewBuilder private func files(_ files: [FinishedFile], _ title: String) -> some View {

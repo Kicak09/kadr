@@ -32,8 +32,25 @@ enum AppFolders {
         let stem = source.deletingPathExtension().lastPathComponent
         let suffix = source.pathExtension
         let target = free(stem, suffix, in: folder)
-        try FileManager.default.copyItem(at: source, to: target)
+        let size = Int64((try? FileManager.default.attributesOfItem(atPath: source.path))?[.size] as? Int ?? 0)
+        guard hasRoom(for: source, size, in: folder) else { throw KadrError.noRoom(size) }
+        do { try FileManager.default.copyItem(at: source, to: target) } catch {
+            // Half a recording would look like a whole one.
+            try? FileManager.default.removeItem(at: target)
+            throw (error as? CocoaError)?.code == .fileWriteOutOfSpace ? KadrError.noRoom(size) : error
+        }
         return target
+    }
+
+    /// Asked before minutes of copying from a card or a disk. On the iPad itself a copy shares its place with the original.
+    private static func hasRoom(for source: URL, _ size: Int64, in folder: URL) -> Bool {
+        #if canImport(Darwin)
+        let (from, to) = (try? source.resourceValues(forKeys: [.volumeIdentifierKey]), try? folder.resourceValues(forKeys: [.volumeIdentifierKey, .volumeAvailableCapacityForImportantUsageKey]))
+        guard let from = from?.volumeIdentifier, let here = to?.volumeIdentifier, !from.isEqual(here), let free = to?.volumeAvailableCapacityForImportantUsage, free > 0 else { return true }
+        return free > size + 200_000_000
+        #else
+        return true
+        #endif
     }
 
     /// A name that is not taken yet: film.mp4, film-2.mp4
