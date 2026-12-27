@@ -10,6 +10,10 @@ await build({
   outdir: out, bundle: true, format: 'esm', target: "chrome140", minify: true, sourcemap: 'linked', jsx: 'automatic', jsxImportSource: 'preact', legalComments: 'none',
   external: ['node:*'],
 });
+await build({
+  entryPoints: { main: path.join(here, 'main/main.js'), preload: path.join(here, 'main/preload.js') },
+  outdir: path.join(here, 'build', 'main'), outExtension: { '.js': '.cjs' }, bundle: true, platform: 'node', format: 'cjs', target: 'node22', external: ['electron'],
+});
 for (const [from, to] of [['app/index.html', 'index.html'], ['app/style.css', 'style.css'], ['app/engine/shaders.wgsl', 'shaders.wgsl'], ['LICENCES.txt', 'licences.txt']]) await fs.copyFile(path.join(here, from), path.join(out, to));
 await fs.copyFile(path.join(core, 'kadr.wasm'), path.join(out, 'kadr.wasm'));
 console.log(`window: ${out}`);

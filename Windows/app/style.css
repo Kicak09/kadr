@@ -12,7 +12,7 @@ button:active:not(:disabled) { background: #2b2b2b; }
 button:disabled { opacity: .35; }
 :focus { outline: none; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-canvas:focus-visible { outline-offset: -2px; }
+.timeline canvas:focus-visible { outline: 1px solid var(--edge); outline-offset: -1px; }
 button.light { background: var(--primary); color: #141414; }
 button.light:hover:not(:disabled) { background: #fff; }
 button.danger { color: var(--danger); }
@@ -204,7 +204,7 @@ textarea { width: 100%; resize: vertical; line-height: 1.4; }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; } .keys dd { color: var(--second); }
 pre { white-space: pre-wrap; user-select: text; font: 12px/1.4 'JetBrainsMono.ttf', Consolas, monospace; color: var(--second); }
 
-.notes { position: fixed; right: 14px; top: 64px; z-index: 60; display: grid; gap: 8px; width: min(380px, calc(100vw - 28px)); }
+.notes { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(clamp(190px, 37vh, 480px) + 74px); z-index: 60; display: grid; gap: 8px; width: min(420px, calc(100vw - 28px)); }
 .note { background: #303030; border: 1px solid var(--separator); border-radius: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); padding: 10px 10px 10px 14px; display: flex; gap: 10px; align-items: center; } .note > div, .note > p { flex: 1; min-width: 0; overflow-wrap: anywhere; } .note small { display: block; } .note button { background: #444; } .note .list { margin: 0; } .note .media { flex-wrap: wrap; border: 0; } .note .media > div { flex: 1 1 100%; padding: 0; } .note .media small { white-space: normal; }
 .note.problem { background: #40211d; }
 progress { width: 100%; height: 4px; appearance: none; display: block; margin-top: 8px; } progress::-webkit-progress-bar { background: #1a1a1a; border-radius: 2px; } progress::-webkit-progress-value { background: var(--accent); border-radius: 2px; }

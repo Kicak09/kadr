@@ -129,7 +129,7 @@ function Media() {
   if (!film) return null;
   const used = new Set([...film.clips, ...film.overlays].map((one) => one.mediaID)), items = Object.values(film.media).filter((item) => !film.overlays.some((one) => one.mediaID === item.id && one.isGraphic));
   return <div class="page scroll">
-    <div class="pair"><Button icon="add" onClick={() => actions.addMedia()}>Na koniec filmu</Button><Button icon="overlays" onClick={() => actions.addMedia('overlay')}>Jako nakładka</Button></div>
+    <div class="pair"><Button icon="add" onClick={() => actions.addMedia()}>Do filmu</Button><Button icon="overlays" onClick={() => actions.addMedia('overlay')}>Jako nakładka</Button></div>
     <Button icon="folder" onClick={() => actions.addMedia('library')}>Tylko do biblioteki</Button>
     {!items.length && <p class="quiet">Tu będą nagrania i zdjęcia tego filmu.</p>}
     <ul class="list">{items.map((item) => {

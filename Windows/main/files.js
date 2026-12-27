@@ -16,7 +16,7 @@ export class Disk {
    * @param places { '/data': …, '/tmp': …, '/app': [folders whose files come with Kadr] }
    * @param keep (path of a finished file, isPicture) -> where the user finds it
    */
-  constructor({ window, data, temp, fixed, keep }) { Object.assign(this, { window, data, temp, fixed, keep, isFolderMade: new Set() }); }
+  constructor({ window, data, temp, fixed, keep }) { Object.assign(this, { window, data, temp, fixed, keep, isFolderMade: new Set(), turn: Promise.resolve() }); }
 
   async start() {
     for (const folder of [this.data, this.temp, path.join(this.data, 'Documents'), path.join(this.data, 'Support'), path.join(this.data, 'Caches')]) await fs.mkdir(folder, { recursive: true });
@@ -66,13 +66,17 @@ export class Disk {
     try {
       if (url.pathname === '/files') {
         const name = url.searchParams.get('path');
-        if (request.method === 'GET' || request.method === 'HEAD') return name ? await this.file(this.real(name), request) : Disk.json(await this.list());
+        if (request.method === 'GET' || request.method === 'HEAD') { await this.turn; return name ? await this.file(this.real(name), request) : Disk.json(await this.list()); }
         const body = request.method === 'POST' ? new Uint8Array(await request.arrayBuffer()) : new Uint8Array();
-        await this.change(url.searchParams, body);
+        // One change after another, and nothing is read in between
+        const change = this.turn.then(() => this.change(url.searchParams, body));
+        this.turn = change.catch(() => {});
+        await change;
         return new Response(null, { status: 204 });
       }
       if (request.method === 'POST' && url.pathname === '/keep') {
         const { file, isPicture } = await request.json();
+        await this.turn;
         return Disk.json({ place: await this.keep(this.real(file), isPicture) });
       }
       const page = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);

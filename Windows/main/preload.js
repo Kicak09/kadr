@@ -1,0 +1,17 @@
+// The few things that the page may ask of the program
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
+
+const version = process.argv.find((word) => word.startsWith('--kadr-version='))?.split('=')[1] ?? '';
+contextBridge.exposeInMainWorld('kadr', {
+  version,
+  pick: (types, isMany) => ipcRenderer.invoke('pick', types, isMany),
+  take: (files) => ipcRenderer.invoke('take', files.map((file) => webUtils.getPathForFile(file))),
+  show: (place) => ipcRenderer.invoke('show', place),
+  busy: (isBusy) => ipcRenderer.invoke('busy', isBusy),
+  ready: () => ipcRenderer.invoke('ready'),
+  lookForUpdate: () => ipcRenderer.invoke('lookForUpdate'),
+  installUpdate: () => ipcRenderer.invoke('installUpdate'),
+  onLeave: (work) => ipcRenderer.on('leave', async (event, isSure) => { let answer = 'late'; try { answer = await work(isSure); } finally { ipcRenderer.send('left', answer); } }),
+  onCopying: (work) => ipcRenderer.on('copying', (event, isCopying) => work(isCopying)),
+  onOpen: (work) => ipcRenderer.on('open', (event, list) => work(list)),
+});

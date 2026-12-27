@@ -23,7 +23,7 @@ export function resources() {
   return list;
 }
 
-export async function start({ store = new MemoryStore(resources()), answers = {}, wasm = process.env.KADR_WASM ?? join(root, 'Windows/build/kadr.wasm') } = {}) {
+export async function start({ store = new MemoryStore(resources()), answers = {}, wasm = process.env.KADR_WASM ?? join(root, 'Windows/build/core/kadr.wasm') } = {}) {
   const lines = [], files = new Files(store);
   files.onError = (error) => { throw error; };
   const window = {

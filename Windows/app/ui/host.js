@@ -30,12 +30,15 @@ async function arrive(list) {
   await engine.wish('files', { list });
   return list.map(({ path }) => path);
 }
-export async function pick(kind, isMany = true) {
-  try { return await arrive(window.kadr?.pick ? await window.kadr.pick(typesOf(kind), isMany) : await Promise.all((await field(kind, isMany)).map(send))); } catch (error) { engine.fail(error.message); return null; }
+async function bring(work) {
+  try { return await arrive(await work()); } catch (error) { engine.fail(error.message.replace(/^Error invoking remote method '\w+': (Error: )?/, '')); return null; }
 }
-export async function take(files) {
-  try { return await arrive(window.kadr?.take ? await window.kadr.take(files) : await Promise.all(files.map(send))); } catch (error) { engine.fail(error.message); return null; }
-}
+export const pick = async (kind, isMany = true) => {
+  if (window.kadr?.pick) return bring(() => window.kadr.pick(typesOf(kind), isMany));
+  const files = await field(kind, isMany);
+  return files.length ? take(files) : null;
+};
+export const take = (files) => bring(() => window.kadr?.take ? window.kadr.take(files) : Promise.all(files.map(send)));
 
 export const actions = {
   async addMedia(target = 'mainTrack') { const files = await pick('media'); if (files) engine.call('importFiles', { files, target }); },

@@ -36,7 +36,7 @@ export function Stage({ canvasRef }) {
       {ui?.showsSafeZones && film && <div class="safe" style={{ inset: `${film.safe.top * 100}% ${film.safe.trailing * 100}% ${film.safe.bottom * 100}% ${film.safe.leading * 100}%` }} />}
       {guides[0] && <i class="guide x" />}{guides[1] && <i class="guide y" />}
     </div>
-    {isEmpty && <div class="empty"><h2>Zacznij od nagrań</h2><p>Przeciągnij tu filmy, zdjęcia lub dźwięki albo wybierz je z dysku.</p><Button class="light" icon="add" onClick={() => actions.addMedia()}>Dodaj nagrania</Button></div>}
+    {isEmpty && <div class="empty"><h2>Zacznij od nagrań</h2><p>Przeciągnij je tutaj albo wybierz z dysku. Zdjęcia, dźwięki i grafiki dodasz, gdy film już będzie.</p><Button class="light" icon="add" onClick={() => actions.addMedia()}>Dodaj nagrania</Button></div>}
     {player?.error && <p class="problem">{player.error}</p>}
   </div>;
 }

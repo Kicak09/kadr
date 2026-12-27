@@ -1,0 +1,94 @@
+name: Build Windows installer
+
+# Only by hand. It publishes nothing: the installer is kept as an artifact of the run.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the installer
+        default: "0.1.0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Shared Swift code as WebAssembly
+    runs-on: ubuntu-latest
+    container: swift:6.1.0-noble
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - id: known
+        uses: actions/cache@v4
+        with:
+          path: Windows/build/core/kadr.wasm
+          key: wasm-${{ hashFiles('Kadr/**/*.swift', 'Kadr/**/*.h', 'Windows/core/**') }}
+      - name: SDK
+        if: steps.known.outputs.cache-hit != 'true'
+        run: |
+          apt-get update -qq && apt-get install -y -qq curl unzip python3 > /dev/null
+          curl -fsSL -o /tmp/sdk.zip https://github.com/swiftwasm/swift/releases/download/swift-wasm-6.1-RELEASE/swift-wasm-6.1-RELEASE-wasm32-unknown-wasi.artifactbundle.zip
+          echo "7550b4c77a55f4b637c376f5d192f297fe185607003a6212ad608276928db992  /tmp/sdk.zip" | sha256sum -c
+          mkdir -p /opt/sdk && unzip -q /tmp/sdk.zip -d /opt/sdk
+      - name: Build
+        if: steps.known.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p Windows/build/core
+          bash Windows/core/build.sh / "$(dirname "$(find /opt/sdk -type d -name WASI.sdk | head -1)")" "$PWD/Windows/build/core/kadr.wasm"
+      - uses: actions/upload-artifact@v4
+        with: { name: kadr-wasm, path: Windows/build/core/kadr.wasm, retention-days: 7, if-no-files-found: error }
+
+  installer:
+    needs: core
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults: { run: { working-directory: Windows, shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: Windows/package-lock.json }
+      - uses: actions/download-artifact@v4
+        with: { name: kadr-wasm, path: Windows/build/core }
+      - run: npm ci --no-audit --no-fund
+      - name: Tests of the shared code
+        run: node --test test/core.test.js
+      - run: node build.js
+      - name: Installer
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: "false", VERSION: "${{ inputs.version }}" }
+        run: |
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Not a version" }
+          npx electron-builder --win --publish never "-c.extraMetadata.version=$env:VERSION"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem dist -File | Select-Object Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kadr-Windows
+          path: |
+            Windows/dist/*.exe
+            Windows/dist/*.blockmap
+            Windows/dist/latest.yml
+          compression-level: 0
+          if-no-files-found: error
+      - name: Install
+        run: |
+          $setup = Get-ChildItem dist/Kadr-Setup-*.exe
+          $time = Measure-Command { Start-Process $setup.FullName -ArgumentList '/S' -Wait }
+          "Installed in $([int]$time.TotalSeconds) s"
+          Get-Process Kadr -ErrorAction SilentlyContinue | Stop-Process -Force
+          $program = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Kadr.exe | Select-Object -First 1
+          if (-not $program) { throw 'Kadr.exe is not there' }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Kadr.lnk'))) { throw 'No shortcut on the desktop' }
+          "PROGRAM=$($program.FullName)" >> $env:GITHUB_ENV
+          "{0:N0} MB" -f ((Get-ChildItem $program.DirectoryName -Recurse | Measure-Object Length -Sum).Sum / 1MB)
+      - name: The installed program makes a film
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1.66.1
+          node test/program.test.js "$env:PROGRAM" build/shots --enable-unsafe-webgpu --enable-unsafe-swiftshader --use-webgpu-adapter=swiftshader
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-shots, path: Windows/build/shots, if-no-files-found: ignore }

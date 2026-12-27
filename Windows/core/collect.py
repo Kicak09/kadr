@@ -112,7 +112,12 @@ def main():
         wanted[name] = wanted[name].replace("options: .atomic)", "isWhole: true)").replace("atomically: true", "atomically: false")
     # The same words, but for a computer
     words = "L10n.swift"
-    for old, new in [("na tym iPadzie", "na tym komputerze"), ("na innym iPadzie", "na innym komputerze"), ("na iPadzie", "na komputerze"), ("w Zdjęciach", "w folderze Kadr"), ("na iPada", "na komputer"), ("z iPada", "z komputera")]:
+    for old, new in [
+        ("Najczęściej brakuje miejsca na iPadzie: zwolnij je w Projekty → Miejsce na iPadzie.", "Najczęściej brakuje miejsca na dysku: zwolnij je."), ("Na iPadzie brakuje miejsca. Zwolnij je w Projekty → Miejsce na iPadzie i", "Na dysku brakuje miejsca. Zwolnij je i"),
+        (", a jego wcześniejsze wersje w: Projekty → Miejsce na iPadzie", ""), (" Wcześniejszą wersję otworzysz w: Projekty → Miejsce na iPadzie.", ""),
+        ("Jeśli oryginał jest w iCloud, włącz Wi-Fi i spróbuj jeszcze raz.", "Kadr nie odczytał tego pliku. Sprawdź, czy otwiera się w innym programie."), ("włącz „Przesuwaj palcem w podglądzie”", "włącz „Przesuwaj ujęcie palcem lub myszą”"),
+        ("na tym iPadzie", "na tym komputerze"), ("na innym iPadzie", "na innym komputerze"), ("na iPadzie", "na komputerze"), ("Na iPadzie", "Na komputerze"), ("w Zdjęciach", "w folderze Kadr"), ("na iPada", "na komputer"), ("z iPada", "z komputera"),
+    ]:
         wanted[words] = wanted[words].replace(old, new)
     # Files that the window has brought are moved and not copied: a film can be larger than what is free.
     folders = "AppFolders.swift"

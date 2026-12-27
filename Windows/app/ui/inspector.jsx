@@ -34,7 +34,7 @@ export function Inspector() {
 
 function Element({ selection, item, film, library, timeline, ui }) {
   const change = editor(selection), bar = timeline.bars.find((one) => one.selection.kind === selection.kind && one.selection.id === selection.id);
-  const Fields = { clip: Clip, overlay: Overlay, title: Title, audio: Sound }[selection.kind];
+  const isShot = selection.kind === 'clip', Fields = { clip: Clip, overlay: Overlay, title: Title, audio: Sound }[selection.kind];
   return <aside class="inspector" aria-label="Zaznaczony element">
     <header class="element">
       <div><small>{ui.element?.kind}</small><h2>{ui.element?.name}</h2>{bar && <time>{clock(bar.start)} – {clock(bar.end)}, trwa {seconds(bar.end - bar.start)}</time>}</div>
@@ -43,7 +43,7 @@ function Element({ selection, item, film, library, timeline, ui }) {
     <div class="scroll">
       <div class="grid four">
         {selection.kind !== 'clip' && <Button onClick={() => engine.call('moveHere')}>Przenieś tutaj</Button>}
-        <Button onClick={() => engine.call('trimHere', { isStart: true })}>Zacznij tu</Button><Button onClick={() => engine.call('trimHere', { isStart: false })}>Skończ tu</Button>
+        <Button onClick={() => engine.call('trimToPlayhead', { isStart: true })}>{isShot ? 'Utnij przed' : 'Zacznij tu'}</Button><Button onClick={() => engine.call('trimToPlayhead', { isStart: false })}>{isShot ? 'Utnij po' : 'Skończ tu'}</Button>
         <Button onClick={() => engine.call('lengthen', { seconds: -1 })}>−1 s</Button><Button onClick={() => engine.call('lengthen', { seconds: 1 })}>+1 s</Button>
         <Button onClick={() => engine.call('duplicate')}>Powiel</Button>
         {ui.canPasteLook && <Button onClick={() => engine.call('pasteLook')}>Wklej wygląd</Button>}

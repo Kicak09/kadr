@@ -66,6 +66,8 @@ export class Files {
 
   /** The whole content of a small file, or a part of a large one */
   bytes(path, file, from, to) {
+    // What was moved or written a moment ago has to reach the disk before it is read from there.
+    if (!file.data && this.queue.some((step) => !step.isRunning && [step.path, step.to].some((name) => name && (path === name || path.startsWith(name + '/'))))) this.flush();
     to = Math.min(to, file.size);
     if (from >= to) return new Uint8Array();
     if (file.data) { file.used = ++this.tick; return file.data.subarray(from, to); }

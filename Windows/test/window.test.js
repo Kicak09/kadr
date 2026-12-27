@@ -1,0 +1,37 @@
+// The window in an ordinary Chromium: node test/window.test.js [folder for pictures]
+import { createRequire } from 'node:module';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { scenario } from './scenario.js';
+import { serve } from './server.js';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const shots = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, '../build/shots'));
+await fs.mkdir(shots, { recursive: true });
+const server = await serve();
+const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+let code = 0;
+try {
+  const open = async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.on('console', (message) => { if (message.type() === 'error' && !message.text().includes('404')) console.log('  page: ' + message.text().slice(0, 600)); });
+    page.on('pageerror', (error) => console.log('  page: ' + error.stack));
+    await page.goto(server.address);
+    return page;
+  };
+  const page = await open(), start = Date.now();
+  const pick = async (paths, click) => { const [chooser] = await Promise.all([page.waitForEvent('filechooser'), click()]); await chooser.setFiles(paths); };
+  try { console.log(await scenario(page, { pick, kept: server.kept, shots, step: (name) => console.log(`${((Date.now() - start) / 1000).toFixed(0).padStart(4)} s  ${name}`) })); } catch (error) { await page.screenshot({ path: path.join(shots, 'blad.png') }); console.log('  state:', await page.evaluate(() => JSON.stringify({ errors: engine.errors, message: engine.state.ui?.message, job: engine.state.job })).catch(String)); throw error; }
+
+  // Everything is still there after the window has been closed.
+  const name = await page.evaluate(() => engine.state.film.name), count = await page.evaluate(() => engine.state.projects.list.length);
+  await page.evaluate(() => engine.wish('leave'));
+  await page.close();
+  const again = await open();
+  await again.waitForFunction(([name, count]) => window.engine?.isReady && engine.state.film?.name === name && engine.state.projects?.list.length === count && engine.state.player?.hasFilm, [name, count], { timeout: 60_000 });
+  console.log('all right');
+} catch (error) { console.error(error); code = 1; }
+await browser.close();
+await server.close();
+await fs.rm(server.home, { recursive: true, force: true });
+process.exit(code);

@@ -1,0 +1,38 @@
+appId: pl.kadr.windows
+productName: Kadr
+copyright: Kadr
+directories: { output: dist }
+files: [build/main/*.cjs, package.json, "!node_modules"]
+npmRebuild: false
+electronLanguages: [pl, en-US]
+extraResources:
+  - { from: build/window, to: window, filter: ["**/*", "!*.map"] }
+  - { from: ../Kadr/Resources/Fonts, to: Fonts }
+  - { from: ../Kadr/Resources/AudioLibrary, to: AudioLibrary }
+  - { from: ../Packs, to: Packs, filter: ["*.kadrpack"] }
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+fileAssociations:
+  - { ext: kadrfilm, name: Film Kadru, description: Projekt programu Kadr }
+  - { ext: kadrpack, name: Paczka Kadru, description: Paczka grafik i dźwięków programu Kadr }
+win:
+  target: [{ target: nsis, arch: [x64] }]
+  icon: ../Kadr/Resources/Assets.xcassets/AppIcon.appiconset/icon.png
+  artifactName: Kadr-Setup-${version}.${ext}
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Kadr
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  installerLanguages: [pl_PL]
+  language: "1045"
+publish:
+  provider: generic
+  url: https://github.com/kicak09/kadr/releases/download/windows/

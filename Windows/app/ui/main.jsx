@@ -21,19 +21,32 @@ options.vnode = (node) => {
 const PAGES = [['edit', 'Montaż'], ['text', 'Tekst'], ['color', 'Kolor'], ['sound', 'Dźwięk']];
 
 function App() {
-  const { ui, film, projects, errors } = { ...useKadr('ui', 'film', 'projects', 'errors'), errors: engine.errors };
+  const { ui, film, projects, errors } = { ...useKadr('ui', 'film', 'projects', 'errors', 'job'), errors: engine.errors };
   const canvas = useRef(), [isReady, setReady] = useState(false), [problem, setProblem] = useState(null), [sheet, setSheet] = useState(null), [crop, setCrop] = useState(null), [isLarge, setLarge] = useState(false), [isOver, setOver] = useState(null);
   const latest = useRef();
   latest.current = { sheet: sheet || crop, isLarge, setLarge, setSheet };
 
   useEffect(() => {
-    engine.start(canvas.current).then(() => { engine.isReady = true; setReady(true); }, (error) => setProblem(error.message));
+    engine.start(canvas.current).then(() => { engine.isReady = true; setReady(true); window.kadr?.ready?.(); }, (error) => setProblem(error.message));
     engine.openCrop = async () => { const target = await engine.call('cropTarget'); if (target) setCrop(target); };
     const keys = (event) => shortcut(event, latest.current);
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
   }, []);
-  useEffect(() => { if (window.kadr?.onLeave) window.kadr.onLeave(() => engine.isReady ? engine.wish('leave') : true); }, []);
+  useEffect(() => {
+    window.kadr?.onLeave?.(async (isSure) => {
+      if (!engine.isReady) return 'done';
+      if (engine.state.job?.job && !isSure) return 'busy';
+      if (engine.state.job?.job) await engine.call('cancelJob');
+      await engine.wish('leave');
+      return 'done';
+    });
+    window.kadr?.onCopying?.((isCopying) => { engine.isCopying = isCopying; engine.tell(['copying']); });
+    window.kadr?.onOpen?.(async (list) => { await engine.wish('files', { list }); for (const { path } of list) await engine.call(path.toLowerCase().endsWith('.kadrpack') ? 'importPacks' : 'open', { files: [path] }); });
+  }, []);
+  // Long work goes on when nobody touches the computer.
+  const { job } = engine.state, isBusy = !!(job?.job || job?.import);
+  useEffect(() => { window.kadr?.busy?.(isBusy); }, [isBusy]);
   useEffect(() => { document.title = film?.name ? `${film.name} – Kadr` : 'Kadr'; }, [film?.name]);
 
   const drag = {
@@ -81,11 +94,11 @@ function Tools({ onLarge, isLarge }) {
   return <div class="tools" role="toolbar" aria-label="Narzędzia">
     <div class="group">
       <div class="holder">{tool('add', 'Dodaj', () => setAdding(!isAdding), !!ui)}
-        {isAdding && <><div class="away" onPointerDown={() => setAdding(false)} /><div class="menu up" onClick={() => setAdding(false)}><Button icon="video" onClick={() => actions.addMedia()}>Film lub zdjęcie na koniec</Button><Button icon="overlays" onClick={() => actions.addMedia('overlay')}>Nakładka w tym miejscu</Button><Button icon="music" onClick={() => actions.addSounds()}>Dźwięk z dysku</Button><Button icon="captions" onClick={() => actions.addWords()} disabled={!film?.clips.length}>Napisy z pliku SRT lub VTT</Button></div></>}</div>
+        {isAdding && <><div class="away" onPointerDown={() => setAdding(false)} /><div class="menu up" onClick={() => setAdding(false)}><Button icon="video" onClick={() => actions.addMedia()}>Film na koniec, zdjęcie nad film</Button><Button icon="overlays" onClick={() => actions.addMedia('overlay')}>Nakładka w tym miejscu</Button><Button icon="music" onClick={() => actions.addSounds()}>Dźwięk z dysku</Button><Button icon="captions" onClick={() => actions.addWords()} disabled={!film?.clips.length}>Napisy z pliku SRT lub VTT</Button></div></>}</div>
       {tool('graphic', 'Grafika', call('graphics', { pack: null }), !!ui)}{tool('text', 'Tytuł', call('addTitle', { text: 'Nowy tytuł' }), !!ui)}{tool('sound', 'Dźwięk', call('browser', { tab: 'sounds' }), !!ui)}
     </div>
     <div class="group">
-      {tool('crop', 'Kadruj', () => engine.openCrop(), hasFilm && (isShot || !ui.selection), 'Kadruj zaznaczone ujęcie')}{tool('split', 'Podziel', call('split'), hasFilm, 'Podziel (S)')}{tool('before', 'Utnij przed', call('trimToPlayhead', { isStart: true }), hasFilm, 'Utnij przed linią (Q)')}{tool('after', 'Utnij po', call('trimToPlayhead', { isStart: false }), hasFilm, 'Utnij po linii (W)')}
+      {tool('crop', 'Kadruj', () => engine.openCrop(), hasFilm && (isShot || !ui.selection), 'Kadruj zaznaczone ujęcie')}{tool('split', 'Podziel', call('split'), hasFilm, 'Podziel (S)')}{tool('before', 'Utnij przed', call('trimHere', { isStart: true }), hasFilm, 'Utnij przed linią (Q)')}{tool('after', 'Utnij po', call('trimHere', { isStart: false }), hasFilm, 'Utnij po linii (W)')}
       {tool('trash', 'Usuń', call('delete'), !!ui?.selection || ui?.picked.length > 0, 'Usuń (Delete)')}{tool('copy', 'Kopiuj', call('copy'), !!ui?.selection || hasFilm, 'Kopiuj (Ctrl + C)')}{tool('paste', 'Wklej', call('paste'), ui?.canPaste, 'Wklej (Ctrl + V)')}{tool('marker', 'Znacznik', call('marker'), hasFilm, 'Znacznik (M)')}
       {ui && <button type="button" class="tool" aria-pressed={ui.isPicking} title="Zaznacz kilka elementów" onClick={call('pick', { ids: ui.selection?.id ? [ui.selection.id] : [] })}><Icon name="check" /><span>{ui.isPicking ? `Wybrane: ${ui.picked.length}` : 'Zaznacz'}</span></button>}
     </div>
@@ -121,10 +134,11 @@ function Clock() {
 
 /** Work in progress, short messages and finished files */
 function Notes({ errors }) {
-  const { ui, job } = useKadr('ui', 'job'), note = ui?.note, finished = ui?.showsFinished ? ui.finished.slice(0, 1) : [];
+  const { ui, job } = useKadr('ui', 'job', 'copying'), note = ui?.note, finished = ui?.showsFinished ? ui.finished.slice(0, 1) : [];
   useEffect(() => { if (!note) return; const timer = setTimeout(() => engine.call('closeNote'), 6000); return () => clearTimeout(timer); }, [note?.text]);
   const work = (one, cancel) => one && <div class="note" role="status"><div><b>{one.title}</b>{one.detail && <small>{one.detail}</small>}<progress max="1" value={one.progress ?? undefined} aria-label={one.title} /></div><Button onClick={() => engine.call(cancel)}>Przerwij</Button></div>;
   return <div class="notes" aria-live="polite">
+    {engine.isCopying && <div class="note" role="status"><div><b>Kopiuję pliki</b><progress aria-label="Kopiuję pliki" /></div></div>}
     {work(job?.import, 'cancelImport')}{work(job?.job, 'cancelJob')}
     {finished.length > 0 && <div class="note"><div><b>Plik gotowy</b><Finished files={finished} /></div><Button onClick={() => engine.call('hideFinished')}>Schowaj</Button></div>}
     {ui?.message && <div class="note"><p>{ui.message}</p><Button onClick={() => engine.call('closeMessage')}>Dobrze</Button></div>}
@@ -146,7 +160,7 @@ function shortcut(event, { sheet, isLarge, setLarge, setSheet }) {
   }[key] : event.altKey ? null : {
     ' ': () => engine.call('toggle'), ArrowLeft: () => engine.call('step', { frames: event.shiftKey ? -engine.state.film.frameRate : -1 }), ArrowRight: () => engine.call('step', { frames: event.shiftKey ? engine.state.film.frameRate : 1 }),
     ArrowUp: () => engine.call('jump', { direction: -1 }), ArrowDown: () => engine.call('jump', { direction: 1 }), Home: () => engine.call('seek', { time: 0 }), End: () => engine.call('seek', { time: engine.state.player.duration }),
-    s: () => engine.call('split'), q: () => engine.call('trimToPlayhead', { isStart: true }), w: () => engine.call('trimToPlayhead', { isStart: false }), m: () => engine.call('marker'),
+    s: () => engine.call('split'), q: () => engine.call('trimHere', { isStart: true }), w: () => engine.call('trimHere', { isStart: false }), m: () => engine.call('marker'),
     Delete: () => engine.call('delete'), Backspace: () => engine.call('delete'), '+': () => engine.call('zoomBy', { factor: 1.43 }), '=': () => engine.call('zoomBy', { factor: 1.43 }), '-': () => engine.call('zoomBy', { factor: 0.7 }), 0: () => engine.call('showWhole'), f: () => setLarge(!isLarge),
     Escape: () => { if (isLarge) setLarge(false); else if (engine.state.ui.isPicking) engine.call('pick'); else engine.call('select', { selection: null }); },
   }[key];

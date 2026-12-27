@@ -421,7 +421,11 @@ function surface(canvas, view, { redraw, openJoint }) {
     hand = null;
     if (done.kind === 'wait' && event.type === 'pointerup') tap(done);
     if (done.kind === 'hold') { while (isMoving) await new Promise((next) => setTimeout(next, 8)); if (wanted !== null) await engine.call('holdMove', { seconds: (wanted - done.from) / view.scale }); wanted = null; await engine.call('holdEnd'); }
-    if (done.kind === 'shot') await engine.call('moveClip', { id: done.id, index: done.drop });
+    if (done.kind === 'shot') {
+      // The shared code counts without the shot that is in the hand.
+      const from = engine.state.film.clips.findIndex((clip) => clip.id === done.id), to = done.drop > from ? done.drop - 1 : done.drop;
+      if (to !== from) await engine.call('moveClip', { id: done.id, index: to });
+    }
     while (isSeeking) await new Promise((next) => setTimeout(next, 8));
     if (!hand) view.hand = null;
     redraw();
