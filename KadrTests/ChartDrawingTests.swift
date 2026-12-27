@@ -11,7 +11,12 @@ final class ChartDrawingTests: XCTestCase {
     /// Opaque pixels near a colour
     private func count(_ data: [UInt8], _ hex: UInt32) -> Int {
         let (red, green, blue) = (Int(hex >> 16 & 0xFF), Int(hex >> 8 & 0xFF), Int(hex & 0xFF))
-        return stride(from: 0, to: data.count, by: 4).filter { data[$0 + 3] > 250 && abs(Int(data[$0 + 2]) - red) < 6 && abs(Int(data[$0 + 1]) - green) < 6 && abs(Int(data[$0]) - blue) < 6 }.count
+        var found = 0
+        for index in stride(from: 0, to: data.count, by: 4) where data[index + 3] > 250 {
+            let far = max(abs(Int(data[index + 2]) - red), abs(Int(data[index + 1]) - green), abs(Int(data[index]) - blue))
+            if far < 6 { found += 1 }
+        }
+        return found
     }
 
     func testOnlyTheTwoColoursOfThePacks() throws {

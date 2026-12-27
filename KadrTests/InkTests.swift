@@ -155,8 +155,9 @@ final class InkTests: XCTestCase {
         XCTAssertLessThan(none, all / 20)
         XCTAssertEqual(Double(half) / Double(all), 0.5, accuracy: 0.05)
         let picture = pixels(ink, at: 0.5)
-        let right = (0..<80).flatMap { row in (180..<320).map { picture[(row * 320 + $0) * 4 + 3] } }
-        XCTAssertEqual(right.max(), 0, "Nothing is written there yet")
+        var right: UInt8 = 0
+        for row in 0..<80 { for column in 180..<320 { right = max(right, picture[(row * 320 + column) * 4 + 3]) } }
+        XCTAssertEqual(right, 0, "Nothing is written there yet")
     }
 
     func testStepByStepAndAtOnceAreTheSamePicture() {

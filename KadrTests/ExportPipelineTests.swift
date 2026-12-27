@@ -597,7 +597,7 @@ final class ExportPipelineTests: XCTestCase {
             return amounts
         }
         let film = try await whites(nil)
-        func pictures(_ change: (inout ObjectMotion) -> Void) async throws -> [Double] { zip(try await whites(change), film).map { $0 - $1 } }
+        func pictures(_ change: @escaping (inout ObjectMotion) -> Void) async throws -> [Double] { zip(try await whites(change), film).map { $0 - $1 } }
         let runs = try await pictures { _ in }
         XCTAssertGreaterThan(runs[1], runs[0] + 0.001, "empty, then the whole way")
         let back = try await pictures { $0.isReversed = true }
@@ -1003,22 +1003,7 @@ final class ExportPipelineTests: XCTestCase {
     /// Draws the real interface with a real project; the workflow uploads the pictures.
     func testScreenshots() async throws {
         guard let folder = ProcessInfo.processInfo.environment["KADR_SCREENSHOTS"] else { throw XCTSkip("No target folder") }
-        let state = AppState()
-        let document = try await Self.sampleProject()
-        state.edit { $0 = document }
-        // As after "add title"
-        await state.protectTexts()
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent).statusBarHidden())
-        // The simulator stands upright and cannot be turned from here, so the whole landscape window is turned in it.
-        if scene.screen.bounds.height > scene.screen.bounds.width {
-            window.bounds = CGRect(x: 0, y: 0, width: scene.screen.bounds.height, height: scene.screen.bounds.width)
-            window.center = CGPoint(x: scene.screen.bounds.midX, y: scene.screen.bounds.midY)
-            window.transform = CGAffineTransform(rotationAngle: .pi / 2)
-        }
-        window.makeKeyAndVisible()
-        try await Task.sleep(for: .seconds(6))
+        let (state, scene, window) = try await Self.studio()
         state.preview.seek(to: 1.0)
         for (index, page) in WorkspacePage.allCases.enumerated() {
             state.page = page
@@ -1324,6 +1309,139 @@ final class ExportPipelineTests: XCTestCase {
         try await Self.capture(window, to: "\(folder)/11-empty.png")
         state.page = .edit
         window.isHidden = true
+    }
+
+    /// Charts, handwriting, the pickers of the bar, chosen words and the upright format
+    func testScreenshotsOfWriting() async throws {
+        guard let folder = ProcessInfo.processInfo.environment["KADR_SCREENSHOTS"] else { throw XCTSkip("No target folder") }
+        let (state, _, window) = try await Self.studio()
+        defer { window.isHidden = true }
+        func studio() -> UIViewController { UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent).statusBarHidden()) }
+        state.edit { $0.titles.removeAll(); $0.overlays.removeAll() }
+        let packs = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Packs")
+        for name in ["notatki", "nauka", "wykresy"] { _ = try PackLibrary.install(packs.appendingPathComponent("\(name).kadrpack")) }
+        state.reloadPacks()
+        let charts = try XCTUnwrap(state.packs.first { $0.graphics.contains { $0.id == "bars_week" } })
+
+        // A chart with own numbers and its panel
+        state.preview.seek(to: 0.2)
+        state.addGraphic(try XCTUnwrap(charts.graphics.first { $0.id == "bars_week" }), of: charts)
+        try await Self.wait { !state.document.overlays.isEmpty }
+        let chart = try XCTUnwrap(state.document.overlays.first)
+        XCTAssertNotNil(chart.chart)
+        state.edit { film in film.overlays.update(chart.id) { $0.chart?.values[1].value = 47 } }
+        state.selection = .overlay(chart.id)
+        state.inspectorTab = .motion
+        try await Task.sleep(for: .seconds(8))
+        state.preview.pause()
+        state.preview.seek(to: chart.start + min(chart.duration - 0.2, 2.6))
+        try await Task.sleep(for: .seconds(3))
+        try await Self.capture(window, to: "\(folder)/30-chart.png")
+
+        // Upright film: wider panels beside it
+        let format = state.document.aspect
+        state.setFormat(.portrait)
+        state.showBrowser(.graphics)
+        state.panels.graphicShelf = .pictures
+        try await Task.sleep(for: .seconds(6))
+        try await Self.capture(window, to: "\(folder)/31-portrait.png")
+        state.setFormat(format)
+        state.panels.graphicShelf = .everyday
+        state.edit { $0.overlays.removeAll() }
+
+        // What opens at "Grafika" and "Dźwięk"
+        window.rootViewController = UIHostingController(rootView: HStack(alignment: .top, spacing: 24) {
+            GraphicPicker {}.frame(width: 420, height: 560)
+            SoundPicker {}.frame(width: 420, height: 560)
+        }.padding(24).background(StudioTheme.background).environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent))
+        try await Task.sleep(for: .seconds(8))
+        try await Self.capture(window, to: "\(folder)/32-pickers.png")
+
+        // Somebody writes on the film: a ring, an arrow and a line below, then a page of their own.
+        window.rootViewController = studio()
+        func write(_ session: InkSession) {
+            func add(_ from: Double, _ count: Int, _ point: (Double) -> (Double, Double)) {
+                var capture = InkCapture(pen: session.pen, ratio: state.document.aspect.ratio, time: 0)
+                for step in 0...count {
+                    let place = point(Double(step) / Double(count))
+                    capture.add(x: place.0, y: place.1, time: Double(step) / 60, force: 0.45 + 0.2 * sin(Double(step) / 9))
+                }
+                session.add(capture, at: from)
+            }
+            add(0, 60) { (0.5 + 0.13 * cos(6.6 * $0 - 1.8), 0.42 + 0.2 * sin(6.6 * $0 - 1.8)) }
+            add(1.2, 36) { (0.78 - 0.13 * $0, 0.72 - 0.17 * $0 - 0.05 * sin(3.1 * $0)) }
+            add(1.9, 14) { (0.692 - 0.042 * $0, 0.52 + 0.03 * $0) }
+            add(2.2, 14) { (0.65 + 0.018 * $0, 0.55 + 0.075 * $0) }
+            // Loops as in a word
+            add(2.6, 90) { (0.1 + 0.2 * $0 + 0.016 * sin(44 * $0), 0.8 + 0.045 * cos(44 * $0)) }
+        }
+        state.preview.seek(to: 0.4)
+        state.beginInk()
+        try await Task.sleep(for: .seconds(4))
+        write(try XCTUnwrap(state.ink))
+        try await Task.sleep(for: .seconds(2))
+        try await Self.capture(window, to: "\(folder)/33-writing.png")
+        state.endInk(saves: true)
+        try await Self.wait { !state.document.overlays.isEmpty }
+        let ink = try XCTUnwrap(state.document.overlays.first, state.message ?? "")
+        XCTAssertEqual(ink.writing?.strokes.count, 5)
+        XCTAssertNil(state.ink)
+        try await Task.sleep(for: .seconds(8))
+        state.preview.pause()
+        state.preview.seek(to: ink.start + 2.2)
+        try await Task.sleep(for: .seconds(3))
+        try await Self.capture(window, to: "\(folder)/34-written.png")
+        state.edit { $0.overlays.removeAll() }
+        state.beginInk(board: InkBoard(paper: .cream, pattern: .dots))
+        try await Task.sleep(for: .seconds(3))
+        write(try XCTUnwrap(state.ink))
+        try await Task.sleep(for: .seconds(2))
+        try await Self.capture(window, to: "\(folder)/35-board.png")
+        state.endInk(saves: false)
+        XCTAssertNil(state.ink)
+
+        // The text page with chosen words
+        let speech = "Dlaczego większość nagrań brzmi źle? Największy błąd to odległość mikrofonu od ust. Postaw go dwadzieścia centymetrów od siebie. Taka odległość usuwa pogłos. Sprawdź to na jednym zdaniu."
+        var words: [TranscriptWord] = []
+        for text in speech.split(separator: " ") {
+            let start = (words.last?.end ?? 0) + (words.last?.text.hasSuffix(".") ?? false ? 0.12 : 0.02)
+            words.append(TranscriptWord(text: String(text), start: start, end: start + 0.08))
+        }
+        words[7].confidence = 0.2
+        let spoken = words
+        state.edit { document in for id in document.media.keys { document.media[id]?.transcript = spoken } }
+        state.page = .text
+        try await Task.sleep(for: .seconds(3))
+        state.textSelection = Set(spoken[6...9].map(\.id))
+        try await Task.sleep(for: .seconds(2))
+        try await Self.capture(window, to: "\(folder)/36-words.png")
+        state.textSelection = []
+        state.page = .edit
+        state.showBrowser(.packs)
+        state.openPackID = nil
+        try await Task.sleep(for: .seconds(4))
+        try await Self.capture(window, to: "\(folder)/37-packs.png")
+    }
+
+    /// The whole app with the sample film in a window that lies on its side
+    private static func studio() async throws -> (AppState, UIWindowScene, UIWindow) {
+        let state = AppState()
+        let document = try await sampleProject()
+        state.edit { $0 = document }
+        // As after "add title"
+        await state.protectTexts()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: StudioWorkspaceView().environment(state).preferredColorScheme(.dark).tint(StudioTheme.accent).statusBarHidden())
+        // The simulator stands upright and cannot be turned from here, so the whole landscape window is turned in it.
+        if scene.screen.bounds.height > scene.screen.bounds.width {
+            window.bounds = CGRect(x: 0, y: 0, width: scene.screen.bounds.height, height: scene.screen.bounds.width)
+            window.center = CGPoint(x: scene.screen.bounds.midX, y: scene.screen.bounds.midY)
+            window.transform = CGAffineTransform(rotationAngle: .pi / 2)
+        }
+        window.makeKeyAndVisible()
+        try await Task.sleep(for: .seconds(6))
+        return (state, scene, window)
     }
 
     /// A busy simulator takes its time.

@@ -60,9 +60,9 @@ final class InkRenderTests: XCTestCase {
             let (steady, snapshot, output, jumped) = (try pipeline(), film(board: board), try buffer(), try buffer())
             for frame in 30..<96 {
                 let time = Double(frame) / 30
-                try steady.render(snapshot: snapshot, time: time, frameIndex: frame, output: output) { _ in nil }
+                try steady.render(snapshot: snapshot, time: time, frameIndex: UInt32(frame), output: output) { _ in nil }
                 guard frame % 13 == 0 else { continue }
-                try pipeline().render(snapshot: snapshot, time: time, frameIndex: frame, output: jumped) { _ in nil }
+                try pipeline().render(snapshot: snapshot, time: time, frameIndex: UInt32(frame), output: jumped) { _ in nil }
                 XCTAssertEqual(bytes(output), bytes(jumped), "frame \(frame)")
             }
             // And back again
