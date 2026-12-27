@@ -144,6 +144,7 @@ extension Session {
         case "soundEnded": AVAudioPlayer.ended()
         case "favorite": if let sound = try sound(order) { state.audioLibrary.toggleFavorite(sound) }
         case "deleteSound": if let sound = try sound(order) { state.audioLibrary.delete(sound) }
+        case "voicePreset": if let preset = VoicePreset(rawValue: try order.text("preset")) { state.edit { ($0.voice.preset, $0.voice.mastering) = (preset, preset.settings) } }
         case "importSounds":
             guard let lane = AudioLane(rawValue: order["lane"] as? String ?? "music") else { return nil }
             let sounds = try state.audioLibrary.importSounds(order.urls(), lane: lane)
@@ -182,6 +183,7 @@ extension Session {
         case "exportText": state.exportText(try order.text("extension"))
         case "deleteFinished": state.deleteFinished(try order.id())
         case "hideFinished": state.showsFinished = false
+        case "fontsReady": FontLibraryManager.shared.reload()
         case "leave": state.leave(); state.comeBack()
 
         // Window

@@ -1,0 +1,116 @@
+// Windows over the editor: projects, export, crop, format, help
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { engine, picture, useKadr } from './engine.js';
+import { actions } from './host.js';
+import { Icon } from './icons.jsx';
+import { Bitmap, Button, Section, Segments, Sheet, Slider, TextField, Toggle, minutes, size } from './parts.jsx';
+
+const day = (time) => new Date(time * 1000).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+export function Projects({ onClose }) {
+  const { projects, film } = useKadr('projects', 'film'), [deleting, setDeleting] = useState(null), [, update] = useState(0);
+  if (!projects) return null;
+  const go = async (name, values) => { await engine.call(name, values); onClose(); };
+  const card = (one) => one.picture && picture(`media|${one.picture.file}|cover`, () => engine.wish('thumbnail', { file: one.picture.file, isImage: one.picture.isImage, time: 0.5, side: 240, isHeight: false }), () => update((count) => count + 1));
+  return <Sheet title="Projekty" isWide onClose={onClose}>
+    <div class="current"><label>Nazwa tego filmu<TextField label="Nazwa filmu" value={film.name} onChange={(text) => engine.call('renameProject', { text })} /></label>
+      <Button icon="update" onClick={() => engine.call('saveAsFile')}>Zapisz jako plik .kadrfilm</Button></div>
+    <div class="pair"><Button class="light" icon="add" onClick={() => go('newProject')} data-first>Nowy film</Button><Button icon="folder" onClick={async () => { if (await actions.openFilm()) onClose(); }}>Otwórz plik .kadrfilm</Button></div>
+    <ul class="projects">{projects.list.map((one) => { const isCurrent = one.id === projects.current, cover = card(one); return <li key={one.id} class={isCurrent ? 'now' : ''}>
+      <button type="button" class="open" onClick={() => isCurrent ? onClose() : go('openProject', { id: one.id })}><span class="ground dark full">{cover ? <Bitmap bitmap={cover} /> : <Icon name="video" size={28} />}</span><b>{one.name}</b><small>{isCurrent ? 'Otwarty teraz' : day(one.modified)} · {minutes(one.duration)} · {size(one.bytes)}</small></button>
+      <div><button type="button" class="small" aria-label={`Zrób kopię: ${one.name}`} title="Zrób kopię" onClick={() => engine.call('duplicateProject', { id: one.id })}><Icon name="copy" size={16} /></button><button type="button" class="small" aria-label={`Usuń projekt: ${one.name}`} title="Usuń" onClick={() => setDeleting(one)}><Icon name="trash" size={16} /></button></div>
+    </li>; })}</ul>
+    {projects.damaged.length > 0 && <p class="quiet">Nie da się odczytać projektów: {projects.damaged.length}. Ich pliki zostają na dysku, nic nie zostało usunięte.</p>}
+    {deleting && <div class="question" role="alertdialog" aria-label="Usuwanie projektu"><p>Usunąć „{deleting.name}”? Tego nie można cofnąć.</p><div class="ends"><Button onClick={() => setDeleting(null)}>Zostaw</Button><Button class="danger" onClick={() => { engine.call('deleteProject', { id: deleting.id }); setDeleting(null); }}>Usuń projekt</Button></div></div>}
+  </Sheet>;
+}
+
+export function Export({ onClose }) {
+  const { film, ui, timeline } = useKadr('ui', 'film', 'timeline'), [is4K, set4K] = useState(false), [quality, setQuality] = useState(16), [levelsSound, setLevels] = useState(true), [bytes, setBytes] = useState(null);
+  useEffect(() => { let isCurrent = true; engine.call('exportSize', { is4K, quality }).then((value) => isCurrent && setBytes(value)); return () => { isCurrent = false; }; }, [is4K, quality, timeline]);
+  const isEmpty = !timeline?.duration, start = () => { engine.call('export', { is4K, quality, levelsSound }); onClose(); };
+  const side = film ? [film.canvas.width * (is4K ? 2 : 1), film.canvas.height * (is4K ? 2 : 1)] : [0, 0];
+  return <Sheet title="Eksport" onClose={onClose}>
+    <Segments value={is4K ? '4k' : 'hd'} options={[{ id: 'hd', name: '1080p' }, { id: '4k', name: '4K' }]} onChange={(id) => { set4K(id === '4k'); setQuality(id === '4k' ? 40 : 16); }} />
+    <p class="quiet">Film MP4 (H.264 i AAC), {side[0]} × {side[1]}, {film?.frameRate} kl./s{bytes ? `, około ${size(bytes)}` : ''}</p>
+    <Slider label="Jakość" min={is4K ? 20 : 6} max={is4K ? 80 : 30} step={1} rest={is4K ? 40 : 16} value={quality} show={(value) => `${Math.round(value)} Mb/s`} onChange={setQuality} />
+    <Toggle label="Wyrównaj dźwięk do −14 LUFS" value={levelsSound} onChange={setLevels} />
+    <Button class="light big" data-first disabled={isEmpty} onClick={start}>Eksportuj film</Button>
+    {isEmpty && <p class="quiet">Najpierw dodaj nagranie.</p>}
+    {timeline?.cues.length > 0 && <Section title="Same napisy"><div class="pair"><Button onClick={() => { engine.call('exportText', { extension: 'srt' }); onClose(); }}>Napisy .srt</Button><Button onClick={() => { engine.call('exportText', { extension: 'vtt' }); onClose(); }}>Napisy .vtt</Button></div></Section>}
+    {ui.finished.length > 0 && <Section title="Gotowe pliki"><Finished files={ui.finished} /></Section>}
+  </Sheet>;
+}
+
+export function Finished({ files }) {
+  return <ul class="list">{files.map((file) => { const place = engine.kept.get(file.path); return <li class="media" key={file.id}><div><b>{file.name}</b><small>{place ? `Zapisane: ${place}` : 'Zapisane w folderze Kadr'}{file.loudness !== undefined ? ` · ${file.loudness.toFixed(1).replace('.', ',').replace('-', '−')} LUFS` : ''}</small></div>
+    {window.kadr?.show && place && <Button icon="folder" onClick={() => window.kadr.show(place)}>Pokaż w folderze</Button>}</li>; })}</ul>;
+}
+
+export function Format({ onClose }) {
+  const { film, library } = useKadr('film', 'library'), seen = new Set(), names = { youtube: 'YouTube', reels: 'Rolki', portrait: 'Post', square: 'Kwadrat', classic: 'Klasyczny', cinema: 'Kino' }, current = library.aspects.find((one) => one.id === film.aspect);
+  return <Sheet title="Format filmu" onClose={onClose}><div class="formats">{library.aspects.filter((one) => { const shape = one.width + 'x' + one.height; return !seen.has(shape) && seen.add(shape); }).map((one) => <button type="button" key={one.id} aria-pressed={one.width === current?.width && one.height === current?.height} onClick={() => { engine.call('format', { aspect: one.id }); onClose(); }}>
+    <i style={{ width: 54 * Math.min(1, one.ratio), height: 54 / Math.max(1, one.ratio) }} /><b>{ratioName(one)}</b><small>{names[one.id] ?? one.title}</small></button>)}</div>
+    {film.aspectIsAutomatic && <p class="quiet">Teraz: automatycznie, według pierwszego nagrania.</p>}</Sheet>;
+}
+export function ratioName({ width, height }) {
+  const known = [[9, 16], [16, 9], [4, 5], [1, 1], [4, 3], [21, 9], [3, 4]].find(([a, b]) => Math.abs(a / b - width / height) < 0.03);
+  return known ? known.join(':') : (width / height).toFixed(2).replace('.', ',') + ':1';
+}
+
+// MARK: Crop
+
+export function Crop({ target, onClose }) {
+  const { film } = engine.state, [area, setArea] = useState(target.area ?? { x: 0, y: 0, width: 1, height: 1 }), [shape, setShape] = useState('free'), [bitmap, setBitmap] = useState(null), box = useRef(), hand = useRef();
+  const selection = useRef(engine.state.ui.selection).current, source = target.width / target.height, own = film.canvas.width / film.canvas.height, LEAST = 0.08;
+  useEffect(() => { engine.wish('thumbnail', { file: target.file, isImage: target.isImage, time: target.time, side: 900, isHeight: false }).then(setBitmap, (error) => engine.fail(error.message)); }, []);
+  const ratio = { free: null, film: own, square: 1, wide: 16 / 9, tall: 9 / 16 }[shape];
+  function choose(id) {
+    setShape(id);
+    const wanted = { film: own, square: 1, wide: 16 / 9, tall: 9 / 16 }[id];
+    if (!wanted) return;
+    const width = Math.min(1, wanted / source), height = Math.min(1, source / wanted);
+    setArea({ x: (1 - width) / 2, y: (1 - height) / 2, width, height });
+  }
+  const point = (event) => { const place = box.current.getBoundingClientRect(); return [(event.clientX - place.left) / place.width, (event.clientY - place.top) / place.height]; };
+  function down(event) {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    hand.current = { from: point(event), area, corner: event.target.dataset.corner };
+  }
+  function move(event) {
+    const now = hand.current;
+    if (!now) return;
+    const [x, y] = point(event), [dx, dy] = [x - now.from[0], y - now.from[1]], old = now.area;
+    if (!now.corner) { setArea({ ...old, x: Math.min(1 - old.width, Math.max(0, old.x + dx)), y: Math.min(1 - old.height, Math.max(0, old.y + dy)) }); return; }
+    const isRight = now.corner.includes('e'), isBottom = now.corner.includes('s'), fixedX = isRight ? old.x : old.x + old.width, fixedY = isBottom ? old.y : old.y + old.height;
+    const roomX = isRight ? 1 - fixedX : fixedX, roomY = isBottom ? 1 - fixedY : fixedY;
+    let width = Math.min(roomX, Math.max(LEAST, old.width + (isRight ? dx : -dx))), height = Math.min(roomY, Math.max(LEAST, old.height + (isBottom ? dy : -dy)));
+    if (ratio) { height = width * source / ratio; if (height > roomY) { height = roomY; width = height * ratio / source; } }
+    setArea({ x: isRight ? fixedX : fixedX - width, y: isBottom ? fixedY : fixedY - height, width, height });
+  }
+  const share = (value) => value * 100 + '%', view = source > 1 ? { width: 'min(100%, 720px)' } : { width: `min(100%, ${Math.round(480 * source)}px)` };
+  return <Sheet title="Kadruj" isWide onClose={onClose}>
+    <Segments value={shape} options={[{ id: 'free', name: 'Dowolnie' }, { id: 'film', name: `Jak film (${ratioName(film.canvas)})` }, { id: 'square', name: '1:1' }, { id: 'wide', name: '16:9' }, { id: 'tall', name: '9:16' }]} onChange={choose} />
+    <div class="crop" ref={box} style={{ ...view, aspectRatio: String(source) }}>{bitmap && <Bitmap bitmap={bitmap} />}
+      <div class="area" style={{ left: share(area.x), top: share(area.y), width: share(area.width), height: share(area.height) }} onPointerDown={down} onPointerMove={move} onPointerUp={() => { hand.current = null; }} onPointerCancel={() => { hand.current = null; }}>{['nw', 'ne', 'sw', 'se'].map((corner) => <i key={corner} class={corner} data-corner={corner} />)}</div></div>
+    <p class="quiet">Przeciągnij rogi albo przesuń ramkę. Inny kształt niż format filmu zostanie pokazany w całości, z tłem dookoła.</p>
+    <div class="ends"><Button onClick={() => { setShape('free'); setArea({ x: 0, y: 0, width: 1, height: 1 }); }}>Cały kadr</Button><Button class="light" onClick={() => { engine.call('crop', { selection, area }); onClose(); }}>Gotowe</Button></div>
+  </Sheet>;
+}
+
+// MARK: Help and updates
+
+const KEYS = [['Spacja', 'odtwórz lub zatrzymaj'], ['← →', 'klatka w lewo lub w prawo'], ['Shift + ← →', 'sekunda'], ['↑ ↓', 'poprzednie i następne cięcie'], ['S', 'podziel'], ['Q, W', 'utnij przed linią, utnij po linii'], ['Delete', 'usuń'], ['Ctrl + Z, Ctrl + Y', 'cofnij, ponów'], ['Ctrl + C, V, D', 'kopiuj, wklej, powiel'], ['M', 'znacznik'], ['+ −', 'przybliż, oddal oś czasu'], ['0', 'cały film na osi'], ['F', 'duży podgląd'], ['Ctrl + I', 'dodaj nagrania'], ['Ctrl + E', 'eksport'], ['Kółko myszy', 'przewijanie; z Ctrl przybliżanie, z Shift ścieżki'], ['Pióro', 'przesuwa film cztery razy dokładniej']];
+export function Help({ onClose }) {
+  const [update, setUpdate] = useState({ state: 'idle' });
+  const look = async () => { setUpdate({ state: 'looking' }); try { setUpdate(await window.kadr.lookForUpdate()); } catch { setUpdate({ state: 'failed' }); } };
+  const install = async () => { setUpdate({ ...update, state: 'loading' }); try { await window.kadr.installUpdate(); } catch { setUpdate({ state: 'failed' }); } };
+  const [licences, setLicences] = useState(null);
+  return <Sheet title="Kadr na Windows" onClose={onClose}>
+    {window.kadr?.lookForUpdate && <Section title="Aktualizacje"><p>Zainstalowana wersja: {window.kadr.version}</p>
+      {update.state === 'new' ? <><p>Jest nowa wersja: {update.version}</p><Button class="light" onClick={install}>Pobierz i zainstaluj</Button></> : <Button disabled={update.state === 'looking' || update.state === 'loading'} onClick={look}>Sprawdź aktualizacje</Button>}
+      <p class="quiet" aria-live="polite">{{ looking: 'Sprawdzam…', loading: 'Pobieram. Kadr zapisze film, zamknie się i otworzy w nowej wersji.', none: 'Masz najnowszą wersję.', failed: 'Nie udało się. Potrzebny jest internet; spróbuj jeszcze raz za chwilę.' }[update.state] ?? 'Projekty zostają. Kadr łączy się z internetem tylko po naciśnięciu tego przycisku.'}</p></Section>}
+    <Section title="Skróty"><dl class="keys">{KEYS.map(([key, text]) => <><dt>{key}</dt><dd>{text}</dd></>)}</dl></Section>
+    <Section title="Licencje" isOpen={false}>{licences ? <pre>{licences}</pre> : <Button onClick={() => fetch('/licences.txt').then((answer) => answer.text()).then(setLicences)}>Pokaż licencje</Button>}</Section>
+  </Sheet>;
+}

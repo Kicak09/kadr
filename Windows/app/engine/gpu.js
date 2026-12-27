@@ -13,7 +13,7 @@ export class GPU {
     const device = await adapter.requestDevice({ requiredLimits: { maxTextureDimension2D: adapter.limits.maxTextureDimension2D, maxBufferSize: Math.min(adapter.limits.maxBufferSize, 1 << 30) } });
     const gpu = new GPU();
     Object.assign(gpu, { device, name: [adapter.info?.vendor, adapter.info?.description || adapter.info?.architecture].filter(Boolean).join(' '), textures: new Map(), frames: new Map(), pool: new Map(), errors: [] });
-    device.lost.then((info) => { if (info.reason !== 'destroyed') onLoss(info.message); });
+    device.lost.then((info) => { onLoss(info.message); });
     device.onuncapturederror = ({ error }) => { if (gpu.errors.length < 20) { gpu.errors.push(error.message); console.error('GPU: ' + error.message); } };
     const module = device.createShaderModule({ code: source });
     const problems = (await module.getCompilationInfo()).messages.filter((message) => message.type === 'error');

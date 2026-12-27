@@ -1,0 +1,160 @@
+import { options, render } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { Browser } from './browser.jsx';
+import { engine, useKadr } from './engine.js';
+import { actions } from './host.js';
+import { Icon } from './icons.jsx';
+import { Inspector } from './inspector.jsx';
+import { Button } from './parts.jsx';
+import { Crop, Export, Finished, Format, Help, Projects, ratioName } from './sheets.jsx';
+import { Stage } from './stage.jsx';
+import { Timeline } from './timeline.jsx';
+
+// Plain numbers in styles are pixels.
+const before = options.vnode;
+options.vnode = (node) => {
+  const style = typeof node.type === 'string' && node.props.style;
+  if (style && typeof style === 'object') node.props.style = Object.fromEntries(Object.entries(style).map(([name, value]) => [name, typeof value === 'number' && value !== 0 ? value + 'px' : value]));
+  before?.(node);
+};
+
+const PAGES = [['edit', 'Montaż'], ['text', 'Tekst'], ['color', 'Kolor'], ['sound', 'Dźwięk']];
+
+function App() {
+  const { ui, film, projects, errors } = { ...useKadr('ui', 'film', 'projects', 'errors'), errors: engine.errors };
+  const canvas = useRef(), [isReady, setReady] = useState(false), [problem, setProblem] = useState(null), [sheet, setSheet] = useState(null), [crop, setCrop] = useState(null), [isLarge, setLarge] = useState(false), [isOver, setOver] = useState(null);
+  const latest = useRef();
+  latest.current = { sheet: sheet || crop, isLarge, setLarge, setSheet };
+
+  useEffect(() => {
+    engine.start(canvas.current).then(() => { engine.isReady = true; setReady(true); }, (error) => setProblem(error.message));
+    engine.openCrop = async () => { const target = await engine.call('cropTarget'); if (target) setCrop(target); };
+    const keys = (event) => shortcut(event, latest.current);
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  }, []);
+  useEffect(() => { if (window.kadr?.onLeave) window.kadr.onLeave(() => engine.isReady ? engine.wish('leave') : true); }, []);
+  useEffect(() => { document.title = film?.name ? `${film.name} – Kadr` : 'Kadr'; }, [film?.name]);
+
+  const drag = {
+    onDragOver: (event) => { if (![...event.dataTransfer.types].includes('Files')) return; event.preventDefault(); setOver(event.target.closest?.('.timeline, .browser') ? 'part' : 'film'); },
+    onDragLeave: (event) => { if (!event.relatedTarget) setOver(null); },
+    onDrop: (event) => { event.preventDefault(); setOver(null); const files = [...event.dataTransfer.files]; if (files.length) actions.drop(files, event.target.closest?.('.browser') ? 'library' : 'mainTrack'); },
+  };
+  return <div class={'app' + (isLarge ? ' large' : '')} {...drag}>
+    <header class="bar">
+      <Button icon="projects" class="plain" disabled={!projects} onClick={() => setSheet('projects')}>Projekty</Button>
+      <strong class="name" title={film?.name}>{film?.name}</strong>
+      {film && <Button icon="format" class="format" onClick={() => setSheet('format')}>Format {ratioName(film.canvas)}</Button>}
+      <nav class="pages">{ui && PAGES.map(([id, name]) => <button type="button" key={id} aria-current={ui.page === id ? 'page' : undefined} onClick={() => turnTo(id)}>{name}</button>)}</nav>
+      <button type="button" class="plain" aria-label="Pomoc, skróty i aktualizacje" title="Pomoc, skróty i aktualizacje" onClick={() => setSheet('help')}><Icon name="more" /></button>
+      <button type="button" class="plain" aria-label="Cofnij" title="Cofnij (Ctrl + Z)" disabled={!ui?.canUndo} onClick={() => engine.call('undo')}><Icon name="undo" /></button>
+      <button type="button" class="plain" aria-label="Ponów" title="Ponów (Ctrl + Y)" disabled={!ui?.canRedo} onClick={() => engine.call('redo')}><Icon name="redo" /></button>
+      <Button class="light" disabled={!isReady} onClick={() => setSheet('export')}>Eksport</Button>
+    </header>
+    <main><Browser /><Stage canvasRef={canvas} /><Inspector /></main>
+    <Tools onLarge={() => setLarge(!isLarge)} isLarge={isLarge} />
+    <Timeline />
+    {isOver && <div class="drop"><b>Upuść tutaj</b></div>}
+    {!isReady && !problem && <div class="start"><b>Kadr</b><span>Otwieram…</span></div>}
+    {problem && <div class="start"><b>Kadr nie może się uruchomić</b><span>{problem}</span></div>}
+    <Notes errors={errors} />
+    {sheet === 'projects' && <Projects onClose={() => setSheet(null)} />}
+    {sheet === 'export' && <Export onClose={() => setSheet(null)} />}
+    {sheet === 'format' && <Format onClose={() => setSheet(null)} />}
+    {sheet === 'help' && <Help onClose={() => setSheet(null)} />}
+    {crop && <Crop target={crop} onClose={() => setCrop(null)} />}
+  </div>;
+}
+
+function turnTo(page) {
+  engine.call('page', { page });
+  if (page !== 'edit' && engine.state.ui.selection) engine.call('select', { selection: null });
+  if (page === 'color') engine.call('browser', { tab: 'looks' });
+  if (page === 'sound') engine.call('browser', { tab: 'sounds' });
+}
+
+function Tools({ onLarge, isLarge }) {
+  const { ui, player, film } = useKadr('ui', 'player', 'film', 'timeline'), hasFilm = player?.hasFilm, [isAdding, setAdding] = useState(false);
+  const tool = (icon, name, work, isOn = true, title = name) => <button type="button" class="tool" title={title} disabled={!isOn} onClick={work}><Icon name={icon} /><span>{name}</span></button>;
+  const call = (name, values) => () => engine.call(name, values), isShot = ui?.selection && ['clip', 'overlay'].includes(ui.selection.kind);
+  return <div class="tools" role="toolbar" aria-label="Narzędzia">
+    <div class="group">
+      <div class="holder">{tool('add', 'Dodaj', () => setAdding(!isAdding), !!ui)}
+        {isAdding && <><div class="away" onPointerDown={() => setAdding(false)} /><div class="menu up" onClick={() => setAdding(false)}><Button icon="video" onClick={() => actions.addMedia()}>Film lub zdjęcie na koniec</Button><Button icon="overlays" onClick={() => actions.addMedia('overlay')}>Nakładka w tym miejscu</Button><Button icon="music" onClick={() => actions.addSounds()}>Dźwięk z dysku</Button><Button icon="captions" onClick={() => actions.addWords()} disabled={!film?.clips.length}>Napisy z pliku SRT lub VTT</Button></div></>}</div>
+      {tool('graphic', 'Grafika', call('graphics', { pack: null }), !!ui)}{tool('text', 'Tytuł', call('addTitle', { text: 'Nowy tytuł' }), !!ui)}{tool('sound', 'Dźwięk', call('browser', { tab: 'sounds' }), !!ui)}
+    </div>
+    <div class="group">
+      {tool('crop', 'Kadruj', () => engine.openCrop(), hasFilm && (isShot || !ui.selection), 'Kadruj zaznaczone ujęcie')}{tool('split', 'Podziel', call('split'), hasFilm, 'Podziel (S)')}{tool('before', 'Utnij przed', call('trimToPlayhead', { isStart: true }), hasFilm, 'Utnij przed linią (Q)')}{tool('after', 'Utnij po', call('trimToPlayhead', { isStart: false }), hasFilm, 'Utnij po linii (W)')}
+      {tool('trash', 'Usuń', call('delete'), !!ui?.selection || ui?.picked.length > 0, 'Usuń (Delete)')}{tool('copy', 'Kopiuj', call('copy'), !!ui?.selection || hasFilm, 'Kopiuj (Ctrl + C)')}{tool('paste', 'Wklej', call('paste'), ui?.canPaste, 'Wklej (Ctrl + V)')}{tool('marker', 'Znacznik', call('marker'), hasFilm, 'Znacznik (M)')}
+      {ui && <button type="button" class="tool" aria-pressed={ui.isPicking} title="Zaznacz kilka elementów" onClick={call('pick', { ids: ui.selection?.id ? [ui.selection.id] : [] })}><Icon name="check" /><span>{ui.isPicking ? `Wybrane: ${ui.picked.length}` : 'Zaznacz'}</span></button>}
+    </div>
+    <div class="group transport">
+      <button type="button" aria-label="Poprzednie cięcie" title="Poprzednie cięcie (↑)" disabled={!hasFilm} onClick={call('jump', { direction: -1 })}><Icon name="first" /></button><button type="button" aria-label="Klatka w lewo" title="Klatka w lewo (←)" disabled={!hasFilm} onClick={call('step', { frames: -1 })}><Icon name="back" /></button>
+      <button type="button" class="play" aria-label={player?.isPlaying ? 'Zatrzymaj' : 'Odtwórz'} title="Spacja" disabled={!hasFilm} onClick={call('toggle')}><Icon name={player?.isPlaying ? 'pause' : 'play'} size={28} isFilled={!player?.isPlaying} /></button>
+      <button type="button" class="tempo" title="Tempo odtwarzania" disabled={!hasFilm} onClick={call('tempo')}>{player?.tempo ?? '1×'}</button>
+      <button type="button" aria-label="Klatka w prawo" title="Klatka w prawo (→)" disabled={!hasFilm} onClick={call('step', { frames: 1 })}><Icon name="forward" /></button><button type="button" aria-label="Następne cięcie" title="Następne cięcie (↓)" disabled={!hasFilm} onClick={call('jump', { direction: 1 })}><Icon name="last" /></button>
+      <Clock />
+    </div>
+    <div class="group end">
+      <button type="button" class={'tool' + (isLarge ? ' on' : '')} aria-pressed={isLarge} title="Duży podgląd (F)" onClick={onLarge}><Icon name="large" /><span>Podgląd</span></button>
+      <button type="button" aria-label="Pokaż cały film na osi czasu" title="Cały film (0)" onClick={call('showWhole')}><Icon name="fit" /></button><button type="button" aria-label="Oddal oś czasu" title="Oddal (−)" onClick={call('zoomBy', { factor: 0.7 })}><Icon name="zoomOut" /></button><button type="button" aria-label="Przybliż oś czasu" title="Przybliż (+)" onClick={call('zoomBy', { factor: 1.43 })}><Icon name="zoomIn" /></button>
+    </div>
+  </div>;
+}
+
+function Clock() {
+  const now = useRef(), all = useRef();
+  useEffect(() => {
+    let frame, last = '';
+    const code = (time, rate) => { const frames = Math.round(time * rate); return [Math.floor(frames / rate / 60), Math.floor(frames / rate) % 60, frames % rate].map((part) => String(part).padStart(2, '0')).join(':'); };
+    const loop = () => {
+      const rate = engine.state.film?.frameRate ?? 30, text = code(engine.time, rate), whole = code(engine.state.player?.duration ?? 0, rate);
+      if (last !== text + whole) { last = text + whole; now.current.textContent = text; all.current.textContent = whole; }
+      frame = requestAnimationFrame(loop);
+    };
+    loop();
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return <div class="clock" title="minuty : sekundy : klatki"><time ref={now} /><small ref={all} /></div>;
+}
+
+/** Work in progress, short messages and finished files */
+function Notes({ errors }) {
+  const { ui, job } = useKadr('ui', 'job'), note = ui?.note, finished = ui?.showsFinished ? ui.finished.slice(0, 1) : [];
+  useEffect(() => { if (!note) return; const timer = setTimeout(() => engine.call('closeNote'), 6000); return () => clearTimeout(timer); }, [note?.text]);
+  const work = (one, cancel) => one && <div class="note" role="status"><div><b>{one.title}</b>{one.detail && <small>{one.detail}</small>}<progress max="1" value={one.progress ?? undefined} aria-label={one.title} /></div><Button onClick={() => engine.call(cancel)}>Przerwij</Button></div>;
+  return <div class="notes" aria-live="polite">
+    {work(job?.import, 'cancelImport')}{work(job?.job, 'cancelJob')}
+    {finished.length > 0 && <div class="note"><div><b>Plik gotowy</b><Finished files={finished} /></div><Button onClick={() => engine.call('hideFinished')}>Schowaj</Button></div>}
+    {ui?.message && <div class="note"><p>{ui.message}</p><Button onClick={() => engine.call('closeMessage')}>Dobrze</Button></div>}
+    {note && <div class="note"><p>{note.text}</p>{note.undoes && <Button onClick={() => { engine.call('undo'); engine.call('closeNote'); }}>Cofnij</Button>}</div>}
+    {errors.length > 0 && <div class="note problem"><p>{errors.at(-1)}</p><Button onClick={() => engine.forgive()}>Dobrze</Button></div>}
+  </div>;
+}
+
+function shortcut(event, { sheet, isLarge, setLarge, setSheet }) {
+  if (sheet || !engine.state.ui || event.defaultPrevented) return;
+  const { target } = event, isText = target.matches?.('textarea, select, input:not([type=range]):not([type=checkbox]):not([type=color])');
+  if (isText) { if (event.key === 'Escape') target.blur(); return; }
+  const isSlider = target.matches?.('input[type=range]'), key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  if (isSlider && key.startsWith('Arrow')) return;
+  // A focused button is pressed with Enter; the space bar always belongs to the film.
+  const work = event.ctrlKey || event.metaKey ? {
+    z: () => engine.call(event.shiftKey ? 'redo' : 'undo'), y: () => engine.call('redo'), c: () => engine.call('copy'), v: () => engine.call('paste'), d: () => engine.call('duplicate'),
+    e: () => setSheet('export'), i: () => actions.addMedia(), o: () => setSheet('projects'),
+  }[key] : event.altKey ? null : {
+    ' ': () => engine.call('toggle'), ArrowLeft: () => engine.call('step', { frames: event.shiftKey ? -engine.state.film.frameRate : -1 }), ArrowRight: () => engine.call('step', { frames: event.shiftKey ? engine.state.film.frameRate : 1 }),
+    ArrowUp: () => engine.call('jump', { direction: -1 }), ArrowDown: () => engine.call('jump', { direction: 1 }), Home: () => engine.call('seek', { time: 0 }), End: () => engine.call('seek', { time: engine.state.player.duration }),
+    s: () => engine.call('split'), q: () => engine.call('trimToPlayhead', { isStart: true }), w: () => engine.call('trimToPlayhead', { isStart: false }), m: () => engine.call('marker'),
+    Delete: () => engine.call('delete'), Backspace: () => engine.call('delete'), '+': () => engine.call('zoomBy', { factor: 1.43 }), '=': () => engine.call('zoomBy', { factor: 1.43 }), '-': () => engine.call('zoomBy', { factor: 0.7 }), 0: () => engine.call('showWhole'), f: () => setLarge(!isLarge),
+    Escape: () => { if (isLarge) setLarge(false); else if (engine.state.ui.isPicking) engine.call('pick'); else engine.call('select', { selection: null }); },
+  }[key];
+  if (!work) return;
+  event.preventDefault();
+  if (event.repeat && !['ArrowLeft', 'ArrowRight', '+', '-', '=', 'z'].includes(key)) return;
+  work();
+}
+
+window.engine = engine;
+render(<App />, document.getElementById('root'));

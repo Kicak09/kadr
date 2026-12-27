@@ -46,6 +46,9 @@ extension FileManager {
         try contentsOfDirectory(atPath: url.path).filter { !options.contains(.skipsHiddenFiles) || !$0.hasPrefix(".") }.map { url.appendingPathComponent($0) }
     }
 
+    /// The one of the library goes by way of a second file, which it cannot do here.
+    @discardableResult func createFile(atPath path: String, contents: Data?) -> Bool { (try? (contents ?? Data()).write(to: URL(fileURLWithPath: path))) != nil }
+
     /// With everything inside
     func removeItem(at url: URL) throws {
         var isFolder: ObjCBool = false

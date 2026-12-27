@@ -1,0 +1,20 @@
+KADR NA WINDOWS: UŻYTE PROGRAMY I MATERIAŁY
+
+Program
+  Electron                MIT                           electronjs.org (w środku Chromium i Node.js, ich licencje są w pliku LICENSES.chromium.html obok programu)
+  Swift: biblioteka standardowa i Foundation
+                          Apache 2.0 z wyjątkiem dla bibliotek uruchomieniowych   swift.org
+  SwiftWasm / WASI SDK    Apache 2.0, MIT               swiftwasm.org
+  ICU (w Foundation)      Unicode License v3            unicode.org
+  Preact                  MIT                           preactjs.com
+  Mediabunny              MPL 2.0, użyty bez zmian      mediabunny.dev (kod źródłowy: github.com/Vanilagy/mediabunny)
+  Instalator (NSIS)       zlib/libpng                   nsis.sourceforge.io
+
+Nic z tej listy nie jest na licencji GPL. FFmpeg w Electronie jest na LGPL 2.1 i leży w osobnym pliku ffmpeg.dll.
+
+Czcionki
+  Wszystkie czcionki Kadru są na licencji SIL Open Font License 1.1.
+
+Dźwięki i grafiki
+  Dźwięki biblioteki są w domenie publicznej (CC0). Autora i stronę każdego dźwięku widać w bibliotece.
+  Grafiki i paczki powstały dla Kadru.

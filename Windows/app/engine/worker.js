@@ -1,0 +1,512 @@
+// The engine of Kadr: the shared Swift code, the decoders and the graphics processor live in this one worker.
+import { Core } from './core.js';
+import { Easel } from './canvas.js';
+import { Files } from './files.js';
+import { GPU } from './gpu.js';
+import { FilmWriter, FrameReader, Mixer, RATE, Stretcher, disk, forget, open, probe, sound, still } from './media.js';
+import { DiskStore } from './store.js';
+
+const send = (message, transfer = []) => self.postMessage(message, transfer);
+const epoch = () => performance.timeOrigin + performance.now();
+const nextPicture = () => new Promise((done) => (self.requestAnimationFrame ?? ((work) => setTimeout(work, 16)))(done));
+
+let core, gpu, easel, files, view;
+const state = {};
+let frameCount = 0;
+
+// MARK: State
+
+let isTelling = false;
+/** Tells the page what has changed, once for everything that happens in a row. */
+function changed() {
+  if (isTelling || !core) return;
+  isTelling = true;
+  soon(() => {
+    isTelling = false;
+    const news = core.news();
+    if (!Object.keys(news).length) return;
+    const before = { ...state };
+    Object.assign(state, news);
+    send({ event: 'state', news });
+    if (news.library) loadFonts();
+    if (news.player) preview.follow(before.player, state.player);
+    else if (news.film) preview.redraw();
+  });
+}
+
+const channel = new MessageChannel(), waiting = [];
+channel.port1.onmessage = () => waiting.shift()();
+const soon = (work) => { waiting.push(work); channel.port2.postMessage(0); };
+
+// MARK: Fonts
+
+const loaded = new Set();
+async function loadFonts() {
+  const found = [...files.find('/app/Fonts')?.children ?? []].map(([name]) => ['/app/Fonts/' + name, name]).concat([...files.find('/data/Documents/UserFonts')?.children ?? []].map(([name]) => ['/data/Documents/UserFonts/' + name, name]));
+  const fresh = found.filter(([path, name]) => /\.(ttf|otf)$/i.test(name) && !loaded.has(path));
+  if (!fresh.length) return;
+  for (const [path] of fresh) loaded.add(path);
+  await Promise.all(fresh.map(async ([path, name]) => {
+    try { self.fonts.add(await new FontFace(name, files.bytes(path, files.find(path), 0, Infinity).slice(), { weight: '100 900' }).load()); } catch (error) { console.error(`font ${name}: ${error.message}`); }
+  }));
+  if (core) { core.call('fontsReady'); preview.redraw(); }
+}
+
+// MARK: Pictures of a film
+
+class Pictures {
+  constructor(film, plan) { Object.assign(this, { film, readers: new Map(), shown: new Map() }); this.plan = plan; }
+
+  set plan(plan) {
+    this.tracks = plan ? plan.tracks.filter((track) => !track.isSound) : [];
+    const known = new Set(this.tracks.flatMap((track) => track.segments.map((segment) => this.key(track, segment))));
+    for (const [key, reader] of this.readers) if (!known.has(key)) { reader.close(); this.readers.delete(key); }
+  }
+  // A new cut keeps the decoders of the shots that stay where they were in their file.
+  key(track, segment) { return `${track.id}|${segment.file}|${Math.round(segment.sourceStart * 1000)}`; }
+
+  reader(track, segment) {
+    const key = this.key(track, segment);
+    let reader = this.readers.get(key);
+    if (!reader) this.readers.set(key, reader = new FrameReader(segment.file));
+    reader.used = performance.now();
+    return reader;
+  }
+
+  static source(segment, time) { return segment.sourceStart + Math.min(Math.max(0, time - segment.start), segment.duration) * (segment.duration ? segment.sourceDuration / segment.duration : 1); }
+
+  /** Hands the frames of this moment to the shared code. */
+  async load(time, isPlaying = false) {
+    const found = await Promise.all(this.tracks.map(async (track) => {
+      const segments = track.segments.filter((segment) => segment.file);
+      const segment = segments.find((one) => time >= one.start - 1e-6 && time < one.start + one.duration - 1e-6) ?? (time >= (segments.at(-1)?.start ?? Infinity) ? segments.at(-1) : null);
+      // The next shot opens its file before it is needed.
+      if (isPlaying) { const next = segments.find((one) => one.start > time && one.start < time + 1.2); if (next) this.reader(track, next).at(next.sourceStart); }
+      if (!segment || time > segment.start + segment.duration + 0.05) return [track, null];
+      const source = Pictures.source(segment, time);
+      return [track, await this.reader(track, segment).at(source).catch((error) => { console.error(`${segment.file}: ${error.message}`); return null; })];
+    }));
+    for (const [track, sample] of found) {
+      const before = this.shown.get(track.id);
+      if (before === sample) continue;
+      // A closed sample cannot be read any more; its picture is on the graphics processor already.
+      this.shown.set(track.id, sample);
+      if (!sample) { core.frame(this.film, track.id, null); continue; }
+      const frame = sample.toVideoFrame(), id = ++frameCount;
+      try { gpu.addFrame(id, frame, frame.displayWidth, frame.displayHeight); core.frame(this.film, track.id, { id, width: frame.displayWidth, height: frame.displayHeight, format: 1, colors: 0 }); } finally { frame.close(); }
+    }
+    const old = performance.now() - 4000;
+    for (const [key, reader] of this.readers) if (reader.used < old && this.readers.size > this.tracks.length + 2) { reader.close(); this.readers.delete(key); }
+  }
+
+  /** Draws one moment into a picture of the graphics processor. -> false when there is nothing to draw */
+  draw(time, output, width, height) {
+    const tape = core.render(this.film, time, output, width, height);
+    if (tape) gpu.play(tape);
+    core.clearTape();
+    return tape !== null;
+  }
+  /** The same, but no picture may be missing. */
+  async drawWhole(time, output, width, height) {
+    for (let turn = 0; turn < 12; turn++) {
+      if (!this.draw(time, output, width, height)) return false;
+      if (!await easel.settled()) break;
+    }
+    return true;
+  }
+
+  close() {
+    for (const reader of this.readers.values()) reader.close();
+    core.exports.kadr_forget_frames(this.film);
+  }
+}
+
+// MARK: Preview
+
+const OUTPUT = -1;
+const preview = {
+  pictures: null, mixer: null, isWanted: false, isDrawing: false, turn: 0,
+
+  resize(width, height) { this.view = [width, height]; this.redraw(); },
+
+  follow(old, now) {
+    if (!old || old.plans !== now.plans) this.renew();
+    if (now.isPlaying && (!old?.isPlaying || old.starts !== now.starts || old.plans !== now.plans)) this.play();
+    else if (!now.isPlaying && old?.isPlaying) this.stop();
+    if (!now.isPlaying && (!old || ['time', 'plans', 'looks', 'isPlaying', 'edge', 'hasFilm'].some((name) => JSON.stringify(old[name]) !== JSON.stringify(now[name])))) this.redraw();
+  },
+
+  renew() {
+    const plan = core.call('plan');
+    this.pictures ??= new Pictures(0, null);
+    this.pictures.plan = plan;
+    this.mixer = plan ? new Mixer(plan) : null;
+  },
+
+  get size() {
+    const { width, height } = state.film?.canvas ?? { width: 1080, height: 1920 }, [w, h] = this.view ?? [width, height], scale = Math.min(1, Math.max(w / width, h / height));
+    return [Math.max(2, Math.round(width * scale / 2) * 2), Math.max(2, Math.round(height * scale / 2) * 2)];
+  },
+
+  redraw() {
+    this.isWanted = true;
+    if (!this.isDrawing && !state.player?.isPlaying) this.work();
+  },
+
+  async work() {
+    this.isDrawing = true;
+    try {
+      while (this.isWanted && !state.player?.isPlaying) {
+        this.isWanted = false;
+        const { edge, time } = state.player ?? {};
+        if (!this.pictures || !state.player?.hasFilm) { this.clear(); continue; }
+        if (edge) { await this.showEdge(edge); continue; }
+        await this.pictures.load(time);
+        this.show(time);
+      }
+    } catch (error) { report(error); } finally { this.isDrawing = false; }
+    if (this.isWanted && !state.player?.isPlaying) this.work();
+  },
+
+  show(time) {
+    const [width, height] = this.size;
+    if (!this.output || this.output.width !== width || this.output.height !== height) {
+      gpu.dropFrame(OUTPUT);
+      this.output = gpu.addOutput(OUTPUT, width, height);
+      [view.canvas.width, view.canvas.height] = [width, height];
+    }
+    if (!this.pictures.draw(time, OUTPUT, width, height)) return;
+    gpu.show(this.output, view.context, view.format);
+    this.count = (this.count ?? 0) + 1;
+    this.shown = time;
+  },
+
+  /** The plain picture of a recording, while an edge is being moved */
+  async showEdge({ file, time }) {
+    const picture = await still(file, time, 1280);
+    const texture = gpu.make(picture.width, picture.height, 'rgba8unorm', 4 | 2 | 16);
+    gpu.device.queue.copyExternalImageToTexture({ source: picture }, { texture }, [picture.width, picture.height]);
+    [view.canvas.width, view.canvas.height] = [picture.width, picture.height];
+    gpu.show(texture, view.context, view.format);
+    gpu.recycle(texture);
+    this.output = null;
+    gpu.dropFrame(OUTPUT);
+  },
+
+  clear() {
+    [view.canvas.width, view.canvas.height] = [2, 2];
+    const texture = gpu.make(2, 2, 'rgba8unorm', 4 | 2 | 16);
+    gpu.device.queue.writeTexture({ texture }, new Uint8Array(16).fill(20), { bytesPerRow: 8 }, [2, 2]);
+    gpu.show(texture, view.context, view.format);
+    gpu.recycle(texture);
+    gpu.dropFrame(OUTPUT);
+    this.output = null;
+  },
+
+  // Playing: the page plays the sound and tells at which moment of the day it has begun; the picture follows that clock.
+  async play() {
+    const turn = ++this.turn, start = state.player.time, { rate, duration } = state.player;
+    this.anchor = null;
+    send({ event: 'play', turn, rate });
+    this.feed(turn, start, rate, duration).catch(report);
+    try {
+      while (turn === this.turn && state.player.isPlaying) {
+        const time = this.anchor === null ? start : Math.max(start, start + (epoch() - this.anchor) / 1000 * rate);
+        await this.pictures.load(Math.min(time, duration - 1e-3), true);
+        if (turn !== this.turn || !state.player.isPlaying) break;
+        this.show(Math.min(time, duration - 1e-3));
+        if (this.anchor !== null) { core.exports.kadr_tick(time); changed(); }
+        await nextPicture();
+      }
+    } catch (error) { report(error); }
+  },
+
+  async feed(turn, start, rate, duration) {
+    const { mixer } = this, STEP = 12;
+    const reader = Math.abs(rate - 1) > 0.01 ? new Stretcher(mixer, start * RATE, rate) : null;
+    let place = Math.round(start * RATE), sent = 0;
+    while (turn === this.turn && place < duration * RATE) {
+      const count = STEP * Stretcher.HOP, data = reader ? await reader.read(STEP) : await mixer.mix(place, count);
+      if (turn !== this.turn) return;
+      send({ event: 'sound', turn, at: sent / RATE, data }, data.map((samples) => samples.buffer));
+      sent += count;
+      place += reader ? count * rate : count;
+      // Never more than a second ahead: a cut in the meantime is heard at once.
+      while (turn === this.turn && sent / RATE > (this.anchor === null ? 0 : (epoch() - this.anchor) / 1000) + 1) await new Promise((done) => setTimeout(done, 60));
+    }
+  },
+
+  stop() { this.turn++; send({ event: 'stop' }); },
+};
+
+function report(error) { console.error(error?.stack ?? error); send({ event: 'error', text: String(error?.message ?? error) }); }
+
+// MARK: Answers for the shared code
+
+let nextOutput = -2;
+let isCancelled = false;
+let soundWork = Promise.resolve();
+/** The limiter remembers what it has heard, so only one film uses it at a time. */
+const alone = (work) => { const result = soundWork.then(work); soundWork = result.catch(() => {}); return result; };
+const EMPTY = -999;
+
+async function measure(plan, duration, progress = () => {}) {
+  const mixer = new Mixer(plan), all = Math.round(duration * RATE), piece = RATE;
+  core.exports.kadr_limiter_start(1);
+  for (let at = 0; at < all; at += piece) {
+    if (isCancelled) throw new Error('Przerwano.');
+    core.limit(interleave(await mixer.mix(at, Math.min(piece, all - at))));
+    progress(at / all);
+  }
+  const loudness = core.exports.kadr_limiter_loudness();
+  return { loudness: loudness < EMPTY ? null : loudness, peak: core.exports.kadr_limiter_peak() };
+}
+
+function interleave([left, right]) {
+  const result = new Float32Array(left.length * 2);
+  for (let index = 0; index < left.length; index++) { result[index * 2] = left[index]; result[index * 2 + 1] = right[index]; }
+  return result;
+}
+
+const answers = {
+  probe: ({ file }) => probe(file),
+  async pictureSize({ file }) {
+    let bitmap;
+    try { bitmap = await createImageBitmap(new Blob([files.bytes(file, files.find(file), 0, Infinity)])); } catch { throw new Error('Tego obrazka nie da się otworzyć. Kadr czyta JPG, PNG, WebP, GIF, AVIF i BMP.'); }
+    const { width, height } = bitmap;
+    bitmap.close();
+    return { width, height };
+  },
+  async sound({ file, from, to, rate, channels }) { return new Uint8Array((await sound(file, from, to, rate, channels)).buffer); },
+
+  async grab({ file, isImage, time, side }) {
+    let canvas;
+    if (isImage) {
+      const bitmap = await createImageBitmap(new Blob([files.bytes(file, files.find(file), 0, Infinity)])), scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+      canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)));
+      canvas.getContext('2d', { willReadFrequently: true }).drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+    } else canvas = await still(file, time, side);
+    const { width, height } = canvas, result = new Uint8Array(8 + width * height * 4);
+    new Uint32Array(result.buffer, 0, 2).set([width, height]);
+    result.set(Easel.premultiplied(canvas.getContext('2d').getImageData(0, 0, width, height).data), 8);
+    return result;
+  },
+
+  async sample({ film, time, width, height }) {
+    const pictures = new Pictures(film, core.call('filmPlan', { film })), output = nextOutput--;
+    try {
+      const texture = gpu.addOutput(output, width, height);
+      await pictures.load(time);
+      await pictures.drawWhole(time, output, width, height);
+      const pixels = await gpu.read(texture);
+      for (let at = 0; at < pixels.length; at += 4) [pixels[at], pixels[at + 2]] = [pixels[at + 2], pixels[at]];
+      return pixels;
+    } finally { pictures.close(); core.call('forgetFilm', { film }); gpu.dropFrame(output); }
+  },
+
+  loudness: ({ duration, plan }) => alone(() => measure(plan, duration)),
+
+  export: (order) => alone(async () => {
+    const { film, file, width, height, frameRate, duration, bitrate, target, plan } = order;
+    isCancelled = false;
+    const canvas = new OffscreenCanvas(width, height), context = canvas.getContext('webgpu'), format = 'rgba8unorm', output = nextOutput--;
+    context.configure({ device: gpu.device, format, alphaMode: 'opaque' });
+    const texture = gpu.addOutput(output, width, height), pictures = new Pictures(film, plan), mixer = new Mixer(plan), count = Math.max(1, Math.round(duration * frameRate));
+    const progress = (part) => { core.exports.kadr_progress(film, part); changed(); };
+    let writer, shownAt = 0;
+    try {
+      // The loudness first, because one volume belongs to the whole film
+      let gain = 1, loudness = null;
+      const hasSound = mixer.tracks.some((track) => track.segments.some((segment) => segment.file));
+      if (hasSound && typeof target === 'number') {
+        loudness = (await measure(plan, duration, (part) => progress(part * 0.08))).loudness;
+        if (loudness !== null) gain = 10 ** (Math.min(15, Math.max(-15, target - loudness)) / 20);
+      }
+      core.exports.kadr_limiter_start(gain);
+      writer = await FilmWriter.open(file, { width, height, frameRate, bitrate, hasSound });
+      let soundAt = 0;
+      const all = Math.round(duration * RATE), piece = RATE / 2;
+      for (let index = 0; index < count; index++) {
+        if (isCancelled) throw new Error('Przerwano.');
+        const time = index / frameRate;
+        while (hasSound && soundAt < all && soundAt / RATE <= time + 0.5) {
+          const samples = interleave(await mixer.mix(soundAt, Math.min(piece, all - soundAt)));
+          core.limit(samples);
+          await writer.addSound(samples, soundAt);
+          soundAt += samples.length / 2;
+        }
+        await pictures.load(time, true);
+        await pictures.drawWhole(time, output, width, height);
+        gpu.show(texture, context, format);
+        await writer.addFrame(canvas, time, 1 / frameRate);
+        if (performance.now() - shownAt > 120) { shownAt = performance.now(); progress(0.08 + 0.92 * index / count); }
+      }
+      while (hasSound && soundAt < all) {
+        const samples = interleave(await mixer.mix(soundAt, Math.min(piece, all - soundAt)));
+        core.limit(samples);
+        await writer.addSound(samples, soundAt);
+        soundAt += samples.length / 2;
+      }
+      files.note(file, await writer.finish());
+      const result = hasSound ? core.exports.kadr_limiter_loudness() : EMPTY;
+      return { loudness: result <= EMPTY ? null : result };
+    } catch (error) {
+      await writer?.cancel();
+      throw error;
+    } finally {
+      pictures.close();
+      core.call('forgetFilm', { film });
+      gpu.dropFrame(output);
+    }
+  }),
+
+  async keepFile({ file, isPicture }) {
+    await files.idle();
+    const answer = await fetch('/keep', { method: 'POST', body: JSON.stringify({ file, isPicture }) });
+    if (!answer.ok) throw new Error(await answer.text());
+    const { place } = await answer.json();
+    send({ event: 'kept', file, place });
+    return {};
+  },
+};
+
+// MARK: Wishes of the page
+
+const waves = new Map();
+const wishes = {
+  call: ({ name, values }) => core.call(name, values),
+  view: ({ width, height }) => preview.resize(width, height),
+  anchor: ({ turn, time }) => { if (turn === preview.turn) preview.anchor = time; },
+  files: ({ list }) => { for (const { path, size } of list) files.note(path, size); },
+
+  /** A small picture for the timeline or a list */
+  async thumbnail({ file, isImage, time, side, isHeight }) {
+    let canvas;
+    if (isImage) {
+      const bitmap = await createImageBitmap(new Blob([files.bytes(file, files.find(file), 0, Infinity)])), scale = Math.min(1, side / (isHeight ? bitmap.height : Math.max(bitmap.width, bitmap.height)));
+      const picture = await createImageBitmap(bitmap, { resizeWidth: Math.max(1, Math.round(bitmap.width * scale)), resizeHeight: Math.max(1, Math.round(bitmap.height * scale)), resizeQuality: 'high' });
+      bitmap.close();
+      return picture;
+    }
+    canvas = await still(file, time, side, isHeight);
+    return canvas.transferToImageBitmap();
+  },
+
+  /** Loudest values of a sound, fifty a second */
+  async wave({ file }) {
+    if (!waves.has(file)) {
+      waves.set(file, (async () => {
+        const { audio } = await open(file);
+        if (!audio) return new Float32Array();
+        const length = await audio.computeDuration(), rate = 8000, step = rate / 50, result = new Float32Array(Math.ceil(length * 50));
+        for (let from = 0; from < length; from += 20) {
+          const samples = await sound(file, from, Math.min(length, from + 20), rate, 1);
+          for (let index = 0; index < samples.length; index++) { const place = Math.floor(from * 50 + index / step), value = Math.abs(samples[index]); if (value > result[place]) result[place] = value; }
+        }
+        return result;
+      })());
+      waves.get(file).catch(() => waves.delete(file));
+    }
+    return waves.get(file);
+  },
+
+  /** A card for the list of looks: one frame of the film with that look */
+  look: (order) => (cards = cards.then(() => lookCard(order), () => lookCard(order))),
+  title: (order) => (cards = cards.then(() => titleTile(order), () => titleTile(order))),
+
+  /** Picture and state for the tests and for the check in the packaged app */
+  async pixels({ width, height }) {
+    const time = state.player.time, output = nextOutput--, texture = gpu.addOutput(output, width, height);
+    try {
+      await preview.pictures.load(time);
+      await preview.pictures.drawWhole(time, output, width, height);
+      return { width, height, data: await gpu.read(texture) };
+    } finally { gpu.dropFrame(output); }
+  },
+  facts: () => ({ gpu: gpu.name, errors: gpu.errors, shown: preview.shown, count: preview.count, lines }),
+
+  async leave() { core.call('leave'); files.flush(); await files.idle(); return true; },
+};
+
+let cards = Promise.resolve();
+let base = null;
+async function lookCard({ look, file, isImage, time, width, height }) {
+  const key = `${file}|${time}`, film = -1;
+  if (base?.key !== key) {
+    const picture = file ? isImage ? await wishes.thumbnail({ file, isImage, time, side: 480 }) : await still(file, time, 480) : exampleFrame();
+    base = { key, picture, width: picture.width, height: picture.height };
+    const id = ++frameCount;
+    gpu.addFrame(id, picture, picture.width, picture.height);
+    core.frame(film, 1, { id, width: picture.width, height: picture.height });
+  }
+  core.call('lookCard', { look, width: base.width, height: base.height });
+  const output = nextOutput--, texture = gpu.addOutput(output, width, height);
+  try { return await picture(film, 0.5, output, texture); } finally { gpu.dropFrame(output); }
+}
+
+async function picture(film, time, output, texture) {
+  const { width, height } = texture;
+  for (let turn = 0; turn < 12; turn++) {
+    const tape = core.render(film, time, output, width, height);
+    if (tape) gpu.play(tape);
+    core.clearTape();
+    if (!tape || !await easel.settled()) break;
+  }
+  const pixels = await gpu.read(texture);
+  return createImageBitmap(new ImageData(new Uint8ClampedArray(pixels.buffer), width, height));
+}
+
+async function titleTile({ pack, title, width }) {
+  const made = core.call('measureTitle', { pack, title });
+  if (!made) return null;
+  const height = Math.round(width / made.ratio), output = nextOutput--, texture = gpu.addOutput(output, width, height);
+  try { return { bitmap: await picture(made.film, made.time, output, texture), box: made.box }; } finally { core.call('forgetFilm', { film: made.film }); gpu.dropFrame(output); }
+}
+
+/** Without a film the looks are shown on a quiet picture of our own: a sky, skin, leaves and grey steps. */
+function exampleFrame() {
+  const canvas = new OffscreenCanvas(480, 320), context = canvas.getContext('2d'), sky = context.createLinearGradient(0, 0, 0, 200);
+  sky.addColorStop(0, '#5b83ad'); sky.addColorStop(1, '#e9cda7');
+  context.fillStyle = sky; context.fillRect(0, 0, 480, 200);
+  context.fillStyle = '#55703f'; context.beginPath(); context.moveTo(0, 190); context.quadraticCurveTo(120, 130, 260, 200); context.quadraticCurveTo(380, 150, 480, 190); context.lineTo(480, 320); context.lineTo(0, 320); context.fill();
+  context.fillStyle = '#c98f6b'; context.beginPath(); context.arc(240, 190, 62, 0, 7); context.fill();
+  for (let step = 0; step < 8; step++) { context.fillStyle = `rgb(${step * 36},${step * 36},${step * 36})`; context.fillRect(step * 60, 290, 60, 30); }
+  return canvas;
+}
+
+// MARK: Start
+
+const lines = [];
+async function start({ canvas, zone }) {
+  const [store, code, shaders] = await Promise.all([DiskStore.open(), WebAssembly.compileStreaming(fetch('/kadr.wasm')), fetch('/shaders.wgsl').then((answer) => answer.text())]);
+  files = new Files(store);
+  files.onError = (error, step) => { console.error(`${step?.kind ?? ''} ${step?.path ?? ''}: ${error.message}`); send({ event: 'error', text: error.message }); };
+  gpu = await GPU.open(shaders, (text) => send({ event: 'lost', text }));
+  view = { canvas, context: canvas.getContext('webgpu'), format: navigator.gpu.getPreferredCanvasFormat() };
+  view.context.configure({ device: gpu.device, format: view.format, alphaMode: 'opaque' });
+  disk.written = (file) => files.written(file);
+  easel = new Easel((path) => files.bytes(path, files.find(path), 0, Infinity), () => preview.redraw());
+  await loadFonts();
+  core = await Core.start(code, files, {
+    zone, soon, changed,
+    log: (line) => { if (line === 'cancel-export') { isCancelled = true; return; } lines.push(line); if (lines.length > 200) lines.shift(); console.log(line); },
+    draw: (...values) => easel.draw(...values),
+    measure: (font, text) => easel.measure(font, text),
+    picture: (...values) => easel.picture(...values),
+    pixels: (key) => easel.pixels(key),
+    keep: (...values) => easel.keep(...values),
+    ask: async (question) => { const work = answers[question.ask]; if (!work) throw new Error(`Unknown question ${question.ask}`); return work(question); },
+  });
+  changed();
+  return { gpu: gpu.name };
+}
+
+self.onmessage = async ({ data: { id, wish, values = {} } }) => {
+  try {
+    const result = await (wish === 'start' ? start(values) : wishes[wish](values));
+    if (id) send({ id, result }, result instanceof ImageBitmap ? [result] : result?.bitmap instanceof ImageBitmap ? [result.bitmap] : []);
+  } catch (error) {
+    if (id) send({ id, error: String(error?.message ?? error) }); else report(error);
+  }
+};

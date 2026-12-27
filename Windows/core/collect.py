@@ -110,11 +110,21 @@ def main():
     # The library for WebAssembly refuses to write a file at once; Shims/System.swift does it.
     for name in wanted:
         wanted[name] = wanted[name].replace("options: .atomic)", "isWhole: true)").replace("atomically: true", "atomically: false")
+    # The same words, but for a computer
+    words = "L10n.swift"
+    for old, new in [("na tym iPadzie", "na tym komputerze"), ("na innym iPadzie", "na innym komputerze"), ("na iPadzie", "na komputerze"), ("w Zdjęciach", "w folderze Kadr"), ("na iPada", "na komputer"), ("z iPada", "z komputera")]:
+        wanted[words] = wanted[words].replace(old, new)
     # Files that the window has brought are moved and not copied: a film can be larger than what is free.
     folders = "AppFolders.swift"
     copying = "try FileManager.default.copyItem(at: source, to: target)"
     assert copying in wanted[folders]
     wanted[folders] = wanted[folders].replace(copying, 'if source.path.hasPrefix("/tmp/Import/") { try FileManager.default.moveItem(at: source, to: target) } else { ' + copying + " }")
+    # A picture is read while the film goes on, so "not there" can also mean "not yet": that must not be remembered.
+    for old, new in [("guard let picture = MovingPicture(data), let rest = Self.pixels(of: data) else { return (Drawing(), 1) }",
+                      "guard let picture = MovingPicture(data) else { return (Drawing(), 1) }\n            guard let rest = Self.pixels(of: data) else { return nil }"),
+                     ("let part = parts[number]\n", "let part = parts[number]\n        if !part.data.isEmpty, Self.pixels(of: part.data) == nil { return nil }\n")]:
+        assert wanted["RenderStore.swift"].count(old) == 1, old
+        wanted["RenderStore.swift"] = wanted["RenderStore.swift"].replace(old, new)
     for old in target.glob("*.swift"):
         if old.name not in wanted:
             old.unlink()

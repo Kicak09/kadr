@@ -191,6 +191,9 @@ export class Files {
     for (const step of waiting) { try { this.store.changeNow(step); } catch (error) { this.onError(error, step); } }
   }
 
+  /** Resolves once this file lies on the disk the way the shared code has left it. */
+  async written(path) { while (this.queue.some((step) => step.path === path || step.to === path || path.startsWith(step.path + '/') || (step.to && path.startsWith(step.to + '/')))) await this.idle(); }
+
   idle() { return this.queue.length || this.isWriting ? new Promise((done) => { const old = this.whenIdle; this.whenIdle = () => { old?.(); done(); }; }) : Promise.resolve(); }
 
   makeFolder(path) {

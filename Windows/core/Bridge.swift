@@ -335,7 +335,19 @@ final class Session {
         }
         value["fonts"] = state.fonts.map { font -> [String: Any] in ["id": font.id, "file": font.file?.path ?? "", "category": font.category.rawValue] }
         value["aspects"] = AspectPreset.allCases.map { aspect -> [String: Any] in ["id": aspect.rawValue, "title": aspect.title, "ratio": aspect.ratio, "width": aspect.canvasWidth, "height": aspect.canvasHeight] }
+        value["names"] = names
         return value
+    }
+
+    /// Everything that is chosen from a list, with the words of the iPad
+    private var names: [String: Any] {
+        func list<Value: RawRepresentable>(_ values: [Value], _ name: (Value) -> String) -> [[String: Any]] where Value.RawValue == String { values.map { ["id": $0.rawValue, "name": name($0)] } }
+        return [
+            "transitions": list(TransitionKind.allCases, L.Motion.transition), "moves": list(ElementMove.allCases, L.Animation.move), "loops": list(ElementLoop.allCases, L.Animation.loopName),
+            "animations": list(CaptionAnimationStyle.allCases, L.Captions.styleName), "layouts": list(OverlayLayout.allCases, L.Timeline.layoutName), "voices": list(VoicePreset.allCases, L.Audio.presetName),
+            "effects": list(FilmEffect.Kind.allCases, L.Effects.name), "areas": list(FilmEffect.Area.allCases, L.Effects.areaName), "cameraMoves": list(CameraMove.allCases, L.Transform.move),
+            "backdrops": list(Backdrop.Style.allCases, L.Cutout.style), "shelves": list(SoundShelf.allCases, L.Audio.shelf), "fontKinds": list(FontCategory.allCases, L.Captions.category),
+        ]
     }
 
     private func pack(_ pack: AssetPack, _ shown: Set<String>) throws -> [String: Any] {
