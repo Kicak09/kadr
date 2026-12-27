@@ -1,0 +1,20 @@
+{
+  "name": "kadr-windows",
+  "productName": "Kadr",
+  "version": "0.1.0",
+  "description": "Kadr: montaż krótkich filmów",
+  "private": true,
+  "type": "module",
+  "main": "main/main.js",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test test/core.test.js && node test/window.test.js"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "mediabunny": "1.66.8",
+    "preact": "11.3.0"
+  }
+}

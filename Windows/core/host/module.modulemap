@@ -1,0 +1,4 @@
+module KadrHost {
+    header "host.h"
+    export *
+}
