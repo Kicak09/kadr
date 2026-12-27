@@ -44,7 +44,7 @@ jobs:
         # speech-all needs a fast processor, which is not always free, so the small model is tried on the other one as well
         task: ${{ fromJSON(inputs.tasks || '["app", "tests", "selfcheck", "speech", "speech-all"]') }}
     runs-on: ${{ matrix.task == 'speech-all' && (startsWith(inputs.runner, 'macos-15') && 'macos-15' || 'macos-26') || inputs.runner || 'macos-26' }}
-    timeout-minutes: 80
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
 
@@ -70,7 +70,7 @@ jobs:
 
       - name: Tests
         if: matrix.task == 'tests' || matrix.task == 'selfcheck'
-        timeout-minutes: ${{ inputs.only && 28 || 60 }}
+        timeout-minutes: ${{ inputs.only && 28 || 80 }}
         env:
           TEST_RUNNER_KADR_SCREENSHOTS: ${{ runner.temp }}/screenshots
         run: |

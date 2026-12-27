@@ -1098,7 +1098,9 @@ final class ExportPipelineTests: XCTestCase {
     }
 
     private nonisolated static func writeClip(to url: URL) async throws {
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        // An unfinished film never stands in the place of the finished one.
+        let draft = FileManager.default.temporaryDirectory.appendingPathComponent("clip-\(UUID().uuidString).mov")
+        let writer = try AVAssetWriter(outputURL: draft, fileType: .mov)
         let video = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 1280, AVVideoHeightKey: 720])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 1280, kCVPixelBufferHeightKey as String: 720,
@@ -1108,18 +1110,31 @@ final class ExportPipelineTests: XCTestCase {
         writer.add(audio)
         guard writer.startWriting() else { throw try XCTUnwrap(writer.error) }
         writer.startSession(atSourceTime: .zero)
-        for frame in 0..<90 {
-            while !video.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
-            adaptor.append(try picture(frame), withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
-            if frame % 15 == 0 {
-                while !audio.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
-                audio.append(try tone(start: frame * 1600, count: 24_000))
+        // Whichever is ready gets its next part. Waiting for one of them alone can last for ever, because the writer may be waiting for the other.
+        var (frame, part) = (0, 0)
+        let deadline = Date.now.addingTimeInterval(180)
+        while frame < 90 || part < 6 {
+            var isWaiting = true
+            if frame < 90, video.isReadyForMoreMediaData {
+                adaptor.append(try picture(frame), withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
+                (frame, isWaiting) = (frame + 1, false)
+                if frame == 90 { video.markAsFinished() }
             }
+            if part < 6, audio.isReadyForMoreMediaData {
+                audio.append(try tone(start: part * 24_000, count: 24_000))
+                (part, isWaiting) = (part + 1, false)
+                if part == 6 { audio.markAsFinished() }
+            }
+            guard isWaiting else { continue }
+            guard writer.status == .writing, Date.now < deadline else {
+                writer.cancelWriting()
+                throw writer.error ?? CocoaError(.fileWriteUnknown)
+            }
+            try await Task.sleep(for: .milliseconds(5))
         }
-        video.markAsFinished()
-        audio.markAsFinished()
         await writer.finishWriting()
         guard writer.status == .completed else { throw try XCTUnwrap(writer.error) }
+        try FileManager.default.moveItem(at: draft, to: url)
     }
 
     /// Warm gradient with a moving disc.
