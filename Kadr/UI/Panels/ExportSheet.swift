@@ -56,9 +56,9 @@ struct ExportSheet: View {
                     } label: { Text(state.exportsSeries ? L.Export.startOpen : L.Export.start).frame(maxWidth: .infinity) }.disabled(state.isWorking)
                     if state.exportsSeries { start.buttonStyle(.studio) } else { start.buttonStyle(.studioPrimary) }
                 }
+                if !state.document.clips.isEmpty { PublishingSection() }
                 files(state.finished.filter { older.contains($0.id) }, L.Export.earlier)
                 if !state.exportsSeries, state.projectList.count > 1 { series(isFirst: false) }
-                if !state.document.clips.isEmpty { PublishingSection() }
                 StudioSection(L.Export.files) {
                     textRow(L.Export.srt, "srt")
                     textRow(L.Export.vtt, "vtt")
