@@ -63,3 +63,14 @@ final class ElementColorsTests: XCTestCase {
         XCTAssertEqual(ElementColors.letters(ink, on: RGBAColor(hex: 0x14203A)), .white)
     }
 }
+
+final class ThinLineTests: XCTestCase {
+    /// A white card with a thin dark outline has two colours that can be changed.
+    func testAThinOutlineIsAColourOfItsOwn() {
+        let white = RGBAColor(red: 0.98, green: 0.97, blue: 0.94)
+        let ink = RGBAColor(red: 0.15, green: 0.15, blue: 0.16)
+        let card = (0..<5000).map { $0 % 140 == 0 ? ink : white }
+        XCTAssertEqual(ElementColors.main(of: card).count, 2)
+        XCTAssertEqual(ElementColors.main(of: [RGBAColor](repeating: white, count: 5000)).count, 1)
+    }
+}

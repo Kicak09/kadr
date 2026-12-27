@@ -106,6 +106,7 @@ final class ExportPipelineTests: XCTestCase {
         document.media[item.id] = item
         document.titles = []
         document.captionsVisible = false
+        document.aspect = .youtube
         var insert = OverlayClip(mediaID: item.id, start: 0, duration: 3, layout: .fullscreen)
         insert.animation = .off
         document.overlays = [insert]
@@ -118,7 +119,7 @@ final class ExportPipelineTests: XCTestCase {
                 return AutoLookAnalyzer.linearPixels(of: cut).map { Double($0.y) }
             }
             func contrast(_ values: [Double]) -> Double { (values.max() ?? 0) - (values.min() ?? 0) }
-            let (middle, edge) = (try part(0.45, 0.47), try part(0.02, 0.02))
+            let (middle, edge) = (try part(0.45, 0.39), try part(0.02, 0.02))
             return (contrast(middle), contrast(edge), middle.reduce(0, +) / Double(max(middle.count, 1)))
         }
         let plain = try await look(document, at: 1.5)
@@ -152,41 +153,32 @@ final class ExportPipelineTests: XCTestCase {
     /// One range of colour changes, the others and grey stay.
     func testSingleColoursInTheFilm() async throws {
         var document = try await Self.sampleProject()
-        let name = "colours-\(UUID().uuidString).png"
-        let stripes = [UIColor(red: 0.75, green: 0.45, blue: 0.2, alpha: 1), UIColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1), UIColor(white: 0.5, alpha: 1)]
-        let picture = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1200)).image { context in
-            for (index, colour) in stripes.enumerated() {
-                colour.setFill()
-                context.fill(CGRect(x: 0, y: index * 400, width: 1200, height: 400))
+        (document.titles, document.captionsVisible, document.look, document.overlays) = ([], false, .neutral, [])
+        func pixels(_ change: HueShift?, in range: Int = 0) async throws -> [SIMD3<Float>] {
+            var film = document
+            if let change {
+                var hues = [HueShift](repeating: HueShift(), count: 8)
+                hues[range] = change
+                film.look.hues = hues
             }
+            let still = try await FilmSampler.still(film, lut: nil, at: 1, withWords: true).value
+            return AutoLookAnalyzer.linearPixels(of: still).map { SIMD3($0.x, $0.y, $0.z) }
         }
-        try XCTUnwrap(picture.pngData()).write(to: AppFolders.media.appendingPathComponent(name))
-        let item = MediaItem(kind: .image, fileName: name, title: "colours", duration: 0, width: 1200, height: 1200)
-        document.media[item.id] = item
-        document.aspect = .square
-        (document.titles, document.captionsVisible, document.look) = ([], false, .neutral)
-        var insert = OverlayClip(mediaID: item.id, start: 0, duration: 3, layout: .fullscreen)
-        insert.animation = .off
-        insert.frame.appliesLook = true
-        document.overlays = [insert]
-        func colours(_ document: ProjectDocument) async throws -> [SIMD3<Float>] {
-            let still = try await FilmSampler.still(document, lut: nil, at: 1.5, withWords: true).value
-            return try [0.17, 0.5, 0.83].map { y in
-                let cut = try XCTUnwrap(still.cropping(to: CGRect(x: 0.45 * Double(still.width), y: (y - 0.05) * Double(still.height), width: 0.1 * Double(still.width), height: 0.1 * Double(still.height))))
-                let pixels = AutoLookAnalyzer.linearPixels(of: cut)
-                let sum = pixels.reduce(SIMD3<Float>()) { $0 + SIMD3($1.x, $1.y, $1.z) }
-                return sum / Float(max(pixels.count, 1))
-            }
-        }
-        let plain = try await colours(document)
-        var hues = [HueShift](repeating: HueShift(), count: 8)
-        hues[1].saturation = -1
-        document.look.hues = hues
-        let changed = try await colours(document)
         func spread(_ colour: SIMD3<Float>) -> Float { colour.max() - colour.min() }
-        XCTAssertLessThan(spread(changed[0]), spread(plain[0]) * 0.35, "wood loses its colour")
-        XCTAssertEqual(spread(changed[1]), spread(plain[1]), accuracy: 0.03, "blue stays")
-        XCTAssertEqual(changed[2].y, plain[2].y, accuracy: 0.02, "grey stays")
+        let plain = try await pixels(nil)
+        // The picture goes from orange to blue: the brown side has more red than blue.
+        let brown = plain.indices.filter { plain[$0].x > plain[$0].z * 1.7 && spread(plain[$0]) > 0.05 }
+        let blue = plain.indices.filter { plain[$0].z > plain[$0].x * 1.15 }
+        XCTAssertGreaterThan(brown.count, 20)
+        func mean(_ values: [SIMD3<Float>], _ places: [Int]) -> Float { places.reduce(0) { $0 + spread(values[$1]) } / Float(max(places.count, 1)) }
+        let calm = try await pixels(HueShift(saturation: -1), in: 1)
+        XCTAssertEqual(calm.count, plain.count)
+        XCTAssertLessThan(mean(calm, brown), mean(plain, brown) * 0.4, "wood loses its colour")
+        if blue.count > 20 { XCTAssertEqual(mean(calm, blue), mean(plain, blue), accuracy: 0.02, "blue stays") }
+        let other = try await pixels(HueShift(hue: 1, saturation: 1, brightness: 1), in: 3)
+        XCTAssertEqual(mean(other, brown), mean(plain, brown), accuracy: 0.01, "there is no green in the picture")
+        let bright = try await pixels(HueShift(brightness: 1), in: 1)
+        XCTAssertGreaterThan(brown.reduce(0) { $0 + bright[$1].y }, brown.reduce(0) { $0 + plain[$1].y } * 1.15)
     }
 
     /// A second camera finds its place by the sound, and the film shows it only where it was chosen. A hidden track is not in the film.

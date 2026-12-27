@@ -534,7 +534,7 @@ enum L {
         static var sparesPerson: String { tr("effects.sparesPerson", "Osoba zostaje bez efektu") }
         static var blurFilm: String { tr("effects.blurFilm", "Rozmyj film") }
         static var blurBehind: String { tr("effects.blurBehind", "Rozmyj tło za osobą") }
-        static var cover: String { tr("effects.cover", "Zakryj twarz lub dane") }
+        static var cover: String { tr("effects.cover", "Zakryj twarz") }
         static var magnifier: String { tr("effects.magnifier", "Lupa") }
         static var darkenFilm: String { tr("effects.darkenFilm", "Przyciemnij") }
         static var brightenPlace: String { tr("effects.brightenPlace", "Rozjaśnij miejsce") }

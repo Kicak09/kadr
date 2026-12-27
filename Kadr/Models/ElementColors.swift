@@ -47,7 +47,11 @@ struct ElementColors: Codable, Sendable, Equatable {
         guard samples.count >= 8 else { return [] }
         let (centers, counts) = FilmPalette.groups(of: samples)
         var chosen: [FilmPalette.Lab] = []
-        for index in centers.indices.sorted(by: { counts[$0] > counts[$1] }) where Double(counts[index]) > (centers[index].chroma > 0.05 ? 0.0015 : 0.012) * Double(samples.count) {
+        for index in centers.indices.sorted(by: { counts[$0] > counts[$1] }) {
+            // Something dark on a white card, or the other way round, is a thin line and not the edge of a shade.
+            let isLine = chosen.first.map { abs($0.l - centers[index].l) > 0.45 } ?? false
+            let least = centers[index].chroma > 0.05 ? 0.0015 : isLine ? 0.004 : 0.012
+            guard Double(counts[index]) > least * Double(samples.count) else { continue }
             if chosen.count < limit, chosen.allSatisfy({ $0.distance(centers[index]) > 0.12 }) { chosen.append(centers[index]) }
         }
         return chosen.map(FilmPalette.color)
