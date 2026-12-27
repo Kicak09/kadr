@@ -1,7 +1,7 @@
 import Foundation
 
 /// New colours for the single colours of a drawing. Shades and soft edges move along with the colour they belong to.
-struct ElementColors: Codable, Sendable, Equatable {
+struct ElementColors: Codable, Sendable, Hashable {
     /// The main colours as drawn, the most widespread first
     var from: [RGBAColor]
     /// What they become
@@ -62,7 +62,8 @@ struct ElementColors: Codable, Sendable, Equatable {
     /// The drawing in the colours of the film: what is light stays light, what is grey stays grey, shades of one colour stay shades of one colour.
     /// - Parameter turn: another arrangement of the same colours
     /// - Parameter keepsSkin: drawings of people
-    func matching(_ film: [RGBAColor], turn: Int, keepsSkin: Bool) -> ElementColors {
+    /// - Parameter isCard: words are written on it, so its ground stays paper or night whatever colours the film has
+    func matching(_ film: [RGBAColor], turn: Int, keepsSkin: Bool, isCard: Bool = false) -> ElementColors {
         let tones = film.map(FilmPalette.lab)
         // Even a grey film has a slight hue.
         let vivid = tones.filter { $0.chroma > 0.035 }
@@ -75,6 +76,13 @@ struct ElementColors: Codable, Sendable, Equatable {
         for (index, tone) in own.enumerated() {
             result.to[index] = from[index]
             if keepsSkin, Self.isSkin(tone) { continue }
+            // A light card stays light and a dark one dark; only lines and arrows get the strong colours.
+            if index == 0, isCard || (tone.l < 0.35 && tone.chroma <= 0.05), let ground = Self.ground(tone, hues[turn % hues.count]) {
+                result.to[index] = FilmPalette.color(ground)
+                continue
+            }
+            // Grey lines and shades of a card belong to its paper.
+            if isCard, tone.chroma <= 0.05 { continue }
             guard tone.chroma > 0.05 || (!isColoured && index == 0) else { continue }
             let hue = atan2(tone.b, tone.a)
             let target: FilmPalette.Lab
@@ -86,9 +94,25 @@ struct ElementColors: Codable, Sendable, Equatable {
             // A white card stays a white card. A large ground is quieter than its details.
             let strength = tone.chroma <= 0.05 ? (tone.l > 0.9 ? 0.012 : 0.035) : min(max(tone.chroma * 0.5 + target.chroma * 0.6, 0.06), vivid.isEmpty ? 0.03 : index == 0 && isColoured ? 0.12 : 0.17)
             let scale = strength / max(target.chroma, 0.001)
-            result.to[index] = FilmPalette.color(.init(l: tone.l * 0.8 + target.l * 0.2, a: target.a * scale, b: target.b * scale))
+            var light = tone.l * 0.8 + target.l * 0.2
+            // On a middle tone neither black nor white letters can be read well.
+            if isCard, index == 0, light > 0.44, light < 0.74 { light = light > 0.58 ? 0.74 : 0.44 }
+            result.to[index] = FilmPalette.color(.init(l: light, a: target.a * scale, b: target.b * scale))
         }
         return result
+    }
+
+    /// What a neutral ground becomes: warm paper, or a night in the hue of the film. A coloured note is not neutral.
+    private static func ground(_ tone: FilmPalette.Lab, _ film: FilmPalette.Lab) -> FilmPalette.Lab? {
+        guard tone.chroma <= 0.05, tone.l > 0.8 || tone.l < 0.45 else { return nil }
+        if tone.l > 0.8 {
+            // Cold paper looks grey beside skin and wood, so only warm films lend it their hue.
+            let isWarm = film.b > 0.02 && film.a > -0.02
+            let scale = 0.013 / max(film.chroma, 0.001)
+            return .init(l: min(max(tone.l, 0.955), 0.98), a: isWarm ? film.a * scale : 0.002, b: isWarm ? film.b * scale : 0.012)
+        }
+        let scale = min(0.03, film.chroma) / max(film.chroma, 0.001)
+        return .init(l: min(tone.l, 0.27), a: film.a * scale, b: film.b * scale)
     }
 
     static func isSkin(_ tone: FilmPalette.Lab) -> Bool {
@@ -96,8 +120,16 @@ struct ElementColors: Codable, Sendable, Equatable {
         return tone.l > 0.4 && tone.l < 0.95 && tone.chroma > 0.025 && tone.chroma < 0.16 && hue > 0.3 && hue < 1.45
     }
 
-    /// Letters that can still be read on the ground, otherwise black or white
-    static func letters(_ color: RGBAColor, on ground: RGBAColor) -> RGBAColor {
-        FilmPalette.contrast(FilmPalette.luminance(color), FilmPalette.luminance(ground)) < 3.5 ? FilmPalette.ink(on: ground) : color
+    /// Letters on a card, moved only as far towards black or white as reading takes: a grey second line stays quieter than the first.
+    static func written(_ color: RGBAColor, on ground: RGBAColor, contrast least: Double = 7) -> RGBAColor {
+        let (ink, back) = (FilmPalette.ink(on: ground), FilmPalette.luminance(ground))
+        var (tone, best) = (FilmPalette.lab(color), color)
+        let step = FilmPalette.luminance(ink) > back ? 0.01 : -0.01
+        for _ in 0..<100 where FilmPalette.contrast(FilmPalette.luminance(best), back) < least {
+            tone.l = min(max(tone.l + step, 0), 1)
+            (tone.a, tone.b) = (tone.a * 0.98, tone.b * 0.98)
+            best = FilmPalette.color(tone)
+        }
+        return FilmPalette.contrast(FilmPalette.luminance(best), back) < least ? ink : best
     }
 }

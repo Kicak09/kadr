@@ -6,6 +6,12 @@
     "kind": "ambient",
     "mood": "Skupienie",
     "category": "Dom i wnętrza",
+    "tags": [
+      "cisza",
+      "tło"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Kinoton/sounds/503255/",
     "author": "Kinoton",
@@ -18,6 +24,12 @@
     "kind": "ambient",
     "mood": "Skupienie",
     "category": "Dom i wnętrza",
+    "tags": [
+      "cisza",
+      "wieczór"
+    ],
+    "seconds": 60.01,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/kyles/sounds/635732/",
     "author": "kyles",
@@ -30,6 +42,12 @@
     "kind": "ambient",
     "mood": "Skupienie",
     "category": "Dom i wnętrza",
+    "tags": [
+      "buczenie",
+      "wieczór"
+    ],
+    "seconds": 49.17,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/SpliceSound/sounds/338115/",
     "author": "SpliceSound"
@@ -41,6 +59,12 @@
     "kind": "ambient",
     "mood": "Ciepło i nostalgia",
     "category": "Dom i wnętrza",
+    "tags": [
+      "tykanie",
+      "czas"
+    ],
+    "seconds": 58.01,
+    "lufs": -22.9,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/BonnyOrbit/sounds/380782/",
     "author": "BonnyOrbit"
@@ -52,6 +76,13 @@
     "kind": "ambient",
     "mood": "Skupienie",
     "category": "Dom i wnętrza",
+    "tags": [
+      "cisza",
+      "biblioteka",
+      "nauka"
+    ],
+    "seconds": 75.01,
+    "lufs": -26.3,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/xkeril/sounds/620683/",
     "author": "xkeril",
@@ -64,10 +95,17 @@
     "kind": "ambient",
     "mood": "Skupienie",
     "category": "Dom i wnętrza",
+    "tags": [
+      "ludzie",
+      "sklep",
+      "książki"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/chromakei/sounds/398229/",
     "author": "chromakei",
-    "cut": "72|75"
+    "cut": "72|75|45"
   },
   {
     "id": "kitchen",
@@ -76,6 +114,15 @@
     "kind": "ambient",
     "mood": "Przytulnie",
     "category": "Dom i wnętrza",
+    "tags": [
+      "tykanie",
+      "przytulny",
+      "domowy",
+      "relaks",
+      "wieczór"
+    ],
+    "seconds": 75.01,
+    "lufs": -23.9,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/blaukreuz/sounds/398843/",
     "author": "blaukreuz",
@@ -88,6 +135,12 @@
     "kind": "ambient",
     "mood": "Skupienie",
     "category": "Dom i wnętrza",
+    "tags": [
+      "praca",
+      "ulica"
+    ],
+    "seconds": 55.02,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/smellor123/sounds/412012/",
     "author": "smellor123",
@@ -100,6 +153,15 @@
     "kind": "ambient",
     "mood": "Przytulnie",
     "category": "Dom i wnętrza",
+    "tags": [
+      "góry",
+      "świst",
+      "przytulny",
+      "domowy",
+      "relaks"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/bruno.auzet/sounds/837996/",
     "author": "bruno.auzet",
@@ -112,6 +174,16 @@
     "kind": "ambient",
     "mood": "Przytulnie",
     "category": "Dom i wnętrza",
+    "tags": [
+      "ogień",
+      "trzask",
+      "zima",
+      "przytulny",
+      "domowy",
+      "relaks"
+    ],
+    "seconds": 75.01,
+    "lufs": -23.8,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/BonnyOrbit/sounds/484338/",
     "author": "BonnyOrbit"
@@ -123,6 +195,16 @@
     "kind": "ambient",
     "mood": "Przytulnie",
     "category": "Dom i wnętrza",
+    "tags": [
+      "ludzie",
+      "gwar",
+      "kawa",
+      "przytulny",
+      "domowy",
+      "relaks"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.7,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/AwenAudio/sounds/403064/",
     "author": "AwenAudio",
@@ -135,6 +217,13 @@
     "kind": "ambient",
     "mood": "Skupienie",
     "category": "Dom i wnętrza",
+    "tags": [
+      "warsztat",
+      "narzędzia",
+      "praca"
+    ],
+    "seconds": 40.0,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Alex_hears_things/sounds/636866/",
     "author": "Alex_hears_things",
@@ -147,6 +236,15 @@
     "kind": "ambient",
     "mood": "Melancholia",
     "category": "Natura",
+    "tags": [
+      "śnieg",
+      "zima",
+      "kroki",
+      "przyroda",
+      "plener"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/bruno.auzet/sounds/670307/",
     "author": "bruno.auzet",
@@ -159,6 +257,18 @@
     "kind": "ambient",
     "mood": "Spokój",
     "category": "Natura",
+    "tags": [
+      "liście",
+      "las",
+      "przyroda",
+      "plener",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 75.01,
+    "lufs": -21.9,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Yoyodaman234/sounds/335889/",
     "author": "Yoyodaman234"
@@ -170,6 +280,14 @@
     "kind": "ambient",
     "mood": "Ciepło i nostalgia",
     "category": "Natura",
+    "tags": [
+      "pole",
+      "lato",
+      "przyroda",
+      "plener"
+    ],
+    "seconds": 75.01,
+    "lufs": -21.7,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/bdvictor/sounds/240914/",
     "author": "bdvictor"
@@ -181,6 +299,19 @@
     "kind": "ambient",
     "mood": "Spokój",
     "category": "Natura",
+    "tags": [
+      "owady",
+      "lato",
+      "pole",
+      "przyroda",
+      "plener",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 75.01,
+    "lufs": -23.9,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/DanGasior/sounds/164656/",
     "author": "DanGasior"
@@ -192,6 +323,14 @@
     "kind": "ambient",
     "mood": "Pogodnie",
     "category": "Natura",
+    "tags": [
+      "ptaki",
+      "wiosna",
+      "przyroda",
+      "plener"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Cinetony/sounds/561305/",
     "author": "Cinetony",
@@ -204,6 +343,18 @@
     "kind": "ambient",
     "mood": "Spokój",
     "category": "Natura",
+    "tags": [
+      "ptaki",
+      "lato",
+      "przyroda",
+      "plener",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 75.01,
+    "lufs": -21.9,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/nickmaysoundmusic/sounds/523372/",
     "author": "nickmaysoundmusic"
@@ -215,6 +366,18 @@
     "kind": "ambient",
     "mood": "Spokój",
     "category": "Natura",
+    "tags": [
+      "poranek",
+      "las",
+      "przyroda",
+      "plener",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Sadiquecat/sounds/690166/",
     "author": "Sadiquecat",
@@ -227,6 +390,14 @@
     "kind": "ambient",
     "mood": "Pogodnie",
     "category": "Natura",
+    "tags": [
+      "las",
+      "poranek",
+      "przyroda",
+      "plener"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/BurghRecords/sounds/463903/",
     "author": "BurghRecords"
@@ -238,6 +409,15 @@
     "kind": "ambient",
     "mood": "Ciepło i nostalgia",
     "category": "Natura",
+    "tags": [
+      "lato",
+      "wieczór",
+      "owady",
+      "przyroda",
+      "plener"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/LukaCafuka/sounds/750836/",
     "author": "LukaCafuka",
@@ -250,6 +430,18 @@
     "kind": "ambient",
     "mood": "Przytulnie",
     "category": "Natura",
+    "tags": [
+      "ogień",
+      "trzask",
+      "biwak",
+      "przyroda",
+      "plener",
+      "przytulny",
+      "domowy",
+      "relaks"
+    ],
+    "seconds": 54.08,
+    "lufs": -26.7,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/florianreichelt/sounds/563012/",
     "author": "florianreichelt"
@@ -261,6 +453,17 @@
     "kind": "ambient",
     "mood": "Spokój",
     "category": "Woda",
+    "tags": [
+      "jezioro",
+      "szum",
+      "plusk",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.8,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/TheFlyFishingFilmmaker/sounds/614299/",
     "author": "TheFlyFishingFilmmaker"
@@ -272,6 +475,19 @@
     "kind": "ambient",
     "mood": "Spokój",
     "category": "Woda",
+    "tags": [
+      "ocean",
+      "plaża",
+      "fale",
+      "szum",
+      "plusk",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/richwise/sounds/482291/",
     "author": "richwise",
@@ -284,6 +500,19 @@
     "kind": "ambient",
     "mood": "Spokój",
     "category": "Woda",
+    "tags": [
+      "ocean",
+      "morze",
+      "fale",
+      "szum",
+      "plusk",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 70.02,
+    "lufs": -21.9,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Anya_Media/sounds/872565/",
     "author": "Anya_Media",
@@ -296,6 +525,19 @@
     "kind": "ambient",
     "mood": "Spokój",
     "category": "Woda",
+    "tags": [
+      "port",
+      "morze",
+      "łodzie",
+      "szum",
+      "plusk",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Kinoton/sounds/561815/",
     "author": "Kinoton",
@@ -308,6 +550,19 @@
     "kind": "ambient",
     "mood": "Spokój",
     "category": "Woda",
+    "tags": [
+      "rzeka",
+      "potok",
+      "las",
+      "szum",
+      "plusk",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 75.01,
+    "lufs": -21.8,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Yuval/sounds/197023/",
     "author": "Yuval"
@@ -319,6 +574,19 @@
     "kind": "ambient",
     "mood": "Spokój",
     "category": "Woda",
+    "tags": [
+      "ocean",
+      "ptaki",
+      "plaża",
+      "szum",
+      "plusk",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/jackmichaelking/sounds/518637/",
     "author": "jackmichaelking"
@@ -330,6 +598,17 @@
     "kind": "ambient",
     "mood": "Przytulnie",
     "category": "Deszcz i burza",
+    "tags": [
+      "okno",
+      "dom",
+      "krople",
+      "pogoda",
+      "przytulny",
+      "domowy",
+      "relaks"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/nicoproson/sounds/648529/",
     "author": "nicoproson"
@@ -341,6 +620,17 @@
     "kind": "ambient",
     "mood": "Przytulnie",
     "category": "Deszcz i burza",
+    "tags": [
+      "okno",
+      "dom",
+      "krople",
+      "pogoda",
+      "przytulny",
+      "domowy",
+      "relaks"
+    ],
+    "seconds": 48.02,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/HOrvi64/sounds/832060/",
     "author": "HOrvi64"
@@ -352,6 +642,17 @@
     "kind": "ambient",
     "mood": "Przytulnie",
     "category": "Deszcz i burza",
+    "tags": [
+      "okno",
+      "dom",
+      "krople",
+      "pogoda",
+      "przytulny",
+      "domowy",
+      "relaks"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/RutgerMuller/sounds/158689/",
     "author": "RutgerMuller",
@@ -364,6 +665,14 @@
     "kind": "ambient",
     "mood": "Melancholia",
     "category": "Deszcz i burza",
+    "tags": [
+      "las",
+      "liście",
+      "krople",
+      "pogoda"
+    ],
+    "seconds": 75.01,
+    "lufs": -21.6,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/newlocknew/sounds/865323/",
     "author": "newlocknew",
@@ -376,6 +685,17 @@
     "kind": "ambient",
     "mood": "Przytulnie",
     "category": "Deszcz i burza",
+    "tags": [
+      "biwak",
+      "kemping",
+      "krople",
+      "pogoda",
+      "przytulny",
+      "domowy",
+      "relaks"
+    ],
+    "seconds": 49.47,
+    "lufs": -21.8,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Bronxio/sounds/397916/",
     "author": "Bronxio"
@@ -387,6 +707,17 @@
     "kind": "ambient",
     "mood": "Przytulnie",
     "category": "Deszcz i burza",
+    "tags": [
+      "ogród",
+      "dach",
+      "krople",
+      "pogoda",
+      "przytulny",
+      "domowy",
+      "relaks"
+    ],
+    "seconds": 75.01,
+    "lufs": -21.8,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/WhiteNoiseSleeper/sounds/725603/",
     "author": "WhiteNoiseSleeper"
@@ -398,6 +729,14 @@
     "kind": "ambient",
     "mood": "Melancholia",
     "category": "Deszcz i burza",
+    "tags": [
+      "las",
+      "przyroda",
+      "krople",
+      "pogoda"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/larspriebe/sounds/629003/",
     "author": "larspriebe"
@@ -409,6 +748,14 @@
     "kind": "ambient",
     "mood": "Melancholia",
     "category": "Deszcz i burza",
+    "tags": [
+      "miasto",
+      "samochody",
+      "krople",
+      "pogoda"
+    ],
+    "seconds": 75.01,
+    "lufs": -21.9,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/BonnyOrbit/sounds/380651/",
     "author": "BonnyOrbit"
@@ -420,6 +767,17 @@
     "kind": "ambient",
     "mood": "Przytulnie",
     "category": "Deszcz i burza",
+    "tags": [
+      "grzmot",
+      "piorun",
+      "krople",
+      "pogoda",
+      "przytulny",
+      "domowy",
+      "relaks"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/RutgerMuller/sounds/158691/",
     "author": "RutgerMuller"
@@ -431,6 +789,14 @@
     "kind": "ambient",
     "mood": "Napięcie i tajemnica",
     "category": "Deszcz i burza",
+    "tags": [
+      "grzmot",
+      "piorun",
+      "krople",
+      "pogoda"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Soojay/sounds/319566/",
     "author": "Soojay"
@@ -442,6 +808,12 @@
     "kind": "ambient",
     "mood": "Skupienie",
     "category": "Miasto i wieś",
+    "tags": [
+      "ulica",
+      "wieczór"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/leonelmail/sounds/427841/",
     "author": "leonelmail"
@@ -453,6 +825,16 @@
     "kind": "ambient",
     "mood": "Spokój",
     "category": "Miasto i wieś",
+    "tags": [
+      "ptaki",
+      "poranek",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/ValentinPetiteau/sounds/563547/",
     "author": "ValentinPetiteau"
@@ -464,6 +846,12 @@
     "kind": "ambient",
     "mood": "Pogodnie",
     "category": "Miasto i wieś",
+    "tags": [
+      "ptaki",
+      "dzieci"
+    ],
+    "seconds": 65.56,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/blaukreuz/sounds/240578/",
     "author": "blaukreuz"
@@ -475,6 +863,12 @@
     "kind": "ambient",
     "mood": "Pogodnie",
     "category": "Miasto i wieś",
+    "tags": [
+      "ptaki",
+      "zwierzęta"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/felix.blume/sounds/234628/",
     "author": "felix.blume",
@@ -487,6 +881,11 @@
     "kind": "ambient",
     "mood": "Pogodnie",
     "category": "Miasto i wieś",
+    "tags": [
+      "ptaki"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Kinoton/sounds/611708/",
     "author": "Kinoton",
@@ -499,6 +898,12 @@
     "kind": "ambient",
     "mood": "Melancholia",
     "category": "Miasto i wieś",
+    "tags": [
+      "ulica",
+      "samochody"
+    ],
+    "seconds": 65.73,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Soundkrampf/sounds/237329/",
     "author": "Soundkrampf"
@@ -510,6 +915,13 @@
     "kind": "ambient",
     "mood": "Melancholia",
     "category": "Miasto i wieś",
+    "tags": [
+      "deszcz",
+      "ulica"
+    ],
+    "seconds": 75.01,
+    "lufs": -21.8,
+    "hidden": true,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/klau78/sounds/648786/",
     "author": "klau78"
@@ -521,6 +933,12 @@
     "kind": "ambient",
     "mood": "Ciepło i nostalgia",
     "category": "Miasto i wieś",
+    "tags": [
+      "kościół",
+      "niedziela"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/lazymonk/sounds/413157/",
     "author": "lazymonk",
@@ -533,6 +951,13 @@
     "kind": "ambient",
     "mood": "Pogodnie",
     "category": "Miasto i wieś",
+    "tags": [
+      "święta",
+      "śnieg",
+      "ludzie"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Pfannkuchn/sounds/457618/",
     "author": "Pfannkuchn"
@@ -544,6 +969,16 @@
     "kind": "ambient",
     "mood": "Skupienie",
     "category": "Podróż",
+    "tags": [
+      "pociąg",
+      "peron",
+      "kolej",
+      "jazda",
+      "droga",
+      "wieczór"
+    ],
+    "seconds": 60.01,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/LamaMakesMusic/sounds/420659/",
     "author": "LamaMakesMusic",
@@ -556,6 +991,14 @@
     "kind": "ambient",
     "mood": "Skupienie",
     "category": "Podróż",
+    "tags": [
+      "samochód",
+      "silnik",
+      "jazda",
+      "droga"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/squareal/sounds/237374/",
     "author": "squareal"
@@ -567,6 +1010,15 @@
     "kind": "ambient",
     "mood": "Skupienie",
     "category": "Podróż",
+    "tags": [
+      "samolot",
+      "lot",
+      "silnik",
+      "jazda",
+      "droga"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/FillSoko/sounds/456092/",
     "author": "FillSoko"
@@ -578,6 +1030,14 @@
     "kind": "ambient",
     "mood": "Ciepło i nostalgia",
     "category": "Podróż",
+    "tags": [
+      "kolej",
+      "tory",
+      "jazda",
+      "droga"
+    ],
+    "seconds": 62.02,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/be_a_hero_not_a_patriot/sounds/464770/",
     "author": "be_a_hero_not_a_patriot",
@@ -590,6 +1050,14 @@
     "kind": "ambient",
     "mood": "Pogodnie",
     "category": "Podróż",
+    "tags": [
+      "miasto",
+      "tory",
+      "jazda",
+      "droga"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/melbourne.atmospheres/sounds/582252/",
     "author": "melbourne.atmospheres"
@@ -601,6 +1069,15 @@
     "kind": "ambient",
     "mood": "Pogodnie",
     "category": "Podróż",
+    "tags": [
+      "pociąg",
+      "ludzie",
+      "kolej",
+      "jazda",
+      "droga"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/giddster/sounds/383401/",
     "author": "giddster",
@@ -613,6 +1090,14 @@
     "kind": "ambient",
     "mood": "Ciepło i nostalgia",
     "category": "Taśma i projektor",
+    "tags": [
+      "kaseta",
+      "magnetofon",
+      "retro",
+      "analog"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.3,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Kinoton/sounds/520162/",
     "author": "Kinoton"
@@ -624,6 +1109,14 @@
     "kind": "ambient",
     "mood": "Ciepło i nostalgia",
     "category": "Taśma i projektor",
+    "tags": [
+      "wideo",
+      "kaseta",
+      "retro",
+      "analog"
+    ],
+    "seconds": 52.16,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/TheSurfboardingGiraffe/sounds/719880/",
     "author": "TheSurfboardingGiraffe"
@@ -635,6 +1128,14 @@
     "kind": "ambient",
     "mood": "Ciepło i nostalgia",
     "category": "Taśma i projektor",
+    "tags": [
+      "płyta",
+      "gramofon",
+      "retro",
+      "analog"
+    ],
+    "seconds": 75.01,
+    "lufs": -23.4,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/yfjesse/sounds/471007/",
     "author": "yfjesse"
@@ -646,6 +1147,14 @@
     "kind": "ambient",
     "mood": "Ciepło i nostalgia",
     "category": "Taśma i projektor",
+    "tags": [
+      "film",
+      "kino",
+      "retro",
+      "analog"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Stefan021/sounds/412145/",
     "author": "Stefan021"
@@ -657,6 +1166,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Ambient",
+    "tags": [
+      "przestrzeń",
+      "tło",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/bassimat/sounds/854842/",
     "author": "bassimat"
@@ -668,6 +1187,18 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Ambient",
+    "tags": [
+      "głosy",
+      "niebo",
+      "przestrzeń",
+      "tło",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 75.01,
+    "lufs": -22.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/deadrobotmusic/sounds/808032/",
     "author": "deadrobotmusic"
@@ -679,6 +1210,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Ambient",
+    "tags": [
+      "przestrzeń",
+      "tło",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 46.02,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/indigo.cloud/sounds/254856/",
     "author": "indigo.cloud"
@@ -690,6 +1231,16 @@
     "kind": "music",
     "mood": "Napięcie i tajemnica",
     "category": "Ambient",
+    "tags": [
+      "przestrzeń",
+      "tło",
+      "tajemniczy",
+      "mroczny",
+      "groza",
+      "śledztwo"
+    ],
+    "seconds": 129.71,
+    "lufs": -22.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Kinoton/sounds/421826/",
     "author": "Kinoton"
@@ -701,6 +1252,15 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 115.75,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/blankie.rest/sounds/859607/",
     "author": "blankie.rest"
@@ -712,6 +1272,15 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 103.51,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/679738/",
     "author": "Seth_Makes_Sounds"
@@ -723,6 +1292,15 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 86.4,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Jadis0x/sounds/832628/",
     "author": "Jadis0x"
@@ -734,6 +1312,17 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Pianino i gitara",
+    "tags": [
+      "fortepian",
+      "akustyczna",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny",
+      "struny"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/deadrobotmusic/sounds/703138/",
     "author": "deadrobotmusic"
@@ -745,6 +1334,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 48.49,
+    "lufs": -18.3,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Kodack/sounds/395037/",
     "author": "Kodack"
@@ -756,6 +1355,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Orkiestra",
+    "tags": [
+      "bajka",
+      "flet",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 46.91,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/DishonoredBlood/sounds/342650/",
     "author": "DishonoredBlood"
@@ -767,6 +1376,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Elektronika",
+    "tags": [
+      "syntezator",
+      "technologia",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 97.51,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/deadrobotmusic/sounds/664151/",
     "author": "deadrobotmusic"
@@ -778,6 +1397,16 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Pozytywka",
+    "tags": [
+      "bajka",
+      "dziecko",
+      "kołysanka",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 70.49,
+    "lufs": -18.3,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/ZHR%C3%98/sounds/676721/",
     "author": "ZHRØ"
@@ -789,6 +1418,15 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 69.99,
+    "lufs": -18.3,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Destructo20/sounds/780545/",
     "author": "Destructo20"
@@ -800,6 +1438,16 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Pianino",
+    "tags": [
+      "lato",
+      "fortepian",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia",
+      "wieczór"
+    ],
+    "seconds": 51.88,
+    "lufs": -18.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/szegvari/sounds/577844/",
     "author": "szegvari"
@@ -811,6 +1459,16 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 47.89,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/szegvari/sounds/570347/",
     "author": "szegvari"
@@ -822,6 +1480,17 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia",
+      "fortepian"
+    ],
+    "seconds": 59.58,
+    "lufs": -18.5,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/szegvari/sounds/583527/",
     "author": "szegvari"
@@ -833,6 +1502,17 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Gitara",
+    "tags": [
+      "taniec",
+      "country",
+      "akustyczna",
+      "struny",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 66.92,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/BaDoink/sounds/541895/",
     "author": "BaDoink"
@@ -844,6 +1524,15 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Ukulele",
+    "tags": [
+      "gitara",
+      "wakacje",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 49.77,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/el_boss/sounds/643565/",
     "author": "el_boss"
@@ -853,8 +1542,18 @@
     "file": "Music/reflection.m4a",
     "title": "Wspomnienie",
     "kind": "music",
-    "mood": "Ciepło i nostalgia",
+    "mood": "Wzruszenie",
     "category": "Elektronika",
+    "tags": [
+      "syntezator",
+      "technologia",
+      "wzruszający",
+      "inspirujący",
+      "emocje",
+      "nadzieja"
+    ],
+    "seconds": 68.54,
+    "lufs": -18.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/B_Sean/sounds/421887/",
     "author": "B_Sean"
@@ -866,6 +1565,16 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Folk",
+    "tags": [
+      "wieś",
+      "akustyczna",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia",
+      "struny"
+    ],
+    "seconds": 114.73,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/735089/",
     "author": "Seth_Makes_Sounds"
@@ -877,6 +1586,15 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 99.8,
+    "lufs": -18.3,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/664145/",
     "author": "Seth_Makes_Sounds"
@@ -888,6 +1606,16 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 73.3,
+    "lufs": -18.5,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/653510/",
     "author": "Seth_Makes_Sounds",
@@ -900,6 +1628,16 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 40.43,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/holizna/sounds/629154/",
     "author": "holizna"
@@ -911,6 +1649,16 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.3,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/691837/",
     "author": "Seth_Makes_Sounds",
@@ -923,6 +1671,17 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 70.63,
+    "lufs": -18.1,
+    "hidden": true,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Drumartist/sounds/512671/",
     "author": "Drumartist"
@@ -934,6 +1693,16 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 70.63,
+    "lufs": -18.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/s/512670/",
     "author": "Drumartist"
@@ -945,6 +1714,16 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 52.95,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/s/648744/",
     "author": "tripjazz"
@@ -956,6 +1735,17 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/s/317673/",
     "author": "amandedou"
@@ -967,6 +1757,20 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny",
+      "struny",
+      "wieczór",
+      "dęte"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/s/730752/",
     "author": "GaryRea"
@@ -978,6 +1782,18 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny",
+      "struny"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/s/548171/",
     "author": "BaDoink"
@@ -989,6 +1805,17 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia",
+      "klawisze"
+    ],
+    "seconds": 51.2,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/s/676586/",
     "author": "modcam.music"
@@ -1000,6 +1827,17 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia",
+      "fortepian"
+    ],
+    "seconds": 65.56,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/s/695992/",
     "author": "Bigvegie"
@@ -1011,6 +1849,17 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia",
+      "klawisze"
+    ],
+    "seconds": 71.77,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/s/162184/",
     "author": "kasa90"
@@ -1022,6 +1871,17 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 52.31,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/s/579700/",
     "author": "bainmack"
@@ -1033,6 +1893,18 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog",
+      "fortepian"
+    ],
+    "seconds": 86.4,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/s/652935/",
     "author": "Elmatute"
@@ -1044,6 +1916,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Jazz",
+    "tags": [
+      "kawiarnia",
+      "klub",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 48.0,
+    "lufs": -18.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/s/519621/",
     "author": "BaDoink"
@@ -1055,6 +1937,17 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 107.33,
+    "lufs": -18.3,
     "license": "CC0-1.0",
     "source": "https://freesound.org/s/568773/",
     "author": "BaDoink"
@@ -1066,6 +1959,18 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog",
+      "struny"
+    ],
+    "seconds": 39.89,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/s/721148/",
     "author": "Ncone"
@@ -1077,6 +1982,16 @@
     "kind": "music",
     "mood": "Melancholia",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "smutek",
+      "smutny",
+      "zamyślony"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/s/648639/",
     "author": "MadGravityStudio"
@@ -1088,6 +2003,18 @@
     "kind": "music",
     "mood": "Napięcie i tajemnica",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "tajemniczy",
+      "mroczny",
+      "groza",
+      "śledztwo",
+      "dęte"
+    ],
+    "seconds": 30.85,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/s/464923/",
     "author": "plasterbrain"
@@ -1099,6 +2026,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 106.69,
+    "lufs": -18.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/686611/",
     "author": "Seth_Makes_Sounds"
@@ -1110,6 +2047,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Ukulele",
+    "tags": [
+      "gitara",
+      "wakacje",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 97.98,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/_steef/sounds/173122/",
     "author": "_steef"
@@ -1121,6 +2068,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Pop",
+    "tags": [
+      "reklama",
+      "nowoczesny",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 117.74,
+    "lufs": -18.4,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/674939/",
     "author": "Seth_Makes_Sounds"
@@ -1132,6 +2089,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Pop",
+    "tags": [
+      "reklama",
+      "nowoczesny",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 129.51,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/666720/",
     "author": "Seth_Makes_Sounds"
@@ -1143,6 +2110,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Pop",
+    "tags": [
+      "reklama",
+      "nowoczesny",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 69.72,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/731612/",
     "author": "Seth_Makes_Sounds"
@@ -1154,6 +2131,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Hip-hop",
+    "tags": [
+      "beat",
+      "rap",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 128.21,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/655615/",
     "author": "Seth_Makes_Sounds"
@@ -1165,6 +2152,17 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Rock",
+    "tags": [
+      "gitara",
+      "perkusja",
+      "zespół",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 123.71,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/tukyo.eth/sounds/608355/",
     "author": "tukyo.eth"
@@ -1176,6 +2174,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Latino",
+    "tags": [
+      "taniec",
+      "lato",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 93.44,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/szegvari/sounds/619557/",
     "author": "szegvari"
@@ -1187,6 +2195,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Funk",
+    "tags": [
+      "taniec",
+      "bas",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 85.95,
+    "lufs": -17.9,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/szegvari/sounds/639262/",
     "author": "szegvari"
@@ -1198,6 +2216,17 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Funk",
+    "tags": [
+      "taniec",
+      "disco",
+      "bas",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 74.5,
+    "lufs": -18.4,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/LandZhark/sounds/415656/",
     "author": "LandZhark"
@@ -1209,6 +2238,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog",
+      "kontrabas"
+    ],
+    "seconds": 58.99,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/mikewhite12/sounds/621130/",
     "author": "mikewhite12"
@@ -1220,6 +2259,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Elektronika",
+    "tags": [
+      "syntezator",
+      "technologia",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 82.28,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/SciCodeDev/sounds/442911/",
     "author": "SciCodeDev"
@@ -1231,6 +2280,15 @@
     "kind": "music",
     "mood": "Melancholia",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "smutek",
+      "smutny",
+      "zamyślony"
+    ],
+    "seconds": 128.9,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/684500/",
     "author": "Seth_Makes_Sounds"
@@ -1242,6 +2300,14 @@
     "kind": "music",
     "mood": "Melancholia",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "smutek",
+      "smutny",
+      "zamyślony"
+    ],
+    "seconds": 96.92,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/cheesepuff/sounds/110216/",
     "author": "cheesepuff"
@@ -1251,8 +2317,19 @@
     "file": "Music/violin_piano.m4a",
     "title": "Skrzypce i pianino",
     "kind": "music",
-    "mood": "Melancholia",
+    "mood": "Wzruszenie",
     "category": "Smyczki",
+    "tags": [
+      "wiolonczela",
+      "orkiestra",
+      "wzruszający",
+      "inspirujący",
+      "emocje",
+      "nadzieja",
+      "fortepian"
+    ],
+    "seconds": 59.56,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/rahulsawla_/sounds/759032/",
     "author": "rahulsawla_"
@@ -1262,8 +2339,19 @@
     "file": "Music/cello_guitar.m4a",
     "title": "Wiolonczela i gitara",
     "kind": "music",
-    "mood": "Melancholia",
+    "mood": "Wzruszenie",
     "category": "Smyczki",
+    "tags": [
+      "skrzypce",
+      "orkiestra",
+      "wzruszający",
+      "inspirujący",
+      "emocje",
+      "nadzieja",
+      "struny"
+    ],
+    "seconds": 87.23,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/andymanister/sounds/167809/",
     "author": "andymanister"
@@ -1275,6 +2363,16 @@
     "kind": "music",
     "mood": "Melancholia",
     "category": "Filmowe",
+    "tags": [
+      "kino",
+      "orkiestra",
+      "ścieżka",
+      "smutek",
+      "smutny",
+      "zamyślony"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/JeSSeper09+/sounds/747623/",
     "author": "JeSSeper09+"
@@ -1286,6 +2384,17 @@
     "kind": "music",
     "mood": "Wzruszenie",
     "category": "Filmowe",
+    "tags": [
+      "kino",
+      "orkiestra",
+      "ścieżka",
+      "wzruszający",
+      "inspirujący",
+      "emocje",
+      "nadzieja"
+    ],
+    "seconds": 100.76,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Bertsz/sounds/671900/",
     "author": "Bertsz"
@@ -1297,6 +2406,16 @@
     "kind": "music",
     "mood": "Wzruszenie",
     "category": "Filmowe",
+    "tags": [
+      "orkiestra",
+      "ścieżka",
+      "wzruszający",
+      "inspirujący",
+      "emocje",
+      "nadzieja"
+    ],
+    "seconds": 49.15,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/DeVern/sounds/384202/",
     "author": "DeVern"
@@ -1308,9 +2427,21 @@
     "kind": "music",
     "mood": "Wzruszenie",
     "category": "Filmowe",
+    "tags": [
+      "kino",
+      "orkiestra",
+      "ścieżka",
+      "wzruszający",
+      "inspirujący",
+      "emocje",
+      "nadzieja"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Reg1n0ld/sounds/503244/",
-    "author": "Reg1n0ld"
+    "author": "Reg1n0ld",
+    "cut": "90"
   },
   {
     "id": "hopeful_guitar",
@@ -1319,6 +2450,16 @@
     "kind": "music",
     "mood": "Wzruszenie",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "wzruszający",
+      "inspirujący",
+      "emocje",
+      "nadzieja"
+    ],
+    "seconds": 70.66,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Destructo20/sounds/714392/",
     "author": "Destructo20"
@@ -1330,6 +2471,15 @@
     "kind": "music",
     "mood": "Wzruszenie",
     "category": "Pop",
+    "tags": [
+      "reklama",
+      "nowoczesny",
+      "wzruszający",
+      "inspirujący",
+      "emocje"
+    ],
+    "seconds": 83.52,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/660453/",
     "author": "Seth_Makes_Sounds"
@@ -1341,6 +2491,17 @@
     "kind": "music",
     "mood": "Napięcie i tajemnica",
     "category": "Filmowe",
+    "tags": [
+      "kino",
+      "orkiestra",
+      "ścieżka",
+      "tajemniczy",
+      "mroczny",
+      "groza",
+      "śledztwo"
+    ],
+    "seconds": 76.31,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/awrmacd/sounds/387223/",
     "author": "awrmacd"
@@ -1352,6 +2513,16 @@
     "kind": "music",
     "mood": "Napięcie i tajemnica",
     "category": "Filmowe",
+    "tags": [
+      "kino",
+      "orkiestra",
+      "ścieżka",
+      "mroczny",
+      "groza",
+      "śledztwo"
+    ],
+    "seconds": 113.41,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/mrrap4food/sounds/501111/",
     "author": "mrrap4food"
@@ -1363,6 +2534,17 @@
     "kind": "music",
     "mood": "Napięcie i tajemnica",
     "category": "Filmowe",
+    "tags": [
+      "kino",
+      "orkiestra",
+      "ścieżka",
+      "tajemniczy",
+      "mroczny",
+      "groza",
+      "śledztwo"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/akisloukas/sounds/418210/",
     "author": "akisloukas"
@@ -1374,6 +2556,17 @@
     "kind": "music",
     "mood": "Napięcie i tajemnica",
     "category": "Filmowe",
+    "tags": [
+      "kino",
+      "orkiestra",
+      "ścieżka",
+      "tajemniczy",
+      "mroczny",
+      "groza",
+      "śledztwo"
+    ],
+    "seconds": 81.98,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/szegvari/sounds/610534/",
     "author": "szegvari"
@@ -1385,6 +2578,15 @@
     "kind": "music",
     "mood": "Napięcie i tajemnica",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "tajemniczy",
+      "mroczny",
+      "groza",
+      "śledztwo"
+    ],
+    "seconds": 84.97,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Destructo20/sounds/774883/",
     "author": "Destructo20"
@@ -1396,6 +2598,16 @@
     "kind": "music",
     "mood": "Napięcie i tajemnica",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "tajemniczy",
+      "mroczny",
+      "groza",
+      "śledztwo",
+      "wieczór"
+    ],
+    "seconds": 74.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/szegvari/sounds/610640/",
     "author": "szegvari"
@@ -1407,6 +2619,17 @@
     "kind": "music",
     "mood": "Napięcie i tajemnica",
     "category": "Smyczki",
+    "tags": [
+      "skrzypce",
+      "wiolonczela",
+      "orkiestra",
+      "tajemniczy",
+      "mroczny",
+      "groza",
+      "śledztwo"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Serkor09/sounds/654843/",
     "author": "Serkor09"
@@ -1418,6 +2641,16 @@
     "kind": "music",
     "mood": "Napięcie i tajemnica",
     "category": "Elektronika",
+    "tags": [
+      "syntezator",
+      "technologia",
+      "tajemniczy",
+      "mroczny",
+      "groza",
+      "śledztwo"
+    ],
+    "seconds": 101.35,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Dredile/sounds/164272/",
     "author": "Dredile"
@@ -1429,6 +2662,16 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 145.6,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/670039/",
     "author": "Seth_Makes_Sounds",
@@ -1441,6 +2684,17 @@
     "kind": "music",
     "mood": "Melancholia",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "smutek",
+      "smutny",
+      "zamyślony",
+      "struny"
+    ],
+    "seconds": 70.21,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/659309/",
     "author": "Seth_Makes_Sounds",
@@ -1453,6 +2707,16 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 123.46,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/678019/",
     "author": "Seth_Makes_Sounds",
@@ -1465,6 +2729,16 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 114.82,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Seth_Makes_Sounds/sounds/677169/",
     "author": "Seth_Makes_Sounds",
@@ -1477,6 +2751,16 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/noel.wav/sounds/680399/",
     "author": "noel.wav"
@@ -1488,6 +2772,18 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny",
+      "wieczór"
+    ],
+    "seconds": 219.97,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/noel.wav/sounds/680400/",
     "author": "noel.wav",
@@ -1500,6 +2796,16 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/freelncr/sounds/561282/",
     "author": "freelncr"
@@ -1511,6 +2817,17 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "nauka",
+      "podcast",
+      "wywiad",
+      "fortepian"
+    ],
+    "seconds": 46.31,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/CVLTIV8R/sounds/809167/",
     "author": "CVLTIV8R",
@@ -1523,6 +2840,17 @@
     "kind": "music",
     "mood": "Melancholia",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "smutek",
+      "smutny",
+      "zamyślony",
+      "kontrabas"
+    ],
+    "seconds": 22.17,
+    "lufs": -18.4,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/CVLTIV8R/sounds/806474/",
     "author": "CVLTIV8R"
@@ -1534,6 +2862,17 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 32.0,
+    "lufs": -18.3,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/bdazzle/sounds/545333/",
     "author": "bdazzle",
@@ -1546,6 +2885,16 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 25.24,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/ErnestoM81/sounds/582121/",
     "author": "ErnestoM81"
@@ -1557,6 +2906,18 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia",
+      "struny",
+      "klawisze"
+    ],
+    "seconds": 44.63,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/ErnestoM81/sounds/475549/",
     "author": "ErnestoM81"
@@ -1568,6 +2929,17 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 29.55,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/hermeshermeshermes/sounds/856663/",
     "author": "hermeshermeshermes"
@@ -1579,6 +2951,18 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny",
+      "struny"
+    ],
+    "seconds": 59.99,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/jjwoosh/sounds/761556/",
     "author": "jjwoosh"
@@ -1590,6 +2974,16 @@
     "kind": "music",
     "mood": "Melancholia",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "smutek",
+      "smutny",
+      "zamyślony"
+    ],
+    "seconds": 99.33,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Jadis0x/sounds/840001/",
     "author": "Jadis0x"
@@ -1601,6 +2995,17 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny",
+      "fortepian"
+    ],
+    "seconds": 22.66,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/EEE3333E/sounds/842606/",
     "author": "EEE3333E"
@@ -1612,6 +3017,16 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 47.23,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Bellcoda/sounds/792178/",
     "author": "Bellcoda"
@@ -1623,6 +3038,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 282.94,
+    "lufs": -18.4,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/shortiefoeva2/sounds/411080/",
     "author": "shortiefoeva2",
@@ -1635,6 +3060,16 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 109.72,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/eardeer/sounds/416494/",
     "author": "eardeer"
@@ -1646,6 +3081,16 @@
     "kind": "music",
     "mood": "Melancholia",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "smutek",
+      "smutny",
+      "zamyślony"
+    ],
+    "seconds": 24.0,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/kejkz/sounds/23042/",
     "author": "kejkz"
@@ -1657,6 +3102,17 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "nauka",
+      "podcast",
+      "wywiad",
+      "wieczór"
+    ],
+    "seconds": 83.48,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Doctor_Dreamchip/sounds/423160/",
     "author": "Doctor_Dreamchip"
@@ -1668,6 +3124,17 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 64.0,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/SouljaUnit/sounds/853410/",
     "author": "SouljaUnit"
@@ -1679,6 +3146,18 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny",
+      "dęte"
+    ],
+    "seconds": 87.27,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/SouljaUnit/sounds/858188/",
     "author": "SouljaUnit"
@@ -1690,6 +3169,17 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "nauka",
+      "podcast",
+      "wywiad",
+      "fortepian"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/josefpres/sounds/573844/",
     "author": "josefpres"
@@ -1701,6 +3191,18 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny",
+      "struny"
+    ],
+    "seconds": 58.24,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/FortHell0/sounds/746329/",
     "author": "FortHell0",
@@ -1713,6 +3215,17 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia",
+      "trąbka"
+    ],
+    "seconds": 35.61,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Jackie-makes-noiz/sounds/544171/",
     "author": "Jackie-makes-noiz",
@@ -1725,6 +3238,17 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Lo-fi beat",
+    "tags": [
+      "lofi",
+      "chill",
+      "perkusja",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 21.35,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/deleted_user_11009121/sounds/506354/",
     "author": "deleted_user_11009121"
@@ -1736,6 +3260,15 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 51.2,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/holizna/sounds/629153/",
     "author": "holizna"
@@ -1747,6 +3280,17 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny",
+      "fortepian"
+    ],
+    "seconds": 36.93,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/holizna/sounds/866741/",
     "author": "holizna"
@@ -1758,6 +3302,15 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 20.01,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/xkeril/sounds/826622/",
     "author": "xkeril"
@@ -1769,6 +3322,17 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny",
+      "klawisze"
+    ],
+    "seconds": 112.11,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Doctor_Dreamchip/sounds/514469/",
     "author": "Doctor_Dreamchip",
@@ -1781,6 +3345,16 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "nauka",
+      "podcast",
+      "wywiad",
+      "fortepian"
+    ],
+    "seconds": 139.52,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/arseniiv/sounds/241862/",
     "author": "arseniiv",
@@ -1793,6 +3367,15 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 74.18,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/emma.emma.emma/sounds/827125/",
     "author": "emma.emma.emma",
@@ -1805,6 +3388,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 129.3,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/mochadaddy/sounds/712772/",
     "author": "mochadaddy",
@@ -1817,6 +3410,15 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 113.75,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/SamplingSamTheMarylandMan/sounds/475547/",
     "author": "SamplingSamTheMarylandMan",
@@ -1829,6 +3431,15 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 43.8,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/skratan/sounds/594440/",
     "author": "skratan"
@@ -1840,6 +3451,17 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny",
+      "struny"
+    ],
+    "seconds": 40.0,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/deadrobotmusic/sounds/689156/",
     "author": "deadrobotmusic",
@@ -1852,6 +3474,17 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny",
+      "fortepian"
+    ],
+    "seconds": 42.86,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/NearTheAtmoshphere/sounds/704972/",
     "author": "NearTheAtmoshphere"
@@ -1863,6 +3496,16 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "nauka",
+      "podcast",
+      "wywiad",
+      "klawisze"
+    ],
+    "seconds": 30.02,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Quru/sounds/464739/",
     "author": "Quru"
@@ -1874,6 +3517,15 @@
     "kind": "music",
     "mood": "Melancholia",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "smutek",
+      "smutny",
+      "zamyślony"
+    ],
+    "seconds": 101.06,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/SignatureSoundsOrg/sounds/876056/",
     "author": "SignatureSoundsOrg"
@@ -1885,6 +3537,15 @@
     "kind": "music",
     "mood": "Melancholia",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "smutek",
+      "smutny",
+      "zamyślony"
+    ],
+    "seconds": 95.91,
+    "lufs": -18.3,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/CVLTIV8R/sounds/810857/",
     "author": "CVLTIV8R",
@@ -1897,6 +3558,15 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 129.41,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/noel.wav/sounds/678119/",
     "author": "noel.wav"
@@ -1908,6 +3578,16 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia",
+      "struny"
+    ],
+    "seconds": 60.01,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/smallclone/sounds/699651/",
     "author": "smallclone"
@@ -1919,6 +3599,17 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Lo-fi",
+    "tags": [
+      "lofi",
+      "chill",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog",
+      "struny"
+    ],
+    "seconds": 33.49,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Billyguiro/sounds/717363/",
     "author": "Billyguiro",
@@ -1931,6 +3622,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 126.46,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/kvgarlic/sounds/209334/",
     "author": "kvgarlic"
@@ -1942,6 +3643,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/uEffects/sounds/322078/",
     "author": "uEffects"
@@ -1953,6 +3664,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 92.54,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/brylie/sounds/437387/",
     "author": "brylie"
@@ -1964,6 +3685,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 89.94,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Elmatute/sounds/652034/",
     "author": "Elmatute"
@@ -1975,6 +3706,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/AndreyPsyche/sounds/555722/",
     "author": "AndreyPsyche"
@@ -1986,6 +3727,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 120.85,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Destructo20/sounds/759862/",
     "author": "Destructo20"
@@ -1997,6 +3748,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/mochadaddy/sounds/718119/",
     "author": "mochadaddy"
@@ -2008,6 +3769,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 88.0,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/smallclone/sounds/844527/",
     "author": "smallclone"
@@ -2019,6 +3790,15 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 56.0,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/smallclone/sounds/699650/",
     "author": "smallclone"
@@ -2030,6 +3810,15 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/ImmergoMedia/sounds/699371/",
     "author": "ImmergoMedia"
@@ -2041,6 +3830,15 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/NearTheAtmoshphere/sounds/449846/",
     "author": "NearTheAtmoshphere"
@@ -2052,6 +3850,15 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/intandelion/sounds/849741/",
     "author": "intandelion"
@@ -2063,6 +3870,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 121.34,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/BaDoink/sounds/544916/",
     "author": "BaDoink"
@@ -2074,6 +3891,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 89.41,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/edtijo/sounds/207558/",
     "author": "edtijo"
@@ -2085,6 +3912,15 @@
     "kind": "music",
     "mood": "Melancholia",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "smutek",
+      "smutny",
+      "zamyślony"
+    ],
+    "seconds": 66.3,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Antenalosmusic/sounds/714933/",
     "author": "Antenalosmusic"
@@ -2096,6 +3932,15 @@
     "kind": "music",
     "mood": "Melancholia",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "smutek",
+      "smutny",
+      "zamyślony"
+    ],
+    "seconds": 65.19,
+    "lufs": -18.3,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Destructo20/sounds/656016/",
     "author": "Destructo20"
@@ -2105,8 +3950,18 @@
     "file": "Music/emotional_guitar.m4a",
     "title": "Gitara pełna emocji",
     "kind": "music",
-    "mood": "Melancholia",
+    "mood": "Wzruszenie",
     "category": "Gitara",
+    "tags": [
+      "akustyczna",
+      "struny",
+      "wzruszający",
+      "inspirujący",
+      "emocje",
+      "nadzieja"
+    ],
+    "seconds": 113.45,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/smallclone/sounds/844528/",
     "author": "smallclone"
@@ -2118,6 +3973,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Folk",
+    "tags": [
+      "wieś",
+      "akustyczna",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 81.71,
+    "lufs": -18.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Jackie-makes-noiz/sounds/545744/",
     "author": "Jackie-makes-noiz"
@@ -2129,6 +3994,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Folk",
+    "tags": [
+      "wieś",
+      "akustyczna",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/lindseysewell/sounds/512929/",
     "author": "lindseysewell"
@@ -2140,6 +4015,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Ukulele",
+    "tags": [
+      "gitara",
+      "wakacje",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 48.23,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/el_boss/sounds/643566/",
     "author": "el_boss"
@@ -2151,6 +4036,15 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 123.75,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/betabeats./sounds/704877/",
     "author": "betabeats."
@@ -2162,6 +4056,15 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 79.49,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/beatsbrah/sounds/818362/",
     "author": "beatsbrah"
@@ -2173,6 +4076,15 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 42.65,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/LogicMoon/sounds/617295/",
     "author": "LogicMoon"
@@ -2184,6 +4096,15 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 59.9,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/szegvari/sounds/583528/",
     "author": "szegvari"
@@ -2195,6 +4116,14 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 54.12,
+    "lufs": -18.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Bertsz/sounds/524308/",
     "author": "Bertsz"
@@ -2206,6 +4135,14 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 100.67,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/zPianodude/sounds/712610/",
     "author": "zPianodude"
@@ -2215,8 +4152,17 @@
     "file": "Music/new_growth.m4a",
     "title": "Nowy początek",
     "kind": "music",
-    "mood": "Ciepło i nostalgia",
+    "mood": "Wzruszenie",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "wzruszający",
+      "inspirujący",
+      "emocje",
+      "nadzieja"
+    ],
+    "seconds": 106.86,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Bigvegie/sounds/572449/",
     "author": "Bigvegie"
@@ -2228,6 +4174,14 @@
     "kind": "music",
     "mood": "Melancholia",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "smutek",
+      "smutny",
+      "zamyślony"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Serkor09/sounds/654840/",
     "author": "Serkor09"
@@ -2239,6 +4193,14 @@
     "kind": "music",
     "mood": "Melancholia",
     "category": "Pianino",
+    "tags": [
+      "fortepian",
+      "smutek",
+      "smutny",
+      "zamyślony"
+    ],
+    "seconds": 58.97,
+    "lufs": -18.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/michael_grinnell/sounds/530977/",
     "author": "michael_grinnell"
@@ -2250,6 +4212,17 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia",
+      "fortepian"
+    ],
+    "seconds": 110.66,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Hakren/sounds/414557/",
     "author": "Hakren"
@@ -2261,6 +4234,16 @@
     "kind": "music",
     "mood": "Ciepło i nostalgia",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "ciepły",
+      "nostalgiczny",
+      "wspomnienia"
+    ],
+    "seconds": 68.67,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Bigvegie/sounds/574524/",
     "author": "Bigvegie"
@@ -2272,6 +4255,16 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 88.26,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/ironreaper1832/sounds/710963/",
     "author": "ironreaper1832"
@@ -2283,6 +4276,17 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 70.66,
+    "lufs": -18.1,
+    "hidden": true,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Drumartist/sounds/512674/",
     "author": "Drumartist"
@@ -2294,6 +4298,17 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Jazz",
+    "tags": [
+      "jazzowy",
+      "kawiarnia",
+      "klub",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/BaDoink/sounds/532828/",
     "author": "BaDoink"
@@ -2305,6 +4320,15 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Elektronika",
+    "tags": [
+      "syntezator",
+      "technologia",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 59.43,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/SondreDrakensson/sounds/529291/",
     "author": "SondreDrakensson"
@@ -2316,6 +4340,15 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Elektronika",
+    "tags": [
+      "syntezator",
+      "technologia",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 86.7,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/SondreDrakensson/sounds/530217/",
     "author": "SondreDrakensson"
@@ -2327,6 +4360,15 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Elektronika",
+    "tags": [
+      "syntezator",
+      "technologia",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 59.43,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/SondreDrakensson/sounds/529381/",
     "author": "SondreDrakensson"
@@ -2338,6 +4380,15 @@
     "kind": "music",
     "mood": "Skupienie",
     "category": "Elektronika",
+    "tags": [
+      "syntezator",
+      "technologia",
+      "nauka",
+      "podcast",
+      "wywiad"
+    ],
+    "seconds": 53.08,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/deadrobotmusic/sounds/838527/",
     "author": "deadrobotmusic"
@@ -2349,6 +4400,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Elektronika",
+    "tags": [
+      "syntezator",
+      "technologia",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 84.16,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/SondreDrakensson/sounds/529601/",
     "author": "SondreDrakensson"
@@ -2360,6 +4421,16 @@
     "kind": "music",
     "mood": "Spokój",
     "category": "Elektronika",
+    "tags": [
+      "syntezator",
+      "technologia",
+      "spokojny",
+      "relaks",
+      "medytacja",
+      "łagodny"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/BuytheField/sounds/473996/",
     "author": "BuytheField"
@@ -2371,6 +4442,18 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Pop",
+    "tags": [
+      "reklama",
+      "nowoczesny",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog",
+      "fortepian",
+      "struny"
+    ],
+    "seconds": 60.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/JapanYoshiTheGamer/sounds/713517/",
     "author": "JapanYoshiTheGamer"
@@ -2382,6 +4465,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Pop",
+    "tags": [
+      "reklama",
+      "nowoczesny",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/katarina.bubalo/sounds/760784/",
     "author": "katarina.bubalo"
@@ -2393,6 +4486,16 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Pop",
+    "tags": [
+      "reklama",
+      "nowoczesny",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 77.72,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/habibieamrullah/sounds/740655/",
     "author": "habibieamrullah"
@@ -2404,6 +4507,17 @@
     "kind": "music",
     "mood": "Wzruszenie",
     "category": "Smyczki",
+    "tags": [
+      "skrzypce",
+      "wiolonczela",
+      "orkiestra",
+      "wzruszający",
+      "inspirujący",
+      "emocje",
+      "nadzieja"
+    ],
+    "seconds": 130.01,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Serkor09/sounds/700349/",
     "author": "Serkor09"
@@ -2415,6 +4529,17 @@
     "kind": "music",
     "mood": "Pogodnie",
     "category": "Smyczki",
+    "tags": [
+      "skrzypce",
+      "wiolonczela",
+      "orkiestra",
+      "wesoły",
+      "radość",
+      "pozytywny",
+      "vlog"
+    ],
+    "seconds": 77.89,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/younoise/sounds/686391/",
     "author": "younoise"
@@ -2426,6 +4551,15 @@
     "kind": "music",
     "mood": "Melancholia",
     "category": "Smyczki",
+    "tags": [
+      "wiolonczela",
+      "orkiestra",
+      "smutek",
+      "smutny",
+      "zamyślony"
+    ],
+    "seconds": 92.39,
+    "lufs": -18.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Ixwolf/sounds/547076/",
     "author": "Ixwolf"
@@ -2437,6 +4571,17 @@
     "kind": "music",
     "mood": "Napięcie i tajemnica",
     "category": "Smyczki",
+    "tags": [
+      "skrzypce",
+      "wiolonczela",
+      "orkiestra",
+      "tajemniczy",
+      "mroczny",
+      "groza",
+      "śledztwo"
+    ],
+    "seconds": 96.94,
+    "lufs": -18.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/younoise/sounds/540625/",
     "author": "younoise"
@@ -2448,6 +4593,17 @@
     "kind": "music",
     "mood": "Napięcie i tajemnica",
     "category": "Filmowe",
+    "tags": [
+      "kino",
+      "orkiestra",
+      "ścieżka",
+      "tajemniczy",
+      "mroczny",
+      "groza",
+      "śledztwo"
+    ],
+    "seconds": 59.8,
+    "lufs": -18.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Antenalosmusic/sounds/712797/",
     "author": "Antenalosmusic"
@@ -2458,6 +4614,13 @@
     "title": "Miękki whoosh",
     "kind": "sfx",
     "category": "Przejścia",
+    "tags": [
+      "świst",
+      "przejście"
+    ],
+    "seconds": 0.77,
+    "lufs": -15.1,
+    "peak": 0.34,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Sclolex/sounds/179779/",
     "author": "Sclolex",
@@ -2469,6 +4632,13 @@
     "title": "Powietrzny whoosh",
     "kind": "sfx",
     "category": "Przejścia",
+    "tags": [
+      "świst",
+      "przejście"
+    ],
+    "seconds": 0.81,
+    "lufs": -15.3,
+    "peak": 0.19,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/xkeril/sounds/701104/",
     "author": "xkeril",
@@ -2480,6 +4650,14 @@
     "title": "Przesunięcie",
     "kind": "sfx",
     "category": "Przejścia",
+    "tags": [
+      "przesuń",
+      "świst",
+      "przejście"
+    ],
+    "seconds": 0.23,
+    "lufs": -15.1,
+    "peak": 0.06,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/mrickey13/sounds/515625/",
     "author": "mrickey13",
@@ -2491,6 +4669,13 @@
     "title": "Szybki whoosh",
     "kind": "sfx",
     "category": "Przejścia",
+    "tags": [
+      "świst",
+      "przejście"
+    ],
+    "seconds": 0.38,
+    "lufs": -15.0,
+    "peak": 0.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Kinoton/sounds/427823/",
     "author": "Kinoton",
@@ -2502,6 +4687,13 @@
     "title": "Głęboki whoosh",
     "kind": "sfx",
     "category": "Przejścia",
+    "tags": [
+      "świst",
+      "przejście"
+    ],
+    "seconds": 1.3,
+    "lufs": -15.1,
+    "peak": 0.34,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/pryanic/sounds/776651/",
     "author": "pryanic",
@@ -2513,6 +4705,13 @@
     "title": "Smagnięcie",
     "kind": "sfx",
     "category": "Przejścia",
+    "tags": [
+      "świst",
+      "przejście"
+    ],
+    "seconds": 0.32,
+    "lufs": -15.1,
+    "peak": 0.08,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/snowflakes/sounds/72190/",
     "author": "snowflakes",
@@ -2524,6 +4723,13 @@
     "title": "Przelot w stereo",
     "kind": "sfx",
     "category": "Przejścia",
+    "tags": [
+      "świst",
+      "przejście"
+    ],
+    "seconds": 1.71,
+    "lufs": -15.1,
+    "peak": 0.44,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Kinoton/sounds/558826/",
     "author": "Kinoton",
@@ -2535,6 +4741,13 @@
     "title": "Powolny whoosh",
     "kind": "sfx",
     "category": "Przejścia",
+    "tags": [
+      "świst",
+      "przejście"
+    ],
+    "seconds": 1.77,
+    "lufs": -15.0,
+    "peak": 0.88,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Halgrimm/sounds/169867/",
     "author": "Halgrimm",
@@ -2546,6 +4759,14 @@
     "title": "Wejście tytułu",
     "kind": "sfx",
     "category": "Przejścia",
+    "tags": [
+      "napis",
+      "świst",
+      "przejście"
+    ],
+    "seconds": 2.22,
+    "lufs": -15.0,
+    "peak": 1.19,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/newagesoup/sounds/341281/",
     "author": "newagesoup",
@@ -2557,6 +4778,12 @@
     "title": "Miękkie uderzenie",
     "kind": "sfx",
     "category": "Uderzenia",
+    "tags": [
+      "bum",
+      "akcent"
+    ],
+    "seconds": 1.71,
+    "lufs": -15.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Rizzard/sounds/559529/",
     "author": "Rizzard",
@@ -2568,6 +4795,12 @@
     "title": "Głębokie uderzenie",
     "kind": "sfx",
     "category": "Uderzenia",
+    "tags": [
+      "bum",
+      "akcent"
+    ],
+    "seconds": 3.52,
+    "lufs": -15.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Alliare/sounds/825864/",
     "author": "Alliare",
@@ -2579,6 +4812,12 @@
     "title": "Krótkie uderzenie",
     "kind": "sfx",
     "category": "Uderzenia",
+    "tags": [
+      "bum",
+      "akcent"
+    ],
+    "seconds": 0.7,
+    "lufs": -14.9,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/choomaque-crispydinner/sounds/577408/",
     "author": "choomaque-crispydinner",
@@ -2590,6 +4829,13 @@
     "title": "Opadający bas",
     "kind": "sfx",
     "category": "Uderzenia",
+    "tags": [
+      "bum",
+      "akcent",
+      "kontrabas"
+    ],
+    "seconds": 3.41,
+    "lufs": -15.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/newagesoup/sounds/428073/",
     "author": "newagesoup",
@@ -2601,6 +4847,12 @@
     "title": "Uderzenie z wybrzmieniem",
     "kind": "sfx",
     "category": "Uderzenia",
+    "tags": [
+      "bum",
+      "akcent"
+    ],
+    "seconds": 4.5,
+    "lufs": -15.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/XHALE303/sounds/535554/",
     "author": "XHALE303",
@@ -2612,6 +4864,13 @@
     "title": "Narastanie 2 s",
     "kind": "sfx",
     "category": "Narastanie",
+    "tags": [
+      "napięcie",
+      "zapowiedź"
+    ],
+    "seconds": 2.01,
+    "lufs": -15.0,
+    "peak": 1.55,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/BeaconStudio/sounds/859482/",
     "author": "BeaconStudio",
@@ -2623,6 +4882,13 @@
     "title": "Odwrócony talerz",
     "kind": "sfx",
     "category": "Narastanie",
+    "tags": [
+      "napięcie",
+      "zapowiedź"
+    ],
+    "seconds": 1.54,
+    "lufs": -15.5,
+    "peak": 1.28,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/TheEndOfACycle/sounds/674291/",
     "author": "TheEndOfACycle",
@@ -2634,6 +4900,13 @@
     "title": "Odwrócony fortepian",
     "kind": "sfx",
     "category": "Narastanie",
+    "tags": [
+      "napięcie",
+      "zapowiedź"
+    ],
+    "seconds": 2.5,
+    "lufs": -15.1,
+    "peak": 2.22,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Alayan/sounds/396034/",
     "author": "Alayan",
@@ -2645,6 +4918,12 @@
     "title": "Kliknięcie",
     "kind": "sfx",
     "category": "Interfejs",
+    "tags": [
+      "pstryk",
+      "przycisk"
+    ],
+    "seconds": 0.06,
+    "lufs": -17.5,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/NenadSimic/sounds/268108/",
     "author": "NenadSimic",
@@ -2656,6 +4935,12 @@
     "title": "Kliknięcie myszy",
     "kind": "sfx",
     "category": "Interfejs",
+    "tags": [
+      "pstryk",
+      "komputer"
+    ],
+    "seconds": 0.21,
+    "lufs": -21.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/pbimal/sounds/534103/",
     "author": "pbimal",
@@ -2667,6 +4952,12 @@
     "title": "Miękki pop",
     "kind": "sfx",
     "category": "Interfejs",
+    "tags": [
+      "pstryk",
+      "bąbel"
+    ],
+    "seconds": 0.13,
+    "lufs": -15.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/quatricise/sounds/789793/",
     "author": "quatricise",
@@ -2678,6 +4969,12 @@
     "title": "Bąbelek",
     "kind": "sfx",
     "category": "Interfejs",
+    "tags": [
+      "pstryk",
+      "pęka"
+    ],
+    "seconds": 0.06,
+    "lufs": -15.5,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/ImAFoley/sounds/537061/",
     "author": "ImAFoley",
@@ -2689,6 +4986,12 @@
     "title": "Niski pop",
     "kind": "sfx",
     "category": "Interfejs",
+    "tags": [
+      "pstryk",
+      "bąbel"
+    ],
+    "seconds": 0.13,
+    "lufs": -16.3,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Froey_/sounds/760370/",
     "author": "Froey_",
@@ -2700,6 +5003,12 @@
     "title": "Podwójny pop",
     "kind": "sfx",
     "category": "Interfejs",
+    "tags": [
+      "pstryk",
+      "bąbel"
+    ],
+    "seconds": 0.73,
+    "lufs": -14.8,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Qvantor/sounds/878606/",
     "author": "Qvantor",
@@ -2711,6 +5020,12 @@
     "title": "Powiadomienie",
     "kind": "sfx",
     "category": "Interfejs",
+    "tags": [
+      "dzwonek",
+      "wiadomość"
+    ],
+    "seconds": 1.6,
+    "lufs": -15.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Qvantor/sounds/879787/",
     "author": "Qvantor",
@@ -2722,6 +5037,12 @@
     "title": "Ciepły sygnał",
     "kind": "sfx",
     "category": "Interfejs",
+    "tags": [
+      "dzwonek",
+      "wiadomość"
+    ],
+    "seconds": 1.07,
+    "lufs": -14.8,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/SignatureSoundsOrg/sounds/883406/",
     "author": "SignatureSoundsOrg",
@@ -2733,6 +5054,12 @@
     "title": "Udało się",
     "kind": "sfx",
     "category": "Interfejs",
+    "tags": [
+      "dobrze",
+      "sukces"
+    ],
+    "seconds": 0.64,
+    "lufs": -14.9,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Rob_Marion/sounds/542004/",
     "author": "Rob_Marion",
@@ -2744,6 +5071,12 @@
     "title": "Odmowa",
     "kind": "sfx",
     "category": "Interfejs",
+    "tags": [
+      "błąd",
+      "źle"
+    ],
+    "seconds": 0.45,
+    "lufs": -14.8,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/SignatureSoundsOrg/sounds/881018/",
     "author": "SignatureSoundsOrg",
@@ -2755,6 +5088,12 @@
     "title": "Błysk",
     "kind": "sfx",
     "category": "Interfejs",
+    "tags": [
+      "magia",
+      "gwiazda"
+    ],
+    "seconds": 2.41,
+    "lufs": -15.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/newagesoup/sounds/351408/",
     "author": "newagesoup",
@@ -2766,6 +5105,12 @@
     "title": "Tyknięcie",
     "kind": "sfx",
     "category": "Interfejs",
+    "tags": [
+      "zegar",
+      "pstryk"
+    ],
+    "seconds": 0.11,
+    "lufs": -15.6,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Mohagged/sounds/810938/",
     "author": "Mohagged",
@@ -2777,6 +5122,12 @@
     "title": "Przewrócona strona",
     "kind": "sfx",
     "category": "Papier i pióro",
+    "tags": [
+      "kartka",
+      "książka"
+    ],
+    "seconds": 0.41,
+    "lufs": -15.9,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/SpaceJoe/sounds/484909/",
     "author": "SpaceJoe",
@@ -2788,6 +5139,11 @@
     "title": "Szelest papieru",
     "kind": "sfx",
     "category": "Papier i pióro",
+    "tags": [
+      "kartka"
+    ],
+    "seconds": 0.7,
+    "lufs": -15.9,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Tomoyo%20Ichijouji/sounds/211246/",
     "author": "Tomoyo Ichijouji",
@@ -2799,6 +5155,12 @@
     "title": "Rozdarcie papieru",
     "kind": "sfx",
     "category": "Papier i pióro",
+    "tags": [
+      "kartka",
+      "darcie"
+    ],
+    "seconds": 0.66,
+    "lufs": -15.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/keweldog/sounds/181773/",
     "author": "keweldog",
@@ -2810,6 +5172,12 @@
     "title": "Ołówek",
     "kind": "sfx",
     "category": "Papier i pióro",
+    "tags": [
+      "rysowanie",
+      "kartka"
+    ],
+    "seconds": 0.92,
+    "lufs": -15.4,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/newagesoup/sounds/335513/",
     "author": "newagesoup",
@@ -2821,6 +5189,13 @@
     "title": "Pisanie piórem",
     "kind": "sfx",
     "category": "Papier i pióro",
+    "tags": [
+      "długopis",
+      "kartka",
+      "notatki"
+    ],
+    "seconds": 2.52,
+    "lufs": -15.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Anthousai/sounds/337086/",
     "author": "Anthousai",
@@ -2832,6 +5207,12 @@
     "title": "Marker – zakreślenie",
     "kind": "sfx",
     "category": "Papier i pióro",
+    "tags": [
+      "pisak",
+      "podkreślenie"
+    ],
+    "seconds": 0.51,
+    "lufs": -15.3,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/elliott.klein/sounds/321137/",
     "author": "elliott.klein",
@@ -2843,6 +5224,11 @@
     "title": "Zamknięta książka",
     "kind": "sfx",
     "category": "Papier i pióro",
+    "tags": [
+      "trzask"
+    ],
+    "seconds": 0.36,
+    "lufs": -18.8,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/tcrocker68/sounds/235588/",
     "author": "tcrocker68",
@@ -2854,6 +5240,12 @@
     "title": "Pieczątka",
     "kind": "sfx",
     "category": "Papier i pióro",
+    "tags": [
+      "stempel",
+      "poczta"
+    ],
+    "seconds": 0.41,
+    "lufs": -15.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/I.fekry/sounds/470710/",
     "author": "I.fekry",
@@ -2865,6 +5257,12 @@
     "title": "Klawiatura",
     "kind": "sfx",
     "category": "Biurko",
+    "tags": [
+      "komputer",
+      "pisanie"
+    ],
+    "seconds": 0.96,
+    "lufs": -19.9,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/khenshom/sounds/565205/",
     "author": "khenshom",
@@ -2876,6 +5274,13 @@
     "title": "Pojedynczy klawisz",
     "kind": "sfx",
     "category": "Biurko",
+    "tags": [
+      "pstryk",
+      "komputer",
+      "pisanie"
+    ],
+    "seconds": 0.15,
+    "lufs": -21.3,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Foxfire-/sounds/570754/",
     "author": "Foxfire-",
@@ -2887,6 +5292,12 @@
     "title": "Maszyna do pisania",
     "kind": "sfx",
     "category": "Biurko",
+    "tags": [
+      "pisanie",
+      "retro"
+    ],
+    "seconds": 3.01,
+    "lufs": -20.5,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/NHumphrey/sounds/204465/",
     "author": "NHumphrey",
@@ -2898,6 +5309,12 @@
     "title": "Powrót karetki",
     "kind": "sfx",
     "category": "Biurko",
+    "tags": [
+      "maszyna",
+      "dzwonek"
+    ],
+    "seconds": 2.6,
+    "lufs": -15.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/knufds/sounds/345955/",
     "author": "knufds",
@@ -2909,6 +5326,13 @@
     "title": "Odstawiony kubek",
     "kind": "sfx",
     "category": "Biurko",
+    "tags": [
+      "kawa",
+      "herbata",
+      "stół"
+    ],
+    "seconds": 0.36,
+    "lufs": -18.4,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/lartti/sounds/513775/",
     "author": "lartti",
@@ -2920,6 +5344,14 @@
     "title": "Migawka aparatu",
     "kind": "sfx",
     "category": "Kamera i film",
+    "tags": [
+      "pstryk",
+      "zdjęcie",
+      "aparat",
+      "kino"
+    ],
+    "seconds": 0.23,
+    "lufs": -15.9,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/yfjesse/sounds/579883/",
     "author": "yfjesse",
@@ -2931,6 +5363,14 @@
     "title": "Naciąg filmu i migawka",
     "kind": "sfx",
     "category": "Kamera i film",
+    "tags": [
+      "pstryk",
+      "zdjęcie",
+      "aparat",
+      "kino"
+    ],
+    "seconds": 1.22,
+    "lufs": -16.7,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/drewtait/sounds/676375/",
     "author": "drewtait",
@@ -2942,6 +5382,13 @@
     "title": "Aparat natychmiastowy",
     "kind": "sfx",
     "category": "Kamera i film",
+    "tags": [
+      "polaroid",
+      "zdjęcie",
+      "kino"
+    ],
+    "seconds": 2.22,
+    "lufs": -15.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/larspriebe/sounds/444682/",
     "author": "larspriebe",
@@ -2953,6 +5400,14 @@
     "title": "Ostrość ustawiona",
     "kind": "sfx",
     "category": "Kamera i film",
+    "tags": [
+      "sygnał",
+      "zdjęcie",
+      "aparat",
+      "kino"
+    ],
+    "seconds": 0.15,
+    "lufs": -15.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/louis0118/sounds/467880/",
     "author": "louis0118",
@@ -2964,6 +5419,12 @@
     "title": "Start projektora 8 mm",
     "kind": "sfx",
     "category": "Kamera i film",
+    "tags": [
+      "aparat",
+      "kino"
+    ],
+    "seconds": 1.86,
+    "lufs": -16.7,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/videofueralle/sounds/613832/",
     "author": "videofueralle",
@@ -2975,6 +5436,14 @@
     "title": "Rzutnik slajdów",
     "kind": "sfx",
     "category": "Kamera i film",
+    "tags": [
+      "pstryk",
+      "retro",
+      "aparat",
+      "kino"
+    ],
+    "seconds": 0.55,
+    "lufs": -17.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/GreekIrish/sounds/254713/",
     "author": "GreekIrish",
@@ -2986,6 +5455,14 @@
     "title": "Zatrzymanie taśmy",
     "kind": "sfx",
     "category": "Kamera i film",
+    "tags": [
+      "kaseta",
+      "koniec",
+      "aparat",
+      "kino"
+    ],
+    "seconds": 1.26,
+    "lufs": -15.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Kinoton/sounds/832535/",
     "author": "Kinoton",
@@ -2997,6 +5474,14 @@
     "title": "Przycisk magnetofonu",
     "kind": "sfx",
     "category": "Kamera i film",
+    "tags": [
+      "pstryk",
+      "kaseta",
+      "aparat",
+      "kino"
+    ],
+    "seconds": 0.17,
+    "lufs": -17.8,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Joao_Janz/sounds/477684/",
     "author": "Joao_Janz"
@@ -3007,6 +5492,14 @@
     "title": "Przewijanie taśmy",
     "kind": "sfx",
     "category": "Kamera i film",
+    "tags": [
+      "kaseta",
+      "cofanie",
+      "aparat",
+      "kino"
+    ],
+    "seconds": 2.6,
+    "lufs": -15.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/simplewave/sounds/372876/",
     "author": "simplewave",
@@ -3018,6 +5511,12 @@
     "title": "Nalewana kawa",
     "kind": "sfx",
     "category": "Dom",
+    "tags": [
+      "napój",
+      "kuchnia"
+    ],
+    "seconds": 3.01,
+    "lufs": -15.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/loganrando/sounds/553148/",
     "author": "loganrando",
@@ -3029,6 +5528,12 @@
     "title": "Zapałka",
     "kind": "sfx",
     "category": "Dom",
+    "tags": [
+      "ogień",
+      "świeca"
+    ],
+    "seconds": 1.56,
+    "lufs": -15.8,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/JarredGibb/sounds/248241/",
     "author": "JarredGibb",
@@ -3040,6 +5545,12 @@
     "title": "Włącznik światła",
     "kind": "sfx",
     "category": "Dom",
+    "tags": [
+      "pstryk",
+      "lampa"
+    ],
+    "seconds": 0.23,
+    "lufs": -19.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/SomeoneCool15/sounds/423512/",
     "author": "SomeoneCool15",
@@ -3051,6 +5562,12 @@
     "title": "Zamykane drzwi",
     "kind": "sfx",
     "category": "Dom",
+    "tags": [
+      "wyjście",
+      "trzask"
+    ],
+    "seconds": 1.11,
+    "lufs": -15.2,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/MootMcnoodles/sounds/426585/",
     "author": "MootMcnoodles",
@@ -3062,6 +5579,13 @@
     "title": "Kroki po drewnie",
     "kind": "sfx",
     "category": "Kroki i ruch",
+    "tags": [
+      "podłoga",
+      "dom",
+      "chodzenie"
+    ],
+    "seconds": 3.11,
+    "lufs": -15.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Nox_Sound/sounds/533044/",
     "author": "Nox_Sound",
@@ -3073,6 +5597,13 @@
     "title": "Kroki po żwirze",
     "kind": "sfx",
     "category": "Kroki i ruch",
+    "tags": [
+      "ścieżka",
+      "plener",
+      "chodzenie"
+    ],
+    "seconds": 2.56,
+    "lufs": -15.0,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/Fission9/sounds/521588/",
     "author": "Fission9",
@@ -3084,6 +5615,13 @@
     "title": "Ruch ubrania",
     "kind": "sfx",
     "category": "Kroki i ruch",
+    "tags": [
+      "ubieranie",
+      "materiał",
+      "chodzenie"
+    ],
+    "seconds": 0.51,
+    "lufs": -15.5,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/brandondelehoy/sounds/494789/",
     "author": "brandondelehoy",
@@ -3095,6 +5633,12 @@
     "title": "Zakłócenie",
     "kind": "sfx",
     "category": "Cyfrowe",
+    "tags": [
+      "błąd",
+      "usterka"
+    ],
+    "seconds": 0.36,
+    "lufs": -15.6,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/electrosnail/sounds/58930/",
     "author": "electrosnail",
@@ -3106,6 +5650,12 @@
     "title": "Wibracja telefonu",
     "kind": "sfx",
     "category": "Cyfrowe",
+    "tags": [
+      "wiadomość",
+      "dzwonek"
+    ],
+    "seconds": 0.45,
+    "lufs": -15.1,
     "license": "CC0-1.0",
     "source": "https://freesound.org/people/richwise/sounds/476836/",
     "author": "richwise",

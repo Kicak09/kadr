@@ -440,11 +440,6 @@ def lit_cross(t):
     p, trace, full = inout(seg(t, .05, .75)), inout(seg(t, .1, .7)), inout(seg(t, .45, .9))
     shape = "M232 64H268V196H376V232H268V544H232V232H124V196H232Z"
     body = glow(250, 214, 226 * (.6 + .4 * p), SUN, .85 * p)
-    for i in range(24):
-        a = 2 * pi * (i + .5) / 24
-        q = out(seg(p, .3 + .2 * (i % 3) / 2, 1))
-        r, long = 88, (118 if i % 2 else 78) * q
-        if q > .02: body += poly([(250 + r * cos(a - .035), 214 + r * sin(a - .035)), (250 + (r + long) * cos(a), 214 + (r + long) * sin(a)), (250 + r * cos(a + .035), 214 + r * sin(a + .035))], SUN, opacity=f"{.8 * q:.2f}")
     body += path(shape, mix("#33405C", "#6B4325", full)) + clip(path(shape, "#000"), rect(232, 40, 12, 520, 0, "#9A6A3E", opacity=f"{full:.3f}") + rect(110, 196, 280, 12, 0, "#9A6A3E", opacity=f"{full:.3f}"))
     for d in ("M250 544H268V232H376V196H268V64H250", "M250 544H232V232H124V196H232V64H250"): body += drawn(d, trace, mix(LIGHT, GOLD, full), 11)
     return svg(500, 600, body)

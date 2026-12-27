@@ -8,8 +8,8 @@ from .kit import *
 GRAPHICS, graphic = catalogue()
 
 WHITE, BLACK, STEEL, NAVY = "#F7F7F5", "#111111", "#2A3138", "#15233F"
-SAND, RUST, TEAL, FOREST = "#E9D9B8", "#C8502B", "#2F7F7A", "#2F5D46"
-SUN, RECORD, BARK, WOOD, GREY = "#FFC24B", "#FF3B30", "#5B3D26", "#A06B3C", "#8D979E"
+SAND, RUST, TEAL, FOREST = "#E9D9B8", "#AA573F", "#2F7F7A", "#2F5D46"
+SUN, RECORD, BARK, WOOD, GREY = "#ECBE6A", "#B25B50", "#5B3D26", "#A06B3C", "#8D979E"
 FADE = {"entrance": "fade", "loop": "none", "exit": "fade", "length": 0.4, "strength": 1}
 
 
@@ -283,33 +283,6 @@ def passport_stamp(t):
     return svg(640, 560, book + pages + data + ink + stamp)
 
 
-@graphic("departure_board", "Tablica odlotów", "time", "loop", length=3, tags="odloty lotnisko tablica godzina dworzec", scale=.36)
-def departure_board(t):
-    first, second = ("0745", "1130", "1620"), ("0810", "1205", "1755")
-    w, h, plate = 52, 78, "#39434C"
-    def flap(x, y, old, new, p):
-        def half(sign, upper, shut=1.0):
-            piece = rect(x, y, w, h, 9, plate if upper else dim(plate, .22)) + (label(x + w / 2, y + 62, sign, 64, WHITE) if sign else "")
-            piece = clip(rect(x, y if upper else y + h / 2 + 1.5, w, h / 2 - 1.5, 0, "#fff"), piece)
-            return piece if shut == 1 else group(piece, about=(0, y + h / 2), stretch=(1, max(shut, .02)))
-        if p <= 0 or p >= 1: return half(old if p <= 0 else new, True) + half(old if p <= 0 else new, False)
-        return half(new, True) + half(old, False) + (half(old, True, cos(pi * p)) if p < .5 else half(new, False, -cos(pi * p)))
-    body = rect(24, 24, 752, 412, 30, BLACK) + clip(rect(24, 24, 752, 412, 30, "#fff"), rect(24, 24, 752, 66, 0, SUN)) + group(airliner_mark(BLACK), 74, 57, 30, scale=.55) + rect(116, 48, 92, 17, 8, BLACK) + rect(310, 48, 180, 17, 8, BLACK)
-    later = t >= .5
-    for row in range(3):
-        y = 112 + row * 106
-        def turn(column, a, b, x):
-            begin = .06 + row * .07 + column * .016
-            p = seg(t % .5 if t < 1 else .5, begin, begin + .1)
-            return flap(x, y, b if later else a, a if later else b, p), p
-        for i in range(4): body += turn(i, first[row][i], second[row][i], 48 + i * 57 + (20 if i > 1 else 0))[0]
-        body += circle(167, y + 27, 6, SUN) + circle(167, y + 51, 6, SUN)
-        for i in range(7): body += turn(5 + i, "", "", 308 + i * 57)[0]
-        p = turn(12, "", "", 0)[1]
-        body += circle(738, y + 39, 13, mix(RECORD, "#45C98A", 1 - p if later else p))
-    return svg(800, 460, body)
-
-
 @graphic("boarding_pass", "Karta pokładowa", "labels", "once", length=1.8, tags="bilet lot karta pokładowa lotnisko wejście", scale=.42)
 def boarding_pass(t):
     slide = lerp(-310, 0, out(seg(t, .04, .46)))
@@ -400,34 +373,6 @@ def signpost(t):
     return svg(570, 590, back_plate(post + board(82, 1, RUST, .06) + board(216, -1, WOOD, .2) + board(350, 1, TEAL, .34), 8, .25) + grass)
 
 
-@graphic("distance_counter", "Licznik kilometrów", "time", "whole", tags="kilometry dystans licznik odległość trasa", scale=.38, ways=("Rośnie", "Maleje"))
-def distance_counter(t):
-    value = round(250 * seg(t, .03, .92))
-    wheels = [value // 100 + seg(value % 100, 92, 100), value // 10 + seg(value % 10, 7, 10), value % 10]
-    body = rect(24, 24, 752, 212, 40, STEEL) + rect(60, 32, 680, 8, 4, "#fff", opacity=.18) + rect(44, 48, 502, 164, 20, BLACK)
-    for i, v in enumerate(wheels):
-        x, color, ink = 58 + i * 160, RUST if i == 2 else WHITE, WHITE if i == 2 else BLACK
-        digits = rect(x, 58, 154, 144, 12, color) + "".join(label(x + 77, 183 + (v % 1) * 150 - k * 150, (int(v) + k) % 10, 146, ink) for k in (0, 1))
-        body += clip(rect(x, 58, 154, 144, 12, "#fff"), digits + rect(x, 58, 154, 24, 0, "#000", opacity=.2) + rect(x, 178, 154, 24, 0, "#000", opacity=.2))
-    return svg(800, 260, body + label(660, 170, "km", 112, SUN))
-
-
-@graphic("altitude_profile", "Profil wysokości", "time", "whole", tags="wysokość przewyższenie szczyt profil metry", scale=.42, ways=("Podejście", "Zejście"))
-def altitude_profile(t):
-    points = curve([(60, 392), (150, 350), (220, 366), (310, 280), (380, 300), (470, 206), (520, 214), (600, 124), (660, 190), (740, 250)])
-    peak = min(range(len(points)), key=lambda i: points[i][1])
-    place = seg(t, .04, .9) * peak
-    i = min(int(place), peak - 1)
-    x, y = lerp(points[i][0], points[i + 1][0], place - i), lerp(points[i][1], points[i + 1][1], place - i)
-    metres = round(lerp(400, 1850, (392 - y) / (392 - points[peak][1])) / 10) * 10
-    done = trace(points[:i + 1] + [(x, y)])
-    panel = rect(24, 24, 752, 432, 34, STEEL) + "".join(rect(60, h, 680, 4, 2, "#fff", opacity=.13) for h in (150, 230, 310)) + rect(60, 404, 680, 8, 4, GREY)
-    area = path(trace(points) + "L740 400H60Z", mix(STEEL, FOREST, .75)) + path(done + f"L{x:.1f} 400H60Z", "#4F9A72")
-    left = clamp(x - 105, 44, 540)
-    tag = rect(left, y - 92, 210, 58, 16, WHITE) + poly([(x - 12, y - 38), (x + 12, y - 38), (x, y - 26)], WHITE, WHITE, 6) + label(left + 105, y - 47, f"{metres} m", 42, BLACK)
-    return svg(800, 480, panel + area + path(trace(points), None, GREY, 8, stroke_dasharray="2 18") + path(done, None, SUN, 15) + path(f"M{x:.1f} {y + 24:.1f}V396", None, WHITE, 6, stroke_dasharray="1 14") + circle(x, y, 19, RECORD) + circle(x, y, 8, WHITE) + tag)
-
-
 @graphic("boot_prints", "Ślady butów", "travel", "once", length=2, tags="ślady kroki wędrówka buty szlak", scale=.5, animation=FADE)
 def boot_prints(t):
     outline = "M-98 -2C-100 -36 -62 -42 -40 -34C-18 -26 2 -46 46 -46C90 -44 104 -18 100 6C94 38 52 44 18 34C-6 27 -26 32 -48 38C-78 40 -98 26 -98 -2Z"
@@ -459,7 +404,7 @@ def tent_night(t):
 
 @graphic("campfire", "Ognisko", "nature", "loop", tags="ognisko ogień biwak wieczór ciepło", scale=.26)
 def campfire(t):
-    amber, pale = "#FF8A2B", "#FFF3D0"
+    amber, pale = "#D98C59", "#FFF3D0"
     def flame(x, y, w, h, color, p, k=1.0):
         lean, tall, side = 16 * k * wave(t, 1, p) + 9 * k * wave(t, 3, p * 2), h * (1 + .07 * wave(t, 2, p + .2)), 7 * k * wave(t, 2, p)
         return path(f"M{x} {y}C{x - w * 1.25:.1f} {y} {x - w * 1.1 + side:.1f} {y - tall * .42:.1f} {x - w * .32 + side:.1f} {y - tall * .62:.1f}Q{x + lean * .3 - w * .02:.1f} {y - tall * .8:.1f} {x + lean:.1f} {y - tall:.1f}"
@@ -534,7 +479,7 @@ def storm_lightning(t):
 def thermometer(t):
     p = inout(seg(t, .08, .72)) + .02 * bump(t, .72, .86)
     top = lerp(420, 128, p)
-    color = mix("#3E8FD0", "#58B08C", p / .35) if p < .35 else mix("#58B08C", SUN, (p - .35) / .25) if p < .6 else mix(SUN, RECORD, (p - .6) / .3)
+    color = mix("#458DC8", "#58B08C", p / .35) if p < .35 else mix("#58B08C", SUN, (p - .35) / .25) if p < .6 else mix(SUN, RECORD, (p - .6) / .3)
     board = rect(24, 24, 252, 592, 40, WOOD) + rect(42, 42, 216, 556, 26, WHITE) + circle(150, 58, 7, STEEL)
     marks = "".join(rect(x, 100 + i * 33, w, 9, 4, STEEL) for i in range(11) for w in [36 if i % 2 == 0 else 22] for x in (204, 96 - w))
     tube = rect(114, 78, 72, 440, 36, "#BFCBD0") + circle(150, 510, 64, "#BFCBD0")
@@ -545,8 +490,8 @@ def thermometer(t):
 def sunset_sea(t):
     p = inout(t)
     tone = lambda a, b, c: mix(a, b, p * 2) if p < .5 else mix(b, c, p * 2 - 1)
-    y, power, ray = lerp(150, 392, p), 1 - seg(p, .72, 1), tone("#FFF0B8", "#FFD873", RECORD)
-    sky = "".join(rect(0, a, 500, 320 - a, 0, c) for a, c in ((0, tone("#6FB7C9", "#E27B4F", "#2A2A55")), (110, tone("#9CCDCF", "#F0955A", "#54365F")), (180, tone("#CFE0C4", "#F8B25F", "#8A4660")), (244, tone("#F6E3A8", SUN, "#C8605A"))))
+    y, power, ray = lerp(150, 392, p), 1 - seg(p, .72, 1), tone("#FFF0B8", "#F9D67D", RECORD)
+    sky = "".join(rect(0, a, 500, 320 - a, 0, c) for a, c in ((0, tone("#6FB7C9", "#D07D5A", "#2A2A55")), (110, tone("#9CCDCF", "#E49564", "#54365F")), (180, tone("#CFE0C4", "#EFB169", "#8A4660")), (244, tone("#F6E3A8", SUN, "#BB635D"))))
     disc = glow(250, y, 170, SUN, .55 * (1 - seg(p, .7, 1))) + circle(250, y, 78, ray)
     shine = ""
     for i in range(7):
@@ -555,19 +500,6 @@ def sunset_sea(t):
     crests = "".join(rect(x + 16 * wave(t, 1, k * .3), yy, 58, 8, 4, "#fff", opacity=.22) for k, (x, yy) in enumerate(((60, 340), (374, 352), (96, 392), (346, 404), (150, 446))))
     clouds = rect(74 + 30 * t, 152, 120, 16, 8, "#fff", opacity=.45) + rect(104 + 30 * t, 136, 70, 16, 8, "#fff", opacity=.45) + rect(330 - 24 * t, 206, 110, 14, 7, "#fff", opacity=.45)
     return porthole(sky + disc + clouds + rect(0, 312, 500, 200, 0, tone(TEAL, "#2B6272", "#1B2A4A")) + shine + crests)
-
-
-@graphic("sail_boat", "Łódka na fali", "travel", "loop", tags="łódka żagiel morze rejs fala", scale=.27)
-def sail_boat(t):
-    """A small open wooden boat with one square sail; climbs a large wave."""
-    boat = (path("M236 96L226 372", None, BARK, 15) + path("M120 118L352 74", None, BARK, 13) + path("M124 124L348 82Q392 196 356 306Q240 340 128 316Q172 214 124 124Z", SUN)
-            + clip(path("M124 124L348 82Q392 196 356 306Q240 340 128 316Q172 214 124 124Z", "#fff"), path("M100 176Q250 172 420 126V178Q250 224 100 228Z", WHITE) + path("M100 268Q250 268 420 222V268Q250 312 100 314Z", WHITE) + path("M310 70Q350 200 300 340H420V70Z", "#000", opacity=.13))
-            + path("M356 304L402 368M128 314L96 356", None, BARK, 6) + path("M58 336Q140 372 244 372Q354 372 440 330Q430 416 362 446H136Q74 414 58 336Z", WOOD) + path("M58 336Q140 372 244 372Q354 372 440 330L437 352Q350 394 244 394Q140 394 63 360Z", SAND)
-            + path("M80 398Q240 440 420 396Q400 432 362 446H136Q100 428 80 398Z", "#000", opacity=.2))
-    lift, tilt = 14 * wave(t, 1, .25), 8 * wave(t)
-    far = water(392, 20, 230, -t, light(TEAL, .3), low=520)
-    near = water(436, 20, 230, -t + .42, TEAL, low=520) + path("M" + ripple(20, 480, 462, 20, 230, -t + .42), None, light(TEAL, .5), 10)
-    return svg(500, 520, clip(path("M20 0H480V430Q480 500 400 500H100Q20 500 20 430Z", "#fff"), far + group(boat, 0, lift - 14, tilt, (250, 400), .92) + near))
 
 
 @graphic("waterfall", "Wodospad", "nature", "loop", tags="wodospad woda rzeka skały natura", scale=.29)
@@ -677,7 +609,7 @@ def ferry_boat(t):
     cars = "".join(group(path("M-34 0V-13Q-34 -18 -28 -19L-17 -33H13L24 -19Q34 -18 34 -11V0Z", c) + path("M-13 -29H-3V-19H-21ZM2 -29H11L18 -19H2Z", "#DCE9EC"), x, 288) for x, c in ((150, RECORD), (244, SUN), (338, WHITE), (432, "#4FA9D8"), (526, SUN)))
     boat = (path("M214 184L226 104H306L302 184Z", RUST) + path("M222 130H305V152H219Z", SAND) + path("M282 104H306L302 184H278Z", "#000", opacity=.16) + rect(222, 96, 88, 14, 6, STEEL)
             + path("M508 136V74M494 98H522", None, STEEL, 7) + rect(508 - 26 * abs(cos(2 * pi * t)), 66, 52 * abs(cos(2 * pi * t)) + 4, 11, 5, RUST) + path("M96 296V236H648L692 296Z", WHITE) + rect(112, 248, 462, 42, 8, STEEL) + cars + "".join(rect(112 + 94 * i - 5, 244, 10, 50, 0, WHITE) for i in range(1, 5))
-            + path("M126 240V184H592L632 240Z", light(SAND, .55)) + "".join(rect(326 + 42 * i, 198, 28, 25, 6, TEAL) for i in range(5)) + path("M548 198H578L600 224H548Z", TEAL) + "".join(path(f"M{x - 38} 206H{x + 38}Q{x + 34} 226 {x + 20} 228H{x - 20}Q{x - 34} 226 {x - 38} 206Z", "#F2803A") + rect(x - 30, 198, 60, 9, 4, WHITE) for x in (184, 276))
+            + path("M126 240V184H592L632 240Z", light(SAND, .55)) + "".join(rect(326 + 42 * i, 198, 28, 25, 6, TEAL) for i in range(5)) + path("M548 198H578L600 224H548Z", TEAL) + "".join(path(f"M{x - 38} 206H{x + 38}Q{x + 34} 226 {x + 20} 228H{x - 20}Q{x - 34} 226 {x - 38} 206Z", "#D28357") + rect(x - 30, 198, 60, 9, 4, WHITE) for x in (184, 276))
             + path("M432 186V138H546L584 186Z", WHITE) + path("M446 150H484V172H446ZM494 150H538L556 172H494Z", STEEL) + rect(420, 130, 134, 12, 5, RUST) + rect(116, 232, 520, 9, 4, RUST)
             + path(hull, NAVY) + clip(path(hull, "#fff"), rect(40, 296, 740, 16, 0, WHITE) + rect(40, 376, 740, 50, 0, RUST) + path("M620 290Q640 360 560 420H760V290Z", "#000", opacity=.16)) + "".join(circle(150 + 62 * i, 342, 11, SUN) + circle(150 + 62 * i, 342, 11, None, WHITE, 4) for i in range(8)))
     foam = path(f"M716 400Q{746 + 5 * wave(t, 2):.1f} {378 + 5 * wave(t, 2):.1f} 772 402Q742 416 690 418Z", WHITE)
@@ -692,7 +624,7 @@ def tram_ride(t):
     wires = clip(rect(20, 10, 760, 70, 0, "#fff"), hang) + rect(20, 63, 760, 8, 4, "#55626B")
     arm = path("M306 146L262 108 316 72M334 146L378 108 324 72", None, "#6B767E", 10) + rect(284, 66, 72, 11, 5, GREY) + rect(278, 142, 84, 14, 6, "#55626B")
     shell = "M92 164H708Q742 164 752 198L772 318Q776 356 744 358H56Q24 356 28 318L48 198Q58 164 92 164Z"
-    glass, red = "#33424D", "#D8362C"
+    glass, red = "#33424D", "#A14C42"
     wide = lambda color: "".join(rect(x, 190, w, 82, 12, color) for x, w in ((108, 92), (286, 92), (422, 92), (600, 92))) + path("M80 190H88Q96 190 96 200V262Q96 272 86 272H50L62 204Q66 190 80 190Z", color) + path("M720 190H712Q704 190 704 200V262Q704 272 714 272H750L738 204Q734 190 720 190Z", color)
     heads = "".join(circle(x, 232 + 1.5 * wave(t, 2, k), 15, c) + path(f"M{x - 25} 280V268Q{x - 22} 250 {x} 250Q{x + 22} 250 {x + 25} 268V280Z", s) for x, c, s, k in ((136, HAIR, SUN, 0), (172, BARK, TEAL, .2), (322, "#C9A27E", RUST, .1), (456, HAIR, WHITE, .3), (490, BARK, SUN, .15), (640, HAIR, TEAL, .25)))
     glint = "".join(poly([(x + 44, 186), (x + 82, 186), (x + 34, 276), (x - 4, 276)], "#fff", opacity=.26) for x in (k * 253.33 - 2 * slide % 253.33 for k in range(5)))
@@ -803,7 +735,7 @@ def kayak_trip(t):
         return path(trace([shoulder, elbow, (lerp(elbow[0], hand[0], .8), lerp(elbow[1], hand[1], .8))]), None, color, 28) + circle(*hand, 14, skin)
     hull = "M30 306Q190 332 400 330Q610 332 770 300Q700 398 560 402H240Q100 400 30 306Z"
     boat = path(hull, SUN) + clip(path(hull, "#fff"), path("M20 350Q400 392 780 340V420H20Z", dim(SUN, .28)) + path("M60 330Q200 350 400 349Q600 350 736 326", None, WHITE, 9)) + ellipse(394, 330, 92, 14, STEEL) + path("M150 326Q170 312 204 330M600 330Q640 308 662 320", None, STEEL, 7)
-    body = path("M346 334C340 280 342 214 372 200H408C442 212 438 280 434 334Z", TEAL) + path("M344 318C340 262 346 220 366 208H416C438 224 436 280 434 318Q390 330 344 318Z", "#F2803A") + path("M344 318C340 262 346 220 366 208H382C364 240 362 290 368 324Q354 322 344 318Z", "#000", opacity=.17) + path("M344 262H437M344 292H437", None, STEEL, 8) + rect(394, 254, 18, 15, 4, SAND) + rect(394, 284, 18, 15, 4, SAND) + rect(374, 180, 32, 34, 8, SKIN_DARK)
+    body = path("M346 334C340 280 342 214 372 200H408C442 212 438 280 434 334Z", TEAL) + path("M344 318C340 262 346 220 366 208H416C438 224 436 280 434 318Q390 330 344 318Z", "#D28357") + path("M344 318C340 262 346 220 366 208H382C364 240 362 290 368 324Q354 322 344 318Z", "#000", opacity=.17) + path("M344 262H437M344 292H437", None, STEEL, 8) + rect(394, 254, 18, 15, 4, SAND) + rect(394, 284, 18, 15, 4, SAND) + rect(374, 180, 32, 34, 8, SKIN_DARK)
     lift = lambda piece: group(piece, 0, bob, tilt, (400, 360))
     drops = ""
     q = ((t - .47) % 1) / .22      # what the blade throws up when it leaves the water
@@ -821,7 +753,7 @@ def kayak_trip(t):
 @graphic("melting_cone", "Topniejące lody", "objects", "once", length=1.4, rest=.5, tags="lody wafelek lato upał deser topnieje", ways=("Topnieją", "Zastygają"), scale=.27)
 def melting_cone(t):
     p = inout(seg(t, .04, .92))
-    pink, mint, cream = "#F28CA0", "#8FD3B6", "#FFF0CF"
+    pink, mint, cream = "#EB8D9F", "#8FD3B6", "#FFF0CF"
     cone = "M116 322H324L232 590Q220 606 208 590Z"
     waffle = path(cone, "#DFA25A") + clip(path(cone, "#fff"), path("".join(f"M{60 + 38 * i} 310L{200 + 38 * i} 620M{380 - 38 * i} 310L{240 - 38 * i} 620" for i in range(-3, 9)), None, "#B4742F", 6) + path("M270 310L216 620H400V310Z", "#000", opacity=.16)) + path("M108 300H332Q342 300 340 312L334 336Q332 344 322 344H118Q108 344 106 336L100 312Q98 300 108 300Z", "#C98842") + rect(116, 306, 120, 8, 4, "#fff", opacity=.35)
     pool = ellipse(220, 604, 40 + 120 * p, 9 + 15 * p, pink) + ellipse(262, 606, 80 * p, 11 * p, mint) + ellipse(170, 602, 58 * p, 9 * p, cream) + ellipse(220 - 80 * p, 598, 24 * p, 4 * p, "#fff", opacity=.6) if p > .03 else ""
@@ -874,7 +806,7 @@ def train_ticket(t):
 
 @graphic("room_key", "Klucz do pokoju", "objects", "loop", tags="klucz pokój hotel nocleg brelok zameldowanie", scale=.27, rest=.25)
 def room_key(t):
-    gold, deep = "#E9B44A", "#B47F22"
+    gold, deep = "#DEB15D", "#B47F22"
     key = (path("M-14 104H14V300Q0 314 -14 300Z", gold) + rect(4, 104, 10, 198, 0, deep) + path("M14 228H54V250H40V262H54V290H14Z", gold) + path("M14 278H54V290H14Z", deep) + rect(-22, 100, 44, 15, 6, deep) + rect(-19, 122, 38, 10, 5, deep)
            + f'<path fill-rule="evenodd" d="M0 -8C40 -8 62 20 58 52C54 86 26 104 0 104C-26 104 -54 86 -58 52C-62 20 -40 -8 0 -8ZM0 34C-20 34 -32 44 -30 56C-28 72 -14 78 0 78C14 78 28 72 30 56C32 44 20 34 0 34ZM0 4A11 11 0 1 0 0 26A11 11 0 1 0 0 4Z" fill="{gold}"/>' + path("M44 32Q54 78 12 92", None, deep, 9) + path("M-44 46Q-42 18 -20 8", None, "#fff", 8, opacity=.55) + line(-7, 142, -7, 214, "#fff", 5, opacity=.5))
     tag = "M-26 38H26L62 82V262Q62 282 42 282H-42Q-62 282 -62 262V82Z"
@@ -928,7 +860,7 @@ def deer_looks(t):
 @graphic("flying_butterfly", "Motyl", "nature", "loop", length=1.4, tags="motyl skrzydła łąka lato lekkość wiosna", scale=.22, x=.26, y=-.12)
 def flying_butterfly(t):
     flap = lambda p: .22 + .78 * (.5 + .5 * cos(2 * pi * (2 * t - p))) ** .8      # width of a wing seen from above
-    orange, ink = "#F08A2C", "#241C1E"
+    orange, ink = "#D38B52", "#241C1E"
     upper = "M4 -20C40 -110 130 -178 196 -160C222 -150 214 -92 184 -44C160 -8 90 14 6 8Z"
     lower = "M6 4C70 0 150 12 166 62C174 104 138 150 100 154C58 154 22 84 4 34Z"
     wing = (path(lower, ink) + path("M12 12C64 10 128 24 140 64C144 96 122 126 98 130C66 128 32 74 12 34Z", SUN) + path("M12 12C64 10 128 24 140 64C142 80 138 94 130 106Q80 60 12 26Z", "#000", opacity=.1) + path("M10 18L104 128M10 16L138 74", None, ink, 6) + "".join(circle(x, y, r, WHITE) for x, y, r in ((153, 74, 6), (148, 100, 6), (130, 124, 6), (106, 140, 5)))

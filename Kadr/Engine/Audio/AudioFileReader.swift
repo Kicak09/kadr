@@ -47,6 +47,7 @@ actor AudioAnalyzer {
     static let shared = AudioAnalyzer()
     private var envelopes: [URL: EnergyEnvelope] = [:]
     private var running: [URL: Task<EnergyEnvelope, any Error>] = [:]
+    private var seams: [URL: LoopSeam?] = [:]
 
     func envelope(of url: URL) async throws -> EnergyEnvelope {
         if let envelope = envelopes[url] { return envelope }
@@ -67,6 +68,15 @@ actor AudioAnalyzer {
         let envelope = try await task.value
         envelopes[url] = envelope
         return envelope
+    }
+
+    /// Where a song can go round in its rhythm; `nil` when it has no steady beat
+    func seam(of url: URL) async -> LoopSeam? {
+        if let known = seams[url] { return known }
+        guard let envelope = try? await envelope(of: url) else { return nil }
+        let seam = await Task.detached(priority: .userInitiated) { LoopSeamFinder.seam(in: envelope) }.value
+        seams[url] = .some(seam)
+        return seam
     }
 
     func speech(in url: URL) async throws -> [TimeSpan] {

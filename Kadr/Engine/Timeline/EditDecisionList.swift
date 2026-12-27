@@ -87,9 +87,13 @@ struct EditDecisionList: Sendable, Equatable {
     /// - Parameter usesHandles: transitions first use the picture that was trimmed away, so the film loses nothing
     init(clips: [VideoClip], media: [UUID: MediaItem], usesHandles: Bool = true) {
         var result: [TimelineSegment] = []
+        // Many shots of one recording share its cuts, which take a walk through every word.
+        var cuts: [UUID: [TimeSpan]] = [:]
         for clip in clips {
             guard let item = media[clip.mediaID] else { continue }
-            let pieces = clip.sourceRange.subtracting(item.effectiveCuts)
+            let removed = cuts[clip.mediaID] ?? item.effectiveCuts
+            cuts[clip.mediaID] = removed
+            let pieces = clip.sourceRange.subtracting(removed)
             let kept = pieces.enumerated().filter { index, span in
                 guard span.duration >= Self.minimumSegment else { return false }
                 guard span.duration < Self.minimumSilentPiece, index > 0, index < pieces.count - 1, !item.transcript.isEmpty else { return true }
@@ -261,16 +265,59 @@ struct EditDecisionList: Sendable, Equatable {
 
     /// Words that survived the edit, in timeline time.
     func captionWords(media: [UUID: MediaItem]) -> [CaptionWord] {
-        segments.flatMap { segment -> [CaptionWord] in
+        var spoken: [UUID: SpokenWords] = [:]
+        return segments.flatMap { segment -> [CaptionWord] in
             guard let transcript = media[segment.mediaID]?.transcript else { return [] }
-            return transcript.compactMap { word in
-                let middle = (word.start + word.end) / 2
-                guard !word.isCut, word.isHidden != true, middle >= segment.sourceStart, middle < segment.sourceEnd else { return nil }
+            let words = spoken[segment.mediaID] ?? SpokenWords(transcript)
+            spoken[segment.mediaID] = words
+            return words.within(segment.sourceStart, segment.sourceEnd).map { word in
                 let start = segment.start + max(0, segment.map.time(ofSource: word.start))
                 let end = segment.start + min(segment.duration, segment.map.time(ofSource: word.end))
                 return CaptionWord(id: word.id, text: word.text, start: start, end: max(end, start + 0.04),
                                    isEmphasized: word.isEmphasized)
             }
         }
+    }
+
+    /// The words of a recording that are written, ready to be looked up by time
+    private struct SpokenWords {
+        private let words: [TranscriptWord]
+        private let middles: [Double]
+        private let isInOrder: Bool
+
+        init(_ transcript: [TranscriptWord]) {
+            words = transcript.filter { !$0.isCut && $0.isHidden != true }
+            let middles = words.map { ($0.start + $0.end) / 2 }
+            self.middles = middles
+            isInOrder = !zip(middles, middles.dropFirst()).contains { $0 > $1 }
+        }
+
+        func within(_ start: Double, _ end: Double) -> [TranscriptWord] {
+            guard isInOrder else { return words.indices.filter { middles[$0] >= start && middles[$0] < end }.map { words[$0] } }
+            /// The first word that does not lie before this moment
+            func first(from time: Double) -> Int {
+                var (low, high) = (0, middles.count)
+                while low < high {
+                    let middle = (low + high) / 2
+                    if middles[middle] < time { low = middle + 1 } else { high = middle }
+                }
+                return low
+            }
+            let from = first(from: start)
+            return Array(words[from..<max(from, first(from: end))])
+        }
+    }
+}
+
+/// What follows from the cuts of a film: worked out once per change and handed on.
+struct CutFilm: Sendable {
+    var edl: EditDecisionList
+    var cues: [CaptionCue]
+}
+
+extension CutFilm {
+    init(_ document: ProjectDocument) {
+        let edl = document.edl
+        self.init(edl: edl, cues: document.captionsVisible ? document.captionCues(using: edl) : [])
     }
 }

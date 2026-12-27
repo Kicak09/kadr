@@ -55,7 +55,7 @@ extension AppState {
         var added: [UUID] = []
         edit { added = $0.paste(set, at: times) }
         guard let first = added.first else { return }
-        guard times.count == 1 else { selection = nil; say(L.Again.pastedMany(times.count)); return }
+        guard times.count == 1 else { selection = nil; say(L.Again.pastedMany(times.count), undoes: true); return }
         if let clip = document.overlays.first(where: { $0.id == first }) {
             let words = document.words(on: first)
             selection = added.count == (words == nil ? 1 : 2) ? words.map { .title($0.id) } ?? .overlay(first) : nil
@@ -70,6 +70,10 @@ extension AppState {
     func show(_ clip: OverlayClip) {
         if let object = clip.object, object.isOn, clip.fillsFilm != true, !preview.isPlaying {
             playElement(from: clip.start, seconds: min(clip.duration, max(1.5, min(object.length + 0.6, 4))))
+        } else if let chart = clip.chart, chart.isAnimated, !preview.isPlaying {
+            playChart(clip.id)
+        } else if let ink = clip.writing, ink.pace != .still, !preview.isPlaying {
+            playInk(clip)
         } else {
             showElement(startingAt: clip.start, duration: clip.duration)
         }
@@ -101,7 +105,7 @@ extension AppState {
             changed = document.giveLook(of: document.elements([id]), to: others)
             if let title = document.titles.first(where: { $0.id == id }), title.plate == nil { document.titleStyle = title.style }
         }
-        say(L.Again.lookGiven(changed))
+        say(L.Again.lookGiven(changed), undoes: changed > 0)
     }
 
     /// Another drawing in the same place, with the same colour, size and entrance
@@ -118,13 +122,16 @@ extension AppState {
                 document.overlays.update(id) { clip in
                     (clip.mediaID, clip.crop, clip.colors) = (new.id, nil, nil)
                     clip.object = graphic.object ?? graphic.template?.object
+                    // The numbers that somebody has typed move into the new drawing.
+                    let chart = graphic.chart ?? graphic.template?.chart
+                    clip.chart = clip.chart.flatMap { old in chart?.taking(valuesOf: old) } ?? chart
                     (clip.isFrosted, clip.isInk) = (graphic.isFrosted, isInk ? true : nil)
                 }
                 // Another card for the same words
                 guard let text = graphic.text, let card = document.overlays.first(where: { $0.id == id }) else { return }
                 var fresh = text.title(on: card)
                 if let index = document.titles.firstIndex(where: { $0.plate?.overlay == id }) {
-                    (fresh.id, fresh.text) = (document.titles[index].id, document.titles[index].text)
+                    (fresh.id, fresh.text, fresh.countsUp) = (document.titles[index].id, document.titles[index].text, document.titles[index].countsUp)
                     document.titles[index] = fresh
                 } else { document.titles.append(fresh) }
             }
@@ -213,12 +220,20 @@ extension AppState {
     // MARK: Short notes
 
     /// Said without a dialog, and gone by itself
-    func say(_ text: String) {
-        note = text
+    /// - Parameters:
+    ///   - seconds: `nil` = as long as it takes to read
+    ///   - undoes: the last change can be taken back beside the words
+    func say(_ text: String, seconds: Double? = nil, undoes: Bool = false) {
+        note = StudioNote(text: text, change: undoes && canUndo ? document.modifiedAt : nil)
+        // Nobody has to look for it with a finger to have it read.
+        UIAccessibility.post(notification: .announcement, argument: text)
         noteTask?.cancel()
         noteTask = Task {
-            try? await Task.sleep(for: .seconds(2.2))
+            try? await Task.sleep(for: .seconds(seconds ?? StudioNote.seconds(for: text, undoes: undoes)))
             if !Task.isCancelled { note = nil }
         }
     }
+
+    /// Whether the timeline is on the screen, so that a change there can be seen
+    var showsTimeline: Bool { bottomMode == .timeline && !isPreviewLarge }
 }

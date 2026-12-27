@@ -154,6 +154,8 @@ struct MatchEverythingButton: View {
 
 struct ElementColorSection: View {
     let clip: OverlayClip
+    /// Without the button when it stands above already
+    var matches = true
     @Environment(AppState.self) private var state
     /// Colours as drawn
     @State private var drawn: [RGBAColor] = []
@@ -179,7 +181,7 @@ struct ElementColorSection: View {
 
     var body: some View {
         InspectorSection(title: L.Colors.title) {
-            MatchFilmButton()
+            if matches { MatchFilmButton() }
             if shown.count > 1 {
                 if clip.tint == nil {
                     Text(L.Colors.each).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
@@ -200,7 +202,7 @@ struct ElementColorSection: View {
                 Button { state.edit { $0.overlays.update(clip.id) { ($0.colors, $0.tint) = (nil, nil) } } } label: { Label(L.Colors.original, systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             }
             MatchEverythingButton()
-            SaveTemplateButton(suggestion: state.document.media[clip.mediaID]?.title ?? "") { state.saveTemplate(clip, named: $0) }
+            SaveTemplateButton(suggestion: state.document.shownName(of: clip)) { state.saveTemplate(clip, named: $0) }
         }
         .task(id: clip.mediaID) {
             chosen = 0

@@ -42,26 +42,21 @@ struct EffectButtons: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L.Effects.title).font(StudioTheme.ui(13, weight: .semibold)).foregroundStyle(StudioTheme.text)
-            Text(L.Effects.hint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-                button(L.Effects.blurFilm, "drop") { state.addEffect(.blur) }
-                button(L.Effects.blurBehind, "person.and.background.dotted") { state.addEffect(.blur, sparesPerson: true) }
-                button(L.Effects.cover, "checkerboard.rectangle") { state.addEffect(.mosaic) }
-                button(L.Effects.magnifier, "plus.magnifyingglass") { state.addEffect(.magnify) }
-                button(L.Effects.darkenFilm, "sun.min") { state.addEffect(.darken) }
-                button(L.Effects.brightenPlace, "sun.max") { state.addEffect(.brighten) }
-                button(L.Effects.monoFilm, "circle.lefthalf.filled") { state.addEffect(.mono) }
-                button(L.Effects.freeze, "pause.rectangle") { state.freezeFrame() }
-            }
-            .buttonStyle(.studio).disabled(state.document.clips.isEmpty)
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)], spacing: 6) {
+            button(L.Effects.blurFilm, "drop") { state.addEffect(.blur) }
+            button(L.Effects.blurBehind, "person.and.background.dotted") { state.addEffect(.blur, sparesPerson: true) }
+            button(L.Effects.cover, "checkerboard.rectangle") { state.addEffect(.mosaic) }
+            button(L.Effects.magnifier, "plus.magnifyingglass") { state.addEffect(.magnify) }
+            button(L.Effects.darkenFilm, "sun.min") { state.addEffect(.darken) }
+            button(L.Effects.brightenPlace, "sun.max") { state.addEffect(.brighten) }
+            button(L.Effects.monoFilm, "circle.lefthalf.filled") { state.addEffect(.mono) }
+            button(L.Effects.freeze, "pause.rectangle") { state.freezeFrame() }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .buttonStyle(.studioCompact).disabled(state.document.clips.isEmpty)
     }
 
     private func button(_ name: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Label(name, systemImage: symbol).lineLimit(2).minimumScaleFactor(0.75).frame(maxWidth: .infinity, alignment: .leading) }
+        Button(action: action) { Label(name, systemImage: symbol).lineLimit(2).frame(maxWidth: .infinity, minHeight: 32, alignment: .leading) }
     }
 }
 

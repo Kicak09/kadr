@@ -78,7 +78,7 @@ extension AppState {
             }
             // Honest about an object that left the picture.
             let covered = found[found.count - 1].time - found[0].time
-            self.message = covered < range.duration - 0.5 ? L.Tracking.partly(covered) : L.Tracking.done
+            self.say(covered < range.duration - 0.5 ? L.Tracking.partly(covered) : L.Tracking.done, undoes: true)
         }
     }
 

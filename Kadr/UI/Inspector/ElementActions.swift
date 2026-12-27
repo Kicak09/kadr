@@ -9,17 +9,15 @@ struct ElementActions: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            if let span = state.selectedSpan {
-                HStack(spacing: 6) {
-                    Button { state.lengthenSelection(by: -1) } label: { Text("−1 s" as String).frame(width: 44) }.accessibilityLabel(L.Again.shorter)
-                    Text(L.Again.span(TimeFormat.short(span.start), TimeFormat.short(span.end), TimeFormat.decimal(span.duration)))
-                        .font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.text).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
-                    Button { state.lengthenSelection(by: 1) } label: { Text("+1 s" as String).frame(width: 44) }.accessibilityLabel(L.Again.longer)
-                }
+            // In the panel these stand in the first row, and the time in its head.
+            if done != nil, let span = state.selectedSpan {
+                Text(L.Again.span(TimeFormat.short(span.start), TimeFormat.short(span.end), TimeFormat.decimal(span.duration)))
+                    .font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.text).lineLimit(1).minimumScaleFactor(0.9)
+                HStack(spacing: 6) { SecondSteps() }
             }
             HStack(spacing: 6) {
-                button(L.Again.toShot, "arrow.right.to.line.compact") { state.stretchSelection(.shot) }
-                button(L.Again.toFilm, "arrow.right.to.line") { state.stretchSelection(.film) }
+                button(L.Again.toShot) { state.stretchSelection(.shot) }
+                button(L.Again.toFilm) { state.stretchSelection(.film) }
             }
             HStack(spacing: 6) {
                 button(L.Again.copy, "doc.on.doc") { state.copySelection() }
@@ -38,11 +36,24 @@ struct ElementActions: View {
                 button(L.Tool.delete, "trash") { state.deleteSelection() }
             }
         }
-        .buttonStyle(.studio)
+        .buttonStyle(.studioCompact)
     }
 
-    private func button(_ name: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button { action(); done?() } label: { Label(name, systemImage: symbol).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity) }
+    /// The longest names stand alone, so that none of them is cut.
+    private func button(_ name: String, _ symbol: String? = nil, _ action: @escaping () -> Void) -> some View {
+        Button { action(); done?() } label: {
+            Group { if let symbol { Label(name, systemImage: symbol) } else { Text(name) } }.lineLimit(1).minimumScaleFactor(0.9).frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// A second less, a second more
+struct SecondSteps: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        Button { state.lengthenSelection(by: -1) } label: { Text("−1 s" as String).frame(minWidth: 34) }.accessibilityLabel(L.Again.shorter)
+        Button { state.lengthenSelection(by: 1) } label: { Text("+1 s" as String).frame(minWidth: 34) }.accessibilityLabel(L.Again.longer)
     }
 }
 
@@ -66,6 +77,6 @@ struct PlaceActions: View {
     }
 
     private func button(_ name: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button { action(); done() } label: { Label(name, systemImage: symbol).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity) }
+        Button { action(); done() } label: { Label(name, systemImage: symbol).lineLimit(1).minimumScaleFactor(0.9).frame(maxWidth: .infinity) }
     }
 }

@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// Reels from a long recording, and the choice between repeated takes.
 extension AppState {
@@ -34,11 +34,11 @@ extension AppState {
 
     /// Saves every part as a vertical project of its own with the current style. The open project does not change.
     /// - Parameter withTitle: the first words stand large over the opening seconds
-    func createReels(_ highlights: [Highlight], withTitle: Bool, titles: [Double: String], completion: @escaping @MainActor () -> Void) {
+    func createReels(_ highlights: [Highlight], withTitle: Bool, titles: [Double: String]) {
         guard let item = transcriptItem, !highlights.isEmpty else { return }
         let base = document
         run(L.Jobs.reels) { report in
-            self.newReels = []
+            (self.newReels, self.exportChoice, self.reelOrigin) = ([], [], (base.id, item.id))
             for (index, highlight) in highlights.sorted(by: { $0.span.start < $1.span.start }).enumerated() {
                 let share = Double(index) / Double(highlights.count)
                 report(share, highlight.title)
@@ -56,14 +56,60 @@ extension AppState {
                     if !title.text.isEmpty { reel.titles = [title] }
                 }
                 reel.refreshAutoSFX(catalog: self.audioLibrary.catalog)
-                try Self.encoder.encode(reel).write(to: Self.projectURL(reel.id), options: .atomic)
-                self.newReels.insert(reel.id)
+                try await self.store.save(reel)
+                self.newReels.append(reel.id)
+                self.exportChoice.insert(reel.id)
             }
             self.reloadProjects()
             Guide.mark([.reels])
-            self.message = L.Highlights.created(highlights.count)
-            completion()
+            self.say(L.Highlights.created(highlights.count))
         }
+    }
+
+    /// Words chosen in the text become a card on the reel page, beside those the app has found.
+    func proposeReel(from words: [TranscriptWord]) {
+        guard let item = transcriptItem else { return }
+        let ids = Set(words.map(\.id))
+        guard var own = HighlightFinder.own(wordsInFilm(of: item).filter { ids.contains($0.id) }, cuts: item.effectiveCuts + document.unusedSpans(of: item.id)) else { say(L.Transcript.nothingToCover); return }
+        var known = foundReels[item.id] ?? (list: [], chosen: [], titles: [:], withTitle: false)
+        // Two cards may begin with the same word.
+        while known.list.contains(where: { $0.id == own.id }) { own.found = own.id + 0.0001 }
+        known.list.insert(own, at: 0)
+        known.chosen.insert(own.id)
+        foundReels[item.id] = known
+        panels.reelMode = .highlights
+        page = .reel
+    }
+
+    // MARK: Looking at new reels
+
+    /// New reels that are still in the list of projects
+    var readyReels: [UUID] { newReels.filter { id in projectList.contains { $0.id == id } } }
+
+    var exportCount: Int { projectList.count { exportChoice.contains($0.id) } }
+
+    func isExported(_ film: UUID) -> Binding<Bool> {
+        Binding { self.exportChoice.contains(film) } set: { isOn in if isOn { self.exportChoice.insert(film) } else { self.exportChoice.remove(film) } }
+    }
+
+    /// Opens a new reel and plays it.
+    func showReel(_ id: UUID) {
+        openProject(id)
+        guard document.id == id else { return }
+        page = .edit
+        Task {
+            while preview.isBuilding, document.id == id { try? await Task.sleep(for: .milliseconds(50)) }
+            if document.id == id, !preview.isPlaying { preview.play() }
+        }
+    }
+
+    func leaveReels() {
+        guard let origin = reelOrigin else { return }
+        openProject(origin.film)
+        guard document.id == origin.film else { return }
+        transcriptMediaID = origin.media
+        panels.reelMode = .highlights
+        page = .reel
     }
 
     func seek(toSource time: Double, of mediaID: UUID) {

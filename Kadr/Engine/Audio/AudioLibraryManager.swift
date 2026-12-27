@@ -1,17 +1,6 @@
 import AVFoundation
 import Observation
 
-struct LibrarySound: Identifiable, Sendable, Equatable {
-    var asset: AudioAssetRef
-    var lane: AudioLane
-    var category: String
-    /// Only bundled ambient and music have one.
-    var mood: String?
-    var license: String
-    var id: String { asset.origin.rawValue + "/" + asset.path }
-    var shelf: SoundShelf { SoundShelf(lane: lane, category: category) }
-}
-
 /// Bundled CC0 sounds and the user's own files, with favourites and listening.
 @MainActor @Observable
 final class AudioLibraryManager {
@@ -20,17 +9,28 @@ final class AudioLibraryManager {
     var favorites: Set<String> {
         didSet { UserDefaults.standard.set(Array(favorites), forKey: "audio.favorites") }
     }
+    /// Second of the sound that is being listened to
+    private(set) var position = 0.0
+    var duration: Double { player?.duration ?? 0 }
     @ObservationIgnored private var player: AVAudioPlayer?
-    @ObservationIgnored private var stopTask: Task<Void, Never>?
+    @ObservationIgnored private var watch: Task<Void, Never>?
+    @ObservationIgnored private var isHeld = false
+    /// Length and loudness of the user's own files, measured once
+    @ObservationIgnored private var facts: [String: [Double]] = UserDefaults.standard.dictionary(forKey: AudioLibraryManager.factsKey) as? [String: [Double]] ?? [:]
+    @ObservationIgnored private var measuring: Task<Void, Never>?
+    private static let factsKey = "audio.facts"
 
     init() {
         favorites = Set(UserDefaults.standard.stringArray(forKey: "audio.favorites") ?? [])
         reload()
     }
 
-    /// Bundled sounds by catalogue id, for recipes.
-    var catalog: [String: AudioAssetRef] {
-        Dictionary(sounds.map { ($0.asset.id, $0.asset) }, uniquingKeysWith: { first, _ in first })
+    /// Bundled sounds by catalogue id, for recipes. Hidden ones too: a style of an older pack may want them.
+    @ObservationIgnored private(set) var catalog: [String: AudioAssetRef] = [:]
+    @ObservationIgnored private var bundled: [LibrarySound] = []
+
+    func sound(of asset: AudioAssetRef) -> LibrarySound? {
+        sounds.first { $0.asset.origin == asset.origin && $0.asset.path == asset.path } ?? bundled.first { asset.origin == .bundled && $0.asset.path == asset.path }
     }
 
     nonisolated static func url(for asset: AudioAssetRef) -> URL? {
@@ -43,23 +43,11 @@ final class AudioLibraryManager {
     }
 
     func reload() {
-        struct Entry: Decodable {
-            var file: String
-            var title: String
-            var kind: String
-            var category: String
-            var mood: String?
-            var license: String
+        if bundled.isEmpty, let url = Bundle.main.url(forResource: "catalog", withExtension: "json", subdirectory: "AudioLibrary"), let data = try? Data(contentsOf: url) {
+            bundled = (try? LibrarySound.bundled(data)) ?? []
         }
-        var result: [LibrarySound] = []
-        if let url = Bundle.main.url(forResource: "catalog", withExtension: "json", subdirectory: "AudioLibrary"),
-           let data = try? Data(contentsOf: url), let entries = try? JSONDecoder().decode([Entry].self, from: data) {
-            result = entries.compactMap { entry in
-                guard let lane = AudioLane(rawValue: entry.kind) else { return nil }
-                return LibrarySound(asset: AudioAssetRef(origin: .bundled, path: entry.file, title: entry.title), lane: lane,
-                                    category: entry.category, mood: entry.mood, license: entry.license)
-            }
-        }
+        // Somebody's favourite stays where it was.
+        var result = bundled.filter { !$0.isHidden || favorites.contains($0.id) }
         var packed: [String: AssetPack.Sound] = [:]
         for pack in PackLibrary.installed() { for sound in pack.sounds { packed[pack.installedName(sound.file)] = sound } }
         // Imported files live in one folder per lane: UserAudio/music/song.m4a
@@ -70,12 +58,41 @@ final class AudioLibraryManager {
                 .sorted { $0.lastPathComponent < $1.lastPathComponent }
                 .map { file in
                     let known = packed[file.lastPathComponent]
-                    return LibrarySound(asset: AudioAssetRef(origin: .user, path: lane.rawValue + "/" + file.lastPathComponent,
-                                                             title: known?.title ?? file.deletingPathExtension().lastPathComponent),
-                                        lane: lane, category: known?.category ?? L.Audio.imported, mood: known?.mood, license: known?.license ?? "")
+                    let path = lane.rawValue + "/" + file.lastPathComponent
+                    return LibrarySound(asset: AudioAssetRef(origin: .user, path: path, title: known?.title ?? file.deletingPathExtension().lastPathComponent),
+                                        lane: lane, category: known?.category ?? L.Audio.imported, mood: known?.mood, license: known?.license ?? "",
+                                        seconds: facts[path]?.first, loudness: facts[path]?.last)
                 }
         }
         sounds = result
+        catalog = Dictionary((bundled + result).map { ($0.asset.id, $0.asset) }, uniquingKeysWith: { first, _ in first })
+        measure()
+    }
+
+    /// Own files are measured one after another in the background, so that they come into the film as loud as the ones of the app.
+    private func measure() {
+        guard measuring == nil, let next = sounds.first(where: { $0.asset.origin == .user && facts[$0.asset.path] == nil }), let url = Self.url(for: next.asset) else { return }
+        let path = next.asset.path
+        measuring = Task { [weak self] in
+            let found = await Task.detached(priority: .utility) { await Self.facts(of: url) }.value
+            guard let self else { return }
+            facts[path] = found
+            UserDefaults.standard.set(facts, forKey: Self.factsKey)
+            if let index = sounds.firstIndex(where: { $0.asset.origin == .user && $0.asset.path == path }) { (sounds[index].seconds, sounds[index].loudness) = (found.first, found.last) }
+            measuring = nil
+            measure()
+        }
+    }
+
+    /// - Returns: seconds and LUFS. A file that cannot be read counts as a finished song.
+    private nonisolated static func facts(of url: URL) async -> [Double] {
+        var meters = [LoudnessMeter(rate: 48_000), LoudnessMeter(rate: 48_000)]
+        var count = 0
+        try? await AudioFileReader.read(url, sampleRate: 48_000, channels: 2) { samples in
+            for index in samples.indices { meters[index & 1].add(Double(samples[index])) }
+            count += samples.count / 2
+        }
+        return [Double(count) / 48_000, LoudnessMeter.integrated(meters) ?? BedLevel.unmeasured]
     }
 
     static let extensions: Set<String> = ["wav", "m4a", "mp3", "aac", "aif", "aiff", "caf", "flac"]
@@ -105,6 +122,8 @@ final class AudioLibraryManager {
         guard sound.asset.origin == .user, let url = Self.url(for: sound.asset) else { return }
         try? FileManager.default.removeItem(at: url)
         favorites.remove(sound.id)
+        // Another file may get the same name.
+        facts[sound.asset.path] = nil
         reload()
     }
 
@@ -112,24 +131,48 @@ final class AudioLibraryManager {
         if favorites.remove(sound.id) == nil { favorites.insert(sound.id) }
     }
 
-    func togglePlayback(_ sound: LibrarySound) {
+    /// Plays a sound alone, all songs equally loud.
+    /// - Parameter isAllowed: asked while it plays; the film and a sound are never heard at once
+    func togglePlayback(_ sound: LibrarySound, while isAllowed: @escaping @MainActor () -> Bool) {
         let wasPlaying = playingID == sound.id
         stopPlayback()
         guard !wasPlaying, let url = Self.url(for: sound.asset), let player = try? AVAudioPlayer(contentsOf: url) else { return }
-        player.volume = 0.8
+        // Heard also with the side switch of the iPad on silent, like the film.
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        player.volume = Float(min(1, 0.8 * (sound.lane.isBed ? pow(10, (-18 - (sound.loudness ?? BedLevel.unmeasured)) / 20) : 1)))
         player.play()
         self.player = player
         playingID = sound.id
-        stopTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(min(player.duration, 20)))
+        watch = Task { [weak self] in
+            while !Task.isCancelled, let self, let player = self.player, player.isPlaying || self.isHeld, isAllowed() {
+                if !self.isHeld { self.position = player.currentTime }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
             if !Task.isCancelled { self?.stopPlayback() }
         }
     }
 
+    /// The finger is on the line of the sound that plays.
+    func hold(at time: Double) {
+        guard let player else { return }
+        isHeld = true
+        player.pause()
+        position = min(max(0, time), max(0, player.duration - 0.1))
+    }
+
+    func release() {
+        guard let player, isHeld else { return }
+        player.currentTime = position
+        player.play()
+        isHeld = false
+    }
+
     func stopPlayback() {
-        stopTask?.cancel()
+        watch?.cancel()
         player?.stop()
         player = nil
         playingID = nil
+        (position, isHeld) = (0, false)
     }
 }

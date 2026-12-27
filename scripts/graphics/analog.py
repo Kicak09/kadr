@@ -37,7 +37,6 @@ def rr(x, y, w, h, r=0):
 
 def holed(outer, holes, fill, **more): return path(outer + "".join(holes), fill, fill_rule="evenodd", **more)
 def light(shape_d, strength=.3): return path(shape_d, "#FFFFFF", opacity=strength)
-def dim(shape_d, strength=.18): return path(shape_d, "#000000", opacity=strength)
 
 
 def knurl(x, y, r, teeth, fill, turn=0.0, depth=8):
@@ -161,40 +160,6 @@ def film_advance_lever(t):
     lever = path("M626 258A40 40 0 0 1 674 206C706 236 724 300 706 372Q700 396 676 390Q654 384 658 360C662 326 654 300 626 258Z", DARK) + path("M674 384Q658 380 660 360L662 336L710 340Q710 356 706 372Q700 394 674 384Z", AMBER)
     b += group(lever, turn=52 - swing, about=(650, 244)) + circle(650, 244, 46, STEEL) + circle(650, 244, 30, METAL) + group(line(636, 244, 664, 244, INK, 9), turn=52 - swing, about=(650, 244))
     return svg(800, 440, group(b, x=-20))
-
-
-@graphic("frame_counter", "Licznik klatek", "time", "whole", rest=.6667, ways=("Dolicza", "Odlicza"), tags="licznik klatki 36 ile zostało numer", scale=.2, x=.33, y=-.15)
-def frame_counter(t):
-    place = 36 * t
-    now = math.floor(place + 1e-6) + inout(seg(place % 1, .55, 1)) if place < 35.999 else 36
-    dial = rect(0, 0, 500, 500, 0, CREAM)
-    for n in range(37):
-        a = (n - now) * 37
-        if abs(a) < 80:
-            x, y = at(250, 560, 292, a)
-            dial += group(label(x, y + 46, str(n), 124, RED if n == 36 else INK), turn=a, about=(x, y))
-            for k in (0, 1):
-                m = a - 18.5
-                dial += line(*at(250, 560, 424, m), *at(250, 560, 392, m), BROWN, 11)
-    b = circle(250, 250, 226, METAL) + path(arc(250, 250, 207, 285, 345), None, WHITE, 14, opacity=.75) + path(arc(250, 250, 207, 100, 190), None, "#000", 14, opacity=.18) + circle(250, 250, 186, INK)
-    b += clip(circle(250, 250, 170, "#fff"), dial + circle(250, 590, 190, SAND) + rect(60, 60, 380, 60, 0, "#000", opacity=.12)) + path("M218 72H282L250 130Z", RED, INK, 10)
-    return svg(500, 500, b)
-
-
-@graphic("shutter_speed_dial", "Pokrętło czasów", "music", "once", tags="czas pokrętło ustawienia ekspozycja migawka", scale=.22, x=.33, y=-.12)
-def shutter_speed_dial(t):
-    speeds = [1, 8, 15, 30, 60, 125, 250, 500, 1000]
-    step = 360 / len(speeds)
-    place = 2 + sum(back(seg(t, .08 + i * .19, .2 + i * .19), 1.4) for i in range(4))
-    b = circle(250, 262, 226, STEEL) + knurl(250, 262, 210, 44, DARK, -place * step, 12) + circle(250, 262, 178, INK)
-    b += circle(250, 262, 172, BROWN)
-    for i, s in enumerate(speeds):
-        a = (i - place) * step
-        x, y = at(250, 262, 134, a)
-        b += group(label(x, y + 16, str(s), 46 if s < 1000 else 35, GLOW if s == 125 else CREAM), turn=a, about=(x, y))
-    b += circle(250, 262, 84, METAL) + path(arc(250, 262, 66, 285, 345), None, WHITE, 12, opacity=.8) + circle(250, 262, 30, STEEL) + group(line(232, 262, 268, 262, INK, 10), turn=-place * step + 30, about=(250, 262))
-    b += path("M214 20H286L250 84Z", RED, CREAM, 10)
-    return svg(500, 510, b)
 
 
 @graphic("light_meter", "Światłomierz", "music", "once", tags="światłomierz pomiar wskazówka jasność ekspozycja", scale=.26, x=.33, y=-.08)
@@ -590,17 +555,6 @@ def clapperboard(t):
     return svg(610, 500, group(b, y=78, scale=.86, about=(300, 0)))
 
 
-@graphic("film_leader_count", "Odliczanie z taśmy", "time", "once", length=3, rest=.2, tags="odliczanie trzy dwa jeden start zaraz kino", scale=.4)
-def film_leader_count(t):
-    place = min(t * 3, 2.9999)
-    digit, a = 3 - int(place), 360 * (place % 1)
-    b = rect(24, 24, 592, 452, 34, INK) + clip(rect(40, 40, 560, 420, 22, "#fff"), rect(40, 40, 560, 420, 0, CREAM) + sector(320, 250, 420, 0, a, "#C49A63"))
-    b += line(40, 250, 600, 250, BROWN, 10) + line(320, 40, 320, 460, BROWN, 10) + circle(320, 250, 188, None, INK, 14) + circle(320, 250, 156, None, INK, 12)
-    if a > 1: b += clip(rect(40, 40, 560, 420, 22, "#fff"), line(320, 250, *at(320, 250, 420, a), RED, 14))
-    b += circle(320, 250, 128, CREAM, opacity=.55) + label(320, 340, str(digit), 250, INK)
-    return svg(640, 500, b)
-
-
 # MARK: Marks over the picture
 
 FULL = {"isFullscreen": True, "scale": 1, "animation": {"entrance": "fade", "loop": "none", "exit": "fade", "length": .4, "strength": 1}}
@@ -973,22 +927,6 @@ def photographer_person(t):
 
 
 SEGMENTS = {"a": (0, 0, 1), "b": (1, 0, 0), "c": (1, 1, 0), "d": (0, 2, 1), "e": (0, 1, 0), "f": (0, 0, 0), "g": (0, 1, 1)}
-
-
-@graphic("date_imprint", "Data na zdjęciu", "time", "once", ways=("Zapala się", "Gaśnie"), tags="data dzień rok kiedy pomarańczowa", scale=.26, x=.3, y=.3, animation={"entrance": "none", "loop": "none", "exit": "fade", "length": .3, "strength": 1})
-def date_imprint(t):
-    def bar(x, y, kind):
-        column, row, flat = SEGMENTS[kind]
-        px, py, n, h = x + column * 76, y + row * 72, 72 if not flat else 76, 11
-        shape = [(6, 0), (6 + h, -h), (n - 6 - h, -h), (n - 6, 0), (n - 6 - h, h), (6 + h, h)]
-        return [(px + u, py + v) if flat else (px + v, py + u) for u, v in shape]
-    lit, order = "", [(x, k) for x, d in ((52, "0"), (178, "1"), (366, "0"), (492, "1")) for k in ("abcdef" if d == "0" else "bc")]
-    for i, (x, kind) in enumerate(order):
-        k = seg(t, .06 + i * .052, .1 + i * .052)
-        if k > 0:
-            points = [(px - (py - 110) * .08, py) for px, py in bar(x, 40, kind)]
-            lit += group(poly(points, "#FF5A1E", "#FF5A1E", 22, opacity=.28) + poly(points, "#FF8A2B", "#FF8A2B", 5) + poly([(lerp(sum(p[0] for p in points) / 6, px, .62), lerp(sum(p[1] for p in points) / 6, py, .45)) for px, py in points], "#FFD08A"), opacity=k)
-    return svg(630, 224, back_plate(lit, 8, .45) if lit else rect(0, 0, 1, 1, 0, INK, opacity=.01))
 
 
 # MARK: Labels

@@ -169,3 +169,95 @@ enum BeatDetector {
         return result
     }
 }
+
+/// Finds the bars of a song, so that it can be repeated in its rhythm.
+enum LoopSeamFinder {
+    static func seam(in envelope: EnergyEnvelope) -> LoopSeam? {
+        let duration = envelope.duration
+        let onsets = BeatDetector.beats(in: envelope, minimumInterval: 0.1)
+        guard duration > 6 else { return nil }
+        guard onsets.count > 11, let beat = steadyBeat(onsets, duration: duration) else {
+            // Nobody ends a song in the middle of a sound: a short one that stops at full level was cut to go round.
+            let usual = envelope.level(from: 0, to: duration)
+            // An even sound like rain or a pad has no notes to keep together: there the long crossfade is the softer one.
+            let isEven = envelope.percentile(0.9) - envelope.percentile(0.1) < 5
+            let isCut = duration < 61 && !isEven && envelope.level(from: duration - 0.3, to: duration - 0.06) > usual - 6 && envelope.level(from: 0, to: 0.5) > usual - 10
+            return isCut ? LoopSeam(start: 0, end: duration, bar: duration) : nil
+        }
+        let bar = Double(beatsPerBar(onsets, beat)) * beat
+        let isWhole = abs(duration - (duration / bar).rounded() * bar) < 0.05
+
+        // The quiet ends of a song, its fade-in and its last chord, are left out of the repetition.
+        let levels = stride(from: 0, to: duration - bar / 2, by: bar).map { envelope.level(from: $0, to: min($0 + bar, duration)) }
+        let usual = levels.sorted()[levels.count / 2]
+        let strong = onsets.map(\.strength).sorted()[onsets.count / 2]
+        func isLoud(_ start: Double, _ end: Double, _ margin: Double = 7) -> Bool { envelope.level(from: start, to: end) > usual - margin }
+
+        // A loop that was cut to whole bars goes round as it is, with its quiet upbeat.
+        if isWhole, isLoud(0, bar, 12), isLoud(duration - bar / 2, duration - 0.05, 12) { return LoopSeam(start: 0, end: duration, bar: bar) }
+        guard let first = onsets.first(where: { $0.time >= lead && $0.strength >= strong && isLoud($0.time, $0.time + bar) && isOnGrid($0, onsets, beat) }), first.time < duration * 0.35 else { return nil }
+        var bars = ((duration - first.time) / bar + 0.01).rounded(.down)
+        while bars > 0, !isLoud(first.time + bars * bar - bar / 2, first.time + bars * bar) || !isLoud(first.time + (bars - 1) * bar, first.time + bars * bar) { bars -= 1 }
+        // Melodies are made of four bars, so the harmony comes round as well.
+        if bars >= 8 { bars -= bars.truncatingRemainder(dividingBy: 4) }
+        guard bars >= 2, bars * bar > duration * 0.5 else { return nil }
+        let start = first.time - lead
+        return LoopSeam(start: start, end: start + bars * bar, bar: bar)
+    }
+
+    /// The envelope sees a drum up to two steps after its beginning.
+    private static let lead = 0.02
+
+    /// How much of the rhythm falls into step with a beat of this length, 0...1. Its halves and quarters count too.
+    private static func agreement(_ onsets: [Beat], _ beat: Double) -> Double {
+        let total = onsets.reduce(0) { $0 + $1.strength }
+        return [1.0, 2, 4].map { harmonic in
+            let sum = onsets.reduce(into: (x: 0.0, y: 0.0)) { sum, onset in
+                let angle = 2 * Double.pi * onset.time / beat * harmonic
+                sum.x += onset.strength * cos(angle)
+                sum.y += onset.strength * sin(angle)
+            }
+            return (sum.x * sum.x + sum.y * sum.y).squareRoot() / total
+        }.reduce(0, +) / 3
+    }
+
+    /// Length of a beat that holds from the first second to the last; `nil` for free playing, where any seam is off.
+    private static func steadyBeat(_ onsets: [Beat], duration: Double) -> Double? {
+        // Fine enough that the last beat of the song is still hit.
+        let step = 1 / (6 * duration)
+        var best = (beat: 0.0, value: 0.0)
+        for frequency in stride(from: 1.0, through: 2.4, by: step) {
+            let value = agreement(onsets, 1 / frequency)
+            if value > best.value { best = (1 / frequency, value) }
+        }
+        // Chance alone brings a few onsets into step, many hardly ever. Seconds that hold a whole number of bars speak for the beat too.
+        let isWhole = abs(duration - (duration / best.beat / 4).rounded() * best.beat * 4) < 0.05
+        guard best.value > (isWhole ? 0.17 : 0.2), best.value * best.value * Double(onsets.count) > (isWhole ? 3 : 10) else { return nil }
+        for frequency in stride(from: 1 / best.beat - step, through: 1 / best.beat + step, by: step / 12) {
+            let value = agreement(onsets, 1 / frequency)
+            if value > best.value { best = (1 / frequency, value) }
+        }
+        return best.beat
+    }
+
+    /// Four, or three in a waltz: after that many beats the accents repeat.
+    private static func beatsPerBar(_ onsets: [Beat], _ beat: Double) -> Int {
+        func repetition(_ count: Double) -> Double {
+            var sum = 0.0
+            var next = 0
+            for onset in onsets {
+                let time = onset.time + count * beat
+                while next < onsets.count, onsets[next].time < time - 0.04 { next += 1 }
+                if next < onsets.count, abs(onsets[next].time - time) < 0.04 { sum += min(onset.strength, onsets[next].strength) }
+            }
+            return sum
+        }
+        return repetition(3) > repetition(4) * 1.25 ? 3 : 4
+    }
+
+    private static func isOnGrid(_ onset: Beat, _ onsets: [Beat], _ beat: Double) -> Bool {
+        // Most of the other strong beats lie whole beats away.
+        let distances = onsets.filter { $0.strength >= onset.strength * 0.7 }.map { abs((($0.time - onset.time) / beat).rounded() * beat - ($0.time - onset.time)) }
+        return distances.filter { $0 < 0.05 }.count * 3 > distances.count
+    }
+}

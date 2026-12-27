@@ -47,6 +47,8 @@ struct Highlight: Sendable, Equatable, Identifiable {
     var reasons: [Reason]
     /// Where it began when it was found; its edges may be moved.
     var found: Double?
+    /// Chosen in the text, not found by the app
+    var isOwn = false
     var id: Double { found ?? span.start }
 }
 
@@ -127,7 +129,10 @@ enum HighlightFinder {
 
     /// One sentence more or less at the beginning or the end.
     static func moved(_ highlight: Highlight, atStart: Bool, by step: Int, in words: [TranscriptWord], cuts: [TimeSpan] = []) -> Highlight? {
-        let phrases = SpokenPhrase.split(words)
+        moved(highlight, atStart: atStart, by: step, phrases: SpokenPhrase.split(words), cuts: cuts)
+    }
+
+    static func moved(_ highlight: Highlight, atStart: Bool, by step: Int, phrases: [SpokenPhrase], cuts: [TimeSpan] = []) -> Highlight? {
         guard let first = phrases.lastIndex(where: { $0.start <= highlight.span.start + 0.05 }), let last = phrases.firstIndex(where: { $0.end >= highlight.span.end - 0.05 }) else { return nil }
         let (from, to) = atStart ? (first + step, last) : (first, last + step)
         guard phrases.indices.contains(from), phrases.indices.contains(to), from <= to else { return nil }
@@ -137,6 +142,15 @@ enum HighlightFinder {
         result.duration = result.span.subtracting(TimeSpan.union(cuts)).reduce(0) { $0 + $1.duration }
         if atStart { result.title = title(of: phrases[from]) }
         return result
+    }
+
+    /// A part somebody chose word by word. `nil` when nothing of it is in the film.
+    static func own(_ words: [TranscriptWord], cuts: [TimeSpan] = []) -> Highlight? {
+        let heard = words.filter { !$0.isCut }
+        guard let first = heard.first, let last = heard.last else { return nil }
+        let span = TimeSpan(start: first.start, end: last.end)
+        let duration = span.subtracting(cuts).reduce(0) { $0 + $1.duration }
+        return Highlight(span: span, duration: duration, title: title(of: SpokenPhrase(words: heard, pauseBefore: 0)), score: 0, reasons: [], isOwn: true)
     }
 
     private static func score(_ phrases: [SpokenPhrase], envelope: EnergyEnvelope?) -> [Scored] {

@@ -20,11 +20,16 @@ extension ProjectDocument {
             right.transform.shiftKeys(by: -head)
             // One element on the screen: only its real ends move in and out.
             var motion = overlays[index].motion
+            if let writing = right.writing {
+                let clip = overlays[index]
+                (overlays[index].writing, right.writing) = writing.divided(at: head, of: clip.duration, lead: clip.writingLead, exit: clip.writingExit)
+            }
             motion.exit = .none
             overlays[index].animation = motion
             motion = right.motion
             motion.entrance = .none
             right.animation = motion
+            right.chart?.isAnimated = false
             // Nor does an effect come and go in the middle.
             overlays[index].effect?.fall = 0
             overlays[index].effect?.title = nil
@@ -235,18 +240,35 @@ extension AppState {
         }
     }
 
+    /// The quick way to cut: the shot below the playhead loses what lies before or behind it. A chosen insert, text or sound goes first.
+    func trimHere(isStart: Bool) {
+        guard !isPicking, !document.clips.isEmpty else { return }
+        switch selection {
+        case .overlay, .title, .audio: trimToPlayhead(isStart: isStart)
+        case .clip, .captions, nil:
+            guard let id = edl.source(at: preview.currentTime)?.clipID else { return }
+            guard !isLocked(id) else { say(L.Timeline.isLocked); return }
+            trimShot(id, isStart: isStart)
+        }
+    }
+
+    private func trimShot(_ id: UUID, isStart: Bool) {
+        guard let shot = document.clips.first(where: { $0.id == id }), let place = edl.source(at: preview.currentTime), place.clipID == id else { message = L.Timeline.trimOutside; return }
+        let pieces = edl.segments.filter { $0.clipID == id }
+        guard let first = pieces.first, let last = pieces.last else { return }
+        let way = shot.map.time(ofSource: place.time) - shot.map.time(ofSource: isStart ? first.sourceStart : last.sourceEnd)
+        // The line stands at this edge already.
+        guard abs(way) > 0.5 / Double(max(1, document.frameRate)) else { say(L.Timeline.noSplit); return }
+        edit { $0.moveEdge(of: id, isStart: isStart, by: way) }
+        // A start moves everything behind it to the left.
+        if isStart, let first = edl.segments.first(where: { $0.clipID == id }) { preview.showAfterBuild(first.start + first.head) }
+    }
+
     /// Begins or ends the chosen element where the playhead stands.
     func trimToPlayhead(isStart: Bool) {
         let time = preview.currentTime
         switch selection {
-        case .clip(let id):
-            guard let shot = document.clips.first(where: { $0.id == id }), let place = edl.source(at: time), place.clipID == id else { message = L.Timeline.trimOutside; return }
-            let pieces = edl.segments.filter { $0.clipID == id }
-            guard let first = pieces.first, let last = pieces.last else { return }
-            let edge = isStart ? first.sourceStart : last.sourceEnd
-            edit { $0.moveEdge(of: id, isStart: isStart, by: shot.map.time(ofSource: place.time) - shot.map.time(ofSource: edge)) }
-            // A start moves everything behind it to the left.
-            if isStart, let start = edl.segments.first(where: { $0.clipID == id })?.start { preview.showAfterBuild(start + (edl.segments.first { $0.clipID == id }?.head ?? 0)) }
+        case .clip(let id): trimShot(id, isStart: isStart)
         case .overlay(let id):
             setEdgeHere(id, isStart)
         case .title(let id):
@@ -282,7 +304,7 @@ extension AppState {
         case .clip(let id):
             document.clips.firstIndex { $0.id == id }.map { ("\(L.Timeline.shotName) \($0 + 1)", document.media[document.clips[$0].mediaID]?.title ?? "") }
         case .overlay(let id):
-            document.overlays.first { $0.id == id }.map { clip in clip.effect.map { (L.Effects.element, L.Effects.name($0.kind)) } ?? (L.Timeline.overlayName, document.media[clip.mediaID]?.title ?? "") }
+            document.overlays.first { $0.id == id }.map { clip in clip.effect.map { (L.Effects.element, L.Effects.name($0.kind)) } ?? (L.Timeline.overlayName, document.shownName(of: clip)) }
         case .title(let id):
             document.titles.first { $0.id == id }.map { (L.Tool.title, $0.text.split(whereSeparator: \.isNewline).joined(separator: " ")) }
         case .audio(let id):
@@ -393,7 +415,7 @@ extension AppState {
         guard let made else { message = L.Transcript.nothingToCover; return }
         selection = .clip(made)
         preview.showAfterBuild(0)
-        message = L.Transcript.isFirst
+        say(L.Transcript.isFirst, undoes: true)
     }
 
     private func statistics(_ mediaID: UUID, from start: Double, to end: Double) async -> LookStatistics? {
@@ -421,6 +443,7 @@ extension AppState {
     @discardableResult
     func toggleRecording() -> Bool {
         if let recorder {
+            // Pausing comes back here through the preview: by then there is nothing left to stop.
             self.recorder = nil
             preview.pause()
             preview.player.isMuted = false
@@ -438,20 +461,31 @@ extension AppState {
             return false
         }
         guard !document.clips.isEmpty else { message = L.Errors.emptyTimeline; return false }
+        // At the end the film begins again, and the voice with it.
+        if preview.currentTime >= preview.duration - 0.05 { preview.seek(to: 0) }
+        let recorder = makeRecorder(preview.currentTime)
+        // Known from the first tap on, so that a second one ends this recording instead of starting another.
+        self.recorder = recorder
         Task {
-            guard await NarrationRecorder.isAllowed() else { message = L.Audio.noMicrophone; return }
+            let isAllowed = await recorder.isAllowed()
+            // The tracks may still be on their way after the last cut.
+            while preview.isBuilding, self.recorder === recorder { try? await Task.sleep(for: .milliseconds(50)) }
+            guard self.recorder === recorder else { return }
             do {
+                guard isAllowed else { throw KadrError.noAudioTrack }
                 // The film runs silently, so the microphone does not hear it.
                 preview.player.isMuted = true
-                let recorder = NarrationRecorder(start: preview.currentTime)
+                if abs(preview.currentTime - recorder.start) > 0.001 { preview.seek(to: recorder.start) }
                 try recorder.begin { [weak self] in self?.interruptRecording() }
                 preview.play(isRecording: true)
-                self.recorder = recorder
+                // Without a picture there is nothing to speak to.
+                if !preview.isPlaying { finishRecording() }
             } catch {
+                self.recorder = nil
                 preview.pause()
                 preview.player.isMuted = false
                 DiagnosticLog.shared.add("ERROR", "recording: \((error as NSError).code)")
-                message = L.Audio.microphoneBusy
+                message = isAllowed ? L.Audio.microphoneBusy : L.Audio.noMicrophone
             }
         }
         return true

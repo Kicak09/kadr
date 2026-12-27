@@ -52,6 +52,11 @@ struct TranscriptWord: Codable, Sendable, Equatable, Identifiable {
     var isEmphasized = false
     /// Spoken, but not shown in the captions
     var isHidden: Bool?
+    /// How sure the recogniser was, 0...1; `nil` = typed, imported or checked by somebody
+    var confidence: Double?
+
+    /// Worth a look: probably misheard, and seen in the captions
+    var isDoubtful: Bool { (confidence ?? 1) < 0.5 && !isCut && isHidden != true && text.contains(where: \.isLetter) }
 }
 
 /// A separately recorded voice track (e.g. PreSonus Studio 24c) that replaces the camera sound.
@@ -123,6 +128,8 @@ struct MediaItem: Codable, Sendable, Equatable, Identifiable {
     var joinCuts: [TimeSpan]?
     /// Long silences between two removed words that were not chosen themselves: work in front of the camera stays
     var keptSilences: [TimeSpan]?
+    /// Pauses that were brought back one by one: cutting the pauses again leaves them alone
+    var keptPauses: [TimeSpan]?
     var externalAudio: ExternalAudioLink?
     /// It filmed the same moment as another recording
     var camera: CameraLink?
@@ -328,10 +335,14 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     var animation: ElementAnimation?
     /// What the drawn object does by itself; `nil` = the file has one picture only
     var object: ObjectMotion?
+    /// Written or drawn by hand, stroke after stroke. The file shows it finished.
+    var writing: InkDrawing?
     /// One colour for the whole shape; light and dark parts stay. `nil` = as drawn
     var tint: RGBAColor?
     /// Every colour of the drawing by itself; `nil` = as drawn. `tint` goes before.
     var colors: ElementColors?
+    /// Values that the app draws instead of the picture file
+    var chart: ChartSpec?
     /// Frosted glass: the film behind it is blurred.
     var isFrosted: Bool?
     /// Not a picture but a change of the film below
@@ -371,6 +382,15 @@ struct OverlayClip: Codable, Sendable, Equatable, Identifiable {
     func objectPicture(at time: Double) -> Int? {
         object?.picture(local: time - start, duration: duration, delay: motion.entrance == .none ? 0 : motion.length * 0.7)
     }
+
+    /// How far its handwriting is, in seconds of the whole writing
+    func written(at local: Double, _ timing: InkTiming) -> Double {
+        timing.written(at: local, of: duration, lead: writingLead, exit: writingExit)
+    }
+
+    /// A page is there before the first word stands on it. What was written to the running film keeps its moment.
+    var writingLead: Double { motion.entrance == .none || writing?.pace == .live ? 0 : min(motion.length * 0.7, duration * 0.2) }
+    var writingExit: Double { motion.exit == .none ? 0 : min(motion.length, duration * 0.45) }
 
     var motion: ElementAnimation {
         animation ?? ElementAnimation(entrance: frame.springIn && layout != .fullscreen ? .soft : .fade, length: 0.35)

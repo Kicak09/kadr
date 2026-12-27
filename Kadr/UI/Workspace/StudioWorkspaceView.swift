@@ -20,7 +20,7 @@ struct StudioWorkspaceView: View {
         .modifier(KeyboardReader(height: $keyboard))
         .background(StudioTheme.background.ignoresSafeArea())
         .foregroundStyle(StudioTheme.text)
-        .background { KeyboardShortcuts() }
+        .background { if let ink = state.ink { InkShortcuts(session: ink) } else { KeyboardShortcuts() } }
         .overlay(alignment: .top) {
             VStack(spacing: 8) { JobCapsule(); RecordingCapsule(); FinishedExportCapsule(); NoteCapsule() }.padding(.top, 56)
         }
@@ -57,45 +57,53 @@ struct StudioWorkspaceView: View {
     /// Picture, timeline, and below them both panels side by side.
     private func wide(_ size: CGSize, _ isTyping: Bool) -> some View {
         let isWide = size.width >= 1000
+        let bar = TransportBar.plan(size.width, state)
+        // A tall film leaves room beside it: the panels take it.
+        let panels = PanelWidths.fitting(width: size.width, height: size.height, ratio: state.document.aspect.ratio, hasLibrary: isWide)
+        // Before the first recording there is nothing to set.
+        let isEmpty = state.document.clips.isEmpty
         return VStack(spacing: 0) {
-            TopBar(isWide: isWide)
+            if state.ink == nil { TopBar(isWide: isWide) }
             HStack(spacing: 0) {
                 if isWide, !state.isPreviewLarge {
-                    BrowserPanelView().frame(width: min(max(size.width * 0.205, 236), 280))
+                    BrowserPanelView().frame(width: panels.left)
                     StudioTheme.separator.frame(width: 1)
                 }
                 PreviewArea()
-                if !state.isPreviewLarge {
+                if !state.isPreviewLarge, !isEmpty || (!isWide && state.showsBrowser) {
                     StudioTheme.separator.frame(width: 1)
                     Group {
                         if isWide || !state.showsBrowser { InspectorPanelView() } else { BrowserPanelView() }
                     }
-                    .frame(width: min(max(size.width * 0.25, 292), 340))
+                    .frame(width: panels.right)
                 }
             }
-            TransportBar(isWide: isWide)
-            if !state.isPreviewLarge { BottomPanel().frame(height: bottomHeight(size, isTyping)).clipped() }
+            .animation(StudioTheme.spring, value: state.document.aspect)
+            if let ink = state.ink { InkBar(session: ink, width: size.width) } else { TransportBar(plan: bar) }
+            if !state.isPreviewLarge, !isEmpty || state.showsTimeline { BottomPanel().frame(height: bottomHeight(size, isTyping)).clipped() }
         }
         .padding(.bottom, isTyping ? keyboard : 0)
     }
 
     private func bottomHeight(_ size: CGSize, _ isTyping: Bool) -> CGFloat {
         if isTyping { return state.writesBelow ? max(160, size.height - keyboard - 108) : 0 }
-        return state.bottomMode == .transcript ? max(size.height * 0.5, 300) : min(max(size.height * 0.36, 280), 390)
+        return state.bottomMode == .transcript ? max(size.height * 0.5, 300) : PanelWidths.timelineHeight(size.height)
     }
 
     private func upright(_ size: CGSize, _ isTyping: Bool) -> some View {
         VStack(spacing: 0) {
-            TopBar(isWide: false, isUpright: true)
+            if state.ink == nil { TopBar(isWide: false, isUpright: true) }
             PreviewArea()
-            TransportBar(isWide: false, isUpright: true)
+            if let ink = state.ink { InkBar(session: ink, width: size.width) } else { TransportBar(plan: TransportBar.plan(size.width, state)) }
             if !state.isPreviewLarge {
-                BottomPanel().frame(height: isTyping && !state.writesBelow ? 0 : size.height * (state.bottomMode == .transcript ? 0.32 : 0.25)).clipped()
+                if !state.document.clips.isEmpty || state.showsTimeline { BottomPanel().frame(height: isTyping && !state.writesBelow ? 0 : size.height * (state.bottomMode == .transcript ? 0.32 : 0.25)).clipped() }
                 StudioTheme.separator.frame(height: 1)
                 HStack(spacing: 0) {
                     BrowserPanelView()
-                    StudioTheme.separator.frame(width: 1)
-                    InspectorPanelView()
+                    if !state.document.clips.isEmpty {
+                        StudioTheme.separator.frame(width: 1)
+                        InspectorPanelView()
+                    }
                 }
                 .frame(height: isTyping && state.writesBelow ? 0 : size.height * 0.31).clipped()
             }
@@ -116,10 +124,12 @@ private struct PreviewArea: View {
                 ZStack {
                     MetalPreviewView(engine: state.preview)
                     if state.showsSafeZones { SafeZoneOverlay(aspect: state.document.aspect) }
-                    CanvasLayer()
-                    CompareSplitHandle()
-                    ObjectSelectionLayer()
-                    if state.preview.isBuilding { ProgressView().controlSize(.large) }
+                    if let ink = state.ink { InkSurface(session: ink) } else {
+                        CanvasLayer()
+                        CompareSplitHandle()
+                        ObjectSelectionLayer()
+                    }
+                    if state.preview.isSlow { ProgressView().controlSize(.large) }
                     if let error = state.preview.errorMessage {
                         Text(error).font(StudioTheme.ui(14)).padding(16).background(StudioTheme.panel, in: RoundedRectangle(cornerRadius: StudioTheme.radius)).padding()
                     }
@@ -170,6 +180,7 @@ private struct BottomPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ReelStepBar()
             switch state.bottomMode {
             case .timeline: MultiTrackTimelineView()
             case .transcript: TranscriptCutEditorView()
@@ -206,14 +217,25 @@ private struct JobCapsule: View {
     }
 }
 
-/// One sentence that goes away by itself and never takes a touch
+/// One sentence that goes away by itself, with the way back beside it
 private struct NoteCapsule: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
         if let note = state.note {
-            Text(note).font(StudioTheme.ui(13, weight: .medium)).padding(.trailing, 10).frame(minHeight: 30)
-                .capsulePanel().allowsHitTesting(false).transition(.opacity)
+            // Another change came in between: "Cofnij" would take back the wrong one.
+            let canUndo = note.change != nil && note.change == state.document.modifiedAt && state.canUndo
+            HStack(spacing: 12) {
+                Text(note.text).font(StudioTheme.ui(13, weight: .medium)).multilineTextAlignment(.leading).lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                    .padding(.trailing, canUndo ? 0 : 10).frame(maxWidth: 420, minHeight: 30, alignment: .leading)
+                    .fixedSize(horizontal: note.text.count < 60, vertical: false)
+                if canUndo {
+                    Button(L.Bar.undo) { state.undo(); state.note = nil }.buttonStyle(.studio).frame(minHeight: 44)
+                }
+            }
+            .capsulePanel()
+            // Without the button the picture below can still be touched.
+            .allowsHitTesting(canUndo).transition(.opacity)
         }
     }
 }
@@ -283,7 +305,12 @@ private struct KeyboardShortcuts: View {
     var body: some View {
         Group {
             Button("") { state.preview.togglePlayback() }.keyboardShortcut(.space, modifiers: [])
+            Button("") { state.preview.jumpBack() }.keyboardShortcut("j", modifiers: [])
+            Button("") { state.preview.pause() }.keyboardShortcut("k", modifiers: [])
+            Button("") { state.preview.playFaster() }.keyboardShortcut("l", modifiers: [])
             Button("") { state.splitAtPlayhead() }.keyboardShortcut("s", modifiers: [])
+            Button("") { state.trimHere(isStart: true) }.keyboardShortcut("q", modifiers: [])
+            Button("") { state.trimHere(isStart: false) }.keyboardShortcut("w", modifiers: [])
             Button("") { state.deleteSelection() }.keyboardShortcut("x", modifiers: [])
             Button("") { state.deleteSelection() }.keyboardShortcut(.delete, modifiers: [])
             Button("") { if state.selectedElementID == nil { state.copyEverythingHere() } else { state.copySelection() } }.keyboardShortcut("c", modifiers: .command)
@@ -298,6 +325,14 @@ private struct KeyboardShortcuts: View {
             Button("") { state.jumpToCut(1) }.keyboardShortcut(.downArrow, modifiers: [])
             Button("") { state.preview.seek(to: state.preview.currentTime - 1 / Double(state.document.frameRate)) }.keyboardShortcut(.leftArrow, modifiers: [])
             Button("") { state.preview.seek(to: state.preview.currentTime + 1 / Double(state.document.frameRate)) }.keyboardShortcut(.rightArrow, modifiers: [])
+            Button("") { state.preview.seek(to: state.preview.currentTime - 1) }.keyboardShortcut(.leftArrow, modifiers: .shift)
+            Button("") { state.preview.seek(to: state.preview.currentTime + 1) }.keyboardShortcut(.rightArrow, modifiers: .shift)
+            Button("") { state.zoomTimeline(0.7) }.keyboardShortcut("[", modifiers: [])
+            Button("") { state.zoomTimeline(1.4) }.keyboardShortcut("]", modifiers: [])
+            Button("") { if !state.document.clips.isEmpty { state.sheet = .export } }.keyboardShortcut("e", modifiers: .command)
+            ForEach(Array(WorkspacePage.allCases.enumerated()), id: \.element) { index, page in
+                Button("") { state.page = page }.keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+            }
         }
         .opacity(0)
         .accessibilityHidden(true)
@@ -312,7 +347,8 @@ private struct KeyboardReader: ViewModifier {
         content.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
             // A dialog with a text field makes its own room; the studio behind it stays as it is.
-            let isDialog = Self.front is UIAlertController
+            // The same for a popover: the button it hangs on must not move.
+            let isDialog = Self.isCovered
             // A floating keyboard covers nothing on purpose.
             let screen = UIScreen.main.bounds
             let covered = !isDialog && frame.width >= screen.width - 1 ? max(0, screen.height - frame.minY) : 0
@@ -320,11 +356,8 @@ private struct KeyboardReader: ViewModifier {
         }
     }
 
-    /// What lies on top of the studio
-    private static var front: UIViewController? {
-        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
-        var top = window?.rootViewController
-        while let next = top?.presentedViewController { top = next }
-        return top
+    /// Whether something lies over the studio
+    private static var isCovered: Bool {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController?.presentedViewController != nil
     }
 }

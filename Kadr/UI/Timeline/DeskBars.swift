@@ -8,7 +8,7 @@ struct PickBar: View {
     var body: some View {
         let isEmpty = state.picked.isEmpty
         HStack(spacing: 6) {
-            Text(isEmpty ? L.Desk.tapToPick : L.Desk.picked(state.picked.count)).font(StudioTheme.ui(13, weight: .medium)).foregroundStyle(StudioTheme.text).lineLimit(1).minimumScaleFactor(0.7)
+            Text(isEmpty ? L.Desk.tapToPick : L.Desk.picked(state.picked.count)).font(StudioTheme.ui(13, weight: .medium)).foregroundStyle(StudioTheme.text).lineLimit(1)
             Spacer(minLength: 4)
             Group {
                 Button { state.pickFromHere() } label: { Text(L.Desk.fromHere).lineLimit(1) }
@@ -23,7 +23,7 @@ struct PickBar: View {
             .buttonStyle(.studio)
             Button(L.Common.done) { state.endPicking() }.buttonStyle(.studioPrimary)
         }
-        .minimumScaleFactor(0.7)
+        .minimumScaleFactor(0.9)
         .padding(.horizontal, 10).frame(height: 46).background(StudioTheme.panel)
     }
 }
@@ -64,7 +64,7 @@ struct TimelineHeaders: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             StudioTheme.panel.frame(width: layout.headerWidth, height: layout.size.height)
-            ForEach(layout.rows(), id: \.lane) { row in
+            ForEach(layout.rows, id: \.lane) { row in
                 let lane = row.lane
                 let isOff = state.document.isOff(lane.code)
                 let isLocked = state.document.isLocked(lane.code)
@@ -74,7 +74,7 @@ struct TimelineHeaders: View {
                         if isOff { Image(systemName: lane.isSound ? "speaker.slash.fill" : "eye.slash.fill").font(StudioTheme.ui(10)).foregroundStyle(StudioTheme.accent) }
                         if isLocked { Image(systemName: "lock.fill").font(StudioTheme.ui(10)).foregroundStyle(StudioTheme.accent) }
                         Spacer(minLength: 0)
-                        Text(lane.title).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(lane.title).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(1).minimumScaleFactor(0.9)
                     }
                     .padding(.horizontal, 8)
                     .frame(width: layout.headerWidth, height: row.height)

@@ -15,6 +15,8 @@ struct ExportSettings: Codable, Sendable, Equatable {
     var is4K = false
     /// Megabits per second at 1080p 30
     var quality: Double = 16
+    /// A film without a voice comes out as loud as one with a voice.
+    var levelsSound: Bool?
 
     /// Bits per second of the picture
     func bitrate(width: Double, height: Double, frameRate: Int) -> Double {
@@ -61,6 +63,11 @@ enum VideoExporter {
         let snapshot = CompositionBuilder.snapshot(document, build: build, lut: lut, options: RenderOptions(isFinal: true))
         let videoComposition = CompositionBuilder.videoComposition(build: build, snapshot: snapshot, frameRate: document.frameRate, scale: settings.is4K ? 2 : 1, isMaster: isMaster)
         try? FileManager.default.removeItem(at: url)
+        // A voice has its level already, and everything else was chosen to lie below it.
+        var gain = 1.0
+        if settings.levelsSound == true, CompositionBuilder.masteredFiles(document).isEmpty, let loudness = try await loudness(of: build).loudness {
+            gain = pow(10, min(max(document.voice.mastering.targetLUFS - loudness, -15), 15) / 20)
+        }
 
         let reader = try AVAssetReader(asset: build.composition)
         let writer = try AVAssetWriter(outputURL: url, fileType: isMaster ? .mov : .mp4)
@@ -126,7 +133,7 @@ enum VideoExporter {
         let total = build.duration
         let session = Unchecked((reader: reader, writer: writer))
         let frames = Unchecked((output: videoOutput, input: videoInput))
-        let limiter = MasterLimiter()
+        let limiter = MasterLimiter(gain: gain)
         let sound = Unchecked(audio)
         let watch = ExportWatch()
         // An export that stands still ends with a message instead of a bar that never moves.
@@ -227,6 +234,8 @@ enum VideoExporter {
 /// Voice, music and effects together may be louder than full scale. This keeps the film below -1 dB without distortion.
 /// Used from one queue only.
 final class MasterLimiter: @unchecked Sendable {
+    private let gain: Double
+    init(gain: Double = 1) { self.gain = gain }
     private var channels = [PeakLimiter(ceilingDB: -1, rate: 48_000), PeakLimiter(ceilingDB: -1, rate: 48_000)]
     private var samples: [Float] = []
     private var meters = [LoudnessMeter(rate: 48_000), LoudnessMeter(rate: 48_000)]
@@ -250,10 +259,10 @@ final class MasterLimiter: @unchecked Sendable {
             for index in values.indices {
                 let other = index ^ 1
                 if index & 1 == 0 {
-                    peak = Double(max(abs(values[index]), other < values.count ? abs(values[other]) : 0))
+                    peak = Double(max(abs(values[index]), other < values.count ? abs(values[other]) : 0)) * gain
                     highestPeak = max(highestPeak, peak)
                 }
-                let limited = channels[index & 1].process(Double(values[index]), peak: peak)
+                let limited = channels[index & 1].process(Double(values[index]) * gain, peak: peak)
                 meters[index & 1].add(limited)
                 values[index] = Float(limited)
             }

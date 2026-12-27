@@ -30,7 +30,10 @@ struct TopBar: View {
 
             HStack(spacing: 2) {
                 if !isWide, !isUpright {
-                    Button { state.showsBrowser.toggle() } label: { Image(systemName: "sidebar.left") }
+                    Button {
+                        // Behind the large preview there would be nothing to see of it.
+                        if state.isPreviewLarge { (state.isPreviewLarge, state.showsBrowser) = (false, true) } else { state.showsBrowser.toggle() }
+                    } label: { Image(systemName: "sidebar.left") }
                         .buttonStyle(.tool(active: state.showsBrowser)).accessibilityLabel(L.Bar.browser)
                 }
                 Button { state.undo() } label: { Image(systemName: "arrow.uturn.backward") }

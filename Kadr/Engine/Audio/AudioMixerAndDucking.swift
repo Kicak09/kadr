@@ -93,10 +93,10 @@ final class AudioMixerAndDucking {
     }
 
     /// Adds a music, ambient or SFX clip, looped and ducked.
-    func add(_ clip: AudioClip, source: AVAssetTrack, sourceDuration: Double, filmDuration: Double, ducking: GainCurve) throws {
+    func add(_ clip: AudioClip, source: AVAssetTrack, sourceDuration: Double, filmDuration: Double, seam: LoopSeam?, ducking: GainCurve) throws {
         let end = min(clip.duration.map { clip.start + $0 } ?? (clip.lane.isBed ? filmDuration : clip.start + sourceDuration), filmDuration)
         let isLooped = clip.loops && clip.lane.isBed
-        let passes = LoopPlanner.passes(start: clip.start, end: end, sourceStart: clip.sourceStart, sourceDuration: sourceDuration, loops: isLooped, loopStart: clip.loopStart)
+        let passes = LoopPlanner.passes(start: clip.start, end: end, sourceStart: clip.sourceStart, sourceDuration: sourceDuration, loops: isLooped, loopStart: clip.loopStart, seam: seam)
         guard let last = passes.last else { return }
         var envelope = GainCurve.fades(start: clip.start, end: last.start + last.duration, fadeIn: clip.fadeIn, fadeOut: clip.fadeOut, volume: clip.volume)
         if let changes = VolumeChange.curve(clip.changes ?? [], from: clip.start) { envelope = envelope.multiplied(by: changes, from: clip.start, to: last.start + last.duration) }

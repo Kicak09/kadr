@@ -8,6 +8,8 @@ struct PlateText: Codable, Sendable, Equatable {
     var style: CaptionStyle
     /// Letters in the colour of the drawing: outlines without a ground
     var followsTint: Bool?
+    /// Its number runs up from zero; `nil` = when it is a large one
+    var countsUp: Bool?
 }
 
 /// Ties a title to the drawing on which it is written. They stand, move and end together.
@@ -98,8 +100,8 @@ extension ProjectDocument {
                 titles[index].style.secondLine?.textColor = ink
             }
             if let was, was.colors != overlays[place].colors, overlays[place].tint == nil, let ground = overlays[place].colors?.to.first ?? was.colors?.from.first {
-                titles[index].style.textColor = title.plate?.followsTint == true ? ground : ElementColors.letters(title.style.textColor, on: ground)
-                if let second = title.style.secondLine { titles[index].style.secondLine?.textColor = title.plate?.followsTint == true ? ground : ElementColors.letters(second.textColor, on: ground) }
+                titles[index].style.textColor = title.plate?.followsTint == true ? ground : ElementColors.written(title.style.textColor, on: ground)
+                if let second = title.style.secondLine { titles[index].style.secondLine?.textColor = title.plate?.followsTint == true ? ground : ElementColors.written(second.textColor, on: ground) }
             }
             let loop = overlays[place].animation?.loop
             titles[index].loop = loop == ElementLoop.none ? nil : loop

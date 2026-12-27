@@ -28,6 +28,8 @@ struct MetalPreviewView: UIViewRepresentable {
         private let engine: PreviewEngine
         private var pipeline: (any MTLRenderPipelineState)?
         private var frame: CVPixelBuffer?
+        /// What the view shows now
+        private var drawn: CVPixelBuffer?
         private var needsRedraw = true
 
         init(engine: PreviewEngine) {
@@ -46,15 +48,17 @@ struct MetalPreviewView: UIViewRepresentable {
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { needsRedraw = true }
 
         func draw(in view: MTKView) {
-            if let output = engine.videoOutput {
+            // New tracks begin with a picture nobody asked for: the old one stays until the right one is there.
+            if let output = engine.videoOutput, !engine.isArriving {
                 let time = output.itemTime(forHostTime: CACurrentMediaTime())
                 if output.hasNewPixelBuffer(forItemTime: time), let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) {
                     frame = buffer
-                    engine.lastFrame = buffer
+                    engine.filmArrived(buffer)
                     engine.scope.offer(buffer)
-                    needsRedraw = true
                 }
             }
+            let frame = engine.edgeFrame ?? frame
+            if frame !== drawn { needsRedraw = true }
             // An idle preview costs nothing.
             guard needsRedraw, let context = MetalContext.shared, let pipeline, let frame,
                   let reference = context.texture(from: frame, format: .bgra8Unorm), let texture = CVMetalTextureGetTexture(reference),
@@ -72,7 +76,7 @@ struct MetalPreviewView: UIViewRepresentable {
             let kept = Unchecked((reference, frame))
             commands.addCompletedHandler { _ in withExtendedLifetime(kept) {} }
             commands.commit()
-            needsRedraw = false
+            (drawn, needsRedraw) = (frame, false)
         }
     }
 }

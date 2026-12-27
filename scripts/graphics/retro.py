@@ -324,17 +324,6 @@ def roller_skate(t):
     return svg(560, 510, group(rect(104, 314, 350, 26, 8, BARK) + path("M150 340H238L216 420H172Z", STEEL) + path("M334 340H422L400 420H356Z", STEEL) + rect(180, 346, 214, 18, 6, "#59636D") + path("M424 338H474L466 376Q444 392 424 376Z", MUSTARD) + body + wheel(194) + wheel(378), roll, 0))
 
 
-@graphic("film_countdown", "Odliczanie filmowe", "time", "once", 3, rest=.13, tags="odliczanie start trzy dwa jeden kino film", scale=.45)
-def film_countdown(t):
-    k = min(2, int(t * 3)); p = t * 3 - k if t < 1 else 1
-    face = rect(20, 20, 600, 440, 0, "#B9B2A3")
-    sweep = clip(rect(20, 20, 600, 440, 24, "#000"), face + (sector(320, 240, 420, -90, -90 + 360 * p, "#8B8576") if .003 < p < 1 else ""))
-    hand = line(320, 240, *polar(320, 240, 196, -90 + 360 * p), BLACK, 10) if p < 1 else ""
-    pop = 1 + .12 * (1 - out(seg(p, 0, .2)))
-    return svg(640, 480, sweep + line(30, 240, 610, 240, BLACK, 8, stroke_opacity=.7) + line(320, 30, 320, 450, BLACK, 8, stroke_opacity=.7) + circle(320, 240, 196, None, PAPER, 14) + circle(320, 240, 162, None, PAPER, 14) + hand
-               + group(label(320, 336, 3 - k, 270, BLACK), about=(320, 240), scale=pop) + rect(24, 24, 592, 432, 22, None, BLACK, 12))
-
-
 def pixels(rows, x, y, size, color) -> str:
     return "".join(rect(x + i * size, y + k * size, size + .4, size + .4, 0, color) for k, row in enumerate(rows) for i, c in enumerate(row) if c == "#")
 
@@ -445,41 +434,6 @@ def bulb_sign(t):
         on = (.5 + .5 * cos(2 * pi * (i / 4 - 2 * t))) ** 1.5
         bulbs += (glow(x, y, 34, "#FFD774", .8 * on) if on > .05 else "") + circle(x, y, 15, mix("#8A5A1C", "#FFF3C4", on)) + circle(x, y, 15, None, "#5E1E0E", 5)
     return svg(780, 440, rect(24, 24, 732, 392, 112, "#8E3219") + rect(24, 24, 732, 378, 108, RUST) + rect(110, 110, 560, 220, 40, BLACK) + rect(118, 118, 544, 204, 34, PAPER) + bulbs)
-
-
-@graphic("flip_calendar", "Kalendarz ścienny", "time", "loop", 2.4, rest=.12, tags="kalendarz data dni mijający czas wspomnienie", scale=.24, x=.32)
-def flip_calendar(t):
-    days = (29, 30, 31)
-    k = min(2, int(t * 3)); p = t * 3 - k
-    def page(day): return rect(70, 190, 360, 316, 14, PAPER) + label(250, 430, day, 210, BLACK) + rect(110, 462, 280, 14, 7, "#D2BE93")
-    q = seg(p, .3, 1)
-    lift = inout(seg(q, 0, .45))
-    fly = seg(q, .3, 1) ** 1.6
-    loose = group(shade(group(page(days[k]), about=(250, 190), stretch=(1 - .1 * lift, 1 - .55 * lift)), 10, 8, .4 * min(1, 6 * q)), 90 * fly, -150 * fly, 22 * fly, (250, 190), opacity=1 - seg(q, .72, .98))
-    rings = "".join(circle(x, 134, 15, BLACK) + rect(x - 8, 62, 16, 78, 8, "#C9CED2") for x in (140, 250, 360))
-    return svg(540, 560, rect(50, 96, 400, 430, 28, "#8E3219") + rect(70, 190, 360, 322, 14, "#CDBE9A") + page(days[(k + 1) % 3]) + path("M50 190V124A28 28 0 0 1 78 96H422A28 28 0 0 1 450 124V190Z", RUST) + rings + (loose if q < 1 else ""))
-
-
-@graphic("flip_year", "Licznik lat", "time", "once", 2.6, ways=("Cofa się", "Wraca do dziś"), tags="rok data lata cofanie historia", scale=.5)
-def flip_year(t):
-    body = rect(20, 20, 760, 260, 30, WOOD) + dark(path("M20 238V250A30 30 0 0 0 50 280H750A30 30 0 0 0 780 250V238A30 30 0 0 1 750 262H50A30 30 0 0 1 20 238Z"))
-    def card(x, digit, half):
-        window = rect(x, 48, 162, 100, 0, "#000") if half == "top" else rect(x, 152, 162, 100, 0, "#000")
-        return clip(window, rect(x, 48, 162, 204, 16, STEEL if half == "top" else "#363F48") + label(x + 81, 211, digit, 176, PAPER))
-    for i, (first, steps) in enumerate(((2, 1), (0, 1), (2, 5), (6, 12))):
-        x = 44 + i * 184
-        begin, end = ((.55, .72), (.45, .66), (.12, .8), (.03, .9))[i]
-        value = steps * (1 - (1 - seg(t, begin, end)) ** 1.35)
-        k = min(int(value + 1e-6), steps); p = inout(value - k) if k < steps else 0
-        now, next_ = (first - k) % 10, (first - k - 1) % 10
-        body += rect(x - 6, 42, 174, 216, 20, BLACK)
-        if p <= .001: body += card(x, now, "top") + card(x, now, "bottom")
-        else:
-            body += card(x, next_, "top") + card(x, now, "bottom")
-            if p < .5: body += group(card(x, now, "top") + dark(rect(x, 48, 162, 100, 14), .5 * p), about=(x + 81, 150), stretch=(1, max(.02, cos(p * pi))))
-            else: body += group(card(x, next_, "bottom"), about=(x + 81, 150), stretch=(1, max(.02, -cos(p * pi))))
-        body += rect(x - 6, 128, 12, 44, 5, MUSTARD) + rect(x + 156, 128, 12, 44, 5, MUSTARD)
-    return svg(800, 300, body)
 
 
 @graphic("yo_yo", "Jojo", "objects", "loop", rest=.42, tags="jojo zabawka retro dzieciństwo zabawa", scale=.24, x=.3)

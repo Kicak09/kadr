@@ -66,13 +66,16 @@ struct StudioButtonStyle: ButtonStyle {
     enum Kind { case primary, quiet, tool, choice }
     var kind = Kind.quiet
     var isActive = false
+    /// Space beside the words; less where several buttons share one row
+    var padding: CGFloat = 11
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(kind == .tool ? StudioTheme.ui(16) : StudioTheme.ui(13, weight: .medium))
+            .labelStyle(.compact)
             .lineLimit(1)
-            .padding(.horizontal, kind == .tool ? 0 : 11)
+            .padding(.horizontal, kind == .tool ? 0 : padding)
             .frame(minWidth: kind == .tool ? 38 : 0, minHeight: kind == .tool ? 44 : 36)
             .foregroundStyle(configuration.role == .destructive ? StudioTheme.dangerText : foreground)
             .background(fill, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
@@ -105,6 +108,7 @@ struct StudioButtonStyle: ButtonStyle {
 
 extension ButtonStyle where Self == StudioButtonStyle {
     static var studio: StudioButtonStyle { StudioButtonStyle() }
+    static var studioCompact: StudioButtonStyle { StudioButtonStyle(padding: 5) }
     static var studioPrimary: StudioButtonStyle { StudioButtonStyle(kind: .primary) }
     static var tool: StudioButtonStyle { StudioButtonStyle(kind: .tool) }
     static func studio(active: Bool) -> StudioButtonStyle { StudioButtonStyle(kind: .choice, isActive: active) }
@@ -126,7 +130,7 @@ struct PanelTabs<Value: Hashable>: View {
                 Button { selection = value } label: {
                     Text(label(value))
                         .font(StudioTheme.ui(options.count > 4 ? 12 : 13, weight: isActive ? .semibold : .regular))
-                        .lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, options.count > 4 ? 5 : 2)
+                        .lineLimit(1).minimumScaleFactor(0.9).padding(.horizontal, options.count > 4 ? 4 : 2)
                         .foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
                         .frame(minWidth: 40, maxWidth: options.count > 4 ? nil : .infinity, maxHeight: .infinity)
                         .contentShape(Rectangle())
@@ -145,20 +149,20 @@ struct PanelTabs<Value: Hashable>: View {
     }
 }
 
-/// Two to four exclusive choices.
+/// A few exclusive choices.
 struct Segments<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [Value]
     let label: (Value) -> String
 
     var body: some View {
-        HStack(spacing: 1) {
+        WordRow(spacing: 1) {
             ForEach(options, id: \.self) { value in
                 let isActive = value == selection
                 Button { selection = value } label: {
                     Text(label(value))
                         .font(StudioTheme.ui(12, weight: .medium))
-                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .lineLimit(1).minimumScaleFactor(0.9)
                         .padding(.horizontal, 3)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
@@ -170,6 +174,33 @@ struct Segments<Value: Hashable>: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: StudioTheme.radius))
+    }
+}
+
+/// Equal parts of a row, unless a word needs more than its part: then each gets what it needs, and the rest is shared.
+struct WordRow: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let whole = sizes.reduce(0) { $0 + $1.width } + spacing * CGFloat(max(0, sizes.count - 1))
+        return CGSize(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? whole, height: sizes.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let widths = Self.widths(subviews.map { $0.sizeThatFits(.unspecified).width }, in: bounds.width - spacing * CGFloat(max(0, subviews.count - 1)))
+        var x = bounds.minX
+        for (index, view) in subviews.enumerated() {
+            view.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading, proposal: ProposedViewSize(width: widths[index], height: bounds.height))
+            x += widths[index] + spacing
+        }
+    }
+
+    static func widths(_ wanted: [CGFloat], in room: CGFloat) -> [CGFloat] {
+        guard !wanted.isEmpty else { return [] }
+        let (part, whole) = (room / CGFloat(wanted.count), wanted.reduce(0, +))
+        if wanted.allSatisfy({ $0 <= part }) { return wanted.map { _ in part } }
+        return whole <= room ? wanted.map { $0 + (room - whole) / CGFloat(wanted.count) } : wanted.map { $0 * room / max(whole, 1) }
     }
 }
 
@@ -469,30 +500,5 @@ struct ToggleRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-}
-
-enum TimeFormat {
-    /// 2,5
-    static func decimal(_ seconds: Double) -> String { String(format: "%.1f", seconds).replacingOccurrences(of: ".", with: ",") }
-
-    /// 1:05.3
-    static func short(_ seconds: Double) -> String {
-        let tenths = Int((max(0, seconds) * 10).rounded(.down))
-        return String(format: "%d:%02d.%d", tenths / 600, tenths / 10 % 60, tenths % 10)
-    }
-
-    /// 01:05
-    static func ruler(_ seconds: Double) -> String {
-        let whole = Int(max(0, seconds).rounded())
-        return String(format: "%02d:%02d", whole / 60, whole % 60)
-    }
-
-    /// 00:01:05:12, the last part counts frames.
-    static func timecode(_ seconds: Double, frameRate: Int) -> String {
-        let rate = max(1, frameRate)
-        let frames = Int((max(0, seconds) * Double(rate) + 0.01).rounded(.down))
-        let whole = frames / rate
-        return String(format: "%02d:%02d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60, frames % rate)
     }
 }

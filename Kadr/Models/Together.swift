@@ -38,10 +38,15 @@ extension ProjectDocument {
 
     mutating func remove(_ ids: Set<UUID>) {
         let ids = withPartners(ids)
-        if clips.contains(where: { ids.contains($0.id) }) { editTimeline { $0.clips.removeAll { ids.contains($0.id) } } }
+        // Before the shots go: otherwise these would wait for the return of their scene.
         overlays.removeAll { ids.contains($0.id) }
         titles.removeAll { ids.contains($0.id) }
         audioClips.removeAll { ids.contains($0.id) }
+        if var list = parked {
+            list.removeAll { $0.id.map(ids.contains) ?? false }
+            parked = list.isEmpty ? nil : list
+        }
+        if clips.contains(where: { ids.contains($0.id) }) { editTimeline { $0.clips.removeAll { ids.contains($0.id) } } }
     }
 
     /// Inserts, texts and sounds that begin at a moment or later
@@ -87,7 +92,8 @@ extension ProjectDocument {
 
     /// The other cameras of the shot at a moment
     func cameras(at time: Double, edl: EditDecisionList) -> [MediaItem] {
-        guard let shot = edl.segments.last(where: { $0.start <= time + 0.001 }) else { return [] }
+        // Asked again whenever the playhead moves; most films have one camera.
+        guard media.values.contains(where: { $0.camera != nil }), let shot = edl.segments.last(where: { $0.start <= time + 0.001 }) else { return [] }
         return media.values.filter { $0.camera?.main == shot.mediaID && !$0.fileName.isEmpty }.sorted { $0.title < $1.title }
     }
 

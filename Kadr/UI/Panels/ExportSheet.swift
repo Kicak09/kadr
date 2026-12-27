@@ -6,7 +6,6 @@ struct ExportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var settings = ExportSettings.remembered
     @State private var chapterNote: String?
-    @State private var chosen: Set<UUID> = []
     /// Files that were there before; what is finished now comes first.
     @State private var older: Set<UUID> = []
 
@@ -16,7 +15,8 @@ struct ExportSheet: View {
                 if let job = state.job {
                     StudioSection(job.title) {
                         if let progress = job.progress { ProgressView(value: progress) } else { ProgressView() }
-                        Text(job.title == L.Jobs.exporting ? L.Export.keepOpen : job.detail).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
+                        if !job.detail.isEmpty { Text(job.detail).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) }
+                        if job.title == L.Jobs.exporting { Text(L.Export.keepOpen).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) }
                         Button(L.Common.cancel, role: .cancel) { state.cancelJob() }.buttonStyle(.studio)
                     }
                 }
@@ -41,6 +41,9 @@ struct ExportSheet: View {
                     let jerky = state.document.jerkyRates
                     if !jerky.isEmpty { Text(L.Timeline.jerkyRates(jerky.map(String.init).joined(separator: ", "))).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary) }
                     if settings.codec != .master { ParameterSlider(title: L.Export.quality, value: $settings.quality, range: 6...40, neutral: 16) { String(format: "%.0f", $0) } }
+                    if CompositionBuilder.masteredFiles(state.document).isEmpty {
+                        ToggleRow(title: L.Export.levelsSound, isOn: Binding(get: { settings.levelsSound == true }, set: { settings.levelsSound = $0 }))
+                    }
                     Text(L.Export.size(ByteCountFormatter.string(fromByteCount: settings.size(of: state.document), countStyle: .file))).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary)
                     let waiting = state.document.overlays.filter { $0.needsFilm == true }.count
                     if waiting > 0 { Label(L.Export.waiting(waiting), systemImage: "exclamationmark.triangle").font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.accent) }
@@ -52,13 +55,14 @@ struct ExportSheet: View {
                 }
                 files(state.finished.filter { older.contains($0.id) }, L.Export.earlier)
                 if state.projectList.count > 1 {
+                    let chosen = state.projectList.map(\.id).filter(state.exportChoice.contains)
                     StudioSection(L.Export.several) {
                         ForEach(state.projectList.prefix(12)) { film in
-                            ToggleRow(title: "\(film.name)  \(TimeFormat.ruler(film.duration))", isOn: Binding(get: { chosen.contains(film.id) }, set: { isOn in if isOn { chosen.insert(film.id) } else { chosen.remove(film.id) } }))
+                            ToggleRow(title: "\(film.name)  \(TimeFormat.ruler(film.duration))", isOn: state.isExported(film.id))
                         }
                         Button {
                             ExportSettings.remembered = settings
-                            state.exportProjects(state.projectList.map(\.id).filter(chosen.contains), settings)
+                            state.exportProjects(chosen, settings)
                         } label: { Text(L.Export.startSeveral(chosen.count)).frame(maxWidth: .infinity) }
                         .buttonStyle(.studio)
                         .disabled(chosen.isEmpty || state.isWorking)
@@ -90,7 +94,7 @@ struct ExportSheet: View {
             }
         }
         .onAppear {
-            (state.message, chosen) = (nil, state.newReels)
+            state.message = nil
             older = Set(state.finished.map(\.id))
             // The first export keeps the size of the footage.
             if !ExportSettings.hasRemembered, let main = state.document.clips.first.flatMap({ state.document.media[$0.mediaID] }), max(main.width, main.height) >= 3000 { settings.is4K = true }

@@ -64,9 +64,9 @@ enum TilePictures {
                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), provider: data, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         else { return nil }
         let edge = CGFloat(style.size) * CGFloat(min(width, height)) * 0.45
-        let region = CGRect(x: 0, y: bitmap.y, width: bitmap.width, height: bitmap.height)
+        let region = CGRect(x: bitmap.x, y: bitmap.y, width: bitmap.width, height: bitmap.height)
         let box = words.insetBy(dx: -edge, dy: -edge).intersection(region).integral.intersection(region)
-        guard !box.isNull, box.width >= 1, box.height >= 1, let image = whole.cropping(to: box.offsetBy(dx: 0, dy: -CGFloat(bitmap.y))) else { return nil }
+        guard !box.isNull, box.width >= 1, box.height >= 1, let image = whole.cropping(to: box.offsetBy(dx: -CGFloat(bitmap.x), dy: -CGFloat(bitmap.y))) else { return nil }
         return (image, CGRect(x: box.minX / CGFloat(width), y: box.minY / CGFloat(height), width: box.width / CGFloat(width), height: box.height / CGFloat(height)))
     }
 }

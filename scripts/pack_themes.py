@@ -5,10 +5,12 @@ import math
 import random
 from math import cos, pi, sin
 
+from graphics.wykresy import picture
 from graphics.kit import back, clip, drawn, group, inout, lerp, mix, moving, seg, wave
 
 WHITE, BLACK, YELLOW, GREEN = "#F7F7F5", "#111111", "#FFD400", "#C6F135"
-ORANGE, STEEL, BLUEPRINT = "#FF6B1A", "#2A3138", "#8FC7FF"
+HONEY, BRICK, SLATE, SAGE = "#E3B34C", "#B9503C", "#6E86A3", "#6F9A7C"  # the calm ones for warm films
+ORANGE, STEEL, BLUEPRINT = "#CF6F35", "#2A3138", "#8FC7FF"
 GOLD, CREAM, WINE, NAVY = "#E3B565", "#F5EBD9", "#7A1F2B", "#15233F"
 RED, FIR, ICE = "#C8202F", "#1F5B3C", "#D9ECFF"
 
@@ -18,7 +20,7 @@ def rgba(color: str) -> dict:
     return {"red": (value >> 16) / 255, "green": (value >> 8 & 255) / 255, "blue": (value & 255) / 255, "alpha": 1}
 
 
-def text(font, size, color=WHITE, y=0.5, animation="fadeLift", weight=400, accent=None, accent_color=YELLOW, box=None, outline=None, upper=None, **more) -> dict:
+def text(font, size, color=WHITE, y=0.5, animation="fadeLift", weight=400, accent=None, accent_color=HONEY, box=None, outline=None, upper=None, **more) -> dict:
     style = {"fontID": font, "accentFontID": accent or font, "weight": weight, "size": size, "textColor": rgba(color), "accentColor": rgba(accent_color),
              "verticalPosition": y, "animation": animation, "shadowOpacity": 0 if box else 0.35, **more}
     if box: style["boxColor"] = rgba(box)
@@ -91,9 +93,9 @@ def strip(color, jagged=True, seed=4) -> str:
     return svg(800, 200, f'<rect x="20" y="25" width="760" height="150" rx="16" fill="{color}"/>')
 
 
-def number(value, color, plate="#14161B") -> str:
-    """A numeral in an open ring on a dark plate, readable on every picture"""
-    return svg(400, 400, f'<circle cx="200" cy="200" r="164" fill="{plate}" fill-opacity=".82"/><circle cx="200" cy="200" r="182" fill="none" stroke="{color}" stroke-width="11" stroke-linecap="round" stroke-dasharray="960 184" transform="rotate(-62 200 200)"/><text x="200" y="266" font-family="PackHeavy" font-size="186" text-anchor="middle" fill="{color}">{value}</text>')
+def steps() -> list:
+    """1, 2, 3 beside the titles of a template; the app draws them, and each can be changed."""
+    return [(f"number_{i}", f"Krok {name}", picture({"kind": "number", "values": [{"value": i}]})) for i, name in enumerate(("pierwszy", "drugi", "trzeci"), 1)]
 
 
 def sheet(kind, paper, ink) -> str:
@@ -133,14 +135,20 @@ def corners(color) -> str:
 def hazard(t=0.0) -> str:
     """The stripes run on by one."""
     bars = "".join(f'<path d="M{i * 90 + 90 * t:.2f} 150l75 -150h45l-75 150Z" fill="{BLACK}"/>' for i in range(-2, 14))
-    return svg(1200, 150, f'<rect width="1200" height="150" fill="#FFC20E"/>{bars}')
+    return svg(1200, 150, f'<rect width="1200" height="150" fill="{HONEY}"/>{bars}')
 
 
 @moving("loop")
 def gear(color, t=0.0) -> str:
-    """Turns by one tooth."""
-    teeth = "".join(f'<rect x="222" y="20" width="56" height="100" rx="10" transform="rotate({(i + t) * 36:.2f} 250 250)"/>' for i in range(10))
-    return svg(500, 500, f'<defs><mask id="m"><rect width="500" height="500" fill="#fff"/><circle cx="250" cy="250" r="78" fill="#000"/></mask></defs><g fill="{color}" mask="url(#m)">{teeth}<circle cx="250" cy="250" r="172"/></g>')
+    """Turns by one tooth: twelve teeth that narrow outwards, a ring and six spokes."""
+    count, points = 12, []
+    for i in range(count):
+        for r, a in ((190, -9.5), (234, -5.6), (234, 5.6), (190, 9.5)):
+            turn = ((i + t) * 360 / count + a) * pi / 180
+            points.append(f"{250 + r * sin(turn):.1f} {250 - r * cos(turn):.1f}")
+    spokes = "".join(f'<path d="M250 250V96" transform="rotate({(i * 60 + t * 30):.2f} 250 250)"/>' for i in range(6))
+    return svg(500, 500, f'<defs><mask id="m"><rect width="500" height="500" fill="#fff"/><circle cx="250" cy="250" r="138" fill="#000"/><g stroke="#fff" stroke-width="30">{spokes}</g><circle cx="250" cy="250" r="62" fill="#fff"/><circle cx="250" cy="250" r="30" fill="#000"/></mask></defs>'
+               f'<path d="M{"L".join(points)}Z" fill="{color}" stroke="{color}" stroke-width="12" stroke-linejoin="round" mask="url(#m)"/>')
 
 
 @moving("once", ways=("Mierzy", "Chowa się"))
@@ -214,11 +222,16 @@ def branch(color) -> str:
 
 @moving("loop")
 def candle(color, flame, t=0.0) -> str:
-    """The tip of the flame bends, its light breathes."""
+    """The tip of the flame bends, its light breathes. A pillar of wax with a warm rim and one run, on a small dish."""
     lean, tall, side = 20 * wave(t) + 9 * wave(t, 3), 10 * wave(t, 2), 6 * wave(t, 2)
-    return svg(300, 640, f'<defs><radialGradient id="g"><stop offset="0" stop-color="{flame}" stop-opacity=".75"/><stop offset="1" stop-color="{flame}" stop-opacity="0"/></radialGradient></defs><circle cx="150" cy="150" r="{148 * (.96 + .04 * cos(4 * pi * t)):.1f}" fill="url(#g)" opacity="{.88 + .12 * cos(4 * pi * t):.3f}"/>'
-               f'<path d="M{150 + lean:.1f} {50 - tall:.1f}Q{205 + lean * .5 + side:.1f} 130 {184 + side * .4:.1f} 178Q170 210 150 210Q130 210 {116 + side * .4:.1f} 178Q{95 + lean * .5 + side:.1f} 130 {150 + lean:.1f} {50 - tall:.1f}Z" fill="{flame}"/>'
-               f'<path d="M{150 + lean * .5:.1f} {120 - tall * .6:.1f}Q{172 + lean * .3:.1f} 160 162 184Q150 202 138 184Q{128 + lean * .3:.1f} 160 {150 + lean * .5:.1f} {120 - tall * .6:.1f}Z" fill="#FFF7DF"/><path d="M150 200V250" stroke="#2A211B" stroke-width="8"/><path d="M95 250Q150 232 205 250V610H95Z" fill="{color}"/>')
+    wax = "M88 268Q150 246 212 268V560Q212 584 150 586Q88 584 88 560Z"
+    body = (f'<path d="M34 560Q150 536 266 560Q258 612 150 614Q42 612 34 560Z" fill="#8C6222"/><ellipse cx="150" cy="560" rx="116" ry="24" fill="#C79A4B"/><ellipse cx="150" cy="562" rx="92" ry="17" fill="#8C6222"/>'
+            f'<path d="{wax}" fill="{color}"/>' + clip(f'<path d="{wax}" fill="#000"/>', f'<linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{flame}" stop-opacity=".62"/><stop offset=".5" stop-color="{flame}" stop-opacity="0"/></linearGradient><rect x="88" y="240" width="124" height="350" fill="url(#w)"/><path d="M176 250H220V600H176Q190 430 176 250Z" fill="#000" fill-opacity=".13"/>')
+            + f'<path d="M96 262C94 300 98 330 98 356Q98 372 108 372Q118 372 118 356C118 334 114 310 124 292Z" fill="{mix(color, "#FFFFFF", .35)}"/><ellipse cx="150" cy="266" rx="62" ry="14" fill="{mix(color, "#FFFFFF", .45)}"/><ellipse cx="150" cy="268" rx="46" ry="8.5" fill="{mix(color, flame, .55)}"/>')
+    return svg(300, 640, f'<defs><radialGradient id="g"><stop offset="0" stop-color="{flame}" stop-opacity=".7"/><stop offset=".5" stop-color="{flame}" stop-opacity=".22"/><stop offset="1" stop-color="{flame}" stop-opacity="0"/></radialGradient></defs><circle cx="150" cy="150" r="{148 * (.96 + .04 * cos(4 * pi * t)):.1f}" fill="url(#g)" opacity="{.88 + .12 * cos(4 * pi * t):.3f}"/>'
+               f'{body}<path d="M150 268Q147 246 151 206" fill="none" stroke="#2A211B" stroke-width="7" stroke-linecap="round"/>'
+               f'<path d="M{150 + lean:.1f} {56 - tall:.1f}C{162 + lean * .8:.1f} 104 {194 + side:.1f} 142 190 180Q186 224 150 226Q114 224 110 180C{106 + side:.1f} 142 {140 + lean * .8:.1f} 108 {150 + lean:.1f} {56 - tall:.1f}Z" fill="{flame}"/>'
+               f'<path d="M{150 + lean * .5:.1f} {126 - tall * .6:.1f}Q{178 + lean * .3:.1f} 168 170 194Q164 216 150 216Q136 216 130 194Q{124 + lean * .3:.1f} 168 {150 + lean * .5:.1f} {126 - tall * .6:.1f}Z" fill="#FFF7DF"/>')
 
 
 @moving("once", length=1.6, ways=("W przód", "W tył"))
@@ -327,11 +340,6 @@ def gift(box, ribbon, t=0.0) -> str:
 
 # MARK: Packs
 
-def common_marks(main, second) -> list:
-    return [("arrow", "Strzałka", arrow(main)), ("arrow_left", "Strzałka w lewo", arrow(main, flip=True)), ("arrow_straight", "Strzałka prosta", arrow(second, straight=True)),
-            ("circle", "Zakreślenie", scribble_circle(second)), ("underline", "Podkreślenie", underline(main))]
-
-
 THEMES = {
     "nauka": {
         "name": "Nauka i praca", "about": "Czytelne tytuły, żółty marker, kartki i strzałki do filmów, które coś tłumaczą.",
@@ -348,25 +356,20 @@ THEMES = {
              "captionStyle": text("Poppins ExtraBold", 0.064, y=0.72, animation="popWord", accent="Caveat Brush", outline=0.05, maxWordsPerCue=4),
              "titleStyle": text("Archivo Black", 0.105, y=0.24, animation="baselineReveal", accent="Caveat Brush", outline=0.04)},
             {"base": "productivity", "id": "label", "name": "Żółta etykieta", "summary": "Czarny tekst na żółtym pasku, dobrze widoczny na każdym tle.", "look": "focus", "musicSound": "lofi_scoop",
-             "captionStyle": text("Montserrat", 0.056, BLACK, y=0.74, weight=800, box=YELLOW, maxWordsPerCue=5), "titleStyle": text("Montserrat", 0.085, BLACK, y=0.26, weight=800, box=YELLOW, upper=True)},
+             "captionStyle": text("Montserrat", 0.056, BLACK, y=0.74, weight=800, box=HONEY, maxWordsPerCue=5), "titleStyle": text("Montserrat", 0.085, BLACK, y=0.26, weight=800, box=HONEY, upper=True)},
             {"base": "essay", "id": "quiet", "name": "Spokojny wykład", "summary": "Małe, jasne litery i dużo oddechu.", "look": "evening", "musicSound": "calm_piano",
              "captionStyle": text("Poppins SemiBold", 0.046, y=0.80, maxWordsPerCue=8), "titleStyle": text("League Spartan", 0.095, y=0.42, weight=600, animation="trackingCollapse", tracking=-0.02)},
         ],
         "titles": [
-            ("headline", "Mocny nagłówek", "Twój tytuł", text("Archivo Black", 0.12, y=0.22, outline=0.05, animation="baselineReveal")),
-            ("tape", "Żółty pasek", "Najważniejsza myśl", text("Montserrat", 0.075, BLACK, y=0.30, weight=800, box=YELLOW, upper=True)),
-            ("lime", "Limonkowe słowo", "Zapamiętaj to", text("Poppins ExtraBold", 0.10, GREEN, y=0.28, outline=0.05, animation="activeWordGlow")),
+            ("headline", "Mocny nagłówek", "Twój tytuł", text("Archivo Black", 0.12, y=0.22, animation="baselineReveal", shadowOpacity=0.5)),
+            ("tape", "Żółty pasek", "Najważniejsza myśl", text("Montserrat", 0.075, BLACK, y=0.30, weight=800, box=HONEY, upper=True)),
             ("clean", "Czysty biały", "Główna myśl", text("League Spartan", 0.12, y=0.32, weight=700, tracking=-0.03)),
-            ("note", "Odręczna notatka", "zwróć uwagę", text("Caveat Brush", 0.095, YELLOW, y=0.36, animation="typewriterSoft")),
+            ("note", "Odręczna notatka", "zwróć uwagę", text("Caveat Brush", 0.095, HONEY, y=0.36, animation="typewriterSoft")),
             ("step", "Krok", "Krok 1", text("Poppins ExtraBold", 0.075, y=0.16, box=BLACK)),
-            ("question", "Pytanie", "Czy to ma sens?", text("Archivo Black", 0.10, y=0.45, outline=0.04, animation="editorialItalicSwap", accent="Caveat Brush")),
+            ("question", "Pytanie", "Czy to ma sens?", text("Archivo Black", 0.10, y=0.45, animation="editorialItalicSwap", shadowOpacity=0.5, accent="Caveat Brush")),
             ("term", "Pojęcie", "Definicja", text("Poppins SemiBold", 0.055, BLACK, y=0.66, box=WHITE)),
         ],
-        "graphics": lambda: common_marks(YELLOW, "#E8362D") + [
-            ("double_underline", "Podwójne podkreślenie", underline("#E8362D", True)),
-            ("strip", "Pasek pod tekst", strip(YELLOW)),
-            ("bubble", "Dymek", bubble(WHITE, BLACK)), ("corners", "Ramka na szczegół", corners(YELLOW)), ("sheet_grid", "Kartka w kratkę", sheet("grid", "#FBFAF5", "#5B7DB8")),
-            ("sheet_lines", "Kartka w linie", sheet("lines", "#FFFDF3", "#5B7DB8")), ("sticky", "Żółta karteczka", sticky("#FFE66B"))] + [(f"number_{i}", f"Numer {i}", number(i, YELLOW)) for i in range(1, 6)],
+        "graphics": lambda: [("corners", "Ramka na szczegół", corners(HONEY))] + steps(),
         "effects": ["flash", "soft_light"],
     },
     "warsztat": {
@@ -390,16 +393,12 @@ THEMES = {
             ("stencil", "Szablon", "Projekt", text("Saira Stencil One", 0.14, ORANGE, y=0.28, upper=True, animation="baselineReveal")),
             ("ops", "Mocny blok", "Test sprzętu", text("Black Ops One", 0.11, y=0.24, outline=0.03, upper=True)),
             ("orange", "Pomarańczowa taśma", "Uwaga", text("Barlow Condensed Bold", 0.10, BLACK, y=0.28, box=ORANGE, upper=True)),
-            ("tilt", "Pochylony", "Zrobione ręcznie", text("Barlow Condensed ExtraBold Italic", 0.115, YELLOW, y=0.24, outline=0.05, upper=True), -4),
-            ("tech", "Elektronika", "Wersja 2.0", text("Audiowide", 0.075, GREEN, y=0.20)),
             ("part", "Nazwa części", "Część A", text("Oswald", 0.052, y=0.62, weight=500, box=STEEL)),
             ("measure", "Wymiar", "120 mm", text("Teko", 0.09, BLUEPRINT, y=0.55, weight=500)),
             ("marker", "Pisane markerem", "tu wiercić", text("Kalam Bold", 0.08, y=0.42, animation="typewriterSoft")),
         ],
-        "graphics": lambda: common_marks(ORANGE, YELLOW) + [
-            ("hazard", "Taśma ostrzegawcza", hazard()), ("gear", "Zębatka", gear(ORANGE)), ("gear_light", "Zębatka jasna", gear("#E8E8E4")), ("ruler", "Wymiar", ruler(WHITE)), ("callout", "Wskaźnik części", callout(WHITE)),
-            ("callout_orange", "Wskaźnik pomarańczowy", callout(ORANGE)), ("warning", "Ostrzeżenie", warning("#FFC20E", BLACK)), ("stamp", "Pieczątka", stamp_ring("#35C46A")), ("corners", "Celownik", corners(WHITE)),
-            ("plate", "Ciemna tabliczka", strip(STEEL, False)), ("plate_orange", "Pomarańczowa tabliczka", strip(ORANGE, False))] + [(f"number_{i}", f"Etap {i}", number(i, ORANGE)) for i in range(1, 6)],
+        "graphics": lambda: [("gear", "Zębatka", gear(ORANGE)), ("ruler", "Wymiar", ruler(CREAM)), ("callout", "Wskaźnik części", callout(CREAM)),
+            ("stamp", "Pieczątka", stamp_ring(SAGE))] + steps(),
         "effects": ["sparks", "smoke", "flash"],
     },
     "swiatlo": {
@@ -431,9 +430,7 @@ THEMES = {
             ("big_back", "Wielki napis za osobą", "Cisza", text("DM Serif Display", 0.22, CREAM, y=0.32, animation="behindSpeakerChapter")),
         ],
         "graphics": lambda: [
-            ("divider", "Ozdobna linia", divider(GOLD)), ("divider_white", "Ozdobna linia biała", divider(WHITE)), ("quote", "Cudzysłów", quote(GOLD)), ("rays", "Promienie", rays(GOLD)), ("arch", "Łuk", arch(GOLD)), ("arch_white", "Łuk biały", arch(WHITE)),
-            ("branch", "Gałązka", branch(GOLD)), ("branch_green", "Gałązka zielona", branch("#7E9A6B")), ("candle", "Świeca", candle(CREAM, "#FFB347")), ("book", "Otwarta księga", book(WHITE)), ("book_gold", "Księga złota", book(GOLD)),
-            ("star", "Gwiazda", star(GOLD)), ("plate_navy", "Granatowy pasek", strip(NAVY, False)), ("plate_wine", "Winny pasek", strip(WINE, False)), ("paper", "Karta", sheet("plain", CREAM, BLACK))],
+            ("divider", "Ozdobna linia", divider(GOLD)), ("branch", "Gałązka", branch(GOLD)), ("arch", "Ostry łuk", arch(GOLD)), ("rays", "Promienie", rays(GOLD)), ("candle", "Płonąca świeca", candle(CREAM, "#FFB347"))],
         "effects": ["god_rays", "candle_glow", "dust_gold", "smoke"],
     },
     "zima": {
@@ -445,7 +442,7 @@ THEMES = {
             ("card", "Stara pocztówka", dict(contrast=0.08, lift=(0.08, 0.066, 0.06), top=(0.97, 0.94, 0.86), shadows=(0.014, 0.002, 0.004), lights=(0.012, 0.006, -0.02), saturation=0.78, greens=0.35, blues=0.4), dict(grain=0.24, vignette=0.16)),
         ],
         "fonts": [("GreatVibes-Regular", "Great Vibes", "handwritten"), ("BerkshireSwash-Regular", "Berkshire Swash", "handwritten"), ("Pacifico-Regular", "Pacifico", "handwritten"), ("KaushanScript-Regular", "Kaushan Script", "handwritten"),
-                  ("AmaticSC-Bold", "Amatic SC", "handwritten"), ("Limelight-Regular", "Limelight", "serif"), ("Cinzel", "Cinzel", "serif"), ("Righteous-Regular", "Righteous", "sans")],
+                  ("AmaticSC-Bold", "Amatic SC", "handwritten"), ("Limelight-Regular", "Limelight", "serif"), ("Cinzel", "Cinzel", "serif"), ("Righteous-Regular", "Righteous", "sans"), ("DMSerifDisplay-Regular", "DM Serif Display", "serif")],
         "styles": [
             {"base": "nostalgia35", "id": "wishes", "name": "Świąteczne życzenia", "summary": "Złote pismo odręczne i ciepło kominka.", "look": "fireside", "musicSound": "music_box",
              "captionStyle": text("EB Garamond", 0.060, CREAM, y=0.78, weight=600, accent="Great Vibes", accent_color=GOLD), "titleStyle": text("Great Vibes", 0.16, GOLD, y=0.36)},
@@ -454,13 +451,13 @@ THEMES = {
         ],
         "titles": [
             ("merry", "Wesołych Świąt", "Wesołych Świąt", text("Great Vibes", 0.17, GOLD, y=0.38)), ("new_year", "Nowy Rok", "Szczęśliwego Nowego Roku", text("Limelight", 0.095, GOLD, y=0.40, animation="trackingCollapse")),
-            ("bold_script", "Mocne pismo", "Dobrych świąt", text("Pacifico", 0.13, y=0.34, outline=0.03)), ("red_label", "Czerwona etykieta", "Kalendarz adwentowy", text("Righteous", 0.07, y=0.26, box=RED)),
+            ("red_label", "Czerwona etykieta", "Kalendarz adwentowy", text("Righteous", 0.07, y=0.26, box=RED)),
             ("green_label", "Zielona etykieta", "Domowy przepis", text("Berkshire Swash", 0.075, CREAM, y=0.28, box=FIR)), ("snow_note", "Odręcznie", "pierwszy śnieg", text("Amatic SC", 0.14, y=0.40, animation="typewriterSoft")),
-            ("evening", "Uroczysty", "Wigilia", text("Cinzel", 0.13, CREAM, y=0.40, weight=500, animation="trackingCollapse", tracking=0.08, upper=True)), ("swing", "Z rozmachem", "Zapraszam do stołu", text("Kaushan Script", 0.11, GOLD, y=0.36), -5)],
+            ("evening", "Uroczysty", "Wigilia", text("Cinzel", 0.13, CREAM, y=0.40, weight=500, animation="trackingCollapse", tracking=0.08, upper=True))],
         "graphics": lambda: [
-            ("garland", "Girlanda z lampkami", garland()), ("star", "Gwiazda", star(GOLD)), ("star_white", "Gwiazda biała", star(ICE)), ("snowflake", "Płatek śniegu", snowflake(WHITE)), ("snowflake_blue", "Płatek błękitny", snowflake("#9CCBFF")),
+            ("garland", "Girlanda z lampkami", garland()), ("star", "Gwiazda", star(GOLD)), ("snowflake", "Płatek śniegu", snowflake(WHITE)),
             ("bauble_red", "Czerwona bombka", bauble(RED, GOLD)), ("bauble_green", "Zielona bombka", bauble(FIR, GOLD)), ("bauble_blue", "Granatowa bombka", bauble("#27477F", "#D9DDE6")), ("fir", "Gałąź świerku", fir("#2F7A4F")),
-            ("gift", "Prezent", gift(RED, GOLD)), ("gift_green", "Zielony prezent", gift(FIR, CREAM)), ("candle", "Świeca", candle(RED, "#FFB347")), ("divider", "Ozdobna linia", divider(GOLD)), ("plate_red", "Czerwony pasek", strip(RED, False)), ("card", "Kartka", sheet("plain", CREAM, BLACK))],
+            ("gift", "Prezent", gift(RED, GOLD)), ("candle", "Świeca", candle(RED, "#FFB347")), ("divider", "Ozdobna linia", divider(GOLD))],
         "effects": ["snow_soft", "fairy_lights", "dust_gold", "frost_glow"],
     },
 }

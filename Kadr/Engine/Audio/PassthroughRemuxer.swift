@@ -10,6 +10,7 @@ enum PassthroughRemuxer {
         guard let videoTrack = picture.video else { throw KadrError.noVideoTrack }
 
         let soundFile = item.externalAudio.map { AppFolders.media.appendingPathComponent($0.fileName) } ?? camera
+        guard item.playable == item else { throw KadrError.missingFile(L.Browser.recorderSound(item.title)) }
         let link = item.externalAudio
         let (preset, settings) = voice.treatment(link != nil ? .recorder : .camera)
         let sound = voice.masteringEnabled && item.isVoice

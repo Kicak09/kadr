@@ -9,14 +9,35 @@ final class TimelineMediaCache {
     /// One for the app: switching between the panels must not load the pictures again.
     static let shared = TimelineMediaCache()
 
+    /// Colours given to a drawing, and what the app draws in place of its file. One colour for the whole shape goes before those of its parts.
+    struct Paint: Hashable, Sendable {
+        var tint: RGBAColor?
+        var colors: ElementColors?
+        var live: LiveDrawing?
+
+        init?(_ clip: OverlayClip) {
+            guard clip.tint != nil || clip.colors?.isPlain == false || clip.live != nil else { return nil }
+            (tint, colors, live) = (clip.tint, clip.tint == nil ? clip.colors : nil, clip.live)
+        }
+
+        func on(_ file: CGImage) -> CGImage {
+            let image = live.flatMap { $0.image($0.rest, width: file.width, height: file.height) } ?? file
+            if let tint { return Tinting.apply(tint, to: image)?.image ?? image }
+            return colors.flatMap { Tinting.apply($0, to: image) } ?? image
+        }
+    }
+
     private struct Key: Hashable {
         var file: String
         var second: Int
+        var paint: Paint?
     }
 
     private(set) var revision = 0
     @ObservationIgnored private var images: [Key: CGImage] = [:]
     @ObservationIgnored private var order: [Key] = []
+    /// What is shown of a file until the right picture is there
+    @ObservationIgnored private var newest: [String: Key] = [:]
     @ObservationIgnored private var requested: Set<Key> = []
     @ObservationIgnored private var generators: [String: AVAssetImageGenerator] = [:]
     @ObservationIgnored private var waves: [URL: [Float]] = [:]
@@ -25,14 +46,20 @@ final class TimelineMediaCache {
     @ObservationIgnored private var isWorking = false
 
     /// Thumbnail for a second of a film, or for a photo.
-    func thumbnail(_ item: MediaItem, at time: Double) -> CGImage? {
-        let key = Key(file: item.fileName, second: item.kind == .image ? 0 : Int(time))
+    func thumbnail(_ item: MediaItem, at time: Double, paint: Paint? = nil) -> CGImage? {
+        let key = Key(file: item.fileName, second: item.kind == .image ? 0 : Int(time), paint: paint)
         if let image = images[key] { return image }
         if requested.insert(key).inserted {
+            if paint != nil {
+                // While a colour is being chosen only its last shade counts.
+                let isOld: (Key) -> Bool = { $0.file == key.file && $0.paint != nil && $0 != key }
+                for (old, _) in queue where isOld(old) { requested.remove(old) }
+                queue.removeAll { isOld($0.0) }
+            }
             queue.append((key, item))
             work()
         }
-        return images[Key(file: item.fileName, second: 0)]
+        return images[Key(file: item.fileName, second: 0)] ?? newest[item.fileName].flatMap { images[$0] }
     }
 
     private func work() {
@@ -40,17 +67,23 @@ final class TimelineMediaCache {
         isWorking = true
         Task {
             // Newest requests first: they are the ones on screen.
+            var (shown, hasNews) = (Date.distantPast, false)
             while let (key, item) = queue.popLast() {
-                guard let image = await load(key, item) else { continue }
+                guard var image = await load(key, item) else { continue }
+                if let paint = key.paint { image = await Self.painted(Unchecked(image), paint).value }
                 images[key] = image
+                newest[key.file] = key
                 order.append(key)
                 if order.count > 500 {
                     let old = order.removeFirst()
                     images[old] = nil
                     requested.remove(old)
                 }
-                revision += 1
+                // Several pictures that arrive together are drawn together.
+                hasNews = Date().timeIntervalSince(shown) < 0.1
+                if !hasNews { (revision, shown) = (revision + 1, Date()) }
             }
+            if hasNews { revision += 1 }
             isWorking = false
         }
     }
@@ -77,6 +110,8 @@ final class TimelineMediaCache {
         let time = CMTime(seconds: min(Double(key.second) + 0.5, max(0, item.duration - 0.05)), preferredTimescale: 600)
         return await Self.frame(Unchecked(generator), time)
     }
+
+    private nonisolated static func painted(_ image: Unchecked<CGImage>, _ paint: Paint) async -> Unchecked<CGImage> { Unchecked(paint.on(image.value)) }
 
     private nonisolated static func frame(_ generator: Unchecked<AVAssetImageGenerator>, _ time: CMTime) async -> CGImage? {
         try? await generator.value.image(at: time).image

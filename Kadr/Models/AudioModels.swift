@@ -88,12 +88,15 @@ struct DuckingSettings: Codable, Sendable, Equatable {
     var isEnabled = true
     var attackMs: Double = 120
     var releaseMs: Double = 650
-    var musicReductionDB: Double = -12
+    var musicReductionDB: Double = -9
     var ambientReductionDB: Double = -8
-    /// How much a commentary lowers the people who speak in the picture; `nil` = as much as the music
-    var voiceReductionDB: Double?
+    /// How much a commentary lowers the people who speak in the picture; `nil` = as much as the music, in older films
+    var voiceReductionDB: Double? = -12
     /// Speech threshold relative to the loudest voice level, in dB.
     var thresholdDB: Double = -32
+
+    /// For the quiet noise of a room or a tape, which hides the cuts: it hardly moves, otherwise it would breathe with the voice.
+    static let steadyRoom = DuckingSettings(ambientReductionDB: -4)
 }
 
 enum VoicePreset: String, Codable, CaseIterable, Sendable, Identifiable {

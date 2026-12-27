@@ -5,9 +5,9 @@ from .kit import *
 
 GRAPHICS, graphic = catalogue()
 
-YELLOW, AMBER, GOLD, CREAM, WHITE = "#FFC928", "#E09A12", "#E3B565", "#F5EBD9", "#F7F7F5"
+YELLOW, AMBER, GOLD, CREAM, WHITE = "#E3B34C", "#BC8A2E", "#E3B565", "#F5EBD9", "#F7F7F5"
 NAVY, BLUE, SKY, FOG = "#15233F", "#34528F", "#86A6E0", "#B9C4D8"
-BLACK, RED, WINE, GREEN, WOOD = "#111111", "#E23B3B", "#A3242E", "#3FBF6B", "#9C5F37"
+BLACK, RED, WINE, GREEN, WOOD = "#111111", "#B9503C", "#8C3A33", "#6F9A7C", "#9C5F37"
 LIGHT, LIGHT_LINE, DARK, DARK_LINE = "#EDB68F", "#C27F5A", "#A2683F", "#74431F"
 STILL = {"entrance": "fade", "loop": "none", "exit": "fade", "length": 0.4, "strength": 1}
 
@@ -136,7 +136,7 @@ def clapping_hands(t):
 
 @graphic("audience_rows", "Publiczność", "people", "loop", rest=.35, tags="publiczność widownia słuchacze wykład sala", scale=1, y=.32, animation={**STILL, "entrance": "slideUp"})
 def audience_rows(t):
-    hairs, cloths = ("#3A2A22", "#8A5A34", "#1F1D24", "#C99A55", "#5B3322", "#A9A39B"), (BLUE, YELLOW, "#4E7F78", CREAM, "#C4553F", SKY)
+    hairs, cloths = ("#3A2A22", "#8A5A34", "#1F1D24", "#C99A55", "#5B3322", "#A9A39B"), (BLUE, YELLOW, "#4E7F78", CREAM, "#B25947", SKY)
     def person(x, y, k, scale, raised=None, dim=0.0):
         hair, cloth = mix(hairs[k % 6], NAVY, dim), mix(cloths[(k * 5 + 1) % 6], NAVY, dim)
         skin, dark = ((LIGHT, LIGHT_LINE), (DARK, DARK_LINE), (LIGHT, LIGHT_LINE))[k % 3]
@@ -155,8 +155,12 @@ def audience_rows(t):
         else: head += path("M-30 -8C-32 -50 32 -50 30 -8C32 18 22 34 0 34C-22 34 -32 18 -30 -8Z", skin) + path("M-32 -10C-30 -2 -24 6 0 6C24 6 30 -2 32 -10C32 14 24 28 0 28C-24 28 -32 14 -32 -10Z", hair)
         return group(body + group(head, turn=sway, about=(0, 34)), x, y, scale=scale)
     body = "".join(person(76 + i * 121, 92, i * 5 + 2, .74, {4: 0}.get(i), .34) for i in range(8))
+    # Backs of the seats close the picture: nobody is cut off.
+    def seat(x, y, w, h, color): return rect(x, y, w, h, 20, color) + rect(x + 10, y + 8, w - 20, 5, 2.5, "#FFFFFF", fill_opacity=.16)
+    body += "".join(seat(12 + i * 121, 142, 118, 80, mix(NAVY, "#000000", .3)) for i in range(8) if i * 121 + 130 < 1000)
     body += "".join(person(66 + i * 145, 130, i * 7 + 4, 1, {4: .08}.get(i)) for i in range(7))
-    return svg(1000, 200, clip(rect(0, 0, 1000, 200, 0, "#000"), body))
+    body += "".join(seat(2 + i * 142.7, 194, 139, 64, NAVY) for i in range(7))
+    return svg(1000, 268, clip(rect(0, 0, 1000, 258, 20, "#000"), body))
 
 
 @graphic("guest_silhouette", "Tajemniczy gość", "people", "once", length=1.6, tags="gość sylwetka kto to zapowiedź anonim", scale=.26, x=.3)
@@ -179,7 +183,7 @@ def question_answer(t):
     drop = back(seg(t, .5, .74), 1) if t > .5 else 0
     def card(color, letter, ink, lines):
         return rect(0, 0, 400, 220, 34, color, FOG if color == WHITE else None, 10) + rect(24, 24, 128, 172, 22, ink) + label(88, 146, letter, 104, color) + "".join(rect(182, 54 + i * 44, w, 22, 11, lines) for i, w in enumerate((178, 178, 104)))
-    front = card(YELLOW, "P", NAVY, "#B77F0C") if c > 0 else rect(0, 0, 400, 220, 34, BLUE) + rect(22, 22, 356, 176, 20, None, SKY, 10) + path("M200 70L240 110L200 150L160 110Z", SKY)
+    front = card(YELLOW, "P", NAVY, "#B17E22") if c > 0 else rect(0, 0, 400, 220, 34, BLUE) + rect(22, 22, 356, 176, 20, None, SKY, 10) + path("M200 70L240 110L200 150L160 110Z", SKY)
     answer = group(card(WHITE, "O", BLUE, FOG), 40, lerp(26, 262, drop)) if drop > 0 else ""
     return svg(480, 510, answer + group(front, 40, 26, about=(200, 110), stretch=(1, max(.03, abs(c)))))
 
@@ -204,25 +208,6 @@ def bubble_thought(t):
     return svg(600, 480, body + (group(cloud(WHITE, FOG) + clip(cloud("#000"), path("M40 250C90 330 180 300 210 284C260 330 340 316 372 286C430 312 520 290 560 220V350H40Z", "#E3E8F1")), scale=p, about=(180, 320)) if p > .03 else ""))
 
 
-@graphic("bubble_clash", "Spór dwóch dymków", "labels", "loop", rest=.25, tags="spór kłótnia konflikt dyskusja różnica zdań", scale=.38, y=-.12)
-def bubble_clash(t):
-    push = .5 - .5 * cos(2 * pi * 2 * t)
-    jag = random.Random(4)
-    def burst(x, y, a, b, tail, color, dark):
-        points = []
-        for i in range(28):
-            g, far = 2 * pi * i / 28, 1 if i % 2 == 0 else .77
-            if i % 2 == 0: far += jag.uniform(-.05, .07)
-            points.append((x + a * far * cos(g), y + b * far * sin(g)))
-        points[tail[0]] = (tail[1], tail[2])
-        return poly(points, color, color, 12) + "".join(rect(x - w / 2, y - 40 + i * 34, w, 18, 9, dark) for i, w in enumerate((150, 170, 96)))
-    left = group(burst(204, 190, 172, 156, (10, 60, 412), YELLOW, NAVY), 20 * push - 4, 0, 2.5 * push, about=(204, 190))
-    right = group(burst(596, 190, 172, 156, (4, 740, 412), RED, WHITE), 4 - 20 * push, 0, -2.5 * push, about=(596, 190))
-    bolt = poly([(432, 40), (352, 206), (398, 206), (366, 352), (450, 172), (404, 172)], WHITE, NAVY, 12)
-    flash = seg(push, .55, .9)
-    return svg(800, 440, left + right + group(bolt, scale=.9 + .16 * flash, about=(400, 196)) + (rays(400, 196, 158, 182, (-14, 14, 166, 194), YELLOW, .5, 14) if flash > .3 else ""))
-
-
 @graphic("bubble_stack", "Wiadomości na czacie", "labels", "once", length=1.8, tags="czat wiadomości rozmowa komentarze sms", scale=.24, x=.31)
 def bubble_stack(t):
     sizes = ((0, 300, 88, 1), (1, 270, 88, 1), (0, 340, 124, 2), (1, 210, 88, 1))
@@ -239,15 +224,6 @@ def bubble_stack(t):
         piece = path(tail, color) + rect(x, y, w, h, 38, color) + "".join(rect(x + 34, y + 35 + k * 36, (w - 68) * (1 if k == 0 else .6), 18, 9, ink) for k in range(rows))
         body += group(piece, scale=lerp(.6, 1, came[i]), about=(x if not side else x + w, y + h), opacity=clamp(came[i] * 2.5))
     return svg(500, 516, back_plate(body, 8, .25))
-
-
-@graphic("quote_card", "Karta cytatu", "marks", "once", tags="cytat karta autor słowa sentencja", scale=.44, y=.12, animation=STILL)
-def quote_card(t):
-    bar, wide, author = inout(seg(t, 0, .24)), inout(seg(t, .2, .6)), inout(seg(t, .62, .8))
-    mark = lambda x: path(f"M{x} 150V112Q{x} 70 {x + 42} 62V82Q{x + 26} 88 {x + 26} 108H{x + 44}V150Z", GOLD)
-    card = rect(48, 34, 704, 372, 14, CREAM) + mark(104) + mark(162) + rect(104, 340, 46, 10, 5, GOLD) + rect(166, 335, 230 * author, 18, 9, "#8C7A5F")
-    body = shade(clip(rect(40, 0, 712 * wide + 8, 470, 0, "#000"), card), 10, 7, .4) if wide > .02 else ""
-    return svg(800, 450, body + rect(34, 34 + 186 * (1 - bar), 24, 372 * bar, 8, GOLD))
 
 
 @graphic("chapter_card", "Tytuł rozdziału", "labels", "once", tags="rozdział temat część tytuł spis", scale=.55, y=.2, animation=STILL)
@@ -343,7 +319,7 @@ def recorder(t):
         h = 8 + 50 * abs(sin(2 * pi * (i / 11 - t)) * sin(2 * pi * (2 * (i / 11 - t) + .13)))
         body += rect(76 + i * 14, 238 - h / 2, 8, h, 4, NAVY)
     lamp = .5 + .5 * cos(2 * pi * 2 * t)
-    body += glow(150, 366, 66, RED, .55 * lamp) + circle(150, 366, 42, "#0B1428") + circle(150, 366, 29, mix("#5C1B22", "#FF4A40", lamp))
+    body += glow(150, 366, 66, RED, .55 * lamp) + circle(150, 366, 42, "#0B1428") + circle(150, 366, 29, mix("#5C1B22", "#BD6157", lamp))
     body += "".join(circle(x, 462, 26, BLUE) for x in (88, 150, 212)) + path("M96 450L80 462L96 474Z", WHITE, WHITE, 5) + path("M205 450L221 462L205 474Z", WHITE, WHITE, 5) + rect(140, 452, 20, 20, 3, WHITE)
     return svg(300, 564, body)
 
@@ -361,16 +337,18 @@ def sound_wave_ring(t):
 
 @graphic("mute_speaker", "Wyciszenie", "objects", "once", tags="wyciszenie cisza głośnik bez dźwięku milczenie", ways=("Wycisza", "Włącza dźwięk"), scale=.19, x=.33)
 def mute_speaker(t):
-    off, slash, arcs = inout(seg(t, .08, .42)), inout(seg(t, .38, .72)), ""
-    for i, r in enumerate((84, 142, 200)):
-        gone = clamp(off * 1.8 - (2 - i) * .4)
+    """The waves go out one after another, then the line cuts through; around it the film shows."""
+    off, slash, waves = inout(seg(t, .08, .42)), inout(seg(t, .38, .72)), ""
+    for i, r in enumerate((86, 148)):
+        gone = clamp(off * 1.8 - (1 - i) * .5)
         if gone < .98:
-            q = r - 40 * gone
-            arcs += path(f"M{262 + q * cos(.72):.1f} {230 - q * sin(.72):.1f}A{q:.1f} {q:.1f} 0 0 1 {262 + q * cos(.72):.1f} {230 + q * sin(.72):.1f}", None, YELLOW, 30, opacity=f"{1 - gone:.2f}")
-    speaker = path("M48 174H122L236 78V382L122 286H48Q36 286 36 274V186Q36 174 48 174Z", WHITE, WHITE, 18) + clip(rect(0, 230, 260, 200, 0, "#000"), path("M48 174H122L236 78V382L122 286H48Q36 286 36 274V186Q36 174 48 174Z", FOG, FOG, 18))
-    body = back_plate(speaker + arcs, 18, .85)
-    if slash > 0: body += drawn("M72 48L408 412", slash, NAVY, 62) + drawn("M72 48L408 412", slash, RED, 34)
-    return svg(500, 460, body)
+            q = r - 36 * gone
+            waves += path(f"M{276 + q * cos(.8):.1f} {240 - q * sin(.8):.1f}A{q:.1f} {q:.1f} 0 0 1 {276 + q * cos(.8):.1f} {240 + q * sin(.8):.1f}", None, YELLOW, 24, opacity=f"{1 - gone:.2f}")
+    horn = "M66 180H136L236 92Q256 78 256 104V376Q256 402 236 388L136 300H66Q44 300 44 278V202Q44 180 66 180Z"
+    speaker = path(horn, WHITE) + clip(path(horn, "#000"), path("M136 300V180L118 180V300ZM136 300L256 404V336L136 262Z", FOG, fill_opacity=.75))
+    body, way = speaker + waves, "M84 64L416 416"
+    if slash > 0: body = f'<mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="480" height="480">{rect(0, 0, 480, 480, 0, "#fff")}{drawn(way, slash, "#000", 56)}</mask><g mask="url(#gap)">{body}</g>' + drawn(way, slash, RED, 28)
+    return svg(480, 480, body)
 
 
 @graphic("coffee_cup", "Kubek kawy", "objects", "loop", tags="kawa herbata kubek para spotkanie", scale=.2, x=.33, y=.12)
@@ -402,17 +380,6 @@ def clock_talk(t):
         a = 2 * pi * p
         body += path(f"M250 250V130A120 120 0 {int(p > .5)} 1 {250 + 120 * sin(a):.1f} {250 - 120 * cos(a):.1f}Z", YELLOW, opacity=f"{.45 * (1 - seg(t, .8, .9)):.2f}")
     return svg(500, 500, body + group(line(250, 272, 250, 164, NAVY, 26), turn=30 * p, about=(250, 250)) + group(line(250, 282, 250, 116, RED, 16), turn=360 * p, about=(250, 250)) + circle(250, 250, 21, RED) + circle(250, 250, 8, WHITE))
-
-
-@graphic("timestamp_chip", "Znacznik czasu", "time", "once", length=1.6, tags="czas minuta znacznik fragment moment", scale=.26, x=.28, y=.24)
-def timestamp_chip(t):
-    body = rect(26, 26, 548, 148, 74, NAVY, BLUE, 12) + circle(104, 100, 46, YELLOW) + path("M92 78L124 100L92 122Z", NAVY, NAVY, 10)
-    window = ""
-    for i, (digit, x) in enumerate(zip((1, 2, 3, 4), (212, 282, 392, 462))):
-        way = (digit + 10 * max(0, i - 1)) * inout(seg(t, .04, .56 + i * .08))
-        for n in range(int(way) - 1, int(way) + 3):
-            if n >= 0 and abs(n - way) < 1.2: window += label(x, 131 + (n - way) * 104, n % 10, 88, WHITE)
-    return svg(600, 200, body + clip(rect(160, 48, 380, 104, 0, "#000"), window) + circle(337, 82, 10, YELLOW) + circle(337, 120, 10, YELLOW))
 
 
 @graphic("skip_forward", "Przewiń dalej", "music", "once", tags="przewiń dalej pomiń piętnaście sekund odtwarzacz", scale=.17, x=.34)
@@ -468,22 +435,6 @@ def heart_beating(t):
     return svg(500, 500, group(body, scale=.93 * size, about=(250, 250)))
 
 
-@graphic("tear_drop", "Łza", "people", "once", length=2, rest=.62, tags="łza płacz smutek wzruszenie oko", scale=.2, x=.33)
-def tear_drop(t):
-    face = circle(230, 226, 200, LIGHT)
-    lid = path("M84 196C120 118 330 110 378 206C330 262 140 262 84 196Z", "#DE9F78")
-    lash = path("M82 198C140 262 326 266 380 206", None, "#3B2320", 18)
-    for x, y, dx, dy in ((108, 222, -28, 26), (152, 243, -19, 34), (204, 253, -6, 38), (258, 253, 8, 37), (310, 242, 20, 32), (352, 224, 28, 24)): lash += path(f"M{x} {y}Q{x + dx * .3} {y + dy * .8} {x + dx} {y + dy}", None, "#3B2320", 12)
-    brow = path("M92 116Q210 36 356 104", None, "#5A3521", 24)
-    grow, run, fall = inout(seg(t, .02, .3)), inout(seg(t, .3, .7)), seg(t, .72, .97) ** 2
-    x, y = 282 + 14 * run, 262 + 112 * run + 190 * fall
-    s = (.25 + .75 * grow) * (1 + .1 * run)
-    drop = group(path("M0 -46C8 -24 30 -4 30 20C30 40 16 52 0 52C-16 52 -30 40 -30 20C-30 -4 -8 -24 0 -46Z", "#5FB4F2") + path("M-14 20C-14 30 -8 36 0 37", None, WHITE, 9), x, y, scale=s, opacity=1 - seg(t, .95, 1))
-    trace = line(282, 262, x - 2, min(y, 420) - 10, "#A9D4F0", 13, opacity=f"{.75 * (1 - seg(t, .8, 1)):.2f}") if run > .05 else ""
-    wet = path("M196 256Q250 262 306 248", None, "#5FB4F2", 11, opacity=f"{grow * (1 - .6 * seg(t, .8, 1)):.2f}")
-    return svg(460, 580, face + clip(face, ellipse(230, 340, 74, 40, "#E58F78", opacity=.35) + clip(face, trace)) + lid + brow + lash + wet + (drop if t < .995 else ""))
-
-
 @graphic("notebook_pen", "Notatki długopisem", "paper", "once", length=2, tags="notatki zeszyt długopis pisanie zapis", scale=.32, x=.27)
 def notebook_pen(t):
     body = rect(30, 74, 580, 384, 26, BLUE) + rect(48, 60, 270, 380, 16, "#E9DFC9") + rect(322, 60, 270, 380, 16, "#E9DFC9") + rect(48, 54, 270, 374, 16, CREAM) + rect(322, 54, 270, 374, 16, CREAM) + rect(296, 54, 24, 374, 0, "#D9CDB2") + rect(320, 54, 20, 374, 0, "#E9DFC9")
@@ -504,7 +455,7 @@ def notebook_pen(t):
             px, py = lerp(points[-1][0], spots[i + 1][0], q), lerp(points[-1][1], spots[i + 1][1], q) - 26 * sin(pi * q)
     rest_ = inout(seg(t, .84, .96))
     px, py = px + 24 * rest_, py - 6 * rest_
-    pen = path("M0 0L-15 -44H15Z", "#F2D2A0") + path("M0 0L-6 -17H6Z", NAVY) + rect(-17, -176, 34, 136, 6, RED) + rect(-17, -176, 11, 136, 5, "#F27A74") + rect(-19, -92, 38, 16, 5, GOLD) + rect(-15, -206, 30, 36, 9, WINE) + rect(12, -190, 11, 70, 5, GOLD)
+    pen = path("M0 0L-15 -44H15Z", "#F2D2A0") + path("M0 0L-6 -17H6Z", NAVY) + rect(-17, -176, 34, 136, 6, RED) + rect(-17, -176, 11, 136, 5, "#DE7E78") + rect(-19, -92, 38, 16, 5, GOLD) + rect(-15, -206, 30, 36, 9, WINE) + rect(12, -190, 11, 70, 5, GOLD)
     return svg(720, 542, group(body + group(pen, px, py, 38), 0, 64))
 
 
@@ -534,7 +485,7 @@ def armchair_pair(t):
     lamp = glow(400, 196, 118, "#FFE28A", .7) + line(400, 190, 400, 292, GOLD, 12) + rect(368, 286, 64, 14, 7, GOLD) + path("M364 106H436L464 200H336Z", CREAM, CREAM, 8) + path("M336 188H464L468 204H332Z", GOLD)
     table = rect(312, 298, 176, 20, 10, WOOD) + line(400, 312, 400, 420, WOOD, 16) + path("M352 430Q400 398 448 430", None, WOOD, 14)
     cup = path("M448 268H478V284Q478 298 463 298Q448 298 448 284Z", WHITE)
-    return svg(800, 460, lamp + table + cup + group(chair(YELLOW, "#C98A0E", "#FFD75E"), 24, 6) + group(chair(BLUE, "#223A6B", "#4A6DB3"), 496, 6))
+    return svg(800, 460, lamp + table + cup + group(chair(YELLOW, "#BE8831", "#F3D374"), 24, 6) + group(chair(BLUE, "#223A6B", "#4A6DB3"), 496, 6))
 
 
 @graphic("topic_tag", "Etykieta tematu", "labels", tags="temat etykieta hasło kategoria tag", scale=.3, y=.24)
@@ -552,7 +503,7 @@ def megaphone(t):
     u = .5 - .5 * cos(4 * pi * t)
     horn = "M186 196C270 186 330 150 376 92V368C330 310 270 274 186 264Z"
     body = path("M150 262H208L230 372Q232 390 214 390H184Q168 390 165 374Z", NAVY) + path("M176 300L188 374", None, "#3C4A66", 9) + path("M214 270H262Q276 270 272 284L262 312Q258 324 244 324H226", None, NAVY, 13)
-    body += path(horn, WHITE) + clip(path(horn, "#000"), path("M180 238C270 244 330 268 380 322V380H180Z", FOG) + path("M196 208C276 200 330 166 366 122", None, WHITE, 12)) + rect(74, 182, 120, 96, 24, RED) + shadowed(rect(74, 182, 120, 96, 24, "#000"), 74, 238, 120, 40, .2) + rect(92, 194, 74, 12, 6, "#F27A74") + rect(180, 180, 26, 100, 10, WINE) + rect(50, 204, 34, 52, 12, NAVY)
+    body += path(horn, WHITE) + clip(path(horn, "#000"), path("M180 238C270 244 330 268 380 322V380H180Z", FOG) + path("M196 208C276 200 330 166 366 122", None, WHITE, 12)) + rect(74, 182, 120, 96, 24, RED) + shadowed(rect(74, 182, 120, 96, 24, "#000"), 74, 238, 120, 40, .2) + rect(92, 194, 74, 12, 6, "#DE7E78") + rect(180, 180, 26, 100, 10, WINE) + rect(50, 204, 34, 52, 12, NAVY)
     body += ellipse(378, 230, 38, 146, RED) + ellipse(384, 230, 29, 126, WINE) + ellipse(386, 230, 20, 100, "#5E121B") + ellipse(376, 230, 24, 32, GOLD) + ellipse(382, 230, 13, 19, AMBER)
     arcs = ""
     for i in range(3):
@@ -634,7 +585,7 @@ def listener_call(t):
     phone = rect(24, 20, 332, 620, 52, NAVY) + rect(24, 20, 332, 620, 52, None, "#4A5D86", 8) + rect(354, 170, 10, 76, 5, "#4A5D86")
     screen = rect(44, 40, 292, 580, 36, BLUE)
     rings = "".join(circle(190, 214, 84 + 44 * v, None, YELLOW, 9, opacity=f"{clamp(min(v * 5, (1 - v) * 2)):.2f}") for v in ((2 * t + i / 2) % 1 for i in range(2)))
-    face = circle(190, 214, 86, SKY) + clip(circle(190, 214, 86, "#000"), group(profile(LIGHT, LIGHT_LINE, "#A9A39B", GREEN, "#2B8A4C", talk, True), 133, 134, scale=.46)) + circle(190, 214, 86, None, WHITE, 9)
+    face = circle(190, 214, 86, SKY) + clip(circle(190, 214, 86, "#000"), group(profile(LIGHT, LIGHT_LINE, "#A9A39B", GREEN, "#32874E", talk, True), 133, 134, scale=.46)) + circle(190, 214, 86, None, WHITE, 9)
     words = rect(108, 350, 164, 24, 12, WHITE) + rect(138, 388, 104, 14, 7, SKY)
     bars = ""
     for i in range(15):
@@ -652,7 +603,7 @@ def gesturing_hands(t):
     def side(p):
         a = sin(2 * pi * (t + p))
         b = sin(2 * pi * (2 * t + p) + .5)
-        hand = group(open_hand(LIGHT, LIGHT_LINE, False, YELLOW, "#C98A0E", 1.05 + .7 * a), turn=4 + 8 * b)
+        hand = group(open_hand(LIGHT, LIGHT_LINE, False, YELLOW, "#BE8831", 1.05 + .7 * a), turn=4 + 8 * b)
         sleeve = path("M-54 66Q-54 52 -40 52H40Q54 52 54 66L62 330H-62Z", YELLOW) + path("M24 52H40Q54 52 54 66L62 330H28Z", AMBER)
         return group(hand + sleeve, 0, -26 * a, 20 + 7 * a, (0, 300))
     # palms to the viewer, thumbs inwards
@@ -676,19 +627,6 @@ def mixer_faders(t):
     return svg(680, 500, body)
 
 
-@graphic("poll_result", "Wyniki ankiety", "numbers", "once", 1.4, tags="ankieta wyniki procenty głosowanie sondaż słupki", scale=.46, y=.14)
-def poll_result(t):
-    p = 1 - (1 - seg(t, .06, .88)) ** 2.6
-    body = rect(24, 24, 712, 332, 40, NAVY) + rect(24, 24, 712, 332, 40, None, BLUE, 8)
-    for i, (value, color, high, dark) in enumerate(((64, YELLOW, "#FFE28A", AMBER), (36, SKY, "#B4CAF2", "#5F83C6"))):
-        y, w = 62 + i * 140, 442 * value / 100 * p
-        body += circle(104, y + 58, 40, color) + (path(f"M86 {y + 59}L99 {y + 72}L123 {y + 45}", None, NAVY, 13) if i == 0 else path(f"M89 {y + 43}L119 {y + 73}M119 {y + 43}L89 {y + 73}", None, NAVY, 13))
-        track = rect(166, y + 22, 348, 72, 22, "#24375F")
-        body += track + clip(track, rect(166, y + 22, 348 * value / 100 * p, 72, 0, color) + rect(166, y + 22, 348 * value / 100 * p, 15, 0, high) + rect(166, y + 80, 348 * value / 100 * p, 14, 0, dark)) + (rect(166 + 348 * value / 100 * p - 5, y + 22, 5, 72, 0, WHITE) if p > .02 else "")
-        body += label(704, y + 82, f"{round(value * p)}%", 68, WHITE if i else YELLOW, "end")
-    return svg(760, 380, body)
-
-
 @graphic("bridge_joining", "Most łączy brzegi", "objects", "once", 1.4, ways=("Łączy", "Rozdziela"), tags="most brzegi porozumienie połączenie zgoda rzeka pojednanie", scale=.5, y=.12)
 def bridge_joining(t):
     fall = back(seg(t, .04, .72), .5) if t > .04 else 0
@@ -701,9 +639,9 @@ def bridge_joining(t):
     water = rect(120, 408, 620, 74, 0, "#5F83C6") + "".join(path("M" + "L".join(f"{150 + k * 10} {426 + i * 22 + 5 * sin(k * .5 + 2 * pi * t * (1 if i else -1) + i):.1f}" for k in range(57)), None, SKY, 7) for i in range(2))
     def bank(main, dark, top): return path("M20 250H196Q206 250 206 260V482H40Q20 482 20 462Z", main) + path("M150 280H206V482H120Q170 400 150 280Z", dark) + rect(20, 236, 192, 32, 14, top) + "".join(path(d, None, dark, 9) for d in ("M46 320H92", "M64 366H124", "M44 414H84"))
     def tree(x, color, dark): return rect(x - 6, 184, 12, 56, 4, WOOD) + circle(x, 158, 40, color) + clip(circle(x, 158, 40, "#000"), circle(x + 24, 172, 38, dark))
-    left = bank(AMBER, "#B87A0C", YELLOW) + tree(74, YELLOW, AMBER) + rect(196, 212, 22, 40, 6, "#B87A0C")
+    left = bank(AMBER, "#B27922", YELLOW) + tree(74, YELLOW, AMBER) + rect(196, 212, 22, 40, 6, "#B27922")
     right = bank(BLUE, "#27407A", SKY) + tree(74, SKY, "#5F83C6") + rect(196, 212, 22, 40, 6, "#27407A")
-    spans = group(half(YELLOW, "#B87A0C", "#FFE28A"), 208, 252, -turn) + group(group(half(BLUE, "#27407A", SKY), 208, 252, -turn), 888, 0, stretch=(-1, 1))
+    spans = group(half(YELLOW, "#B27922", "#FFE28A"), 208, 252, -turn) + group(group(half(BLUE, "#27407A", SKY), 208, 252, -turn), 888, 0, stretch=(-1, 1))
     meet = seg(t, .7, 1)
     ring = rays(444, 244, 74, 132, (-50, -25, 0, 25, 50), WHITE, .5 * out(meet), 13) if meet > 0 else ""
     bolt = circle(444, 252, 21 * back(meet, 1.4), RED) + circle(444, 252, 9 * meet, WHITE) if meet > .02 else ""
@@ -720,7 +658,7 @@ def glass_filling(t):
     surface = " ".join(f"L{lerp(left - 4, right + 4, i / 20):.1f} {level + 9 * live * sin(i * .95 - 30 * t) * (1 - abs(i / 10 - 1) * .4):.1f}" for i in range(21))
     inside = ""
     if fill > 0:
-        inside = path(f"M60 600{surface} L380 600Z", "#4FA3EC") + path(f"M{(left + right) / 2 + 60:.1f} {level + 4:.1f}H380V600H250Z", "#3583CF", opacity=".55") + ellipse((left + right) / 2, level + 2, (right - left) / 2, 11 + 3 * live, "#A9D8FA")
+        inside = path(f"M60 600{surface} L380 600Z", "#57A0E0") + path(f"M{(left + right) / 2 + 60:.1f} {level + 4:.1f}H380V600H250Z", "#3F7FC0", opacity=".55") + ellipse((left + right) / 2, level + 2, (right - left) / 2, 11 + 3 * live, "#A9D8FA")
         noise = random.Random(3)
         for i in range(11):
             born = noise.random()
@@ -735,7 +673,7 @@ def glass_filling(t):
         wide = 13 + 2 * sin(40 * t)
         stream = path(f"M{214 - wide:.1f} {a:.1f}Q{220 - wide * .6:.1f} {(a + b) / 2:.1f} {220 - wide * .6:.1f} {b:.1f}H{220 + wide * .6:.1f}Q{220 + wide * .6:.1f} {(a + b) / 2:.1f} {214 + wide:.1f} {a:.1f}Z", "#7CC0F7", "#7CC0F7", 4) + line(215, a + 6, 219, max(a + 6, b - 8), "#D4EDFF", 5)
     # bottle: neck at 0,0, body to the right
-    bottle = path("M0 -20H62C86 -20 92 -50 122 -50H270Q292 -50 292 -28V28Q292 50 270 50H122C92 50 86 20 62 20H0Z", GREEN) + clip(path("M0 -20H62C86 -20 92 -50 122 -50H270Q292 -50 292 -28V28Q292 50 270 50H122C92 50 86 20 62 20H0Z", "#000"), rect(0, 16, 300, 40, 0, "#000000", opacity=".2") + rect(16, -40, 300, 12, 6, "#A5E8BC")) + rect(150, -50, 84, 100, 0, WHITE) + rect(150, 16, 84, 34, 0, FOG) + path("M192 -30C197 -16 208 -8 208 4C208 13 201 19 192 19C183 19 176 13 176 4C176 -8 187 -16 192 -30Z", "#4FA3EC") + rect(-8, -24, 18, 48, 6, "#2B8A4C")
+    bottle = path("M0 -20H62C86 -20 92 -50 122 -50H270Q292 -50 292 -28V28Q292 50 270 50H122C92 50 86 20 62 20H0Z", GREEN) + clip(path("M0 -20H62C86 -20 92 -50 122 -50H270Q292 -50 292 -28V28Q292 50 270 50H122C92 50 86 20 62 20H0Z", "#000"), rect(0, 16, 300, 40, 0, "#000000", opacity=".2") + rect(16, -40, 300, 12, 6, "#A5E8BC")) + rect(150, -50, 84, 100, 0, WHITE) + rect(150, 16, 84, 34, 0, FOG) + path("M192 -30C197 -16 208 -8 208 4C208 13 201 19 192 19C183 19 176 13 176 4C176 -8 187 -16 192 -30Z", "#57A0E0") + rect(-8, -24, 18, 48, 6, "#32874E")
     shown = seg(t, 0, .08) * (1 - seg(t, .9, 1))
     held = group(bottle, 212 + 24 * (1 - pour), 164 - 30 * (1 - pour), lerp(4, -29, pour), scale=.82, opacity=shown) if shown > 0 else ""
     shape = path(glass, WHITE, opacity=".22")

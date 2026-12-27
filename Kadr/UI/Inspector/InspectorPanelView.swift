@@ -8,7 +8,7 @@ struct InspectorPanelView: View {
         @Bindable var state = state
         VStack(spacing: 0) {
             if let element = state.selectedElement {
-                SelectionHeader(kind: element.kind, name: element.name)
+                SelectionHeader(kind: element.kind, name: element.name, span: state.selectedSpan)
             } else {
                 PanelTabs(selection: $state.inspectorTab, options: InspectorTab.allCases, label: Self.title)
             }
@@ -18,10 +18,10 @@ struct InspectorPanelView: View {
                     if state.selectedElement != nil {
                         // Only what belongs to the chosen element. The settings of the film are one tap away.
                         TrimButtons()
-                        if state.selectedElementID != nil { ElementActions().padding(.horizontal, 12).padding(.bottom, 8) }
                         SelectionInspector()
                         // Font, colours and movement of the chosen text
                         if case .title = state.selection { CaptionsTabView() }
+                        if state.selectedElementID != nil { TimeSection() }
                         TransformSection()
                         if state.selectedElementID == nil {
                             Button { state.duplicateSelection() } label: { Label(L.Transform.duplicate, systemImage: "plus.square.on.square").frame(maxWidth: .infinity) }
@@ -67,12 +67,16 @@ struct InspectorPanelView: View {
 private struct SelectionHeader: View {
     let kind: String
     let name: String
+    /// When it is seen or heard. That says more than what it is, which its settings show anyway.
+    let span: TimeSpan?
     @Environment(AppState.self) private var state
 
     var body: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(kind).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary)
+                Text(span.map { L.Again.span(TimeFormat.short($0.start), TimeFormat.short($0.end), TimeFormat.decimal($0.duration)) } ?? kind)
+                    .font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(1).minimumScaleFactor(0.9)
+                    .accessibilityLabel(kind)
                 Text(name).font(StudioTheme.ui(13, weight: .semibold)).foregroundStyle(StudioTheme.text).lineLimit(1)
             }
             .accessibilityElement(children: .combine)
@@ -86,24 +90,32 @@ private struct SelectionHeader: View {
     }
 }
 
-/// Stop where it should begin or end and tap: no handles, no aiming.
+/// Stop where it should begin or end and tap: no handles, no aiming. One row, so that the settings of the element itself come next.
 private struct TrimButtons: View {
-    /// Somebody has touched the timeline with it
-    @AppStorage("usesPencil") private var usesPencil = false
     @Environment(AppState.self) private var state
 
     var body: some View {
-            // A shot is cut. Everything else can also grow up to the playhead.
-            let isShot = state.selectedElementID == nil
-            HStack(spacing: 6) {
-                Button { state.trimToPlayhead(isStart: true) } label: { Label(isShot ? L.Timeline.trimBefore : L.Timeline.startHere, systemImage: "arrow.right.to.line").frame(maxWidth: .infinity) }
-                Button { state.trimToPlayhead(isStart: false) } label: { Label(isShot ? L.Timeline.trimAfter : L.Timeline.endHere, systemImage: "arrow.left.to.line").frame(maxWidth: .infinity) }
-            }
-            .buttonStyle(.studio).padding(.horizontal, 12).padding(.top, 10)
-            if usesPencil {
-                Text(L.Timeline.pencilHint).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
-            } else { Color.clear.frame(height: 8) }
+        // A shot is cut. Everything else can also grow up to the playhead.
+        let isShot = state.selectedElementID == nil
+        HStack(spacing: 6) {
+            Button { state.trimToPlayhead(isStart: true) } label: { Text(isShot ? L.Timeline.trimBefore : L.Timeline.startHere).frame(maxWidth: .infinity) }
+            Button { state.trimToPlayhead(isStart: false) } label: { Text(isShot ? L.Timeline.trimAfter : L.Timeline.endHere).frame(maxWidth: .infinity) }
+            if !isShot { SecondSteps() }
+        }
+        .buttonStyle(.studioCompact).padding(.horizontal, 12).padding(.vertical, 8)
+    }
+}
+
+/// Everything else about time and copies. Closed, because it is needed less often than text and colour.
+private struct TimeSection: View {
+    /// Somebody has touched the timeline with it
+    @AppStorage("usesPencil") private var usesPencil = false
+
+    var body: some View {
+        InspectorSection(title: L.Again.timeAndCopies, startsClosed: true) {
+            ElementActions()
+            if usesPencil { Text(L.Timeline.pencilHint).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary) }
+        }
     }
 }
 
@@ -128,10 +140,11 @@ private struct SelectionInspector: View {
                 EffectSection(clip: overlay, effect: effect)
             } else if let overlay = state.document.overlays.first(where: { $0.id == id }) {
                 if let words = state.document.words(on: id) {
-                    InspectorSection(title: L.Timeline.titleText) { TitleField(text: bind(\.titles, words, \.text)) }
-                } else if overlay.isGraphic == true, state.document.media[overlay.mediaID]?.kind == .image {
-                    Button { state.writeOn(id) } label: { Label(L.Plates.write, systemImage: "character.cursor.ibeam").frame(maxWidth: .infinity) }.buttonStyle(.studio).padding(.horizontal, 12).padding(.bottom, 8)
+                    TitleField(text: bind(\.titles, words, \.text), id: words.id).padding(.horizontal, 12).padding(.bottom, 8)
+                    countsUp(words)
                 }
+                if let chart = overlay.chart { ChartSection(clip: overlay, chart: chart).id(id) }
+                if let ink = overlay.writing { InkSection(clip: overlay, ink: ink) }
                 self.overlay(overlay)
                 if overlay.isInsert { InsertColorSection(clip: overlay) }
                 CutoutSection(cutout: bind(\.overlays, overlay, \.cutout), mediaID: overlay.mediaID)
@@ -140,7 +153,7 @@ private struct SelectionInspector: View {
             if let title = state.document.titles.first(where: { $0.id == id }) {
                 self.title(title)
                 if let card = state.document.card(below: id) {
-                    ElementColorSection(clip: card)
+                    ElementColorSection(clip: card, matches: false)
                     ElementAnimationSection(clip: card)
                 }
             }
@@ -191,8 +204,14 @@ private struct SelectionInspector: View {
     @ViewBuilder private func overlay(_ overlay: OverlayClip) -> some View {
         let isImage = state.document.media[overlay.mediaID]?.kind == .image
         // A drawing is coloured first, a photo hardly ever.
+        if isImage, !overlay.isInsert {
+            MatchFilmButton().padding(.horizontal, 12).padding(.bottom, 8)
+            ElementColorSection(clip: overlay, matches: false)
+            if overlay.isGraphic == true, overlay.live == nil, state.document.words(on: overlay.id) == nil {
+                Button { state.writeOn(overlay.id) } label: { Label(L.Plates.write, systemImage: "character.cursor.ibeam").frame(maxWidth: .infinity) }.buttonStyle(.studio).padding(.horizontal, 12).padding(.bottom, 8)
+            }
+        }
         if let motion = overlay.object { ObjectMotionSection(clip: overlay, motion: motion) }
-        if isImage, !overlay.isInsert { ElementColorSection(clip: overlay) }
         if !overlay.layout.isSplit { ElementAnimationSection(clip: overlay) }
         InspectorSection(title: L.Timeline.insertSection, hint: L.Timeline.overlaysHint) {
             Button { state.beginCrop() } label: { Label(L.Crop.title, systemImage: "crop").frame(maxWidth: .infinity) }.buttonStyle(.studio)
@@ -234,9 +253,21 @@ private struct SelectionInspector: View {
         if isImage, overlay.isInsert { ElementColorSection(clip: overlay) }
     }
 
+    /// Beside the number itself
+    @ViewBuilder private func countsUp(_ title: TitleClip) -> some View {
+        if title.cue.canCount {
+            ToggleRow(title: L.Animation.countsUp, isOn: Binding(get: { title.countsUp == true }, set: { isOn in
+                state.edit { $0.titles.update(title.id) { $0.countsUp = isOn ? true : nil } }
+                if isOn { state.playElement(from: title.start, seconds: min(title.duration, 2.4)) }
+            })).padding(.horizontal, 12).padding(.bottom, 4)
+        }
+    }
+
     @ViewBuilder private func title(_ title: TitleClip) -> some View {
+        // The words themselves stand above all their settings.
+        TitleField(text: bind(\.titles, title, \.text), id: title.id).padding(.horizontal, 12).padding(.bottom, 8)
+        countsUp(title)
         InspectorSection(title: L.Timeline.titleText) {
-            TitleField(text: bind(\.titles, title, \.text))
             if title.plate != nil { Text(L.Plates.hint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
             if !title.text.contains(where: \.isNewline) { Text(L.Captions.returnHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary) }
             ParameterSlider(title: L.Timeline.duration, value: bind(\.titles, title, \.duration), range: 0.5...max(12, title.duration), format: ParameterSlider.seconds)
@@ -270,9 +301,6 @@ private struct SelectionInspector: View {
             MenuRow(title: L.Animation.loop, selection: Binding(get: { title.loop ?? .none }, set: { loop in state.edit { $0.titles.update(title.id) { $0.loop = loop == .none ? nil : loop } }; state.playElement(from: title.start) }),
                     options: ElementLoop.allCases, label: L.Animation.loopName)
             ParameterSlider(title: L.Animation.length, value: Binding(get: { title.motionLength ?? 0.6 }, set: { length in state.edit("motion-\(title.id)") { $0.titles.update(title.id) { $0.motionLength = length } } }), range: 0.15...2, neutral: 0.6, format: ParameterSlider.seconds)
-            if title.text.contains(where: \.isNumber) {
-                ToggleRow(title: L.Animation.countsUp, isOn: Binding(get: { title.countsUp == true }, set: { isOn in state.edit { $0.titles.update(title.id) { $0.countsUp = isOn ? true : nil } } }))
-            }
             Button { state.playElement(from: title.start) } label: { Label(L.Animation.play, systemImage: "play").frame(maxWidth: .infinity) }.buttonStyle(.studio)
         }
     }
@@ -300,10 +328,23 @@ private struct SelectionInspector: View {
 
 private struct TitleField: View {
     @Binding var text: String
+    /// The text that gets the keyboard when it was tapped twice
+    let id: UUID
+    @FocusState private var isFocused: Bool
+    @Environment(AppState.self) private var state
 
     var body: some View {
         TextField(L.Timeline.titleText, text: $text, axis: .vertical)
             .font(StudioTheme.ui(13)).padding(8).background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+            .focused($isFocused)
+            .task(id: state.wantedField) {
+                guard state.wantedField == id else { return }
+                // The panel may only just be sliding in.
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled else { return }
+                isFocused = true
+                state.wantedField = nil
+            }
     }
 }
 

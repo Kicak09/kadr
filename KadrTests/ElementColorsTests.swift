@@ -59,8 +59,9 @@ final class ElementColorsTests: XCTestCase {
     }
 
     func testLettersStayReadable() {
-        XCTAssertEqual(ElementColors.letters(ink, on: white), ink)
-        XCTAssertEqual(ElementColors.letters(ink, on: RGBAColor(hex: 0x14203A)), .white)
+        XCTAssertEqual(ElementColors.written(ink, on: white), ink)
+        let night = RGBAColor(hex: 0x14203A)
+        XCTAssertGreaterThanOrEqual(FilmPalette.contrast(FilmPalette.luminance(ElementColors.written(ink, on: night)), FilmPalette.luminance(night)), 7)
     }
 }
 

@@ -117,6 +117,7 @@ enum SubtitleParser {
             var text: String?
             var start: Double?
             var end: Double?
+            var probability: Double?
         }
         struct Segment: Decodable {
             var start: Double
@@ -162,7 +163,7 @@ enum SubtitleParser {
         words.compactMap { word in
             guard let start = word.start, let end = word.end else { return nil }
             let text = (word.word ?? word.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return text.isEmpty ? nil : TranscriptWord(text: text, start: start, end: end)
+            return text.isEmpty ? nil : TranscriptWord(text: text, start: start, end: end, confidence: word.probability)
         }
     }
 

@@ -42,14 +42,14 @@ actor LookThumbnailer {
         return table
     }
 
-    private static func buffer(width: Int, height: Int) -> CVPixelBuffer? {
+    static func buffer(width: Int, height: Int) -> CVPixelBuffer? {
         let attributes: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [String: Any](), kCVPixelBufferMetalCompatibilityKey: true]
         var buffer: CVPixelBuffer?
         CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA, attributes as CFDictionary, &buffer)
         return buffer
     }
 
-    private static func withCanvas(_ buffer: CVPixelBuffer, _ body: (CGContext) -> Void) {
+    static func withCanvas(_ buffer: CVPixelBuffer, _ body: (CGContext) -> Void) {
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),

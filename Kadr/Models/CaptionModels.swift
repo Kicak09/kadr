@@ -36,6 +36,8 @@ enum CaptionAnimationStyle: String, Codable, CaseIterable, Sendable, Identifiabl
     case activeWordUnderline, handDrawnUnderline, markerHighlight, editorialItalicSwap
     /// Words jump in one by one, exactly when they are spoken
     case popWord
+    /// Uncovered from left to right as if a hand wrote it now
+    case handwriting
     case behindSpeakerChapter
 
     var id: String { rawValue }
@@ -122,6 +124,8 @@ struct CaptionStyle: Codable, Sendable, Equatable {
     var listMark: ListMark?
 
     var hasLabel: Bool { boxColor != nil || secondLine?.boxColor != nil }
+    /// Labels of one colour are drawn as one plate around both lines.
+    var sharesLabel: Bool { boxColor != nil && boxColor == secondLine?.boxColor }
 
     /// The point that stays where it is while the text grows or turns: the edge at which it stands, or its middle.
     func pivot(in aspect: AspectPreset) -> (x: Double, y: Double) {
@@ -187,20 +191,27 @@ extension CaptionCue {
             if let groups = thousands(from: index) {
                 // "10 000" is one number, also when its parts are two words.
                 let digits = groups.map { String(cue.words[$0.word].text[$0.range]).filter(\.isNumber) }
-                guard let value = Double(digits.joined()) else { continue }
-                var left = String(format: "%.0f", (value * part).rounded(.down))
+                // "1 850,5": what stands behind the comma runs along.
+                let end = groups[groups.count - 1]
+                let tail = cue.words[end.word].text[end.range.upperBound...].range(of: #"^[.,]\d+"#, options: .regularExpression)
+                let comma = tail.map { String(cue.words[end.word].text[$0]) } ?? ""
+                guard let value = Double(digits.joined() + comma.replacingOccurrences(of: ",", with: ".")) else { continue }
+                let now = comma.isEmpty ? (value * part).rounded(.down) : value * part
+                let written = String(format: "%.\(max(0, comma.count - 1))f", now).split(separator: ".").map(String.init)
+                if let tail, written.count > 1 { cue.words[end.word].text.replaceSubrange(tail, with: comma.prefix(1) + written[1]) }
+                var left = written[0]
                 for (group, whole) in zip(groups, digits).reversed() {
                     let isFirst = group.word == groups[0].word
                     let shown = isFirst ? left : String(left.suffix(whole.count))
                     left = isFirst ? "" : String(left.dropLast(whole.count))
                     let old = cue.words[group.word].text
                     cue.words[group.word].text = old.replacingCharacters(in: group.range, with: isFirst ? Self.spaced(shown, like: String(old[group.range])) : shown)
-                    cue.words[group.word].room = old
+                    cue.words[group.word].room = words[group.word].text
                 }
                 index = groups[groups.count - 1].word
                 continue
             }
-            guard let range = text.range(of: #"\d+([.,]\d+)?"#, options: .regularExpression) else { continue }
+            guard let range = Self.amount(in: text) else { continue }
             let number = String(text[range])
             let decimals = number.firstIndex(where: { $0 == "." || $0 == "," }).map { number.distance(from: $0, to: number.endIndex) - 1 } ?? 0
             guard let value = Double(number.replacingOccurrences(of: ",", with: ".")) else { continue }
@@ -210,6 +221,24 @@ extension CaptionCue {
             cue.words[index].room = text
         }
         return cue
+    }
+
+    /// Whether there is a number in it that can run up
+    var canCount: Bool { counting(0) != self }
+
+    /// The number of a word if it is an amount. "3/4", "5:40", "10–12", "01" and "A4" are not: half of them would say something else.
+    private static func amount(in text: String) -> Range<String.Index>? {
+        guard let range = text.range(of: #"\d+([.,]\d+)?"#, options: .regularExpression), text[range.upperBound...].allSatisfy({ !$0.isASCII || !$0.isNumber }) else { return nil }
+        if range.lowerBound > text.startIndex, text[text.index(before: range.lowerBound)].isLetter { return nil }
+        let number = text[range]
+        return number.count > 1 && number.first == "0" && number.allSatisfy(\.isNumber) ? nil : range
+    }
+
+    /// A card whose first line is an amount of two digits or more: "73%", but neither "1" on a badge nor "01"
+    static func isLargeNumber(_ text: String) -> Bool {
+        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        guard line.filter({ $0.isASCII && $0.isNumber }).count > 1, let first = line.first, first.isNumber || "+-−~<>".contains(first) else { return false }
+        return line.split(whereSeparator: \.isWhitespace).first.map { amount(in: String($0)) != nil } ?? false
     }
 
     /// The parts of a number written in groups of three digits, beginning in this word

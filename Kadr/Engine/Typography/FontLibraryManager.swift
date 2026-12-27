@@ -43,6 +43,10 @@ final class FontLibraryManager: @unchecked Sendable {
 
     var entries: [FontEntry] { lock.withLock { catalog } }
 
+    /// Another number means that a name may stand for another font now.
+    var revision: Int { lock.withLock { changes } }
+    private var changes = 0
+
     func reload() {
         let folder = Bundle.main.url(forResource: "Fonts", withExtension: nil)
         var result = Self.bundled.map { font -> FontEntry in
@@ -67,6 +71,7 @@ final class FontLibraryManager: @unchecked Sendable {
         lock.withLock {
             catalog = result
             cache.removeAll()
+            changes += 1
         }
     }
 

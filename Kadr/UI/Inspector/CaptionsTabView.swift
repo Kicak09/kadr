@@ -24,6 +24,21 @@ struct CaptionsTabView: View {
         })
     }
 
+    /// Handwritten letters of a title are written, as long as nobody has chosen another animation.
+    private var fontID: Binding<String> {
+        let plain = bind(\.fontID)
+        guard let id = titleID else { return plain }
+        return Binding(get: { plain.wrappedValue }, set: { font in
+            let isHandwritten = FontLibraryManager.shared.entries.first { $0.id == font }?.category == .handwritten
+            state.edit("caption-font") { document in
+                document.titles.update(id) { title in
+                    if isHandwritten, title.style.animation == CaptionStyle().animation { title.style.animation = .handwriting }
+                    title.style.fontID = font
+                }
+            }
+        })
+    }
+
     /// An animation can only be judged in motion.
     private func playSample() {
         if let id = titleID, let title = state.document.titles.first(where: { $0.id == id }) { return state.playElement(from: title.start) }
@@ -51,8 +66,8 @@ struct CaptionsTabView: View {
                 Segments(selection: bind(\.emphasis), options: [.activeWord, .keywords]) { $0 == .activeWord ? L.Captions.activeWord : L.Captions.keywords }
             }
         }
-        InspectorSection(title: L.Captions.font) {
-            FontPicker(title: L.Captions.font, selection: bind(\.fontID))
+        InspectorSection(title: L.Captions.font, startsClosed: true) {
+            FontPicker(title: L.Captions.font, selection: fontID)
             FontPicker(title: L.Captions.accentFont, selection: bind(\.accentFontID))
             Button { isImportingFont = true } label: { Label(L.Captions.importFont, systemImage: "square.and.arrow.down").frame(maxWidth: .infinity) }.buttonStyle(.studio)
             ParameterSlider(title: L.Captions.size, value: bind(\.size), range: 0.025...0.24, neutral: 0.058) { String(format: "%.1f%%", $0 * 100) }
@@ -64,7 +79,7 @@ struct CaptionsTabView: View {
         .fileImporter(isPresented: $isImportingFont, allowedContentTypes: [.font], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { state.importFonts(urls) }
         }
-        InspectorSection(title: L.Timeline.layout) {
+        InspectorSection(title: L.Timeline.layout, startsClosed: true) {
             ParameterSlider(title: L.Captions.wrap, value: bind(\.wrapWidth), range: 0.4...1, neutral: 0.92, format: ParameterSlider.percent)
             ParameterSlider(title: L.Captions.position, value: bind(\.verticalPosition), range: 0.08...0.92, neutral: 0.70, format: ParameterSlider.percent)
             ParameterSlider(title: L.Captions.shadow, value: bind(\.shadowOpacity), range: 0...1, neutral: 0.35, format: ParameterSlider.percent)
@@ -87,28 +102,26 @@ struct CaptionsTabView: View {
     private func colorPicker(_ title: String, _ color: Binding<RGBAColor>) -> some View { ColorRow(title: title, color: color) }
 }
 
-/// Text of the caption under the playhead, for quick corrections.
+/// Text of the caption under the playhead. Return goes on to the next caption, and the keyboard stays.
 private struct CaptionTextField: View {
     @Environment(AppState.self) private var state
     @State private var text = ""
     /// The caption the typed text belongs to
     @State private var editing: CaptionCue?
-    @FocusState private var isFocused: Bool
 
     private var cue: CaptionCue? {
+        guard !state.preview.isPlaying else { return nil }
         let now = state.preview.currentTime
-        return state.preview.isPlaying ? nil : state.captionCues.first { now >= $0.start && now < $0.end }
+        return state.captionCues.first { now >= $0.start && now < $0.end }
     }
 
     var body: some View {
         if let cue {
             VStack(alignment: .leading, spacing: 4) {
                 Text(L.Captions.fix).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
-                TextField(L.Captions.fix, text: $text)
-                    .font(StudioTheme.ui(14)).autocorrectionDisabled()
-                    .padding(8).background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
-                    .focused($isFocused)
-                    .onSubmit { save() }
+                RunningField(text: $text, turn: cue.id, onFocus: { if !$0 { save() } }, onReturn: next)
+                    .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+                    .accessibilityLabel(L.Captions.fix)
             }
             .onAppear { (editing, text) = (cue, cue.text) }
             // Another caption, or none during playback: what was typed belongs to the one before.
@@ -116,17 +129,19 @@ private struct CaptionTextField: View {
                 if old.id != new.id { save() }
                 (editing, text) = (new, new.text)
             }
-            .onChange(of: isFocused) { _, focused in if !focused { save() } }
             .onDisappear { save() }
         }
     }
 
+    private func next() {
+        guard let start = (editing ?? cue)?.start else { return }
+        save()
+        if let following = state.captionCues.first(where: { $0.start > start + 0.01 }) { state.preview.seek(to: following.start + 0.01) }
+    }
+
     private func save() {
         guard let cue = editing, text != cue.text else { return }
-        let new = text
         editing = nil
-        // Everything deleted: the caption goes, the film stays.
-        if new.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return state.edit { $0.hideWords(Set(cue.words.map(\.id)), true) } }
-        state.edit { $0.rewrite(cue, as: new) }
+        state.rewriteCaption(cue, as: text)
     }
 }

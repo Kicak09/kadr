@@ -112,6 +112,11 @@ struct ClipSpeed: Codable, Sendable, Equatable {
 
     var isNormal: Bool { curve.isEmpty && rate == 1 }
 
+    static func text(_ rate: Double) -> String {
+        let rounded = (rate * 100).rounded() / 100
+        return (rounded == rounded.rounded() ? String(format: "%.0f", rounded) : String(format: "%.4g", rounded)) + "×"
+    }
+
     /// Straight line between two points on a logarithmic scale: twice as fast feels as far as twice as slow.
     func rate(at position: Double) -> Double {
         var factor = 1.0

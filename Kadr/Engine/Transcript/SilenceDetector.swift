@@ -33,6 +33,12 @@ struct EnergyEnvelope: Codable, Sendable, Equatable {
         self = accumulator.finish()
     }
 
+    /// Mean level of a part, in dB
+    func level(from start: Double, to end: Double) -> Double {
+        let part = rms[min(max(0, Int(start / hop)), rms.count)..<min(max(0, Int(start / hop), Int(end / hop)), rms.count)]
+        return part.isEmpty ? -120 : 10 * log10(max(part.reduce(0) { $0 + Double($1) * Double($1) } / Double(part.count), 1e-12))
+    }
+
     func decibels(_ index: Int) -> Double { 20 * log10(max(Double(rms[index]), 1e-6)) }
 
     /// Value at quantile `q` of the loudness distribution, in dB.

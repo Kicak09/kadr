@@ -3,20 +3,13 @@ import SwiftUI
 
 /// Text-based editing: words are corrected, taken out of the captions, or cut out of the film.
 struct TranscriptCutEditorView: View {
-    enum Tool: Hashable { case fix, hide, cut, range, cover, emphasize, seek }
+    /// What a tap does. Everything else is offered for words that were chosen by holding and dragging.
+    enum Tool: Hashable { case fix, cut, seek }
 
     @Environment(AppState.self) private var state
-    private var tool: Tool { state.panels.textTool }
-    private var query: String { state.panels.textQuery }
-    private var rangeStart: UUID? {
-        get { state.panels.rangeStart }
-        nonmutating set { state.panels.rangeStart = newValue }
-    }
+    @State private var desk = TextDesk()
+    /// Number of the shown search result
     @State private var match = 0
-    @State private var editedWord: TranscriptWord?
-    @State private var editedText = ""
-    /// A finished range that waits for the answer: only its captions, or the film as well
-    @State private var chosenRange: Set<UUID>?
     /// Words that wait for a picture over them
     @State private var covered: [UUID] = []
     @State private var picksCover = false
@@ -24,40 +17,27 @@ struct TranscriptCutEditorView: View {
     @State private var cover: PhotosPickerItem?
 
     var body: some View {
+        let page = state.textPage
+        let hits = state.textMemo.hits(state.panels.textQuery)
+        let found = hits.isEmpty ? nil : hits[match % hits.count]
         VStack(spacing: 0) {
             FilmStrip(isLarge: true)
-            ViewThatFits(in: .horizontal) {
-                toolbar
-                ScrollView(.horizontal) { toolbar }.scrollIndicators(.hidden)
-            }
-            searchRow
-            if let clip = state.shownNarration {
-                NarrationText(clip: clip, found: matches.isEmpty ? nil : matches[match % matches.count].id) { editedText = $0.text; editedWord = $0 }
-            } else if let item = state.transcriptItem, !item.transcript.isEmpty {
-                words(item)
+            if let edit = desk.editing {
+                SentenceEditor(edit: edit, desk: desk)
+            } else if state.panels.searchesText {
+                TextSearchRow(match: $match, count: hits.count)
             } else {
-                empty
+                TextToolRow(desk: desk, doubts: page.doubts)
             }
-            PauseBar()
+            if page.words.isEmpty { empty } else { TextPageView(page: page, found: found, desk: desk, cover: chooseCover) }
         }
+        .onAppear { desk.state = state }
+        .onDisappear { desk.close() }
+        .background(ReadingFollower(desk: desk))
         .onChange(of: state.selection) { state.followText() }
         .onChange(of: state.preview.isPlaying) { _, isPlaying in if !isPlaying { state.followText() } }
-        .alert(L.Transcript.editWord, isPresented: Binding(get: { editedWord != nil }, set: { if !$0 { editedWord = nil } })) {
-            TextField("", text: $editedText)
-            Button(L.Common.save) { saveWord() }
-            if let word = editedWord {
-                if word.isHidden == true { Button(L.Transcript.showWord) { hide([word.id], false) } } else { Button(L.Transcript.hideWord, role: .destructive) { hide([word.id], true) } }
-            }
-            if let word = editedWord, let count = state.occurrences(of: word.text), count > 1 { Button(L.Transcript.everywhere(count)) { state.replaceEverywhere(word.text, with: editedText) } }
-            Button(L.Common.cancel, role: .cancel) {}
-        } message: { Text(L.Transcript.edgesHint) }
-        .alert(L.Transcript.rangeQuestion, isPresented: Binding(get: { chosenRange != nil }, set: { if !$0 { chosenRange = nil } })) {
-            if let ids = chosenRange, let item = state.transcriptItem {
-                Button(L.Transcript.rangeHide) { hide(ids, true) }
-                Button(L.Transcript.rangeCut, role: .destructive) { state.setWordsCut(true, ids, in: item.id) }
-            }
-            Button(L.Common.cancel, role: .cancel) {}
-        }
+        .onChange(of: state.shownNarration?.id ?? state.transcriptItem?.id) { desk.close(); desk.drop() }
+        .onChange(of: state.panels.textQuery) { match = 0 }
         .photosPicker(isPresented: $picksCover, selection: $cover, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
         .sheet(isPresented: $asksForCover) {
             if let item = state.transcriptItem {
@@ -70,80 +50,6 @@ struct TranscriptCutEditorView: View {
         }
     }
 
-    private var toolbar: some View {
-        @Bindable var state = state
-        return HStack(spacing: 6) {
-            if state.shownNarration == nil { Segments(selection: $state.panels.textTool, options: [.fix, .hide, .cut, .range, .cover, .emphasize, .seek]) { tool in
-                switch tool {
-                case .fix: L.Transcript.toolFix
-                case .hide: L.Transcript.toolHide
-                case .range: L.Transcript.toolRange
-                case .cut: L.Transcript.toolCut
-                case .cover: L.Transcript.toolCover
-                case .emphasize: L.Transcript.toolEmphasize
-                case .seek: L.Transcript.toolSeek
-                }
-            }
-            .frame(maxWidth: 600)
-            .onChange(of: tool) { rangeStart = nil }
-            }
-            SourcePicker()
-            Spacer(minLength: 4)
-            // These work on a recording, not on a commentary.
-            if state.shownNarration == nil {
-                FillerMenu()
-                Button(L.Takes.title) { state.sheet = .takes }.disabled(state.transcriptItem?.transcript.isEmpty ?? true)
-            }
-        }
-        .buttonStyle(.studio)
-        .disabled(state.document.clips.isEmpty)
-        .padding(.horizontal, 10)
-        .frame(height: 48)
-    }
-
-    private var searchRow: some View {
-        @Bindable var state = state
-        return HStack(spacing: 6) {
-            TextField("", text: $state.panels.textQuery, prompt: Text(L.Transcript.search).foregroundStyle(StudioTheme.secondary)).accessibilityLabel(L.Transcript.search).writesBelow()
-                .textFieldStyle(.plain).font(StudioTheme.ui(13)).submitLabel(.search).autocorrectionDisabled()
-                .padding(.horizontal, 8).frame(maxWidth: 260, minHeight: 34)
-                .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
-                .onChange(of: query) { match = 0 }
-                .onSubmit { match += 1 }
-            if !query.isEmpty {
-                let count = matches.count
-                Text(L.Transcript.matches(count == 0 ? 0 : match % count + 1, count)).font(StudioTheme.number(12)).foregroundStyle(StudioTheme.secondary)
-                Button { match = (match + max(count, 1) - 1) % max(count, 1) } label: { Image(systemName: "chevron.up") }.buttonStyle(.studio).disabled(count == 0)
-                Button { match = (match + 1) % max(count, 1) } label: { Image(systemName: "chevron.down") }.buttonStyle(.studio).disabled(count == 0)
-            }
-            Spacer(minLength: 0)
-            if state.shownNarration == nil, tool == .range || tool == .cover { Text(rangeStart != nil ? L.Transcript.rangeEnd : tool == .cover ? L.Transcript.coverStart : L.Transcript.rangeStart).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.accent) }
-            if state.shownNarration == nil { Button { state.sheet = .transcriptImport } label: { Text(L.Transcript.importOrPaste) }.buttonStyle(.studio) }
-            // Without words the large button in the middle does this.
-            if state.document.hasWords { Button { state.transcribe() } label: { Label(L.Transcript.transcribe, systemImage: "captions.bubble") }.buttonStyle(.studio).disabled(state.captionsWaitFor == state.document.id) }
-        }
-        .padding(.horizontal, 10).padding(.bottom, 6)
-    }
-
-    /// First words of every place where the text was said.
-    private var matches: [TranscriptWord] {
-        let wanted = Self.plain(query).split(separator: " ").map(String.init)
-        guard let words = state.shownNarration?.transcript ?? state.transcriptItem?.transcript, let last = wanted.last, words.count >= wanted.count else { return [] }
-        let plain = words.map { Self.plain($0.text) }
-        return (0...(words.count - wanted.count)).filter { start in
-            wanted.dropLast().enumerated().allSatisfy { plain[start + $0.offset] == $0.element } && plain[start + wanted.count - 1].hasPrefix(last)
-        }.map { words[$0] }
-    }
-
-    private static func plain(_ text: String) -> String {
-        String(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "pl_PL")).map { $0.isLetter || $0.isNumber ? $0 : " " }).trimmingCharacters(in: .whitespaces)
-    }
-
-    private var mediaInOrder: [MediaItem] {
-        var seen = Set<UUID>()
-        return state.document.clips.compactMap { seen.insert($0.mediaID).inserted ? state.document.media[$0.mediaID] : nil }
-    }
-
     private var empty: some View {
         VStack(spacing: 6) {
             Text(L.Transcript.empty).font(StudioTheme.ui(15))
@@ -154,155 +60,352 @@ struct TranscriptCutEditorView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // MARK: Words
-
-    private struct Sentence: Identifiable {
-        var words: [TranscriptWord]
-        var id: UUID { words[0].id }
+    /// Material of the project first; the same photo does not have to be copied twice.
+    private func chooseCover(for words: [UUID]) {
+        guard let item = state.transcriptItem else { return }
+        covered = words
+        if state.coverChoices(besides: item.id).isEmpty { picksCover = true } else { asksForCover = true }
     }
+}
 
-    private static func sentences(_ words: [TranscriptWord]) -> [Sentence] {
-        var result: [Sentence] = []
-        var current: [TranscriptWord] = []
-        for word in words {
-            current.append(word)
-            if word.text.last.map({ ".?!…".contains($0) }) ?? false || current.count >= 40 {
-                result.append(Sentence(words: current))
-                current = []
-            }
+// MARK: - Rows above the text
+
+/// Everything in one row, so the words get the room
+private struct TextToolRow: View {
+    let desk: TextDesk
+    let doubts: Int
+    @Environment(AppState.self) private var state
+    @State private var showsPauses = false
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row
+            ScrollView(.horizontal) { row }.scrollIndicators(.hidden)
         }
-        if !current.isEmpty { result.append(Sentence(words: current)) }
-        return result
+        .frame(height: 48)
     }
 
-    private func words(_ item: MediaItem) -> some View {
-        let position = state.edl.source(at: state.preview.currentTime)
-        let activeTime = position?.mediaID == item.id ? position?.time : nil
-        let sentences = Self.sentences(item.transcript)
-        let shots = state.document.clips.filter { $0.mediaID == item.id }
-        let found = matches
-        let current = found.isEmpty ? nil : found[match % found.count].id
-        let active = activeTime.flatMap { time in sentences.last { ($0.words.first?.start ?? .infinity) <= time }?.id }
-        return ScrollViewReader { reader in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    ForEach(sentences) { sentence in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            sentenceMenu(sentence, item)
-                            WordFlow(spacing: 2) {
-                                ForEach(sentence.words) { word in wordView(word, item, activeTime, isFound: word.id == current, isInFilm: shots.contains { word.start < $0.sourceEnd && word.end > $0.sourceStart }) }
-                            }
-                        }
-                        .id(sentence.id)
+    private var row: some View {
+        @Bindable var state = state
+        let isRecording = state.shownNarration == nil
+        return HStack(spacing: 6) {
+            if isRecording {
+                Segments(selection: $state.panels.textTool, options: [.fix, .cut, .seek]) { tool in
+                    switch tool {
+                    case .fix: L.Transcript.toolFix
+                    case .cut: L.Transcript.toolCut
+                    case .seek: L.Transcript.toolSeek
                     }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 8)
+                .frame(width: 258)
             }
-            .onChange(of: current) { _, id in
-                guard let id, let sentence = sentences.first(where: { $0.words.contains { $0.id == id } }) else { return }
-                withAnimation(StudioTheme.spring) { reader.scrollTo(sentence.id, anchor: .center) }
+            SourcePicker()
+            Button { state.panels.searchesText = true } label: { Image(systemName: "magnifyingglass") }.buttonStyle(.tool).accessibilityLabel(L.Transcript.search)
+            Spacer(minLength: 4)
+            if doubts > 0 { Button(L.Transcript.doubts(doubts)) { desk.nextDoubt() }.accessibilityHint(L.Transcript.nextDoubt) }
+            // These work on a recording, not on a commentary.
+            if isRecording {
+                Button(L.Transcript.pausesShort) { showsPauses = true }
+                    .popover(isPresented: $showsPauses) { PausePopover().presentationCompactAdaptation(.popover) }
+                CleanMenu()
             }
-            .onChange(of: active) { _, id in
-                if let id { withAnimation(StudioTheme.spring) { reader.scrollTo(id, anchor: .center) } }
+            CaptionMenu()
+        }
+        .buttonStyle(.studio)
+        .disabled(state.document.clips.isEmpty)
+        .padding(.horizontal, 10)
+    }
+}
+
+private struct TextSearchRow: View {
+    @Binding var match: Int
+    let count: Int
+    @Environment(AppState.self) private var state
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        @Bindable var state = state
+        HStack(spacing: 6) {
+            TextField("", text: $state.panels.textQuery, prompt: Text(L.Transcript.search).foregroundStyle(StudioTheme.secondary)).accessibilityLabel(L.Transcript.search).writesBelow().focused($isFocused)
+                .textFieldStyle(.plain).font(StudioTheme.ui(14)).submitLabel(.search).autocorrectionDisabled()
+                .padding(.horizontal, 8).frame(maxWidth: 360, minHeight: 40)
+                .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+                .onSubmit { match += 1 }
+            if !state.panels.textQuery.isEmpty {
+                Text(L.Transcript.matches(count == 0 ? 0 : match % count + 1, count)).font(StudioTheme.number(12)).foregroundStyle(StudioTheme.secondary)
+                Button { match = (match + count - 1) % count } label: { Image(systemName: "chevron.up") }.buttonStyle(.tool).disabled(count == 0).accessibilityLabel(L.Transcript.matchBefore)
+                Button { match = (match + 1) % count } label: { Image(systemName: "chevron.down") }.buttonStyle(.tool).disabled(count == 0).accessibilityLabel(L.Transcript.matchAfter)
+            }
+            Spacer(minLength: 0)
+            Button(L.Common.done) { state.panels.searchesText = false; state.panels.textQuery = "" }.buttonStyle(.studio)
+        }
+        .padding(.horizontal, 10).frame(height: 48)
+        .onAppear { isFocused = state.panels.textQuery.isEmpty }
+    }
+}
+
+/// Stands where the tools were, so the text below does not jump. Return goes on to the next sentence.
+private struct SentenceEditor: View {
+    let edit: SentenceEdit
+    @Bindable var desk: TextDesk
+    @Environment(AppState.self) private var state
+    @Environment(\.horizontalSizeClass) private var width
+
+    var body: some View {
+        let layout = width == .compact ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 2)) : AnyLayout(HStackLayout(alignment: .top, spacing: 6))
+        layout {
+            RunningField(text: $desk.editedText, turn: edit.turn, chosen: edit.chosen, isEager: true, onFocus: { isFocused in
+                state.writesBelow = isFocused
+                if !isFocused { desk.close() }
+            }, onReturn: desk.next)
+                .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+                .accessibilityLabel(L.Transcript.fixSentence)
+            HStack(spacing: 6) {
+                if let pair = desk.exchanged { Button(L.Transcript.everywhere(pair.count)) { desk.correctEverywhere() } }
+                Button { state.listen(to: edit.words) } label: { Image(systemName: "speaker.wave.2").frame(width: 22) }.accessibilityLabel(L.Transcript.listen)
+                if state.textPage.doubts > 0 { Button(L.Transcript.nextDoubt) { desk.nextDoubt() } }
+                Button(L.Common.done) { desk.close() }
+            }
+            .buttonStyle(.studio)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 2)
+        .onDisappear { state.writesBelow = false }
+    }
+}
+
+// MARK: - The text
+
+/// Notices which word is spoken. Only this view hears every tick; the sentences hear when their word changes.
+private struct ReadingFollower: View {
+    let desk: TextDesk
+    @Environment(AppState.self) private var state
+    /// The picture stands on a frame, which can lie a little before the word that was asked for.
+    private static let reach = 0.02
+
+    var body: some View {
+        let time = state.preview.currentTime
+        Color.clear.accessibilityHidden(true)
+            .onChange(of: time, initial: true) { desk.read(state.textTime(at: time).flatMap { state.textMemo.page.reading(at: $0 + Self.reach) }) }
+    }
+}
+
+private struct TextPageView: View {
+    let page: TranscriptPage
+    let found: UUID?
+    let desk: TextDesk
+    let cover: ([UUID]) -> Void
+    @Environment(AppState.self) private var state
+    @AppStorage(TextDesk.knowsKey) private var knowsHolding = false
+
+    var body: some View {
+        let isNarration = state.shownNarration != nil
+        let foundSentence = found.flatMap { page.sentence(with: $0)?.id }
+        GeometryReader { proxy in
+            ScrollViewReader { reader in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        if isNarration || !knowsHolding {
+                            Text(isNarration ? L.Transcript.narrationHint : L.Transcript.holdHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
+                        }
+                        ForEach(page.sentences) { sentence in
+                            SentenceRow(sentence: sentence, found: sentence.id == foundSentence ? found : nil, isNarration: isNarration, desk: desk, cover: cover).equatable()
+                        }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .background(GeometryReader { text in Color.clear.onChange(of: text.frame(in: .named("text")).minY) { desk.placeTools() } })
+                }
+                .coordinateSpace(.named("text"))
+                .background(TextScroller(reader: reader, desk: desk, found: foundSentence, height: proxy.size.height))
+            }
+            .overlay(alignment: .top) {
+                if !desk.isSelecting, desk.pause != nil || !state.textSelection.isEmpty {
+                    WordTools(desk: desk, cover: cover)
+                        .offset(y: WordLines.barPlace(for: desk.chosenPlace, page: proxy.size.height, bar: WordTools.height))
+                }
             }
         }
     }
+}
 
-    private func sentenceMenu(_ sentence: Sentence, _ item: MediaItem) -> some View {
-        let ids = Set(sentence.words.map(\.id))
-        return Menu {
-            if sentence.words.allSatisfy({ $0.isHidden == true }) {
-                Button(L.Transcript.showSentence, systemImage: "eye") { hide(ids, false) }
-            } else {
-                Button(L.Transcript.hideSentence, systemImage: "eye.slash") { hide(ids, true) }
+/// Keeps the spoken, found or corrected sentence in sight.
+private struct TextScroller: View {
+    let reader: ScrollViewProxy
+    let desk: TextDesk
+    let found: UUID?
+    let height: CGFloat
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        Color.clear
+            .onChange(of: desk.sentence) { _, id in
+                // Under a finger, and beside open tools, the text stays where it is.
+                if !desk.isSelecting, desk.pause == nil, state.textSelection.isEmpty, desk.editing == nil, id != desk.touched { show(id) }
             }
-            Button(L.Transcript.cutSentence, systemImage: "scissors") { state.setWordsCut(true, ids, in: item.id) }
-            Button(L.Transcript.cutFromHere, systemImage: "scissors.badge.ellipsis") { state.setWordsCut(true, Set(item.transcript.prefix { $0.id != sentence.id }.map(\.id)), in: item.id) }
-            Button(L.Transcript.coverSentence, systemImage: "photo.on.rectangle") { chooseCover(for: sentence.words.map(\.id), item) }
-            Button(L.Transcript.chapterHere, systemImage: "bookmark") { state.addChapter(sentence.words, of: item.id) }
-            Button(L.Transcript.putFirst, systemImage: "text.line.first.and.arrowtriangle.forward") { state.putFirst(ids, of: item.id) }
-            Button(L.Transcript.restoreSentence, systemImage: "arrow.uturn.backward") { state.setWordsCut(false, ids, in: item.id) }
+            .onChange(of: found) { _, id in show(id) }
+            .onChange(of: desk.editing?.sentence) { _, id in if id != desk.touched { show(id) } }
+            // The keyboard has come or gone.
+            .onChange(of: height) { show(desk.editing?.sentence) }
+    }
+
+    private func show(_ id: UUID?) {
+        if let id { withAnimation(StudioTheme.spring) { reader.scrollTo(id, anchor: .center) } }
+    }
+}
+
+private struct SentenceRow: View, Equatable {
+    let sentence: TranscriptPage.Sentence
+    let found: UUID?
+    let isNarration: Bool
+    let desk: TextDesk
+    let cover: ([UUID]) -> Void
+    @Environment(AppState.self) private var state
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.sentence == b.sentence && a.found == b.found && a.isNarration == b.isNarration }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            if isNarration {
+                SentenceTime(sentence: sentence).frame(width: 52, height: 44, alignment: .leading)
+            } else {
+                SentenceMenu(sentence: sentence, desk: desk, cover: cover)
+            }
+            SentenceText(face: face, desk: desk)
+        }
+        .background(desk.editing?.sentence == sentence.id ? StudioTheme.bar : .clear, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+    }
+
+    private var face: SentenceTextView.Face {
+        let selection = state.textSelection
+        return SentenceTextView.Face(
+            sentence: sentence,
+            // Another word of another sentence is nothing to this one.
+            active: desk.sentence == sentence.id ? desk.word : nil, found: found,
+            chosen: selection.isEmpty ? [] : Set(sentence.words.lazy.map(\.id).filter(selection.contains)),
+            pause: sentence.pauses.isEmpty ? nil : desk.pause)
+    }
+}
+
+private struct SentenceTime: View {
+    let sentence: TranscriptPage.Sentence
+    var body: some View { Text(TimeFormat.short(sentence.words[0].start)).font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary) }
+}
+
+private struct SentenceMenu: View {
+    let sentence: TranscriptPage.Sentence
+    let desk: TextDesk
+    let cover: ([UUID]) -> Void
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        let ids = Set(sentence.words.map(\.id))
+        Menu {
+            Button(L.Transcript.chooseSentence, systemImage: "selection.pin.in.out") { desk.choose(sentence.words) }
+            if sentence.words.allSatisfy(\.isCut) {
+                Button(L.Transcript.restoreSentence, systemImage: "arrow.uturn.backward") { state.cutWords(ids, false) }
+            } else {
+                Button(L.Transcript.cutSentence, systemImage: "scissors") { state.cutWords(ids, true) }
+            }
+            Button(L.Transcript.cutFromHere, systemImage: "scissors.badge.ellipsis") { state.cutWords(Set(state.textPage.words.prefix { $0.id != sentence.id }.map(\.id)), true) }
+            if sentence.words.allSatisfy({ $0.isHidden == true }) {
+                Button(L.Transcript.showSentence, systemImage: "eye") { state.hideWords(ids, false) }
+            } else {
+                Button(L.Transcript.hideSentence, systemImage: "eye.slash") { state.hideWords(ids, true) }
+            }
+            Button(L.Transcript.coverSentence, systemImage: "photo.on.rectangle") { cover(sentence.words.map(\.id)) }
+            Button(L.Transcript.reelOfSentence, systemImage: "rectangle.portrait") { state.proposeReel(from: sentence.words) }
+            if let item = state.transcriptItem {
+                Button(L.Transcript.chapterHere, systemImage: "bookmark") { state.addChapter(sentence.words, of: item.id) }
+                Button(L.Transcript.putFirst, systemImage: "text.line.first.and.arrowtriangle.forward") { state.putFirst(ids, of: item.id) }
+            }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "ellipsis").font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.text).frame(width: 26, height: 26).background(StudioTheme.raised, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
-                Text(TimeFormat.short(sentence.words[0].start)).font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary)
+                SentenceTime(sentence: sentence)
             }
             .frame(width: 84, height: 44, alignment: .leading).contentShape(Rectangle())
         }
         .accessibilityLabel(L.Transcript.sentenceActions + " " + TimeFormat.short(sentence.words[0].start))
     }
+}
 
-    private func wordView(_ word: TranscriptWord, _ item: MediaItem, _ activeTime: Double?, isFound: Bool, isInFilm: Bool) -> some View {
-        let isActive = activeTime.map { $0 >= word.start && $0 < word.end } ?? false
-        let isHidden = word.isHidden == true && !word.isCut
-        return Button { tap(word, item) } label: {
-            Text(word.text)
-                .font(StudioTheme.ui(18))
-                .strikethrough(word.isCut || isHidden, color: word.isCut ? StudioTheme.danger : StudioTheme.secondary)
-                .foregroundStyle(word.isCut ? StudioTheme.danger : isHidden || !isInFilm ? StudioTheme.secondary : word.isEmphasized ? StudioTheme.accent : StudioTheme.text)
-                .padding(.horizontal, 5).frame(minWidth: 26, minHeight: 42)
-                .background(isFound || word.id == rangeStart ? StudioTheme.accent.opacity(0.35) : isActive ? StudioTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 2))
-                .contentShape(Rectangle())
+/// What can be done with the chosen words, or with one pause, right beside them
+private struct WordTools: View {
+    static let height: CGFloat = 52
+    let desk: TextDesk
+    let cover: ([UUID]) -> Void
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            tools
+            ScrollView(.horizontal) { tools }.scrollIndicators(.hidden)
         }
-        .buttonStyle(.plain)
-        .hoverEffect()
-        .accessibilityValue(word.isCut ? L.Transcript.isCut : isHidden ? L.Transcript.isHidden : "")
-        .contextMenu {
-            Button(L.Transcript.editWord, systemImage: "pencil") { editedText = word.text; editedWord = word }
-            if word.isHidden == true { Button(L.Transcript.showWord, systemImage: "eye") { hide([word.id], false) } } else { Button(L.Transcript.hideWord, systemImage: "eye.slash") { hide([word.id], true) } }
-            Button(L.Transcript.toolSeek, systemImage: "arrow.right.to.line") { seek(word, item) }
-            Button(L.Transcript.listen, systemImage: "speaker.wave.2") { state.listen(to: word, of: item.id) }
-            // A cut that clips a syllable is moved here.
-            Button(L.Transcript.edgeEarlier, systemImage: "arrow.left.to.line.compact") { state.nudge(word.id, in: item.id, start: -0.05, end: 0) }
-            Button(L.Transcript.edgeStartLater, systemImage: "arrow.right.to.line.compact") { state.nudge(word.id, in: item.id, start: 0.05, end: 0) }
-            Button(L.Transcript.edgeEndEarlier, systemImage: "arrow.left.to.line.compact") { state.nudge(word.id, in: item.id, start: 0, end: -0.05) }
-            Button(L.Transcript.edgeLater, systemImage: "arrow.right.to.line.compact") { state.nudge(word.id, in: item.id, start: 0, end: 0.05) }
-        }
+        .frame(height: Self.height)
+        .background(StudioTheme.bar, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
+        .overlay(RoundedRectangle(cornerRadius: StudioTheme.radius).strokeBorder(StudioTheme.edge))
+        .padding(.horizontal, 10)
     }
 
-    private func tap(_ word: TranscriptWord, _ item: MediaItem) {
-        // The film always goes to the word, whatever is done with it. The seek comes first: afterwards the word may be cut.
-        if tool != .seek, !state.preview.isPlaying { seek(word, item) }
-        switch tool {
-        case .fix:
-            editedText = word.text; editedWord = word
-        case .hide: hide([word.id], word.isHidden != true)
-        case .range, .cover:
-            guard let start = rangeStart, let from = item.transcript.firstIndex(where: { $0.id == start }), let to = item.transcript.firstIndex(where: { $0.id == word.id }) else { rangeStart = word.id; return }
-            let ids = item.transcript[min(from, to)...max(from, to)].map(\.id)
-            // From one cut word to another: the range comes back.
-            let isCut = item.transcript[min(from, to)...max(from, to)].allSatisfy(\.isCut)
-            if tool == .cover { chooseCover(for: ids, item) } else if isCut { state.setWordsCut(false, Set(ids), in: item.id) } else { chosenRange = Set(ids) }
-            rangeStart = nil
-        case .cut: state.setWordsCut(!word.isCut, [word.id], in: item.id)
-        case .emphasize: state.edit { $0.media[item.id]?.transcript.update(word.id) { $0.isEmphasized.toggle() } }
-        case .seek: seek(word, item)
+    private var tools: some View {
+        HStack(spacing: 6) {
+            if let pause = desk.pause { tools(for: pause) } else { tools(for: state.chosenWords) }
+            Button { desk.drop() } label: { Image(systemName: "xmark") }.buttonStyle(.tool).accessibilityLabel(L.Transcript.dropChoice)
+        }
+        .buttonStyle(.studio)
+        .padding(.horizontal, 8)
+    }
+
+    @ViewBuilder private func tools(for pause: SpokenPause) -> some View {
+        Text(L.Transcript.pause(TimeFormat.decimal(pause.span.duration), isCut: pause.isCut)).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.text).lineLimit(1).padding(.horizontal, 4)
+        Button(L.Transcript.listenShort) { state.listen(to: pause) }
+        Button(pause.isCut ? L.Transcript.restoreShort : L.Transcript.cutPause) {
+            if pause.isCut { state.restorePause(pause) } else { state.cutPause(pause) }
+            desk.drop()
         }
     }
 
-    /// Only the captions change; picture and voice stay.
-    private func hide(_ ids: Set<UUID>, _ isHidden: Bool) { state.edit { $0.hideWords(ids, isHidden) } }
-
-    private func seek(_ word: TranscriptWord, _ item: MediaItem) {
-        let clipID = state.shot(with: word, of: item.id)
-        if let time = state.edl.timelineTime(of: SourcePosition(mediaID: item.id, clipID: clipID ?? UUID(), time: word.start)) { state.preview.seek(to: time) }
-    }
-
-    /// Material of the project first; the same photo does not have to be copied twice.
-    private func chooseCover(for words: [UUID], _ item: MediaItem) {
-        covered = words
-        if state.coverChoices(besides: item.id).isEmpty { picksCover = true } else { asksForCover = true }
-    }
-
-    private func saveWord() {
-        let text = editedText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let word = editedWord else { return }
-        // Everything deleted: the word goes from the captions.
-        guard !text.isEmpty else { return hide([word.id], true) }
-        state.edit { document in
-            for id in document.media.keys { document.media[id]?.transcript.update(word.id) { $0.text = text } }
-            for index in document.audioClips.indices { document.audioClips[index].transcript?.update(word.id) { $0.text = text } }
+    @ViewBuilder private func tools(for words: [TranscriptWord]) -> some View {
+        let ids = Set(words.map(\.id))
+        let isRecording = state.shownNarration == nil
+        let isCut = words.allSatisfy(\.isCut)
+        let isHidden = words.allSatisfy { $0.isHidden == true }
+        let isEmphasized = words.allSatisfy(\.isEmphasized)
+        Text(L.Transcript.chosen(words.count)).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary).lineLimit(1).padding(.horizontal, 4)
+        if isRecording {
+            Button(isCut ? L.Transcript.restoreShort : L.Transcript.toolCut) { act { state.cutWords(ids, !isCut) } }
         }
+        if !isCut {
+            Button(isHidden ? L.Transcript.showCaption : L.Transcript.toolHide) { act { state.hideWords(ids, !isHidden) } }
+            if isRecording { Button(L.Transcript.toolCover) { act { cover(words.map(\.id)) } } }
+            Button(L.Transcript.toolEmphasize) { act { state.emphasize(ids, !isEmphasized) } }.buttonStyle(.studio(on: isEmphasized))
+            if isRecording { Button(L.Transcript.toReel) { act { state.proposeReel(from: words) } } }
+        }
+        Menu {
+            Button(L.Transcript.listen, systemImage: "speaker.wave.2") { state.listen(to: words) }
+            if let first = words.first, let sentence = state.textPage.sentence(with: first.id), sentence.words.count > words.count {
+                Button(L.Transcript.chooseSentence, systemImage: "selection.pin.in.out") { desk.choose(sentence.words) }
+            }
+            if words.count == 1, let word = words.first {
+                if !word.isCut, word.isHidden != true { Button(L.Transcript.editWord, systemImage: "pencil") { act { desk.open(word.id) } } }
+                if isRecording, let item = state.transcriptItem {
+                    // A cut that clips a syllable is moved here.
+                    Section(L.Transcript.edges) {
+                        Button(L.Transcript.edgeEarlier, systemImage: "arrow.left.to.line.compact") { state.nudge(word.id, in: item.id, start: -0.05, end: 0) }
+                        Button(L.Transcript.edgeStartLater, systemImage: "arrow.right.to.line.compact") { state.nudge(word.id, in: item.id, start: 0.05, end: 0) }
+                        Button(L.Transcript.edgeEndEarlier, systemImage: "arrow.left.to.line.compact") { state.nudge(word.id, in: item.id, start: 0, end: -0.05) }
+                        Button(L.Transcript.edgeLater, systemImage: "arrow.right.to.line.compact") { state.nudge(word.id, in: item.id, start: 0, end: 0.05) }
+                    }
+                    .menuActionDismissBehavior(.disabled)
+                }
+            }
+        } label: { Image(systemName: "ellipsis").frame(width: 22) }
+            .menuStyle(.button).accessibilityLabel(L.Transcript.moreActions)
+    }
+
+    /// The choice has done its work.
+    private func act(_ action: () -> Void) {
+        desk.drop()
+        action()
     }
 }
 
@@ -348,59 +451,31 @@ private struct SourcePicker: View {
     }
 }
 
-/// The words of a commentary. They are corrected here; the recording itself is cut on the timeline.
-private struct NarrationText: View {
-    let clip: AudioClip
-    let found: UUID?
-    let edit: (TranscriptWord) -> Void
+/// Captions made by the iPad, or brought along
+private struct CaptionMenu: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
-        let time = state.preview.currentTime - clip.start + clip.sourceStart
-        ScrollViewReader { reader in
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(L.Transcript.narrationHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
-                WordFlow(spacing: 2) {
-                    ForEach(clip.transcript ?? []) { word in
-                        let isActive = time >= word.start && time < word.end
-                        Button {
-                            if !state.preview.isPlaying { state.preview.seek(to: max(0, clip.start + word.start - clip.sourceStart)) }
-                            edit(word)
-                        } label: {
-                            Text(word.text).font(StudioTheme.ui(18)).strikethrough(word.isHidden == true, color: StudioTheme.secondary)
-                                .foregroundStyle(word.isHidden == true ? StudioTheme.secondary : word.isEmphasized ? StudioTheme.accent : StudioTheme.text)
-                                .padding(.horizontal, 5).frame(minWidth: 26, minHeight: 42)
-                                .background(word.id == found ? StudioTheme.accent.opacity(0.35) : isActive ? StudioTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 2)).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .id(word.id)
-                        .contextMenu {
-                            Button(L.Transcript.toolSeek, systemImage: "arrow.right.to.line") { state.preview.seek(to: max(0, clip.start + word.start - clip.sourceStart)) }
-                            Button(L.Transcript.toolEmphasize, systemImage: "sparkle") { state.edit { $0.audioClips.update(clip.id) { $0.transcript?.update(word.id) { $0.isEmphasized.toggle() } } } }
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 8)
-        }
-        .onChange(of: found) { _, id in
-            if let id { withAnimation(StudioTheme.spring) { reader.scrollTo(id, anchor: .center) } }
-        }
-        }
+        Menu {
+            Button(L.Transcript.transcribe, systemImage: "captions.bubble") { state.transcribe() }.disabled(state.captionsWaitFor == state.document.id)
+            Button(L.Transcript.importOrPaste, systemImage: "square.and.arrow.down") { state.sheet = .transcriptImport }.disabled(state.shownNarration != nil)
+        } label: { Text(L.Captions.title) }
+            .menuStyle(.button)
     }
 }
 
-/// Hesitations are always chosen. Whole words are only cut when somebody asks for them.
-private struct FillerMenu: View {
+/// Hesitations are always chosen. Whole words are only cut when somebody asks for them. Repeated sentences are looked at first.
+private struct CleanMenu: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
         let words = state.transcriptItem?.transcript ?? []
         let chosen = state.document.fillerWords
-        let count = FillerDetector.matches(in: words, fillers: chosen).filter { id in words.contains { $0.id == id && !$0.isCut } }.count
+        let found = FillerDetector.matches(in: words, fillers: chosen)
+        let count = words.reduce(0) { $0 + (!$1.isCut && found.contains($1.id) ? 1 : 0) }
         Menu {
-            Button(L.Transcript.toolCount(count), systemImage: "scissors") { state.cutFillers() }.disabled(count == 0)
+            Button(L.Transcript.fillersNow(count), systemImage: "scissors") { state.cutFillers() }.disabled(count == 0)
+            Button(L.Takes.title, systemImage: "repeat") { state.sheet = .takes }
             Section(L.Transcript.alsoCut) {
                 ForEach(FillerDetector.phrases, id: \.self) { phrase in
                     Toggle(phrase, isOn: Binding(get: { chosen.contains(phrase) }, set: { isOn in
@@ -411,8 +486,9 @@ private struct FillerMenu: View {
                     }))
                 }
             }
-        } label: { Text(L.Transcript.fillers) }
-            .menuStyle(.button).menuActionDismissBehavior(.disabled)
+            .menuActionDismissBehavior(.disabled)
+        } label: { Text(L.Transcript.clean) }
+            .menuStyle(.button)
             .disabled(words.isEmpty)
     }
 }
@@ -444,60 +520,38 @@ struct CaptionGenerator: View {
     }
 }
 
-/// Pause limit with two ready modes.
-private struct PauseBar: View {
+/// Limit for pauses, and what it would cut
+private struct PausePopover: View {
     @Environment(AppState.self) private var state
+    @Environment(\.dismiss) private var dismiss
+    /// Where somebody speaks; `nil` while the recordings are listened to
+    @State private var speech: [UUID: [TimeSpan]]?
 
     var body: some View {
         let pauses = state.document.pauses
-        HStack(spacing: 8) {
+        let effect = speech.map { state.document.effect(of: state.document.pauseCuts(speech: $0, settings: pauses)) }
+        VStack(alignment: .leading, spacing: 10) {
             ParameterSlider(title: L.Transcript.pauses, value: state.binding(\.pauses.threshold), range: 0.2...1.5) { String(format: "%.2f s", $0) }
-            Button(L.Transcript.dynamic) { select(.dynamic) }.buttonStyle(.studio(active: pauses == .dynamic))
-            Button(L.Transcript.natural) { select(.natural) }.buttonStyle(.studio(active: pauses == .natural))
-            Button(L.Transcript.apply) { state.applyPauses() }.buttonStyle(.studioPrimary)
-            Button(L.Transcript.restoreShort) { state.restorePauses() }.buttonStyle(.studio).accessibilityLabel(L.Transcript.restore)
+            HStack(spacing: 8) {
+                Button { select(.dynamic) } label: { Text(L.Transcript.dynamic).frame(maxWidth: .infinity) }.buttonStyle(.studio(active: pauses == .dynamic))
+                Button { select(.natural) } label: { Text(L.Transcript.natural).frame(maxWidth: .infinity) }.buttonStyle(.studio(active: pauses == .natural))
+            }
+            Text(effect.map { $0.count == 0 ? L.Transcript.noPauses : L.Transcript.pausesFound($0.count, TimeFormat.decimal($0.seconds)) } ?? L.Jobs.pauses)
+                .font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button { state.applyPauses(); dismiss() } label: { Text(L.Transcript.apply).frame(maxWidth: .infinity) }.buttonStyle(.studioPrimary).disabled(effect?.count == 0)
+                Button { state.restorePauses(); dismiss() } label: { Text(L.Transcript.restore).frame(maxWidth: .infinity) }.buttonStyle(.studio).disabled(!state.document.media.values.contains { !$0.pauseCuts.isEmpty })
+            }
         }
-        .disabled(state.document.clips.isEmpty)
-        .padding(.horizontal, 10)
-        .frame(height: 50)
-        .overlay(alignment: .top) { StudioTheme.separator.frame(height: 1) }
+        .padding(16).frame(width: 380)
+        .background(StudioTheme.panel)
+        .foregroundStyle(StudioTheme.text)
+        .preferredColorScheme(.dark)
+        .task { speech = (try? await state.speechOfShots()) ?? [:] }
     }
 
     /// Only the limit; the white button cuts.
     private func select(_ settings: PauseSettings) { state.edit { $0.pauses = settings } }
-}
-
-/// Words flowing like text.
-struct WordFlow: Layout {
-    var spacing: CGFloat = 4
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let rows = arrange(subviews, width: proposal.width ?? 600)
-        return CGSize(width: proposal.width ?? 600, height: rows.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (view, point) in zip(subviews, arrange(subviews, width: bounds.width).points) {
-            view.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
-        }
-    }
-
-    private func arrange(_ subviews: Subviews, width: CGFloat) -> (points: [CGPoint], height: CGFloat) {
-        var points: [CGPoint] = []
-        var (x, y, rowHeight) = (CGFloat(0), CGFloat(0), CGFloat(0))
-        for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > width {
-                x = 0
-                y += rowHeight + spacing
-                rowHeight = 0
-            }
-            points.append(CGPoint(x: x, y: y))
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
-        return (points, y + rowHeight)
-    }
 }
 
 /// Films and photos of the project, seen and not only named.

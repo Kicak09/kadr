@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Build the packs of Kadr (Packs/*.kadrpack): "Analog" and the themes in pack_themes.py.
+"""Build the packs of Kadr: "Analog" and the themes in pack_themes.py (Packs/*.kadrpack, part of the app) and the
+topic packs of selection.py (Packs/dodatkowe/*.kadrpack, imported by hand). A new topic: new_topic_pack.py.
 
     python scripts/build_pack.py <folder with fonts> <saved CC0 search answer from Freesound> [analog nauka ...]
 
@@ -13,10 +14,12 @@ import importlib
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import zipfile
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -24,12 +27,14 @@ from PIL import Image, ImageDraw
 
 import fetch_cc0_audio as audio
 from graphics import kit
-from pack_themes import GOLD, ORANGE, THEMES, YELLOW, rgba, text
-from pack_themes_more import FIRST_TEMPLATES, MORE, details, fine_marks, line_arrow, template
+from pack_themes import CREAM, GOLD, HONEY, ORANGE, THEMES, WHITE, YELLOW, rgba, text
+from pack_themes_more import FIRST_TEMPLATES, MORE, details, fine_marks, template
+from selection import BASE, FINE, HIDDEN, NO_DIGITS, TOPICS
 
 ALL = {**THEMES, **MORE}
 
 ROOT = Path(__file__).resolve().parent.parent
+OPTIONAL = ROOT / "Packs/dodatkowe"  # not in the app: project.yml takes only the files directly in Packs
 FPS, SECONDS = 30, 8
 WIDTH, HEIGHT = 960, 540  # light is soft; ffmpeg enlarges it to 1080p
 
@@ -40,7 +45,6 @@ WIDTH, HEIGHT = 960, 540  # light is soft; ffmpeg enlarges it to 1080p
 CALM = ("lower", "lower_box", "list", "pointer", "signed", "quote", "wish", "date", "source", "evening", "merry", "careful", "chapter", "wine")
 WRITTEN = ("note", "marker", "side", "command", "shortcut", "pencil")
 RISING = ("name", "role", "name_plate", "tag", "part", "term", "episode", "band", "song", "guide", "orange", "tape", "red_label", "green_label", "place", "diner", "postcard")
-LOOPS = {"comic": "wiggle", "free": "pulse", "tilt": "wiggle", "neon_sign": "blink", "neon": "pulse", "swing": "sway"}
 
 
 def moving(title) -> dict:
@@ -230,16 +234,17 @@ EFFECTS = [
 ]
 
 
-def tone(value, seed):
+def tone(value, seed, wide=1.0, turns=2):
     """Slow clouds made of waves with whole numbers of turns."""
     random = np.random.default_rng(seed)
-    waves = [(random.uniform(-5, 5), random.uniform(-4, 4), int(random.integers(1, 3)) * random.choice([-1, 1]), random.random()) for _ in range(value)]
+    waves = [(random.uniform(-5, 5) * wide, random.uniform(-4, 4) * wide, int(random.integers(1, turns + 1)) * random.choice([-1, 1]), random.random()) for _ in range(value)]
     return lambda t: sum(np.sin(2 * np.pi * (X * a + Y * b + t * c + p)) / (1 + 0.35 * abs(a) + 0.35 * abs(b)) for a, b, c, p in waves) / value
 
 
-def smoke(t, _, clouds=tone(14, 5)):
-    body = np.clip(clouds(t) * 2.6 + 0.55, 0, 1) ** 1.6 * (0.35 + 0.65 * Y)
-    return (body * 0.62)[..., None] * np.array((0.86, 0.90, 1), np.float32)
+def smoke(t, _, far=tone(9, 5, 0.45, 1), near=tone(11, 23, 0.7, 1)):
+    """Two wide layers of haze that pass each other slowly; thicker towards the ground."""
+    layers = 0.55 * smooth(-0.32, 0.42, far(t)) + 0.45 * smooth(-0.22, 0.5, near(t))
+    return (layers * (0.25 + 0.75 * smooth(0.05, 1, Y)) * 0.48)[..., None] * np.array((0.88, 0.91, 1), np.float32)
 
 
 def god_rays(t, _):
@@ -343,6 +348,9 @@ MORE_EFFECTS = {name: (name, *rest) for name, *rest in [
     ("snow_soft", "Miękki śnieg", particles(210, (0.95, 0.97, 1), 1, 51, (1.4, 6.0)), 8), ("fairy_lights", "Lampki", fairy_lights, 8), ("frost_glow", "Mroźna ramka", frost_glow, 8)]}
 
 
+COVERS = {"light_sweep": 0.24}  # moment of the still picture; in the middle this one is dark
+
+
 def effect(item, folder: Path) -> dict:
     name, title, draw, seconds = item
     frames = int(seconds * FPS)
@@ -363,7 +371,7 @@ def effect(item, folder: Path) -> dict:
         lit = np.where(image > 0.6, image + noise, 0)
         data = np.clip(lit + 0.5, 0, 255).astype(np.uint8)
         encoder.stdin.write(data.tobytes())
-        if index == frames // 2:
+        if index == round(frames * COVERS.get(name, 0.5)):
             Image.fromarray(data).resize((480, 270)).save(picture, quality=85)
     encoder.stdin.close()
     if encoder.wait():
@@ -385,31 +393,109 @@ SOUNDS = [(629155, "lofi_99", "Lo-fi 99 BPM", "Skupienie"), (629157, "lofi_space
 
 
 # Group in the list of all graphics, by the first word of the name
-GROUPS = {"arrows": "arrow link underline double divider route", "marks": "circle ring corners frame brace split spotlight rays burst marker", "numbers": "number check cross versus warning star stamp",
-          "labels": "callout strip plate bubble quote tape hazard", "time": "progress loading", "paper": "sheet sticky paper card photo map", "screens": "battery toggle window cursor tile network on",
-          "objects": "gear ruler book compass", "music": "vinyl cassette note wave microphone film stripes sunburst", "nature": "sun tree mountains branch fir snowflake", "travel": "pin", "holidays": "candle garland bauble gift arch"}
+GROUPS = {"arrows": "arrow link divider route", "marks": "ring brace spotlight rays marker branch ruler", "frames": "corners split film arch", "numbers": "number check cross versus warning star stamp",
+          "tags": "callout hazard", "labels": "quote", "charts": "progress", "screens": "toggle window cursor tile network on",
+          "objects": "gear compass", "music": "vinyl cassette note wave microphone stripes sunburst", "nature": "sun tree mountains fir snowflake", "travel": "pin", "holidays": "candle garland bauble gift"}
 
 
-def draw(name: str, graphics: list, folder: Path, font: Path) -> list[dict]:
-    """The older drawings of a pack and those of scripts/graphics/<pack>.py"""
+FOR_BRIGHT = {CREAM: "#1B1C1F", "#F5EBD9": "#1B1C1F", WHITE: "#1B1C1F", HONEY: "#9A6A14", "#E8C15A": "#9A6A14", "#8DBB97": "#3F7A52", "#D0705C": "#A63F2E"}
+
+
+def drawings(name: str, graphics: list) -> dict[str, tuple[kit.Drawing, dict]]:
+    """Everything a theme can draw, by id: the older drawings and those of scripts/graphics/<pack>.py, each with what the app reads about it"""
     file = ROOT / "scripts/graphics" / f"{name}.py"
-    drawings = list(importlib.import_module(f"graphics.{name}").GRAPHICS) if file.exists() else []
-    taken = {drawing.id for drawing in drawings}
-    entries = [drawing.entry() for drawing in drawings]
+    result = {drawing.id: (drawing, drawing.entry()) for drawing in (importlib.import_module(f"graphics.{name}").GRAPHICS if file.exists() else [])}
     for key, title, picture in graphics:
-        assert key not in taken, f"{name}: {key} twice"
+        assert key not in result, f"{name}: {key} twice"
         more = details(key)
         category = next((group for group, words in GROUPS.items() if key.removeprefix("fine_").split("_")[0] in words.split()), None)
         assert category, key
         options = picture.options if isinstance(picture, kit.Moving) else {}
         drawing = kit.Drawing(key, title, category, picture if options else (lambda t, picture=picture: picture), options.get("play"), options.get("length", 0), options.get("rest", 0), options.get("ways"), more.pop("tags", []), more)
-        drawings.append(drawing)
+        if name == "nauka" or key.startswith("number_") or key in ("wave", "ruler", "callout", "route", "route_straight", "compass", "split", "toggle"):  # thin lines need dark ones on a bright film
+            tall = {"scale": .4, "x": 0.0, "y": -.12} if key == "toggle" else None
+            more["forms"] = drawing.more["forms"] = kit.for_bright_films(drawing.draw, FOR_BRIGHT, tall)
         # The turning of the whole picture gives way to that of the object.
         entry = {**drawing.entry(), "isColorful": more.get("isColorful", False)}
         if options and entry["animation"]["loop"] in ("spin", "pulse", "heartbeat", "blink", "sway", "progress"): entry["animation"] = {**entry["animation"], "loop": "none", **({"entrance": "pop"} if entry["animation"]["entrance"] == "none" else {})}
-        entries.append(entry)
-    kit.write(kit.pictures(kit.with_forms(drawings), font), folder)
-    return entries
+        result[key] = (drawing, entry)
+    for key in {*NO_DIGITS} & {*result}: result[key][0].draw = without_digits(result[key][0].draw)
+    return {key: (drawing, softly(entry)) for key, (drawing, entry) in result.items()}
+
+
+def without_digits(draw):
+    return lambda t: re.sub(r"<text[^>]*>(?:[^<]*\d[^<]*|[IVX]+|PLAY)</text>", "", draw(t))
+
+
+def softly(entry: dict) -> dict:
+    """Quiet films: things come in softly. The bounce stays a choice in the app."""
+    return {**entry, "animation": {**entry["animation"], "entrance": "soft"}} if entry["animation"]["entrance"] == "pop" else entry
+
+
+def chosen_graphics(name: str) -> list[tuple[kit.Drawing, dict]]:
+    """What selection.py takes from the drawings of a theme, in its order; what only templates need is hidden in the lists."""
+    everything = drawings(name, theme(name)["graphics"]())
+    base, hidden = BASE[name], HIDDEN.get(name, "").split()
+    if base == "*": wanted = [key for key in everything if not key.startswith("fine_")]
+    elif base[0] == "^": wanted = [key for key in everything if not {key, key.split("_")[0]} & {*base[1:].split()}]
+    else: wanted = base.split()
+    moved = [key for _, _, categories in TOPICS.values() for sources in categories.values() for source, keys in sources.items() if source == name for key in ids(everything, keys)]
+    placed = Counter(wanted + hidden + moved)
+    missing = set(everything) - set(placed) - {*FINE.split()}
+    assert not missing and max(placed.values()) == 1, (name, "in no pack:", sorted(missing), "twice:", [key for key, count in placed.items() if count > 1])
+    if name == "zima":  # not part of the app any more, so it brings categories of its own
+        for _, entry in everything.values(): entry["category"] = "Święta" if entry["category"] == "holidays" else "Zima"
+    return [everything[key] for key in wanted] + [(everything[key][0], {**everything[key][1], "isHidden": True}) for key in hidden]
+
+
+def ids(everything: dict, keys: str) -> list[str]:
+    """"a b c", or "+start" for all that start with it"""
+    return [key for key in everything if key.startswith(keys[1:] + "_")] if keys[0] == "+" else keys.split()
+
+
+def write_graphics(items: list[tuple[kit.Drawing, dict]], folder: Path, font: Path) -> list[dict]:
+    kit.write(kit.pictures(kit.with_forms([drawing for drawing, _ in items]), font), folder)
+    return [entry for _, entry in items]
+
+
+def pack_up(folder: Path, pack: dict, target: Path) -> str:
+    (folder / "pack.json").write_text(json.dumps(pack, ensure_ascii=False, indent=1), encoding="utf-8")
+    target.parent.mkdir(exist_ok=True)
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as archive:
+        for file in sorted(folder.rglob("*")):
+            if file.is_file():
+                archive.write(file, file.relative_to(folder).as_posix())
+    graphics = pack["graphics"]
+    return f"{target.name}: {target.stat().st_size / 1e6:.1f} MB, {len(pack['looks'])} looks, {len(pack['titles'])} titles, {len(graphics)} graphics ({sum('object' in g for g in graphics)} moving, {sum('isHidden' in g for g in graphics)} hidden), {len(pack['effects'])} effects"
+
+
+def topic_pack(id: str, name: str, about: str, items: list[tuple[kit.Drawing, dict]], fonts: Path) -> str:
+    """A pack of pictures only, imported by hand: Packs/dodatkowe/<id>.kadrpack"""
+    ids = [entry["id"] for _, entry in items]
+    assert len(set(ids)) == len(ids), id
+    with tempfile.TemporaryDirectory() as temporary:
+        folder = Path(temporary)
+        for part in ("graphics", "fonts"): (folder / part).mkdir()
+        used = {text["style"]["fontID"] for _, entry in items for text in [entry.get("text")] if text}
+        letters = [font for font in theme("notatki")["fonts"] if font[1] in used]
+        for file, _, _ in letters:
+            for end in (".ttf", ".OFL.txt"): (folder / "fonts" / (file + end)).write_bytes((fonts / (file + end)).read_bytes())
+        pack = {"id": id, "name": name, "version": 1, "about": about, "looks": [], "styles": [], "titles": [], "templates": [], "effects": [], "sounds": [],
+                "fonts": [{"file": f"fonts/{f}.ttf", "name": n, "category": c} for f, n, c in letters], "graphics": write_graphics(items, folder / "graphics", fonts / "ArchivoBlack-Regular.ttf")}
+        return pack_up(folder, pack, OPTIONAL / f"{id}.kadrpack")
+
+
+def topic(id: str, fonts: Path) -> str:
+    """One of selection.py: drawings of the themes, sorted into categories of their own"""
+    name, about, categories = TOPICS[id]
+    items, known = [], {}
+    for category, sources in categories.items():
+        for source, keys in sources.items():
+            everything = known.setdefault(source, drawings(source, theme(source)["graphics"]()))
+            for key in ids(everything, keys):
+                drawing, entry = everything[key]
+                items.append((drawing, {**entry, "category": category}))
+    return topic_pack(id, name, about, items, fonts)
 
 
 def styles() -> list[dict]:
@@ -436,29 +522,30 @@ def styles() -> list[dict]:
     ]
 
 
-# Fonts and colours of the texts that every theme has: name with role, list, pointer, quote with its author
+# Fonts and colours of the texts that every theme has: name with role, list, pointer, quote with its author.
+# Text faces only; the display faces of a theme stay in its own titles.
 ADDED = {
-    "nauka": ("League Spartan", 700, "Poppins SemiBold", YELLOW), "warsztat": ("Barlow Condensed Bold", 400, "Oswald", ORANGE), "swiatlo": ("DM Serif Display", 400, "Cinzel", GOLD),
-    "zima": ("Cinzel", 700, "Righteous", "#F2C879"), "technologia": ("League Spartan", 700, "Poppins SemiBold", "#5BE7FF"), "rozmowa": ("League Spartan", 700, "Poppins SemiBold", "#FFC928"),
-    "retro": ("Abril Fatface", 400, "Righteous", "#E2A63B"), "miniatury": ("Montserrat", 800, "Montserrat", YELLOW), "podroze": ("Staatliches", 400, "Oswald", "#FFC24B"),
+    "nauka": ("League Spartan", 700, "Poppins SemiBold", HONEY), "warsztat": ("Barlow Condensed Bold", 400, "Oswald", ORANGE), "swiatlo": ("DM Serif Display", 400, "Plus Jakarta Sans", GOLD),
+    "zima": ("DM Serif Display", 400, "Plus Jakarta Sans", "#F2C879"), "technologia": ("League Spartan", 700, "Poppins SemiBold", "#8FB4C4"), "rozmowa": ("League Spartan", 700, "Poppins SemiBold", HONEY),
+    "retro": ("DM Serif Display", 400, "Poppins SemiBold", "#E2A63B"), "miniatury": ("Montserrat", 800, "Montserrat", YELLOW), "podroze": ("League Spartan", 700, "Plus Jakarta Sans", "#E8C15A"),
 }
-QUOTES = {"nauka": "League Spartan", "warsztat": "Oswald", "zima": "Great Vibes", "technologia": "League Spartan", "miniatury": "Oswald", "podroze": "League Spartan", "retro": "Limelight"}
+QUOTES = {"nauka": "League Spartan", "warsztat": "Barlow Condensed Bold", "technologia": "League Spartan", "miniatury": "Montserrat", "podroze": "League Spartan"}
 
 
 def additions(name: str) -> list:
     if name not in ADDED: return []
     font, weight, second, accent = ADDED[name]
 
-    def below(color, scale, box=None):
-        return {"fontID": second, "weight": 500, "scale": scale, "textColor": rgba(color), **({"boxColor": rgba(box)} if box else {})}
+    def below(color, scale, box=None, alpha=1.0):
+        return {"fontID": second, "weight": 500, "scale": scale, "textColor": {**rgba(color), "alpha": alpha}, **({"boxColor": rgba(box)} if box else {})}
 
-    dark = "#16181C"
+    dark = "#16181C"  # the same behind both lines makes one plate; the accent is the thin line at its left
     return [
         ("lower", "Podpis osoby", "Imię i nazwisko\nrola albo miejsce", text(font, 0.062, y=0.80, weight=weight, animation="baselineReveal", side="leading", secondLine=below(accent, 0.58), shadowOpacity=0.5, lineSpacing=1.0)),
-        ("lower_box", "Podpis na pasku", "Imię i nazwisko\nrola albo miejsce", text(font, 0.054, y=0.80, weight=weight, animation="baselineReveal", box=dark, side="leading", secondLine=below(dark, 0.62, accent), lineSpacing=1.0)),
+        ("lower_box", "Podpis na pasku", "Imię i nazwisko\nrola albo miejsce", text(font, 0.054, CREAM, y=0.80, weight=weight, animation="baselineReveal", box=dark, side="leading", secondLine=below(CREAM, 0.6, dark, 0.7), lineSpacing=1.0, accent_color=accent)),
         ("list", "Lista po kolei", "Pierwsza rzecz\nDruga rzecz\nTrzecia rzecz", text(font, 0.075, y=0.45, weight=weight, side="leading", lineDelay=0.8, lineSpacing=1.1, listMark="number", accent_color=accent)),
         ("pointer", "Opis z linią", "Nazwa części", text(font, 0.052, y=0.34, weight=weight, accent_color=accent, leader={"x": 0.36, "y": 0.62})),
-        ("signed", "Cytat z autorem", "Zdanie, które warto zapamiętać\nautor, tytuł", text(QUOTES.get(name, "DM Serif Display"), 0.085, y=0.44, weight=600, wrapWidth=0.8, secondLine=below(accent, 0.42), lineSpacing=1.0)),
+        ("signed", "Cytat z autorem", "Zdanie, które warto zapamiętać\nautor, tytuł", text(QUOTES.get(name, "DM Serif Display"), 0.085, y=0.44, weight=600, wrapWidth=0.8, secondLine=below(CREAM, 0.42, alpha=0.75), lineSpacing=1.0)),
     ]
 
 
@@ -483,20 +570,16 @@ def theme(name: str) -> dict:
                     ("steps", "Lista narastająca bez tła", "Pierwsza myśl\nDruga myśl\nTrzecia myśl", text(poppins, 0.068, y=0.48, weight=500, side="leading", backing=0.6, lineDelay=0.9, lineSpacing=1.1, listMark="number", accent_color="#FFFFFF")),
                 ],
                 "fonts": [("Poppins-Medium", poppins, "sans"), ("LeagueSpartan", "League Spartan", "sans"), ("ArchivoBlack-Regular", "Archivo Black", "sans"), ("DMSerifDisplay-Regular", serif, "serif"), ("CourierPrime-Regular", "Courier Prime", "mono")]}
+    if name == "wykresy":
+        return {"name": "Wykresy", "about": "Słupki, linie, koła, paski i duże liczby. Wpisujesz własne wartości, a wykres rysuje się w filmie sam.", "looks": [], "styles": [], "titles": [], "graphics": lambda: [], "effects": [], "sounds": [], "fonts": []}
     chosen = {**ALL[name]}
     chosen["templates"] = [template(item) for item in FIRST_TEMPLATES.get(name, chosen.get("templates", []))]
     values = {n: {**v, "lutFileName": f"luts/{n}.cube", "lutMix": 1} for n, _, _, v in chosen["looks"]}
     chosen["styles"] = [{**style, "look": values[style["look"]]} for style in chosen["styles"]]
     chosen["effects"] = [MORE_EFFECTS[n] for n in chosen["effects"]]
-    drawings = chosen["graphics"]
+    own = chosen["graphics"]
     accent = ADDED[name][3]
-    known = {"technologia": ("fine_arrow", "fine_arrow_left", "fine_ring")}.get(name, ())  # it has them under names of its own
-    def marks() -> list:
-        """One generation of arrows: the thin ones take the place of those drawn with a thick brush."""
-        own = drawings()
-        if not known: own = [("arrow_straight", mark[1], line_arrow(accent, straight=True), *mark[3:]) if mark[0] == "arrow_straight" else mark for mark in own if mark[0] not in ("arrow", "arrow_left")]
-        return [mark for mark in fine_marks(accent) if mark[0] not in known] + own
-    chosen["graphics"] = marks
+    chosen["graphics"] = lambda: [*fine_marks(accent), *own()]
     return {**chosen, "sounds": []}
 
 
@@ -525,29 +608,21 @@ def build(name: str, fonts: Path, known: dict) -> str:
             return {"file": f"sounds/{key}.m4a", "title": title, "kind": "music", "category": "Lo-fi beat", "mood": mood, "license": "CC0-1.0",
                     "author": known[number]["username"], "source": f"https://freesound.org/s/{number}/"}
 
-        graphics = chosen["graphics"]()
-        pack = {"id": name, "name": chosen["name"], "version": 8, "about": chosen["about"],
+        pack = {"id": name, "name": chosen["name"], "version": 10, "about": chosen["about"],
                 "looks": [{"id": n, "name": t, "look": {**v, "lutFileName": f"luts/{n}.cube", "lutMix": 1}} for n, t, _, v in chosen["looks"]],
                 "styles": [{**style, "captionStyle": {**style["captionStyle"], **({"animation": LIVELY[name, style["id"]]} if (name, style["id"]) in LIVELY else {})}} for style in chosen["styles"]], "fonts": [{"file": f"fonts/{f}.ttf", "name": n, "category": c} for f, n, c in chosen["fonts"]],
-                "titles": [{"id": t[0], "name": t[1], "text": t[2], "style": moving(t), **({"rotation": t[4]} if len(t) > 4 and t[4] else {}), **({"loop": t[5]} if len(t) > 5 and t[5] else {"loop": LOOPS[t[0]]} if t[0] in LOOPS else {}), **({"countsUp": True} if len(t) > 6 else {})} for t in [*additions(name), *chosen["titles"]]],
+                "titles": [{"id": t[0], "name": t[1], "text": t[2], "style": moving(t), **({"rotation": t[4]} if len(t) > 4 and t[4] else {}), **({"loop": t[5]} if len(t) > 5 and t[5] else {}), **({"countsUp": True} if len(t) > 6 else {})} for t in [*additions(name), *chosen["titles"]]],
                 "templates": chosen.get("templates", []),
-                "graphics": draw(name, graphics, folder / "graphics", fonts / "ArchivoBlack-Regular.ttf"),
+                "graphics": write_graphics(chosen_graphics(name), folder / "graphics", fonts / "ArchivoBlack-Regular.ttf"),
                 "effects": [effect(item, folder / "effects") for item in chosen["effects"]], "sounds": [loop(row) for row in chosen["sounds"]]}
-        (folder / "pack.json").write_text(json.dumps(pack, ensure_ascii=False, indent=1), encoding="utf-8")
-        target = ROOT / "Packs" / f"{name}.kadrpack"
-        target.parent.mkdir(exist_ok=True)
-        with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as archive:
-            for file in sorted(folder.rglob("*")):
-                if file.is_file():
-                    archive.write(file, file.relative_to(folder).as_posix())
-        return f"{target.name}: {target.stat().st_size / 1e6:.1f} MB, {len(pack['looks'])} looks, {len(pack['titles'])} titles, {len(pack['graphics'])} graphics ({sum('object' in g for g in pack['graphics'])} moving), {len(pack['effects'])} effects"
+        return pack_up(folder, pack, (OPTIONAL if name == "zima" else ROOT / "Packs") / f"{name}.kadrpack")
 
 
 def main() -> int:
     fonts, search = Path(sys.argv[1]), json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
     known = {sound["id"]: sound for sound in search}
-    for name in sys.argv[3:] or ["notatki", "analog", *ALL]:
-        print(build(name, fonts, known), flush=True)
+    for name in sys.argv[3:] or ["notatki", "wykresy", "analog", *ALL, *TOPICS]:
+        print(topic(name, fonts) if name in TOPICS else build(name, fonts, known), flush=True)
     # Nothing leaves the workshop with a drawing over the words.
     return 0 if os.environ.get("KADR_UNCHECKED") else subprocess.run([sys.executable, str(ROOT / "scripts/check_templates.py"), tempfile.gettempdir()]).returncode
 

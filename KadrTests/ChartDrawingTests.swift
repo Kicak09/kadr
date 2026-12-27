@@ -1,0 +1,86 @@
+#if canImport(UIKit)
+import XCTest
+@testable import Kadr
+
+/// Real pixels: what the preview, the export and the tiles all get.
+final class ChartDrawingTests: XCTestCase {
+    private func pixels(_ spec: ChartSpec, _ phases: [Double], isInk: Bool = false, width: Int = 500, height: Int = 360) throws -> [UInt8] {
+        try XCTUnwrap(LiveDrawing.chart(spec, isInk: isInk, delay: 0).pixels(phases, width: width, height: height))
+    }
+
+    /// Opaque pixels near a colour
+    private func count(_ data: [UInt8], _ hex: UInt32) -> Int {
+        let (red, green, blue) = (Int(hex >> 16 & 0xFF), Int(hex >> 8 & 0xFF), Int(hex & 0xFF))
+        return stride(from: 0, to: data.count, by: 4).filter { data[$0 + 3] > 250 && abs(Int(data[$0 + 2]) - red) < 6 && abs(Int(data[$0 + 1]) - green) < 6 && abs(Int(data[$0]) - blue) < 6 }.count
+    }
+
+    func testOnlyTheTwoColoursOfThePacks() throws {
+        let bars = ChartSpec(.bars, [.init(3, "a"), .init(5, "b")])
+        let light = try pixels(bars, [1, 1])
+        XCTAssertGreaterThan(count(light, 0xF5EBD9), 500)
+        XCTAssertGreaterThan(count(light, 0xE8C15A), 200)
+        let ink = try pixels(bars, [1, 1], isInk: true)
+        XCTAssertGreaterThan(count(ink, 0x1B1C1F), 500)
+        XCTAssertGreaterThan(count(ink, 0x9A6A14), 200)
+        XCTAssertEqual(count(ink, 0xF5EBD9), 0)
+        XCTAssertEqual(light[3], 0, "the ground stays open")
+    }
+
+    func testEveryKindGrows() throws {
+        for kind in ChartSpec.Kind.allCases {
+            let spec = ChartSpec(kind, [.init(60, "Dom"), .init(30, "Praca"), .init(45, "Las")])
+            let none = Array(repeating: 0.0, count: spec.values.count), all = Array(repeating: 1.0, count: spec.values.count)
+            func ink(_ data: [UInt8]) -> Int { stride(from: 3, to: data.count, by: 4).filter { data[$0] > 20 }.count }
+            XCTAssertGreaterThan(ink(try pixels(spec, all)), ink(try pixels(spec, none)), "\(kind)")
+        }
+    }
+
+    /// The upper edge of the picture is the upper edge of the drawing, and letters are not mirrored.
+    func testItStandsUpright() throws {
+        var bars = ChartSpec(.bars, [.init(1), .init(10)])
+        bars.showsValues = false
+        let data = try pixels(bars, [1, 1])
+        func ink(_ rows: Range<Int>, _ columns: Range<Int>) -> Int { rows.reduce(0) { sum, y in sum + columns.filter { data[(y * 500 + $0) * 4 + 3] > 100 }.count } }
+        XCTAssertGreaterThan(ink(330..<360, 0..<500), ink(0..<30, 0..<500))
+        XCTAssertGreaterThan(ink(20..<180, 250..<500), ink(20..<180, 0..<250))
+    }
+
+    /// A tint must hit the colour that is really drawn, not the one of the picture file.
+    func testToneFollowsTheGround() {
+        func tone(_ ground: ChartSpec.Ground, _ isInk: Bool) -> Double {
+            var spec = ChartSpec(.ring, [.init(75)])
+            spec.ground = ground
+            return LiveDrawing.chart(spec, isInk: isInk, delay: 0).tone
+        }
+        XCTAssertGreaterThan(tone(.none, false), 0.85)
+        XCTAssertLessThan(tone(.none, true), 0.15)
+        XCTAssertLessThan(tone(.dark, false), 0.2)
+        XCTAssertGreaterThan(tone(.light, true), 0.9)
+    }
+
+    func testDigitsKeepTheirWidth() {
+        for font in ["Inter", "Playfair Display", "Caveat"] {
+            let measure = ChartDrawing.measure(font)
+            XCTAssertEqual(measure("111 zł"), measure("888 zł"), accuracy: 0.0001, font)
+            XCTAssertEqual(measure("888"), measure("8") * 3, accuracy: 0.0001, font)
+        }
+    }
+
+    func testRestIsOneTexture() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("no Metal") }
+        let textures = LiveTextures(device: device)
+        var clip = OverlayClip(mediaID: UUID(), start: 0, duration: 6)
+        clip.chart = ChartSpec(.ring, [.init(75)])
+        let content = try XCTUnwrap(RenderStore.texture(device, 200, 200))
+        let source = SourceGeometry(naturalWidth: 600, naturalHeight: 600)
+        func texture(_ time: Double, _ frame: Int) -> (any MTLTexture)? { textures.texture(of: clip, at: time, source: source, for: content, frame: frame) }
+        let rest = try XCTUnwrap(texture(4, 1))
+        XCTAssertTrue(rest === texture(5, 2))
+        XCTAssertFalse(rest === texture(0.6, 2), "used in this picture already")
+        clip.chart?.values[0].value = 20
+        XCTAssertNotNil(texture(5, 3))
+        clip.chart = nil
+        XCTAssertNil(texture(5, 4))
+    }
+}
+#endif

@@ -48,6 +48,10 @@ extension AppState {
     /// The main colours of a drawing, also those that only appear while it moves
     func colors(of clip: OverlayClip) async -> [RGBAColor] {
         guard let item = document.media[clip.mediaID], item.kind == .image, clip.isGraphic == true else { return [] }
+        if let chart = clip.chart {
+            let own = ChartDrawing.colors(chart, isInk: clip.isInk == true)
+            return (chart.ground == .none ? [] : [own.ground]) + [own.main, own.accent]
+        }
         if let known = drawnColors[item.id] { return known }
         let url = AppFolders.media.appendingPathComponent(item.fileName)
         guard let still = try? await FrameGrabber.picture(at: url, isImage: true, time: 0, maximumSize: 220) else { return [] }
@@ -67,6 +71,14 @@ extension AppState {
         return packs.contains { pack in pack.graphics.contains { $0.category == GraphicCategory.people.rawValue && "\($0.name) (\(pack.name))" == name } }
     }
 
+    /// Whether words are written on it, or could be: it is a ground and not a line
+    private func isCard(_ clip: OverlayClip) -> Bool {
+        if let chart = clip.chart { return chart.ground != .none }
+        if let words = document.words(on: clip.id) { return words.plate?.followsTint != true }
+        guard let title = document.media[clip.mediaID]?.title, let text = packed(title)?.1.text else { return false }
+        return text.followsTint != true
+    }
+
     func match(_ selection: TimelineSelection) async {
         // Words on a card: the card gets the colour, and the letters what can be read on it.
         if case .title(let id) = selection, let card = document.card(below: id) { return await match(.overlay(card.id)) }
@@ -83,11 +95,17 @@ extension AppState {
             let drawn = await colors(of: clip)
             // Glass and shades let the film through, so they fit already.
             if drawn.isEmpty, clip.isGraphic == true { say(L.Colors.transparent); return }
-            // Black bars stay dark; a white arrow gets a real colour below.
-            if drawn.count > 1 || drawn.first.map({ FilmPalette.lab($0).l < 0.35 }) == true {
-                let fresh = ElementColors(drawn).matching(filmColors, turn: matchIndex, keepsSkin: isPerson(clip))
+            // Black bars stay dark and cards stay paper; a white arrow gets a real colour below.
+            let isCard = isCard(clip)
+            if drawn.count > 1 || isCard || drawn.first.map({ FilmPalette.lab($0).l < 0.35 }) == true {
+                let fresh = ElementColors(drawn).matching(filmColors, turn: matchIndex, keepsSkin: isPerson(clip), isCard: isCard)
+                let accent = fresh.to.first.map { FilmPalette.accent(from: filmColors, on: FilmPalette.luminance($0), index: matchIndex) }
                 matchIndex += 1
-                edit("colors") { $0.overlays.update(id) { ($0.colors, $0.tint) = (fresh, nil) } }
+                edit("colors") { document in
+                    document.overlays.update(id) { ($0.colors, $0.tint) = (fresh, nil) }
+                    // The numbers and dots of a list are the only strong colour on the card.
+                    if isCard, let accent, let words = document.words(on: id) { document.titles.update(words.id) { $0.style.accentColor = accent } }
+                }
                 return
             }
         }
@@ -134,21 +152,9 @@ extension AppState {
     /// - Parameter seconds: the film stops again after this time; `nil` = it runs on
     func playElement(from start: Double, seconds: Double? = nil) {
         let from = max(0, start - 0.15)
-        elementStop?.cancel()
+        if let seconds { return preview.play(from: from, to: start + seconds, asFilmed: true) }
         preview.seek(to: from)
         preview.play()
-        guard let seconds else { return }
-        elementStop = Task {
-            try? await Task.sleep(for: .seconds(seconds + start - from))
-            // The film may run late on a busy iPad. Whoever has moved on in the meantime is not stopped.
-            for _ in 0..<100 {
-                guard !Task.isCancelled, preview.isPlaying, preview.currentTime > from - 0.5, preview.currentTime < start + seconds + 0.6 else { return }
-                if preview.currentTime >= start + seconds - 0.1 { preview.pause(); return }
-                try? await Task.sleep(for: .seconds(0.1))
-            }
-            // Far too late: the short show ends here instead of running on into the film.
-            if !Task.isCancelled { preview.pause() }
-        }
     }
 
     /// A new element is still invisible in its first frame; this shows it at rest.

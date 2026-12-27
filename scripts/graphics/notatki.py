@@ -46,7 +46,6 @@ def round_line(points):
 
 
 def straight(points): return "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in points) + "Z"
-def moved(points, dx, dy): return [(x + dx, y + dy) for x, y in points]
 def bounds(points): return min(p[0] for p in points), min(p[1] for p in points), max(p[0] for p in points), max(p[1] for p in points)
 
 

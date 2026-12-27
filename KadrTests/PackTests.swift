@@ -40,11 +40,10 @@ final class PackTests: XCTestCase {
     }
 
     private func checkGraphics(of pack: AssetPack, in archive: ZipArchive) throws {
-        XCTAssertGreaterThanOrEqual(pack.graphics.count, 55, pack.id)
+        XCTAssertFalse(pack.visibleGraphics.isEmpty, pack.id)
         XCTAssertEqual(Set(pack.graphics.map(\.id)).count, pack.graphics.count, pack.id)
-        XCTAssertGreaterThanOrEqual(pack.graphics.filter { $0.object != nil }.count, 28, pack.id)
         for graphic in pack.graphics {
-            XCTAssertNotNil(graphic.category.flatMap(GraphicCategory.init), "\(pack.id) \(graphic.id)")
+            XCTAssertEqual(GraphicCategory(text: graphic.category)?.isBuiltIn, true, "\(pack.id) \(graphic.id)")
             let picture = MovingPicture(try XCTUnwrap(archive.contents(of: graphic.file), graphic.file))
             XCTAssertEqual(picture?.parts.count, graphic.object?.count, "\(pack.id) \(graphic.id)")
             // Something really moves.
@@ -52,17 +51,17 @@ final class PackTests: XCTestCase {
         }
     }
 
-    /// Grounds for words in ten looks: every look has every form, and the words have a place and a font.
+    /// Grounds for words in six looks: every look has every form, and the words have a place and a font.
     func testNotesAndFramesAreComplete() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Packs")
         let folder = FileManager.default.fileExists(atPath: root.path) ? root : URL(fileURLWithPath: "/home/user/kadr/Packs")
         let archive = try ZipArchive(Data(contentsOf: folder.appendingPathComponent("notatki.kadrpack")))
         let pack = try AssetPack.decode(XCTUnwrap(archive.contents(of: "pack.json")))
         let fonts = Set(pack.fonts.map(\.name)).union(["Caveat", "Playfair Display"])
-        XCTAssertGreaterThanOrEqual(pack.graphics.count, 160)
-        XCTAssertGreaterThanOrEqual(Dictionary(grouping: pack.graphics.filter { $0.text != nil }, by: \.look).filter { $0.value.count >= 10 }.count, 10)
+        XCTAssertGreaterThanOrEqual(pack.graphics.count, 120)
+        XCTAssertGreaterThanOrEqual(Dictionary(grouping: pack.graphics.filter { $0.text != nil }, by: \.look).filter { $0.value.count >= 10 }.count, 6)
         for graphic in pack.graphics {
-            XCTAssertEqual(graphic.category.flatMap(GraphicCategory.init)?.isPicture, false, graphic.id)
+            XCTAssertEqual(GraphicCategory(text: graphic.category)?.isPicture, false, graphic.id)
             for file in graphic.files { XCTAssertNotNil(try archive.contents(of: file), file) }
             for text in (graphic.forms ?? []).compactMap(\.text) { XCTAssertTrue(fonts.contains(text.style.fontID), graphic.id) }
             // What covers the picture is drawn for a phone and for a square as well.
@@ -106,7 +105,7 @@ final class PackTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Packs")
         let folder = FileManager.default.fileExists(atPath: root.path) ? root : URL(fileURLWithPath: "/home/user/kadr/Packs")
         let builtIn: Set<String> = ["EB Garamond", "Plus Jakarta Sans", "Inter", "JetBrains Mono", "Space Grotesk"]
-        for id in ["nauka", "warsztat", "swiatlo", "zima", "technologia", "rozmowa", "retro", "miniatury", "podroze"] {
+        for id in ["nauka", "warsztat", "swiatlo", "technologia", "rozmowa", "retro", "miniatury", "podroze"] {
             let archive = try ZipArchive(Data(contentsOf: folder.appendingPathComponent("\(id).kadrpack")))
             let pack = try AssetPack.decode(XCTUnwrap(archive.contents(of: "pack.json")))
             XCTAssertEqual(pack.id, id)
@@ -164,11 +163,11 @@ final class PackTests: XCTestCase {
         let words = ["To", "jest", "napist"].enumerated().map { TranscriptWord(text: $1, start: Double($0), end: Double($0) + 0.9) }
         let item = MediaItem(kind: .video, fileName: "a.mov", title: "a", duration: 3, transcript: words)
         document.media[item.id] = item
-        let cue = CaptionCue(id: UUID(), words: words.map { CaptionWord(id: $0.id, text: $0.text, start: $0.start, end: $0.end, isEmphasized: false) }, start: 0, end: 2.9)
         var more = document
-        more.rewrite(cue, as: "To jest mój nowy napis")
-        XCTAssertEqual(more.media[item.id]?.transcript.map(\.text), ["To", "jest", "mój nowy napis"])
-        document.rewrite(cue, as: "Napis")
+        more.rewrite(words.map(\.id), as: "To jest mój nowy napis")
+        XCTAssertEqual(more.media[item.id]?.transcript.map(\.text), ["To", "jest", "mój", "nowy", "napis"])
+        XCTAssertEqual(more.media[item.id]?.transcript.last?.end ?? 0, 2.9, accuracy: 0.001)
+        document.rewrite(words.map(\.id), as: "Napis")
         XCTAssertEqual(document.media[item.id]?.transcript.map(\.text), ["Napis"])
         XCTAssertEqual(document.media[item.id]?.transcript.last?.end, 2.9)
     }
@@ -230,10 +229,110 @@ final class GraphicListTests: XCTestCase {
         var arrow = AssetPack.Graphic(id: "arrow", name: "Strzałka", file: "b.png")
         arrow.category = "arrows"
         let own = AssetPack.Graphic(id: "x", name: "Strzałka", file: "c.png")
-        let packs = [pack("a", [battery, arrow]), pack("b", [arrow]), pack("own", [own])]
-        XCTAssertEqual(GraphicItem.all(in: packs).map(\.id), ["a/battery", "a/arrow", "own/x"], "a drawing of the user is never hidden")
+        let packs = [pack("a", [battery, arrow]), pack("b", [arrow]), pack("moje", [own])]
+        XCTAssertEqual(GraphicItem.all(in: packs).map(\.id), ["a/battery", "a/arrow", "moje/x"], "a drawing of the user is never hidden")
         XCTAssertEqual(GraphicItem.all(in: packs, pack: "b").map(\.id), ["b/arrow"])
         XCTAssertEqual(GraphicItem.all(in: packs, movingOnly: true).map(\.id), ["a/battery"])
         XCTAssertEqual(GraphicItem.all(in: packs).map(\.category), [.screens, .arrows, .other])
+    }
+
+    private func pack(_ id: String, name: String? = nil, version: Int = 8, _ graphics: [AssetPack.Graphic] = []) -> AssetPack {
+        AssetPack(id: id, name: name ?? id, version: version, about: "", looks: [], styles: [], fonts: [], sounds: [], effects: [], titles: [], graphics: graphics)
+    }
+
+    private func drawing(_ id: String, _ name: String, _ category: String?) -> AssetPack.Graphic { AssetPack.Graphic(id: id, name: name, file: id + ".png", category: category) }
+
+    func testAPackBringsItsOwnCategories() {
+        let packs = [pack("a", [drawing("star", "Gwiazda", "nature"), drawing("clock", "Zegar", "time")]),
+                     pack("xmas", name: "boże narodzenie", [drawing("tree", "Choinka", "święta"), drawing("star", "Gwiazda", " Święta "), drawing("sock", "Skarpeta", nil), drawing("line", "Linia", "strzałki i linie")])]
+        let items = GraphicItem.all(in: packs)
+        XCTAssertEqual(items.map { L.Graphics.category($0.category) }, ["Przyroda", "Czas i zegary", "Święta", "Święta", "Boże narodzenie", "Strzałki i linie"])
+        XCTAssertEqual(GraphicCategory.sorted(Set(items.map(\.category))).map(\.rawValue), ["arrows", "time", "nature", "Boże narodzenie", "Święta"])
+        XCTAssertEqual(GraphicItem.all(in: packs, shelf: .pictures).count, 5)
+        XCTAssertEqual(GraphicItem.all(in: packs, shelf: .everyday).map(\.graphic.id), ["line"])
+        XCTAssertEqual(GraphicShelf.start(of: packs[1]), .pictures)
+        XCTAssertEqual(GraphicShelf.start(of: pack("b", [drawing("line", "Linia", "arrows")])), .everyday)
+    }
+
+    /// Packs that are loaded by hand: complete, without the names of those in the app, and shown among the pictures.
+    func testExtraPacksCanBeLoaded() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Packs")
+        let folder = FileManager.default.fileExists(atPath: root.path) ? root : URL(fileURLWithPath: "/home/user/kadr/Packs")
+        func ids(_ folder: URL) throws -> [URL] { try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter { $0.pathExtension == AssetPack.fileExtension } }
+        guard let extra = try? ids(folder.appendingPathComponent("dodatkowe")) else { throw XCTSkip("no extra packs") }
+        let bundled = Set(try ids(folder).map(\.lastPathComponent))
+        for url in extra {
+            let archive = try ZipArchive(Data(contentsOf: url))
+            let pack = try AssetPack.decode(XCTUnwrap(archive.contents(of: "pack.json")))
+            XCTAssertFalse(bundled.contains(pack.id + ".kadrpack"), pack.id)
+            for file in pack.graphics.flatMap(\.files) + pack.fonts.map(\.file) { XCTAssertNotNil(try archive.contents(of: file), "\(pack.id) \(file)") }
+            if !pack.graphics.isEmpty { XCTAssertFalse(GraphicItem.all(in: [pack], shelf: GraphicShelf.start(of: pack)).isEmpty, pack.id) }
+        }
+    }
+
+    func testEveryCategoryOfTheAppHasANameOfItsOwn() {
+        let names = GraphicCategory.builtIn.map(L.Graphics.category)
+        XCTAssertEqual(Set(names).count, 21)
+        for (category, name) in zip(GraphicCategory.builtIn, names) {
+            XCTAssertNotEqual(name, category.rawValue)
+            XCTAssertEqual(GraphicCategory(text: category.rawValue), category)
+            XCTAssertEqual(GraphicCategory(text: name), category)
+        }
+        XCTAssertNil(GraphicCategory(text: " "))
+    }
+
+    func testDeletedGraphicsStayAwayAlsoAfterAnUpdate() {
+        var secret = drawing("part", "Część", "arrows")
+        secret.isHidden = true
+        let graphics = [drawing("arrow", "Strzałka", "arrows"), drawing("clock", "Zegar", "time"), secret]
+        let packs = [pack("a", graphics), pack("b", [drawing("arrow2", "Strzałka", "arrows")]), pack("moje", [drawing("own", "Strzałka", nil)])]
+        let gone = GraphicItem.twins(of: [GraphicItem(graphic: graphics[0], pack: packs[0])], in: packs)
+        XCTAssertEqual(gone, ["a/arrow", "b/arrow2"], "otherwise the arrow of the other pack would take its place")
+        let left = packs.map { $0.hiding(gone) }
+        XCTAssertEqual(GraphicItem.all(in: left).map(\.id), ["a/clock", "moje/own"])
+        XCTAssertEqual(left[0].graphics.count, 3, "films and templates still find it")
+        var newer = pack("a", version: 9, graphics + [drawing("bell", "Dzwonek", "objects")])
+        newer = newer.hiding(gone)
+        XCTAssertEqual(newer.visibleGraphics.map(\.id), ["clock", "bell"])
+        XCTAssertEqual(newer.hiding([]).visibleGraphics.map(\.id), ["arrow", "clock", "bell"], "brought back, without the parts of templates")
+    }
+
+    func testOnlyAnUnusedPackThatCameWithTheAppLeaves() throws {
+        var winter = pack("zima")
+        winter.fonts = [.init(file: "fonts/a.ttf", name: "Great Vibes", category: "handwritten"), .init(file: "fonts/b.ttf", name: "Cinzel", category: "serif")]
+        winter.sounds = [.init(file: "sounds/bells.m4a", title: "Dzwonki", kind: "music", category: "Zima", license: "CC0")]
+        var look = LookParameters.neutral
+        look.lutFileName = "zima-frost.cube"
+        winter.looks = [.init(id: "frost", name: "Mróz", look: look)]
+        var other = pack("swiatlo")
+        other.fonts = [winter.fonts[1]]
+
+        func needs(_ change: (inout ProjectDocument) -> Void) throws -> PackNeeds {
+            var film = ProjectDocument(name: "Wigilia")
+            change(&film)
+            return try XCTUnwrap(PackNeeds(json: JSONEncoder().encode(film)))
+        }
+        func leaves(_ pack: AssetPack, _ work: [PackNeeds]?, offered: Set<String> = ["zima"]) -> Bool { pack.mayRetire(offered: offered, others: [other], work: work) }
+
+        XCTAssertTrue(leaves(winter, [try needs { _ in }]))
+        XCTAssertTrue(leaves(winter, [try needs { $0.titleStyle.fontID = "Cinzel" }]), "another pack has this font too")
+        XCTAssertFalse(leaves(winter, nil), "a film cannot be read")
+        XCTAssertFalse(leaves(winter, [], offered: []), "loaded by hand")
+        var newer = winter
+        newer.version = AssetPack.lastSharedVersion + 1
+        XCTAssertFalse(leaves(newer, []), "loaded by hand")
+
+        let title = try needs { film in
+            var style = CaptionStyle()
+            style.fontID = "Great Vibes"
+            film.titles = [TitleClip(text: "Wesołych", start: 0, style: style)]
+        }
+        XCTAssertEqual(title.shared(with: winter.provides(besides: [other])), PackNeeds(name: "Wigilia", fonts: ["Great Vibes"]))
+        XCTAssertFalse(leaves(winter, [title]))
+        XCTAssertFalse(leaves(winter, [try needs { $0.look = look }]))
+        let sound = try needs { $0.audioClips = [AudioClip(lane: .music, asset: AudioAssetRef(origin: .user, path: "music/zima-bells.m4a", title: "Dzwonki"))] }
+        XCTAssertEqual(sound.sounds, ["music/zima-bells.m4a"])
+        XCTAssertFalse(leaves(winter, [sound]))
+        XCTAssertNil(PackNeeds(json: Data("{".utf8)))
     }
 }

@@ -98,7 +98,7 @@ actor WhisperKitService {
         let words = results.flatMap(\.segments).flatMap { segment -> [TranscriptWord] in
             let timed = (segment.words ?? []).compactMap { word -> TranscriptWord? in
                 let text = word.word.trimmingCharacters(in: .whitespacesAndNewlines)
-                return text.isEmpty ? nil : TranscriptWord(text: text, start: Double(word.start), end: Double(word.end))
+                return text.isEmpty ? nil : TranscriptWord(text: text, start: Double(word.start), end: Double(word.end), confidence: (Double(word.probability) * 100).rounded() / 100)
             }
             return timed.isEmpty ? TranscriptAligner.spread(segment.text, over: TimeSpan(start: Double(segment.start), end: Double(segment.end))) : timed
         }

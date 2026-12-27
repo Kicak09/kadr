@@ -39,6 +39,7 @@ targets:
       # Unpacked on the first start.
       - path: Packs
         includes: ["*.kadrpack"]
+        excludes: ["dodatkowe/**"]
         buildPhase: resources
     dependencies:
       - package: WhisperKit

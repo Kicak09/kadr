@@ -1,6 +1,5 @@
 import AVFoundation
 import CoreGraphics
-import ImageIO
 import MetalKit
 
 /// Encodes one finished frame: decode, transition, film look, inserts, text, output.
@@ -10,26 +9,21 @@ final class RenderPipeline {
 
     private let context: MetalContext
     private let pool: TexturePool
-    private let kernels: [Kernel: any MTLComputePipelineState]
+    private let store: RenderStore
     private let captionRenderer = CaptionRenderer()
     private let segmenter = PersonSegmenter()
-    private let identityLUT: any MTLTexture
     private let hasNonUniformGroups: Bool
-    /// The newest ones last; film and shots may use different tables.
-    private var lutTextures: [(lut: CubeLUT, texture: any MTLTexture)] = []
-    /// Small LRU cache of still images.
-    private var images: [(url: URL, texture: any MTLTexture, tone: Float)] = []
-    private var tones: [URL: Float] = [:]
-    /// Drawings that move by themselves, and the newest of their pictures
-    private var drawings: [URL: Drawing] = [:]
-    private var pictures: [(url: URL, number: Int, texture: any MTLTexture)] = []
-
-    private struct Drawing {
-        var picture: MovingPicture?
-        var rest: [UInt8] = []
-        var width = 0
-        var height = 0
+    private var files: [URL: RenderStore.File] = [:]
+    private var prepared: [RenderStore.Key] = []
+    /// What a text adds to the picture: its letters or the soft patch behind them
+    private enum Ink: Equatable {
+        case letters(TextScene)
+        case patch(TextPatch)
     }
+    /// Texts that rest are not drawn again. The ones used last stand at the end.
+    private var written: [(ink: Ink, id: UUID, texture: any MTLTexture, frame: Int)] = []
+    private var frameNumber = 0
+    private let live: LiveTextures
     /// Last frame per track: covers the rare moment when the decoder delivers nothing at a cut.
     private var lastFrames: [Int32: CVPixelBuffer] = [:]
     /// Smoothed person masks per track, and which of them belong to the current frame.
@@ -41,34 +35,20 @@ final class RenderPipeline {
     }
     private var freshMattes: Set<Int32> = []
 
-    private enum Kernel: String, CaseIterable {
-        case decodeFrame, gaussianBlur, encodeOutput, motionBlur, transitionBlend, extractGlow, filmGrade
-        case cutoutMatte, compositeBackdrop, matteTemporal, compositeText, compositeOverlay, filmEffect
-    }
-
     init(context: MetalContext) throws {
         self.context = context
+        store = try context.store()
         pool = TexturePool(device: context.device)
+        live = LiveTextures(device: context.device)
         hasNonUniformGroups = context.device.supportsFamily(.apple4)
-        var kernels: [Kernel: any MTLComputePipelineState] = [:]
-        for kernel in Kernel.allCases {
-            guard let function = context.library.makeFunction(name: kernel.rawValue) else { throw RenderError.pipeline }
-            kernels[kernel] = try context.device.makeComputePipelineState(function: function)
-        }
-        self.kernels = kernels
-        // Corners of the RGB cube, red changes fastest.
-        let identity: [Float] = [0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1,
-                                 0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1]
-        guard let texture = Self.makeLUT(size: 2, values: identity, device: context.device) else { throw RenderError.resource }
-        identityLUT = texture
     }
 
-    /// Drops everything that can be created again.
+    /// Drops everything of its own that can be created again.
     func releaseCaches() {
-        images.removeAll()
-        tones.removeAll()
-        drawings.removeAll()
-        pictures.removeAll()
+        files.removeAll()
+        prepared.removeAll()
+        written.removeAll()
+        live.removeAll()
         lastFrames.removeAll()
         mattes.removeAll()
         segmenter.reset()
@@ -83,6 +63,8 @@ final class RenderPipeline {
                 sourceFrame: (Int32) -> CVPixelBuffer?) throws {
         defer { pool.recycle() }
         freshMattes.removeAll()
+        frameNumber += 1
+        prepare(snapshot, at: time)
         let width = CVPixelBufferGetWidth(output)
         let height = CVPixelBufferGetHeight(output)
         // The master is written with more than 8 bits.
@@ -219,8 +201,8 @@ final class RenderPipeline {
         return texture
     }
 
-    private func dispatch(_ kernel: Kernel, _ textures: [(any MTLTexture)?], size: any MTLTexture, encoder: any MTLComputeCommandEncoder) {
-        guard let state = kernels[kernel] else { return }
+    private func dispatch(_ kernel: RenderStore.Kernel, _ textures: [(any MTLTexture)?], size: any MTLTexture, encoder: any MTLComputeCommandEncoder) {
+        guard let state = store.kernels[kernel] else { return }
         encoder.setComputePipelineState(state)
         for (index, texture) in textures.enumerated() { encoder.setTexture(texture, index: index) }
         let w = state.threadExecutionWidth
@@ -324,7 +306,7 @@ final class RenderPipeline {
                        encoder: any MTLComputeCommandEncoder, split: Double?) throws -> any MTLTexture {
         let look = own?.look ?? snapshot.look
         let table = own?.look == nil ? snapshot.lut : own?.lut
-        let lut = table.flatMap { lutTexture(for: $0) }
+        let lut = table.flatMap { store.table(for: $0) }
         let low = table?.domainMin ?? SIMD3(0, 0, 0)
         let high = table?.domainMax ?? SIMD3(1, 1, 1)
         var uniforms = KadrLookUniforms()
@@ -382,7 +364,7 @@ final class RenderPipeline {
             return SIMD4(Float(center), Float(shift.hue * 25), Float(shift.saturation), Float(shift.brightness))
         }
         encoder.setBytes(&hues, length: MemoryLayout<SIMD4<Float>>.stride * hues.count, index: 1)
-        dispatch(.filmGrade, [image, bloom, halation, lut ?? identityLUT, result], size: result, encoder: encoder)
+        dispatch(.filmGrade, [image, bloom, halation, lut ?? store.identityLUT, result], size: result, encoder: encoder)
         return result
     }
 
@@ -454,34 +436,6 @@ final class RenderPipeline {
         return result
     }
 
-    private func lutTexture(for lut: CubeLUT) -> (any MTLTexture)? {
-        if let cached = lutTextures.last(where: { $0.lut == lut }) { return cached.texture }
-        guard let texture = Self.makeLUT(size: lut.size, values: lut.values, device: context.device) else { return nil }
-        lutTextures.append((lut, texture))
-        if lutTextures.count > 4 { lutTextures.removeFirst() }
-        return texture
-    }
-
-    private static func makeLUT(size: Int, values: [Float], device: any MTLDevice) -> (any MTLTexture)? {
-        let descriptor = MTLTextureDescriptor()
-        descriptor.textureType = .type3D
-        // Half floats are filterable on every device; 32-bit float textures are not.
-        descriptor.pixelFormat = .rgba16Float
-        descriptor.width = size
-        descriptor.height = size
-        descriptor.depth = size
-        descriptor.usage = .shaderRead
-        descriptor.storageMode = .shared
-        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
-        let half = values.map { Float16($0) }
-        half.withUnsafeBytes { bytes in
-            guard let base = bytes.baseAddress else { return }
-            texture.replace(region: MTLRegionMake3D(0, 0, 0, size, size, size), mipmapLevel: 0, slice: 0,
-                            withBytes: base, bytesPerRow: size * 8, bytesPerImage: size * size * 8)
-        }
-        return texture
-    }
-
     // MARK: Person mask
 
     private func personMask(frame: CVPixelBuffer?, geometry: SourceGeometry?, track: Int32, segment: Int, time: Double, isFinal: Bool, encoder: any MTLComputeCommandEncoder,
@@ -545,7 +499,7 @@ final class RenderPipeline {
             for pass in [0.6, 1.2, 2.0] { small = try gaussian(small, radius: Float(pass * (0.3 + backdrop.blur * 2)) * Float(small.width) / 135, encoder: encoder) }
             behind = small
             dim = isRoom ? 1 : 0.7
-        } else if backdrop.style == .picture, let url = segment.backdropURL, let picture = imageTexture(url) {
+        } else if backdrop.style == .picture, let url = segment.backdropURL, let picture = still(url)?.texture {
             let full = try makeTexture(image.width, image.height)
             let geometry = SourceGeometry(naturalWidth: Double(picture.width), naturalHeight: Double(picture.height))
             var uniforms = FrameColor.rgb.uniforms(uv: geometry.textureTransform(aspect: aspect, fits: false), mirror: true)
@@ -586,29 +540,61 @@ final class RenderPipeline {
         // Enlarged text is drawn larger instead of being stretched. One size for the whole movement.
         let detail = min(max(text.transform.largestScale, 1), 2)
         let drawn = (width: Int((Double(image.width) * detail).rounded()), height: Int((Double(image.height) * detail).rounded()))
-        guard let bitmap = captionRenderer.render(cue: cue, style: text.style, time: time, canvasWidth: drawn.width,
-                                                  canvasHeight: drawn.height, aspect: snapshot.aspect, motion: snapshot.motion.settings,
-                                                  enlargement: text.transform.largestScale, leaderPoint: aim),
-              let texture = pool.texture(width: bitmap.width, height: bitmap.height, format: .bgra8Unorm, cpuWritable: true) else { return image }
-        bitmap.data.withUnsafeBytes { bytes in
-            guard let base = bytes.baseAddress else { return }
-            texture.replace(region: MTLRegionMake2D(0, 0, bitmap.width, bitmap.height), mipmapLevel: 0,
-                            withBytes: base, bytesPerRow: bitmap.bytesPerRow)
+        let extent = CGSize(width: drawn.width, height: drawn.height)
+        guard let scene = captionRenderer.scene(cue: cue, style: text.style, time: time, canvas: extent, aspect: snapshot.aspect, motion: snapshot.motion.settings,
+                                                enlargement: text.transform.largestScale, leaderPoint: aim) else { return image }
+        // Canvas pixel -> 0...1 -> before the movement -> pixel of the drawn canvas
+        let place = Affine2D.scale(1 / Double(image.width), 1 / Double(image.height)).then(undone).then(.scale(Double(drawn.width), Double(drawn.height)))
+        var result = image
+        func lay(_ ink: Ink, _ inkPlace: Affine2D, opacity: Double) throws {
+            guard let texture = texture(of: ink, id: text.cue.id) else { return }
+            let target = try makeTexture(image.width, image.height)
+            var uniforms = KadrTextUniforms(
+                textMatrix: SIMD4(Float(inkPlace.a), Float(inkPlace.b), Float(inkPlace.c), Float(inkPlace.d)), textOffset: SIMD2(Float(inkPlace.tx), Float(inkPlace.ty)),
+                opacity: Float(opacity), isBehindSpeaker: mask == nil ? 0 : 1,
+                maskMatrix: SIMD4(Float(maskUV.a), Float(maskUV.b), Float(maskUV.c), Float(maskUV.d)),
+                maskOffset: SIMD2(Float(maskUV.tx), Float(maskUV.ty)))
+            encoder.setBytes(&uniforms, length: MemoryLayout<KadrTextUniforms>.stride, index: 0)
+            dispatch(.compositeText, [result, texture, mask ?? image, target], size: target, encoder: encoder)
+            result = target
         }
-        let result = try makeTexture(image.width, image.height)
-        // Canvas pixel -> 0...1 -> before the movement -> pixel of the bitmap.
-        let place = Affine2D.scale(1 / Double(image.width), 1 / Double(image.height))
-            .then(undone)
-            .then(.scale(Double(drawn.width), Double(drawn.height)))
-            .then(.translation(-Double(bitmap.x), -Double(bitmap.y)))
-        var uniforms = KadrTextUniforms(
-            textMatrix: SIMD4(Float(place.a), Float(place.b), Float(place.c), Float(place.d)), textOffset: SIMD2(Float(place.tx), Float(place.ty)),
-            opacity: Float(placement.opacity), isBehindSpeaker: mask == nil ? 0 : 1,
-            maskMatrix: SIMD4(Float(maskUV.a), Float(maskUV.b), Float(maskUV.c), Float(maskUV.d)),
-            maskOffset: SIMD2(Float(maskUV.tx), Float(maskUV.ty)))
-        encoder.setBytes(&uniforms, length: MemoryLayout<KadrTextUniforms>.stride, index: 0)
-        dispatch(.compositeText, [image, texture, mask ?? image, result], size: result, encoder: encoder)
+        for (patch, strength) in captionRenderer.patches(for: scene, at: time, shade: snapshot.shade) {
+            try lay(.patch(patch), place.then(.translation(-patch.x, -patch.y)).then(.scale(patch.scale, patch.scale)), opacity: strength * placement.opacity)
+        }
+        try lay(.letters(scene), place.then(.translation(-Double(scene.x), -Double(scene.y))), opacity: placement.opacity)
         return result
+    }
+
+    /// Drawn only when something in it has changed since it was drawn last.
+    private func texture(of ink: Ink, id: UUID) -> (any MTLTexture)? {
+        if let index = written.lastIndex(where: { $0.ink == ink }) {
+            var known = written.remove(at: index)
+            known.frame = frameNumber
+            written.append(known)
+            return known.texture
+        }
+        let (width, height, format): (Int, Int, MTLPixelFormat) = switch ink {
+        case .letters(let scene): (scene.width, scene.height, .bgra8Unorm)
+        case .patch(let patch): (patch.width, patch.height, .rgba16Float)
+        }
+        // A moving text writes over its last picture, unless this frame has used it already.
+        let old = written.firstIndex { $0.id == id && $0.frame != frameNumber && $0.texture.width == width && $0.texture.height == height && $0.texture.pixelFormat == format }
+        guard let texture = old.map({ written.remove(at: $0).texture }) ?? RenderStore.texture(context.device, width, height, format: format) else { return nil }
+        let region = MTLRegionMake2D(0, 0, width, height)
+        switch ink {
+        case .letters(let scene):
+            guard let bitmap = captionRenderer.draw(scene) else { return nil }
+            RenderMeter.shared.drewText()
+            bitmap.data.withUnsafeBytes { bytes in
+                guard let base = bytes.baseAddress else { return }
+                texture.replace(region: region, mipmapLevel: 0, withBytes: base, bytesPerRow: bitmap.bytesPerRow)
+            }
+        case .patch(let patch):
+            texture.replace(region: region, mipmapLevel: 0, withBytes: patch.pixels().map { Float16($0) }, bytesPerRow: width * 8)
+        }
+        written.append((ink, id, texture, frameNumber))
+        if written.count > 16, let last = written.firstIndex(where: { $0.frame != frameNumber }) { written.remove(at: last) }
+        return texture
     }
 
     // MARK: Inserts
@@ -627,7 +613,10 @@ final class RenderPipeline {
         // Smaller ones as well: a large picture reduced in one step would shimmer.
         let detail = min(max(clip.transform.largestScale, 0.05), 2)
         let content = try makeTexture(max(2, Int((rect.width * detail).rounded(.up))), max(2, Int((rect.height * detail).rounded(.up))))
-        let uv = overlay.geometry.textureTransform(aspect: rect.width / rect.height, fits: false)
+        var geometry = overlay.geometry
+        // A page has the shape of the film, whatever it was when somebody wrote on it.
+        if clip.writing?.board != nil { (geometry.naturalWidth, geometry.naturalHeight) = (rect.width, rect.height) }
+        let uv = geometry.textureTransform(aspect: rect.width / rect.height, fits: false)
         var mask: (any MTLTexture)?
         var maskMap = Affine2D.identity
         if let trackID = overlay.trackID {
@@ -639,12 +628,12 @@ final class RenderPipeline {
                 mask = person?.texture
                 maskMap = person?.map ?? .identity
             }
-        } else if let url = overlay.imageURL, let texture = clip.objectPicture(at: time).flatMap({ movingTexture(url, $0) }) ?? imageTexture(url) {
+        } else if let url = overlay.imageURL, let texture = live.texture(of: clip, at: time, source: geometry, for: content, frame: frameNumber) ?? clip.objectPicture(at: time).flatMap({ moving(url, $0) }) ?? still(url)?.texture {
             var uniforms = FrameColor.rgb.uniforms(uv: uv, mirror: true)
             uniforms.correct(clip.color)
             encoder.setBytes(&uniforms, length: MemoryLayout<KadrDecodeUniforms>.stride, index: 0)
             dispatch(.decodeFrame, [texture, texture, content], size: content, encoder: encoder)
-            if clip.cutout.mode == .person, let buffer = segmenter.mask(forPicture: url), let reference = context.texture(from: buffer, format: .r8Unorm) {
+            if clip.cutout.mode == .person, let buffer = object(url), let reference = context.texture(from: buffer, format: .r8Unorm) {
                 retained.append(reference)
                 mask = CVMetalTextureGetTexture(reference)
             }
@@ -723,12 +712,8 @@ final class RenderPipeline {
     private func tint(of overlay: RenderSnapshot.Overlay) -> SIMD4<Float> {
         guard let color = overlay.clip.tint else { return .zero }
         func linear(_ v: Double) -> Float { Float(v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)) }
-        // A drawing that moves has only shown its moving pictures so far; its still one says what its main tone is.
-        if let url = overlay.imageURL, tones[url] == nil {
-            _ = imageTexture(url)
-            tones[url] = images.first { $0.url == url }?.tone
-        }
-        let tone = overlay.imageURL.flatMap { tones[$0] } ?? 0.5
+        // A drawing that moves shows its moving pictures; its still one says what its main tone is.
+        let tone = (overlay.clip.live?.tone).map { Float($0) } ?? overlay.imageURL.flatMap { still($0)?.tone } ?? 0.5
         return SIMD4(linear(color.red), linear(color.green), linear(color.blue), tone)
     }
 
@@ -768,40 +753,6 @@ final class RenderPipeline {
         return best == 31 ? 1 : max((Float(best) + 0.5) / 32, 0.08)
     }
 
-    /// One picture of a drawing that moves: the drawing at rest with the part that differs.
-    private func movingTexture(_ url: URL, _ number: Int) -> (any MTLTexture)? {
-        if let index = pictures.firstIndex(where: { $0.url == url && $0.number == number }) {
-            let hit = pictures.remove(at: index)
-            pictures.append(hit)
-            return hit.texture
-        }
-        // Also remembers the tone, which a colour of the user needs.
-        guard imageTexture(url) != nil else { return nil }
-        if drawings[url] == nil {
-            var drawing = Drawing()
-            if let data = try? Data(contentsOf: url), let picture = MovingPicture(data), let rest = Self.pixels(of: data) { drawing = Drawing(picture: picture, rest: rest.bytes, width: rest.width, height: rest.height) }
-            if drawings.count > 12 { drawings.removeAll() }
-            drawings[url] = drawing
-        }
-        guard let drawing = drawings[url], let parts = drawing.picture?.parts, parts.indices.contains(number) else { return nil }
-        let part = parts[number]
-        guard let texture = Self.texture(context.device, drawing.width, drawing.height) else { return nil }
-        texture.replace(region: MTLRegionMake2D(0, 0, drawing.width, drawing.height), mipmapLevel: 0, withBytes: drawing.rest, bytesPerRow: drawing.width * 4)
-        if !part.data.isEmpty, let piece = Self.pixels(of: part.data), part.x + piece.width <= drawing.width, part.y + piece.height <= drawing.height {
-            texture.replace(region: MTLRegionMake2D(part.x, part.y, piece.width, piece.height), mipmapLevel: 0, withBytes: piece.bytes, bytesPerRow: piece.width * 4)
-        }
-        pictures.append((url, number, texture))
-        // About a hundred megabytes at most
-        var size = pictures.reduce(0) { $0 + $1.texture.width * $1.texture.height * 4 }
-        while size > 100_000_000, pictures.count > 1 { size -= pictures[0].texture.width * pictures[0].texture.height * 4; pictures.removeFirst() }
-        return texture
-    }
-
-    private static func pixels(of data: Data) -> (bytes: [UInt8], width: Int, height: Int)? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-        return pixels(of: image).map { ($0, image.width, image.height) }
-    }
-
     static func pixels(of image: CGImage) -> [UInt8]? {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         var data = [UInt8](repeating: 0, count: image.width * 4 * image.height)
@@ -814,29 +765,58 @@ final class RenderPipeline {
         return isDrawn ? data : nil
     }
 
-    private static func texture(_ device: any MTLDevice, _ width: Int, _ height: Int) -> (any MTLTexture)? {
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
-        descriptor.usage = .shaderRead
-        descriptor.storageMode = .shared
-        return device.makeTexture(descriptor: descriptor)
+    // MARK: Pictures
+
+    private func file(_ url: URL) -> RenderStore.File? {
+        if let known = files[url] { return known }
+        files[url] = RenderStore.File(url)
+        return files[url]
     }
 
-    private func imageTexture(_ url: URL) -> (any MTLTexture)? {
-        if let index = images.firstIndex(where: { $0.url == url }) {
-            let hit = images.remove(at: index)
-            images.append(hit)
-            return hit.texture
+    /// Remembers that a frame had to wait for this one.
+    private func expected(_ key: RenderStore.Key) { if !store.isReady(key) { RenderMeter.shared.waited() } }
+
+    private func still(_ url: URL) -> RenderStore.Still? {
+        guard let file = file(url) else { return nil }
+        expected(.still(file))
+        return store.still(file)
+    }
+
+    private func moving(_ url: URL, _ number: Int) -> (any MTLTexture)? {
+        guard let file = file(url) else { return nil }
+        expected(.picture(file, number))
+        return store.picture(file, number)
+    }
+
+    private func object(_ url: URL) -> CVPixelBuffer? {
+        guard let file = file(url) else { return nil }
+        expected(.object(file))
+        return store.object(file)
+    }
+
+    /// Has the pictures of the next three seconds read in the background, so that no frame waits for a file.
+    private func prepare(_ snapshot: RenderSnapshot, at time: Double) {
+        guard !snapshot.showsOriginal else { return }
+        var (keys, moving): ([RenderStore.Key], [RenderStore.Key]) = ([], [])
+        let coming = snapshot.overlays.filter { $0.imageURL != nil && $0.clip.writing == nil && $0.clip.start < time + 3 && $0.clip.end > time }.sorted { $0.clip.start < $1.clip.start }
+        for overlay in coming.prefix(8) {
+            guard let file = overlay.imageURL.flatMap(file) else { continue }
+            let clip = overlay.clip
+            let first = max(time, clip.start)
+            if clip.objectPicture(at: first) == nil || clip.tint != nil { keys.append(.still(file)) }
+            if clip.cutout.mode == .person { keys.append(.object(file)) }
+            for step in 0..<10 {
+                guard moving.count < 24, let number = clip.objectPicture(at: first + Double(step) / 30) else { break }
+                if !moving.contains(.picture(file, number)) { moving.append(.picture(file, number)) }
+            }
         }
-        // The thumbnail API applies the EXIF orientation and never decodes more pixels than needed.
-        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                                        kCGImageSourceThumbnailMaxPixelSize: 2600]
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-              let data = Self.pixels(of: image), let texture = Self.texture(context.device, image.width, image.height) else { return nil }
-        texture.replace(region: MTLRegionMake2D(0, 0, image.width, image.height), mipmapLevel: 0, withBytes: data, bytesPerRow: image.width * 4)
-        images.append((url, texture, Self.mainTone(data)))
-        if images.count > 8 { images.removeFirst() }
-        return texture
+        for segment in snapshot.segments where segment.backdrop.style == .picture && segment.timeline.start < time + 3 && segment.timeline.end > time {
+            if let file = segment.backdropURL.flatMap(file) { keys.append(.still(file)) }
+        }
+        keys += moving
+        guard keys != prepared else { return }
+        prepared = keys
+        store.prepare(keys)
     }
 }
 

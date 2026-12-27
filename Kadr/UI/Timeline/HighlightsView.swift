@@ -41,18 +41,10 @@ struct HighlightsView: View {
     @State private var titles: [Double: String] = [:]
 
     var body: some View {
-        @Bindable var state = state
         let item = state.transcriptItem
         let hasWords = !(item?.transcript.isEmpty ?? true)
         VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Segments(selection: $state.panels.reelLength, options: [.short, .medium, .long]) { L.Highlights.range(Int($0.range.lowerBound), Int($0.range.upperBound)) }.frame(width: 270)
-                Button { find() } label: { Text(L.Highlights.find) }.buttonStyle(StudioButtonStyle(kind: highlights.isEmpty ? .primary : .quiet)).disabled(!hasWords)
-                Spacer(minLength: 4)
-                ToggleRow(title: L.Highlights.withTitle, isOn: $withTitle).fixedSize()
-                Button { state.createReels(highlights.filter { selected.contains($0.id) }, withTitle: withTitle, titles: titles) { state.sheet = .export } } label: { Text(L.Highlights.create(selected.count)) }
-                    .buttonStyle(.studioPrimary).disabled(selected.isEmpty)
-            }
+            if state.reelOrigin?.film == state.document.id, !state.readyReels.isEmpty { ready } else { tools(hasWords) }
             if !hasWords {
                 message(L.Highlights.needsText) {
                     Button { state.transcribe() } label: { Text(L.Transcript.transcribe) }.buttonStyle(.studio).disabled(item == nil)
@@ -60,8 +52,10 @@ struct HighlightsView: View {
             } else if highlights.isEmpty {
                 message(L.Highlights.hint) { EmptyView() }
             } else {
+                let sentences = item.map { SpokenPhrase.split(state.wordsInFilm(of: $0)) } ?? []
+                let cuts = item.map { $0.effectiveCuts + state.document.unusedSpans(of: $0.id) } ?? []
                 ScrollView(.horizontal) {
-                    HStack(spacing: 8) { ForEach(highlights) { card($0, item) } }
+                    HStack(spacing: 8) { ForEach(highlights) { card($0, item, sentences, cuts) } }
                 }
             }
         }
@@ -71,7 +65,31 @@ struct HighlightsView: View {
         .onChange(of: titles) { keep(item) }
         .onChange(of: selected) { keep(item) }
         .onChange(of: withTitle) { keep(item) }
-        .onChange(of: state.panels.reelLength) { if !highlights.isEmpty { find() } }
+        .onChange(of: state.panels.reelLength) { if highlights.contains(where: { !$0.isOwn }) { find() } }
+    }
+
+    private func tools(_ hasWords: Bool) -> some View {
+        @Bindable var state = state
+        return HStack(spacing: 8) {
+            Segments(selection: $state.panels.reelLength, options: [.short, .medium, .long]) { L.Highlights.range(Int($0.range.lowerBound), Int($0.range.upperBound)) }.frame(width: 240)
+            Button { find() } label: { Text(L.Highlights.find) }.buttonStyle(StudioButtonStyle(kind: highlights.isEmpty ? .primary : .quiet)).disabled(!hasWords)
+            Spacer(minLength: 4)
+            ToggleRow(title: L.Highlights.withTitle, isOn: $withTitle).fixedSize()
+            Button { state.createReels(highlights.filter { selected.contains($0.id) }, withTitle: withTitle, titles: titles) } label: { Text(L.Highlights.create(selected.count)) }
+                .buttonStyle(.studioPrimary).disabled(selected.isEmpty)
+        }
+    }
+
+    /// Nobody has seen them yet: looking comes before exporting.
+    private var ready: some View {
+        HStack(spacing: 8) {
+            Text(L.Highlights.ready(state.readyReels.count)).font(StudioTheme.ui(14, weight: .medium)).lineLimit(1)
+            Spacer(minLength: 4)
+            Button(L.Highlights.look) { if let first = state.readyReels.first { state.showReel(first) } }.buttonStyle(.studioPrimary)
+            Button(L.Highlights.export(state.exportCount)) { state.sheet = .export }.buttonStyle(.studio)
+            Button { (state.newReels, state.exportChoice) = ([], []) } label: { Image(systemName: "xmark") }.buttonStyle(.tool).accessibilityLabel(L.Highlights.moreReels)
+        }
+        .frame(height: 44)
     }
 
     /// Another page and back: nothing that was written is lost.
@@ -86,9 +104,12 @@ struct HighlightsView: View {
 
     private func find() {
         state.findHighlights(length: state.panels.reelLength.range) { found in
-            highlights = found
-            titles = [:]
-            selected = Set(found.prefix(3).map(\.id))
+            // What was chosen by hand stays in front.
+            let own = highlights.filter(\.isOwn)
+            let new = found.filter { found in !own.contains { $0.id == found.id } }
+            highlights = own + new
+            titles = titles.filter { entry in own.contains { $0.id == entry.key } }
+            selected = selected.intersection(own.map(\.id)).union(new.prefix(max(0, 3 - own.count)).map(\.id))
         }
     }
 
@@ -100,14 +121,15 @@ struct HighlightsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    @ViewBuilder private func edge(_ name: String, _ highlight: Highlight, _ item: MediaItem, atStart: Bool, by step: Int) -> some View {
-        let words = state.wordsInFilm(of: item)
-        if let moved = HighlightFinder.moved(highlight, atStart: atStart, by: step, in: words, cuts: item.effectiveCuts + state.document.unusedSpans(of: item.id)) {
-            Button("\(name) (\(Int(moved.duration.rounded())) s)") {
-                if let index = highlights.firstIndex(where: { $0.id == highlight.id }) { highlights[index] = moved }
-                keep(item)
-            }
-        }
+    /// One sentence more or less, right beside the words it changes
+    private func edge(_ name: String, _ icon: String, _ moved: Highlight?, _ item: MediaItem?) -> some View {
+        Button {
+            guard let moved, let index = highlights.firstIndex(where: { $0.id == moved.id }) else { return }
+            highlights[index] = moved
+            keep(item)
+        } label: { Image(systemName: icon).frame(width: 44) }
+            .buttonStyle(.tool).disabled(moved == nil)
+            .accessibilityLabel(name).accessibilityValue(moved.map { "\(Int($0.duration.rounded())) s" } ?? "")
     }
 
     /// The last words, because a short is won or lost there as well
@@ -115,49 +137,72 @@ struct HighlightsView: View {
         item.transcript.filter { !$0.isCut && $0.start < highlight.span.end && $0.end > highlight.span.start }.suffix(6).map(\.text).joined(separator: " ")
     }
 
-    private func card(_ highlight: Highlight, _ item: MediaItem?) -> some View {
+    private func card(_ highlight: Highlight, _ item: MediaItem?, _ sentences: [SpokenPhrase], _ cuts: [TimeSpan]) -> some View {
         let isSelected = selected.contains(highlight.id)
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text("\(highlight.score)").font(StudioTheme.number(18)).foregroundStyle(StudioTheme.text)
-                Text(highlight.reasons.map(L.Highlights.reason).joined(separator: ", ")).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(1)
-                Spacer(minLength: 0)
-                Text("\(TimeFormat.ruler(highlight.span.start)) · \(Int(highlight.duration.rounded())) s").font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary).fixedSize()
-            }
-            if withTitle, isSelected {
-                TextField(L.Highlights.opening, text: Binding(get: { titles[highlight.id] ?? highlight.title }, set: { titles[highlight.id] = $0 }), axis: .vertical)
-                    .font(StudioTheme.ui(14, weight: .medium)).lineLimit(1...3).padding(6).writesBelow()
-                    .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: 2))
-            } else {
-                Text(highlight.title).font(StudioTheme.ui(14, weight: .medium)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if let item { Text("… " + ending(of: highlight, item)).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).lineLimit(1).truncationMode(.head).frame(maxWidth: .infinity, alignment: .leading) }
-            Spacer(minLength: 0)
+        func moved(_ atStart: Bool, _ step: Int) -> Highlight? { HighlightFinder.moved(highlight, atStart: atStart, by: step, phrases: sentences, cuts: cuts) }
+        return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Button { if let item { state.seek(toSource: highlight.span.start, of: item.id); state.preview.play() } } label: { Image(systemName: "play.fill").frame(width: 20) }
-                    .accessibilityLabel(L.Preview.play)
-                if let item {
-                    Menu {
-                        Button(L.Highlights.playEnd, systemImage: "play.fill") { state.playEnd(of: highlight.span, in: item.id) }
-                        edge(L.Highlights.startEarlier, highlight, item, atStart: true, by: -1)
-                        edge(L.Highlights.startLater, highlight, item, atStart: true, by: 1)
-                        edge(L.Highlights.endEarlier, highlight, item, atStart: false, by: -1)
-                        edge(L.Highlights.endLater, highlight, item, atStart: false, by: 1)
-                    } label: { Image(systemName: "arrow.left.and.right").frame(width: 20) }
-                    .menuStyle(.button).accessibilityLabel(L.Highlights.edges)
+                Button { if isSelected { selected.remove(highlight.id) } else { selected.insert(highlight.id) } } label: { Image(systemName: isSelected ? "checkmark.square.fill" : "square").frame(width: 44) }
+                    .buttonStyle(.tool(active: isSelected)).accessibilityLabel(L.Highlights.select).accessibilityAddTraits(isSelected ? .isSelected : [])
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(highlight.isOwn ? L.Highlights.own : "\(highlight.score)  " + highlight.reasons.map(L.Highlights.reason).joined(separator: ", ")).font(StudioTheme.ui(12, weight: .medium)).foregroundStyle(StudioTheme.text).lineLimit(1)
+                    Text("\(TimeFormat.ruler(highlight.span.start)) · \(Int(highlight.duration.rounded())) s").font(StudioTheme.number(11)).foregroundStyle(StudioTheme.secondary)
                 }
-                Button { if isSelected { selected.remove(highlight.id) } else { selected.insert(highlight.id) } } label: {
-                    Label(L.Highlights.select, systemImage: isSelected ? "checkmark.square.fill" : "square").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.studio(active: isSelected))
+                Spacer(minLength: 0)
+                Button { if let item { state.seek(toSource: highlight.span.start, of: item.id); state.preview.play() } } label: { Image(systemName: "play.fill").frame(width: 44) }
+                    .buttonStyle(.tool).accessibilityLabel(L.Preview.play)
             }
-            .buttonStyle(.studio)
+            HStack(spacing: 0) {
+                edge(L.Highlights.startEarlier, "chevron.left", moved(true, -1), item)
+                edge(L.Highlights.startLater, "chevron.right", moved(true, 1), item)
+                if withTitle, isSelected {
+                    TextField(L.Highlights.opening, text: Binding(get: { titles[highlight.id] ?? highlight.title }, set: { titles[highlight.id] = $0 }))
+                        .font(StudioTheme.ui(13, weight: .medium)).padding(.horizontal, 6).frame(minHeight: 36).writesBelow()
+                        .background(StudioTheme.well, in: RoundedRectangle(cornerRadius: 2))
+                } else {
+                    Text(highlight.title).font(StudioTheme.ui(13, weight: .medium)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            HStack(spacing: 0) {
+                edge(L.Highlights.endEarlier, "chevron.left", moved(false, -1), item)
+                edge(L.Highlights.endLater, "chevron.right", moved(false, 1), item)
+                if let item {
+                    Text("… " + ending(of: highlight, item)).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                    Button { state.playEnd(of: highlight.span, in: item.id) } label: { Image(systemName: "forward.end").frame(width: 44) }
+                        .buttonStyle(.tool).accessibilityLabel(L.Highlights.playEnd)
+                }
+            }
         }
-        .padding(10)
-        .frame(width: 220)
-        .frame(maxHeight: .infinity)
+        .padding(6)
+        .frame(width: 340)
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(StudioTheme.bar, in: RoundedRectangle(cornerRadius: StudioTheme.radius))
         .overlay(RoundedRectangle(cornerRadius: StudioTheme.radius).strokeBorder(isSelected ? StudioTheme.accent : StudioTheme.hairline))
+    }
+}
+
+/// From one new reel to the next without the list of projects, and back to the film
+struct ReelStepBar: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        let reels = state.readyReels
+        if let place = reels.firstIndex(of: state.document.id) {
+            HStack(spacing: 6) {
+                Button { state.leaveReels() } label: { Label(L.Highlights.back, systemImage: "chevron.backward") }.buttonStyle(.studio)
+                Spacer(minLength: 4)
+                Button { state.showReel(reels[place - 1]) } label: { Image(systemName: "backward.end").frame(width: 44) }.buttonStyle(.tool).disabled(place == 0).accessibilityLabel(L.Highlights.before)
+                Text(L.Highlights.number(place + 1, reels.count)).font(StudioTheme.ui(13, weight: .medium)).foregroundStyle(StudioTheme.text).lineLimit(1).fixedSize()
+                Button { state.showReel(reels[place + 1]) } label: { Image(systemName: "forward.end").frame(width: 44) }.buttonStyle(.tool).disabled(place == reels.count - 1).accessibilityLabel(L.Highlights.after)
+                Spacer(minLength: 4)
+                ToggleRow(title: L.Highlights.isExported, isOn: state.isExported(state.document.id)).fixedSize()
+                Button(L.Highlights.export(state.exportCount)) { state.sheet = .export }.buttonStyle(.studioPrimary).disabled(state.exportCount == 0)
+            }
+            .labelStyle(.compact)
+            .padding(.horizontal, 10).frame(height: 46)
+            .background(StudioTheme.panel)
+            .overlay(alignment: .bottom) { StudioTheme.separator.frame(height: 1) }
+        }
     }
 }
 

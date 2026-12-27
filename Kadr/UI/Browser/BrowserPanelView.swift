@@ -27,6 +27,7 @@ struct BrowserPanelView: View {
             } else {
                 LibraryResults(query: state.panels.libraryQuery, gallery: gallery)
             }
+            GraphicBar(showsTools: state.browserTab == .graphics && state.panels.graphicShelf != .used && state.panels.libraryQuery.isEmpty)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(StudioTheme.panel)
@@ -83,7 +84,7 @@ struct BrowserCard<Overlay: View>: View {
                 .overlay { Rectangle().strokeBorder(isActive ? StudioTheme.accent : StudioTheme.separator, lineWidth: isActive ? 2 : 1) }
             Text(title)
                 .font(StudioTheme.ui(12)).foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
-                .lineLimit(1).minimumScaleFactor(0.8)
+                .lineLimit(1).minimumScaleFactor(0.9)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
@@ -109,20 +110,31 @@ struct LookBrowser: View {
     @Environment(AppState.self) private var state
 
     var body: some View {
+        ScrollViewReader { reader in
         ScrollView {
-            EffectButtons().padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 6)
-            LookTarget().padding(.horizontal, 10).padding(.top, 10)
+            LookTarget().padding(.horizontal, 10).padding(.top, 8)
             CardGrid {
                 card(Self.neutralID, L.Color.noLook, .neutral)
                 ForEach(LookPreset.allCases) { card($0.rawValue, L.Color.lookName($0), $0.parameters) }
             }
-            .padding(10)
+            .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 10)
+            // The looks come first, the effects are one tap away.
+            InspectorSection(title: L.Effects.title, hint: L.Effects.hint, startsClosed: true) { EffectButtons() }.padding(.bottom, 8)
+            if state.selection?.isShot != true {
+                Text(L.Color.wholeFilmHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.bottom, 8)
+            }
             Button { state.browserTab = .packs } label: { Label(L.Packs.more, systemImage: "shippingbox").frame(maxWidth: .infinity) }
                 .buttonStyle(.studio)
                 .padding(.horizontal, 10).padding(.bottom, 8)
             Button { state.sheet = .autoLook } label: { Label(L.Bar.autoLook, systemImage: "wand.and.stars").frame(maxWidth: .infinity) }
                 .buttonStyle(.studio).disabled(state.document.clips.isEmpty)
                 .padding(.horizontal, 10).padding(.bottom, 14)
+        }
+        .task(id: state.wantedSection) {
+            guard state.wantedSection == L.Effects.title else { return }
+            try? await Task.sleep(for: .milliseconds(150))
+            withAnimation(StudioTheme.spring) { reader.scrollTo("section." + L.Effects.title, anchor: .top) }
+        }
         }
     }
 
@@ -153,7 +165,6 @@ struct LookTarget: View {
                 }
             } else {
                 Text(L.Color.wholeFilm).font(StudioTheme.ui(13, weight: .semibold)).foregroundStyle(StudioTheme.text)
-                Text(L.Color.wholeFilmHint).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -231,6 +242,8 @@ private struct MediaBrowser: View {
     @State private var picked: [PhotosPickerItem] = []
     @State private var isPickingFiles = false
     @State private var relinked: UUID?
+    /// The same for the sound of a separate recorder
+    @State private var soundRelinked: UUID?
     @State private var isRelinking: UUID?
     @State private var picksRelink = false
     @State private var relinkPhoto: PhotosPickerItem?
@@ -245,8 +258,8 @@ private struct MediaBrowser: View {
         let items = all.filter { !isDrawing($0) } + all.filter(isDrawing)
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                PhotosPicker(selection: $picked, selectionBehavior: .ordered, matching: .any(of: [.videos, .images]), preferredItemEncoding: .current) { Label(L.Common.fromPhotos, systemImage: "photo").labelStyle(.compact).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity) }
-                Button { isPickingFiles = true } label: { Label(L.Common.fromFiles, systemImage: "folder").labelStyle(.compact).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity) }
+                PhotosPicker(selection: $picked, selectionBehavior: .ordered, matching: .any(of: [.videos, .images]), preferredItemEncoding: .current) { Label(L.Common.fromPhotos, systemImage: "photo").frame(maxWidth: .infinity) }
+                Button { isPickingFiles = true } label: { Label(L.Common.fromFiles, systemImage: "folder").frame(maxWidth: .infinity) }
             }
             .buttonStyle(.studio)
             .padding(10)
@@ -255,7 +268,7 @@ private struct MediaBrowser: View {
                     .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    CardGrid { ForEach(items) { card($0) } }.padding(10)
+                    CardGrid { ForEach(items) { card($0, isDrawing: isDrawing($0)) } }.padding(10)
                 }
             }
         }
@@ -278,23 +291,31 @@ private struct MediaBrowser: View {
                 if let id = relinked ?? isRelinking, case .success(let url) = result { state.relink(id, to: url) }
             }
         }
+        .background {
+            Color.clear.fileImporter(isPresented: Binding(get: { soundRelinked != nil }, set: { if !$0 { (isRelinking, soundRelinked) = (soundRelinked, nil) } }), allowedContentTypes: [.audio, .movie]) { result in
+                if let id = soundRelinked ?? isRelinking, case .success(let url) = result { state.relinkSound(of: id, to: url) }
+            }
+        }
     }
 
     /// A film can only be replaced by a film.
     private var relinksImage: Bool { (relinked ?? isRelinking).flatMap { state.document.media[$0] }?.kind == .image }
 
-    private func card(_ item: MediaItem) -> some View {
-        let isMissing = item.isMissing
+    private func card(_ item: MediaItem, isDrawing: Bool) -> some View {
+        let isLost = item.isMissing
+        let isMissing = isLost || item.playable != item
         return Menu {
-            if isMissing {
+            if isLost {
                 Button(L.Browser.relink + ": " + L.Common.fromPhotos, systemImage: "photo.on.rectangle") { isRelinking = item.id; picksRelink = true }
                 Button(L.Browser.relink + ": " + L.Common.fromFiles, systemImage: "questionmark.folder") { relinked = item.id }
+            } else if isMissing {
+                Button(L.Browser.relinkSound, systemImage: "questionmark.folder") { soundRelinked = item.id }
             }
             if item.kind == .video { Button(L.Browser.toMain, systemImage: "film") { state.placeMedia(item.id, at: .mainTrack) } }
             Button(L.Browser.toOverlay, systemImage: "rectangle.on.rectangle") { state.placeMedia(item.id, at: .overlay) }.disabled(state.document.clips.isEmpty)
             if !state.document.isPlaced(item.id) { Button(L.Browser.remove, systemImage: "trash", role: .destructive) { state.removeMedia(item.id) } }
         } label: {
-            BrowserCard(image: cache.revision >= 0 ? cache.thumbnail(item, at: 0) : nil, title: isMissing ? L.Browser.missing + ": " + item.title : item.title) {
+            BrowserCard(image: cache.revision >= 0 ? cache.thumbnail(item, at: 0) : nil, title: isMissing ? L.Browser.missing + ": " + (isLost ? item.title : L.Browser.recorderSound(item.title)) : isDrawing ? item.title.withoutPack : item.title) {
                 if isMissing { Image(systemName: "exclamationmark.triangle").font(StudioTheme.ui(20)).foregroundStyle(StudioTheme.danger) } else if item.kind == .video {
                     Text(TimeFormat.ruler(item.duration))
                         .font(StudioTheme.number(10)).foregroundStyle(StudioTheme.text)

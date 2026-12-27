@@ -5,12 +5,12 @@ from .kit import *
 
 GRAPHICS, graphic = catalogue()
 
-WHITE, BLACK, YELLOW, ORANGE, STEEL, BLUEPRINT = "#F7F7F5", "#111111", "#FFC20E", "#FF6B1A", "#2A3138", "#8FC7FF"
+WHITE, BLACK, YELLOW, ORANGE, STEEL, BLUEPRINT = "#F7F7F5", "#111111", "#E3B34C", "#CF6F35", "#2A3138", "#8FC7FF"
 DARK, MID, LIGHT, PALE = "#4A5560", "#8C98A4", "#C4CDD5", "#E3E8EC"
 FALL = [random.Random(3 + i).random() for i in range(40)]
-RUST, BRASS, BRASS_DARK, RED, GREEN = "#D94F06", "#E2B04A", "#B5842A", "#E0342B", "#35C46A"
+RUST, BRASS, BRASS_DARK, RED, GREEN = "#AF5A3A", "#DCAF55", "#B5842A", "#A74D43", "#5DAF73"
 WOOD, WOOD_DARK, WOOD_LIGHT = "#D39C5E", "#A66F38", "#EBC48F"
-SKIN, SKIN_DARK, HAIR, WATER = "#F2B78F", "#D58E66", "#5C3A28", "#3FA3F0"
+SKIN, SKIN_DARK, HAIR, WATER = "#F2B78F", "#D58E66", "#5C3A28", "#519DDC"
 FADE = {"entrance": "fade", "loop": "none", "exit": "fade", "length": 0.4, "strength": 1}
 
 
@@ -48,12 +48,6 @@ def board(x, y, w, h, r=10, seed=1, color=WOOD, grain=WOOD_DARK):
         bend = noise.uniform(-9, 9)
         lines += path(f"M{a:.1f} {yy:.1f}Q{(a + b) / 2:.1f} {yy + bend:.1f} {b:.1f} {yy:.1f}", None, grain, 7, stroke_opacity=.55)
     return rect(x, y, w, h, r, color) + lines + rect(x, y, w, 12, 6, "#FFFFFF", fill_opacity=.25)
-
-
-def threads(x, y, w, h, pitch, phase, body=LIGHT, groove=MID, lean=8):
-    """Vertical threaded rod; phase 0…1 moves the thread by one pitch."""
-    lines = "".join(line(x - 8, y + pitch * (i + phase) + lean, x + w + 8, y + pitch * (i + phase) - lean, groove, 7) for i in range(-1, int(h / pitch) + 2))
-    return clip(rect(x, y, w, h, 3, "#000"), rect(x, y, w, h, 3, body) + lines + dim(x + w * .68, y, w * .32, h, 0, .16))
 
 
 def smoke(x, y, t, height=110, color="#C9D0D6"):
@@ -111,7 +105,7 @@ def power_drill(t):
     p = inout(seg(t, .1, .8))
     x, spin = 100 * p, t * 8 * (1 - .5 * t)
     jitter = 1.6 * sin(2 * pi * 11 * t) * (0 < t < .85)
-    wall = rect(500, 30, 116, 440, 12, "#C4573A") + clip(rect(500, 30, 116, 440, 12, "#000"), "".join(line(500, y, 620, y, "#E9D9C8", 9) for y in (104, 178, 252, 326, 400)) + "".join(line(562 + 24 * (i % 2), 104 + 74 * i - 74, 562 + 24 * (i % 2), 104 + 74 * i, "#E9D9C8", 9) for i in range(6))) + rect(488, 30, 26, 440, 8, PALE)
+    wall = rect(500, 30, 116, 440, 12, "#B35B43") + clip(rect(500, 30, 116, 440, 12, "#000"), "".join(line(500, y, 620, y, "#E9D9C8", 9) for y in (104, 178, 252, 326, 400)) + "".join(line(562 + 24 * (i % 2), 104 + 74 * i - 74, 562 + 24 * (i % 2), 104 + 74 * i, "#E9D9C8", 9) for i in range(6))) + rect(488, 30, 26, 440, 8, PALE)
     tip = 474 + x
     hole = rect(488, 138, max(0, tip - 492), 28, 0, STEEL) if tip > 492 else ""
     bit = clip(path(f"M300 139H{tip - 24}L{tip} 152 {tip - 24} 165H300Z", "#000"), rect(300, 134, 300, 36, 0, LIGHT) + "".join(line(300 + 26 * (i + spin % 1), 172, 318 + 26 * (i + spin % 1), 132, MID, 9) for i in range(-2, 13)))
@@ -164,7 +158,7 @@ def angle_grinder(t):
     disc = circle(cx, cy, 112, "#5D6873") + circle(cx, cy, 112, None, "#39434D", 10) + "".join(path(arc(cx, cy, 82, a + 60 * t, a + 60 * t + 26), None, "#7E8994", 12) for a in range(0, 360, 60)) + circle(cx, cy, 52, YELLOW) + "".join(butt(path(arc(cx, cy, 40, a + 60 * t, a + 60 * t + 30), None, STEEL, 14)) for a in range(0, 360, 60)) + circle(cx, cy, 24, LIGHT) + poly(hexagon(cx, cy, 13, 60 * t), DARK)
     guard = path("M" + "%.1f %.1f" % at(cx, cy, 128, -70) + "A128 128 0 0 1 " + "%.1f %.1f" % at(cx, cy, 128, 92) + "L" + "%.1f %.1f" % at(cx, cy, 78, 92) + "A78 78 0 0 0 " + "%.1f %.1f" % at(cx, cy, 78, -70) + "Z", DARK) + shine(arc(cx, cy, 112, -58, -8), 9, .35)
     body = path("M352 170H398L420 154H560Q604 154 604 206Q604 258 560 258H420L398 246H352Z", ORANGE) + path("M352 224H604Q596 258 560 258H420L398 246H352Z", "#000", fill_opacity=.18) + "".join(line(500 + 24 * i, 184, 500 + 24 * i, 216, RUST, 10) for i in range(3)) + rect(424, 144, 58, 18, 8, STEEL) + rect(596, 192, 32, 28, 8, STEEL) + rect(384, 160, 20, 92, 5, STEEL)
-    sparks = glow(cx - 6, 316, 74, "#FFD36B", .9)
+    sparks = glow(cx - 6, 316, 74, "#F9D175", .9)
     for i in range(30):
         p, turn, speed = (t + noise.random()) % 1, noise.uniform(2, 38) * pi / 180, noise.uniform(220, 344)
         spot = lambda q: (cx - 10 - speed * q * cos(turn), 314 - speed * q * sin(turn) * .55 + 96 * q * q * (1 + .5 * FALL[i]))
@@ -246,7 +240,7 @@ def paint_roller(t):
     band = poly([*upper, (x, 40), (x, 200), *[(a, 200 + 5 * sin(a / 29) + 3 * sin(a / 13)) for a, _ in upper[::-1]], *edge[::-1]], ORANGE) if p > .01 else ""
     streaks = "".join(line(70 + d, y, max(70 + d, x - 40 - d), y, RUST, 7, stroke_opacity=.4) for y, d in ((84, 30), (126, 90), (168, 10)) if x > 190)
     frame = path(f"M{x} 30V22Q{x} 14 {x + 10} 14H{x + 60}Q{x + 74} 14 {x + 74} 28V208Q{x + 74} 222 {x + 60} 226L{x + 30} 236Q{x + 16} 242 {x + 16} 256V280", None, MID, 15)
-    sleeve = rect(x - 38, 30, 76, 180, 14, "#FF8A47")
+    sleeve = rect(x - 38, 30, 76, 180, 14, "#E28D5F")
     nap = "".join(line(x + 38 * sin(a), 44, x + 38 * sin(a), 196, RUST, 9 * cos(a) + 1, stroke_opacity=.55) for i in range(7) for a in [2 * pi * (i / 7 + 2.4 * p)] if cos(a) > .12)
     roll = sleeve + clip(rect(x - 38, 30, 76, 180, 14, "#000"), nap + dim(x + 14, 30, 24, 180)) + rect(x - 30, 22, 60, 14, 6, STEEL) + rect(x - 30, 204, 60, 14, 6, STEEL)
     handle = path(f"M{x + 2} 268H{x + 30}L{x + 38} 372Q{x + 38} 390 {x + 16} 390Q{x - 6} 390 {x - 6} 372Z", STEEL) + path(f"M{x + 8} 286H{x + 14}L{x + 12} 366", None, MID, 9)
@@ -313,7 +307,7 @@ def tape_measure(t):
     hook = rect(end - 26, 204, 32, 14, 4, LIGHT) + rect(end - 4, 204, 14, 78, 5, LIGHT)
     case = path("M40 116Q40 34 122 34H176Q250 34 250 108V200H262V262H72Q40 262 40 230Z", ORANGE) + path("M40 222V230Q40 262 72 262H262V222Z", "#000", fill_opacity=.2) + path("M72 120Q72 62 128 62H168Q220 62 220 114V196Q220 214 202 214H90Q72 214 72 196Z", STEEL)
     turn = -200 * p
-    coil = circle(146, 138, 56, YELLOW) + circle(146, 138, 41, None, "#C98F00", 6) + group("".join(line(146, 138, *at(146, 138, 27, a), STEEL, 11) for a in (0, 120, 240)), turn=turn, about=(146, 138)) + circle(146, 138, 11, STEEL)
+    coil = circle(146, 138, 56, YELLOW) + circle(146, 138, 41, None, "#BD8D32", 6) + group("".join(line(146, 138, *at(146, 138, 27, a), STEEL, 11) for a in (0, 120, 240)), turn=turn, about=(146, 138)) + circle(146, 138, 11, STEEL)
     return svg(800, 300, blade + hook + case + coil + rect(180, 24, 52, 18, 8, STEEL) + shine("M58 130Q58 52 120 50", 9, .5))
 
 
@@ -335,9 +329,9 @@ def spirit_level(t):
     turn = -11 * (1 - (settle(seg(t, .08, .78)) if t > .08 else 0))
     slow = -11 * (1 - (settle(seg(t, .14, .9)) if t > .14 else 0))
     bubble = 400 + clamp(-slow * 7, -60, 60)
-    body = rect(30, 150, 740, 104, 14, YELLOW) + rect(30, 150, 740, 20, 8, "#FFDB6B") + rect(30, 234, 740, 20, 8, "#C98F00") + "".join(rect(a, 150, 26, 104, 8, STEEL) for a in (30, 744)) + "".join(circle(a, 202, 36, STEEL) + circle(a, 202, 25, "#B8F03A") for a in (140, 660))
+    body = rect(30, 150, 740, 104, 14, YELLOW) + rect(30, 150, 740, 20, 8, "#F7D879") + rect(30, 234, 740, 20, 8, "#BD8D32") + "".join(rect(a, 150, 26, 104, 8, STEEL) for a in (30, 744)) + "".join(circle(a, 202, 36, STEEL) + circle(a, 202, 25, "#B3D47C") for a in (140, 660))
     body += "".join(circle(a + 4, 194, 9, "#F2FFD0") for a in (140, 660))
-    vial = rect(296, 148, 208, 84, 14, STEEL) + rect(312, 164, 176, 52, 26, "#B8F03A") + rect(312, 194, 176, 22, 11, "#000", fill_opacity=.12) + ellipse(bubble, 188, 29, 17, "#F4FFDC") + ellipse(bubble - 9, 183, 9, 5, WHITE) + line(364, 166, 364, 214, STEEL, 7) + line(436, 166, 436, 214, STEEL, 7)
+    vial = rect(296, 148, 208, 84, 14, STEEL) + rect(312, 164, 176, 52, 26, "#B3D47C") + rect(312, 194, 176, 22, 11, "#000", fill_opacity=.12) + ellipse(bubble, 188, 29, 17, "#F4FFDC") + ellipse(bubble - 9, 183, 9, 5, WHITE) + line(364, 166, 364, 214, STEEL, 7) + line(436, 166, 436, 214, STEEL, 7)
     ok = seg(t, .84, .92)
     return svg(800, 400, group(body + vial, turn=turn, about=(400, 202)))
 
@@ -365,7 +359,7 @@ def multimeter(t):
     # the battery that is measured
     cell = rect(382, 356, 212, 104, 14, DARK) + rect(382, 356, 212, 34, 12, YELLOW) + rect(410, 334, 36, 26, 5, LIGHT) + rect(530, 334, 36, 26, 5, LIGHT) + path("M416 424H440M428 412V436M536 424H560", None, WHITE, 9)
     probes = ""
-    for x, color, shadow, dx, tilt in ((428, RED, "#A9201A", -26, -14), (548, "#5D6873", "#39434D", 26, 14)):
+    for x, color, shadow, dx, tilt in ((428, RED, "#89322A", -26, -14), (548, "#5D6873", "#39434D", 26, 14)):
         px, py = x + dx * away * 1.2, 334 - 54 * away
         probe = path("M-5 -40H5L2 0H-2Z", LIGHT) + rect(-5, -52, 10, 44, 3, LIGHT) + rect(-20, -62, 40, 14, 6, shadow) + path("M-14 -62L-17 -160Q-16 -172 0 -172Q16 -172 17 -160L14 -62Z", color) + dark("M4 -62V-172Q16 -170 17 -160L14 -62Z")
         ex, ey = px + 172 * sin(tilt * pi / 180), py - 172 * cos(tilt * pi / 180)
@@ -411,7 +405,7 @@ def pipe_valve(t):
     gate = clip(rect(212, 240, 76, 206, 0, "#000"), gate + rect(243, 180, 14, 168 - lift, 0, LIGHT))
     flanges = "".join(rect(a, 308, 30, 168, 8, DARK) + rect(a, 308, 10, 168, 5, MID) for a in (52, 418)) + "".join(rect(a - 6, y, 42, 16, 5, LIGHT) for a in (52, 418) for y in (326, 442))
     stem = rect(238, 120, 24, 130, 4, LIGHT) + rect(204, 220, 92, 30, 8, DARK)
-    spokes = "".join(line(250, 122, *at(250, 122, 84, 72 * i), "#B9241C", 17) for i in range(5))
+    spokes = "".join(line(250, 122, *at(250, 122, 84, 72 * i), "#903A30", 17) for i in range(5))
     wheel = group(spokes + circle(250, 122, 88, None, RED, 25) + "".join(circle(*at(250, 122, 88, 72 * i), 16, RED) for i in range(5)), turn=-216 * p, about=(250, 122)) + circle(250, 122, 22, RED) + poly(hexagon(250, 122, 11), LIGHT)
     return svg(500, 500, stem + pipe + house + water + ripples + gate + flanges + wheel + shine(arc(250, 122, 90, -62, -26), 8, .45))
 
@@ -421,11 +415,11 @@ def blown_fuse(t):
     hot, broken, soot = inout(seg(t, .06, .44)), seg(t, .46, .66), inout(seg(t, .5, .84))
     y = 140
     tube = rect(120, 72, 400, 136, 20, mix("#CFE0EA", "#8E8D89", soot), fill_opacity=.72)
-    wire = mix(mix("#6D7780", "#FF3B14", min(1, 1.6 * hot)), "#FFE9A0", seg(hot, .6, 1))
+    wire = mix(mix("#6D7780", "#B35A49", min(1, 1.6 * hot)), "#FFE9A0", seg(hot, .6, 1))
     if t > .46: wire = mix("#FFE9A0", "#4A4F55", seg(t, .5, .74))
     left, right = f"M130 {y}H206C236 {y} 236 {y + 26} 262 {y + 20}", f"M510 {y}H434C404 {y} 404 {y - 26} 378 {y - 20}"
     middle = f"C292 {y + 10} 348 {y - 10} 378 {y - 20}"
-    inside = glow(320, y, 170, "#FF8A2A", .85 * hot * (1 - broken)) if hot > 0 and broken < 1 else ""
+    inside = glow(320, y, 170, "#DC8C56", .85 * hot * (1 - broken)) if hot > 0 and broken < 1 else ""
     if broken == 0: inside += path(left + middle, None, wire, 13) + path(right, None, wire, 13)
     else:
         gap = 40 * out(broken)
@@ -442,7 +436,7 @@ def power_plug(t):
     x, lit = 118 * p, inout(seg(t, .6, .72))
     wall = rect(430, 30, 36, 340, 8, WOOD_LIGHT) + rect(456, 30, 10, 340, 4, WOOD) + rect(462, 66, 146, 268, 18, DARK) + rect(396, 40, 38, 292, 12, PALE) + rect(396, 40, 10, 292, 5, WHITE)
     holes = "".join(rect(400, y - 15, 176, 30, 6, STEEL) + rect(474, y - 20, 84, 40, 6, BRASS) + rect(474, y - 11, 84, 22, 4, STEEL) for y in (156, 244))
-    lamp = glow(415, 82, 60, "#5CFF9A", .8 * lit) + circle(415, 82, 12, mix("#7C8790", "#22C765", lit), DARK, 6)
+    lamp = glow(415, 82, 60, "#8BE1A4", .8 * lit) + circle(415, 82, 12, mix("#7C8790", "#5BAD71", lit), DARK, 6)
     pins = "".join(rect(262, y - 10, 122, 20, 8, LIGHT) + rect(262, y - 10, 44, 20, 0, STEEL) + rect(306, y + 2, 70, 8, 3, "#000", fill_opacity=.18) for y in (156, 244))
     plug = path("M-140 200H70", None, STEEL, 28) + path("M-140 194H70", None, DARK, 10) + path("M60 180Q60 168 74 166L128 156V244L74 234Q60 232 60 220Z", DARK) + "".join(line(78 + 18 * i, 176, 78 + 18 * i, 224, STEEL, 7) for i in range(3)) + path("M122 150C130 122 160 106 190 106H250Q272 106 272 128V272Q272 294 250 294H190C160 294 130 278 122 250Z", ORANGE) + path("M124 240H272V272Q272 294 250 294H190C160 294 130 278 124 240Z", "#000", fill_opacity=.18) + "".join(line(196 + 24 * i, 160, 196 + 24 * i, 240, RUST, 11) for i in range(3)) + shine("M168 128Q180 124 196 124H240", 11, .5)
     return svg(640, 400, clip(rect(24, 0, 616, 400, 0, "#000"), back_plate(wall, 10) + holes + group(pins + plug, x)) + lamp)
@@ -456,7 +450,7 @@ def engine_piston(t):
     fire = max(0, 1 - min(t, 1 - t) * 7) if t > .5 or t < .15 else 0
     block = path("M76 110H324V360H288V146H112V360H76Z", MID) + path("M288 146H324V360H288Z", "#000", fill_opacity=.18) + "".join(rect(a_, 170 + 38 * i, 26, 18, 6, DARK) for i in range(5) for a_ in (54, 320)) + rect(76, 92, 248, 32, 8, DARK)
     case = path("M76 360H324C366 400 366 540 300 574H100C34 540 34 400 76 360Z", DARK) + path("M112 356H288V372C330 408 330 516 280 546H120C70 516 70 408 112 372Z", STEEL)
-    gas = rect(112, 124, 176, 260, 0, "#39434D") + rect(112, 124, 176, max(0, y - 40 - 124), 0, mix("#5B6670", "#FF8A2A", fire)) + clip(rect(112, 124, 176, max(1, y - 160), 0, "#000"), glow(200, 130, 100, "#FFE27A", fire))
+    gas = rect(112, 124, 176, 260, 0, "#39434D") + rect(112, 124, 176, max(0, y - 40 - 124), 0, mix("#5B6670", "#DC8C56", fire)) + clip(rect(112, 124, 176, max(1, y - 160), 0, "#000"), glow(200, 130, 100, "#FFE27A", fire))
     plug = rect(186, 26, 28, 40, 6, WHITE) + rect(174, 60, 52, 26, 6, LIGHT) + rect(188, 84, 24, 46, 3, LIGHT) + path("M200 128V138", None, STEEL, 9)
     if fire > .05: plug += path("M200 126L188 148 206 150 194 172", None, WHITE, 9, opacity=f"{fire:.2f}")
     piston = rect(114, y - 42, 172, 104, 12, LIGHT) + rect(242, y - 42, 44, 104, 10, "#000", fill_opacity=.16) + "".join(rect(112, y - 28 + 22 * i, 176, 9, 3, DARK) for i in range(2)) + circle(cx, y + 26, 22, DARK)
@@ -578,7 +572,7 @@ def toolbox(t):
         driver = path("M-7 0V-92H7V0Z", LIGHT) + path("M-20 -90V-164Q-20 -182 0 -182Q20 -182 20 -164V-90Q0 -78 -20 -90Z", ORANGE) + line(-6, -160, -6, -108, RUST, 7)
         hammer = rect(-9, -150, 18, 150, 4, WOOD) + path("M-42 -186H22Q42 -186 52 -160L22 -150H-42Z", LIGHT) + rect(-50, -190, 18, 44, 5, MID)
         tools = clip(rect(100, 60, 440, 274, 0, "#000"), group(group(spanner, 236, 336, -6) + group(driver, 296, 336, 0) + group(hammer, 370, 340, 5), 0, up))
-    inside = rect(176, 318, 288, 20, 0, "#7E1712")
+    inside = rect(176, 318, 288, 20, 0, "#731E18")
     trays = ""
     arms = ""
     # two trays on each side, carried by pairs of arms
@@ -701,32 +695,27 @@ def parts_tag(t):
 
 # MARK: More
 
-BRICKS, SOIL, SOIL_DARK, SOIL_LIGHT, LEAF, LEAF_DARK = ("#C4573A", "#D26A4B", "#B14A30"), "#6B4630", "#4A2E1E", "#8A5F43", "#4FAE57", "#2E7D3E"
+BRICKS, SOIL, SOIL_DARK, SOIL_LIGHT, LEAF, LEAF_DARK = ("#B35B43", "#C56C52", "#A44D37"), "#6B4630", "#4A2E1E", "#8A5F43", "#5CA260", "#2E7D3E"
 BLUE, BLUE_DARK, BLUE_LIGHT = "#4F86C6", "#33619A", "#8DB7E6"
 
 
 def pencil(x, y, turn=30):
     """Pencil whose tip stands on (x, y)."""
-    return group(path("M0 0L-17 -46H17Z", WOOD_LIGHT) + path("M0 0L-7 -19H7Z", STEEL) + rect(-17, -226, 34, 184, 2, YELLOW) + rect(-17, -226, 11, 184, 2, "#FFDD75") + rect(6, -226, 11, 184, 2, "#D99A00") + path("M-17 -46L-11 -36L-5.5 -46L0 -36L5.5 -46L11 -36L17 -46Z", WOOD_LIGHT) + rect(-17, -250, 34, 26, 2, LIGHT) + dim(6, -250, 11, 26, 0) + rect(-17, -276, 34, 30, 9, "#F0808A"), x, y, turn)
+    return group(path("M0 0L-17 -46H17Z", WOOD_LIGHT) + path("M0 0L-7 -19H7Z", STEEL) + rect(-17, -226, 34, 184, 2, YELLOW) + rect(-17, -226, 11, 184, 2, "#FBDB7C") + rect(6, -226, 11, 184, 2, "#C8973E") + path("M-17 -46L-11 -36L-5.5 -46L0 -36L5.5 -46L11 -36L17 -46Z", WOOD_LIGHT) + rect(-17, -250, 34, 26, 2, LIGHT) + dim(6, -250, 11, 26, 0) + rect(-17, -276, 34, 30, 9, "#E4828A"), x, y, turn)
 
 
-@graphic("hard_hat", "Kask budowlany", "objects", "once", length=1.4, tags="kask budowa bhp ochrona głowa bezpieczeństwo", scale=.3, x=.26, y=.06)
+@graphic("hard_hat", "Kask budowlany", "objects", "once", length=1.2, tags="kask budowa bhp ochrona głowa bezpieczeństwo", scale=.28, x=.27, y=.06)
 def hard_hat(t):
-    hit = .3
-    q = seg(t, hit, .62)
-    squash = .07 * sin(pi * seg(t, hit, hit + .14)) - .03 * sin(pi * seg(t, hit + .14, hit + .3))
-    if t < hit: nx, ny, turn = 268, lerp(34, 128, (t / hit) ** 2), 40 * t / hit
-    elif q < 1: nx, ny, turn = lerp(268, 560, q), 128 - 190 * q + 484 * q * q, 40 + 300 * q
-    else:
-        r = seg(t, .62, .84)
-        nx, ny, turn = lerp(560, 604, out(r)), 422 - 34 * sin(pi * r), 340 + 80 * out(r)
-    shell = "M68 418C60 268 140 168 262 168C384 168 456 262 456 418Z"
-    ribs = path("M150 246C176 196 214 160 268 156C326 158 372 200 392 252L364 262C342 220 310 194 266 194C226 196 198 222 178 260Z", "#FFD65C") + path("M268 156C326 158 372 200 392 252L364 262C342 220 310 194 266 194Z", "#FFC93A")
-    hat = path(shell, YELLOW) + clip(path(shell, "#000"), path("M330 150C400 230 396 330 372 430H480V150Z", "#E09E00") + path("M60 380H480V430H60Z", "#000", fill_opacity=.1)) + ribs + path("M118 356C116 300 128 268 146 240", None, "#FFF1BF", 15) + "".join(line(a, 330, b, 372, "#C98A00", 11) for a, b in ((214, 210), (246, 244), (278, 278)))
-    brim = path("M58 404H452Q520 408 554 436Q560 452 540 452H76Q44 452 44 426Q44 406 58 404Z", "#FFD65C") + path("M44 430H552Q560 452 540 452H76Q44 452 44 430Z", "#D29200")
-    nut = group(poly(hexagon(0, 0, 25), MID, MID, 6) + poly(hexagon(-2, -3, 21), LIGHT) + circle(0, 0, 11, STEEL), nx, ny, turn)
-    rays = "".join(line(*at(268, 150, 40 + 22 * h, a), *at(268, 150, 62 + 34 * h, a), ORANGE, 11, opacity=f"{1 - h ** 3:.2f}") for h in [seg(t, hit, hit + .2)] for a in (-74, -46, 46, 74)) if hit < t < hit + .2 else ""
-    return svg(670, 540, rect(20, 450, 630, 40, 10, WOOD) + rect(20, 450, 630, 13, 6, WOOD_LIGHT) + rect(20, 478, 630, 12, 6, WOOD_DARK) + group(hat + brim, about=(262, 452), stretch=(1 + squash * .6, 1 - squash)) + rays + nut)
+    """Is put down on the plank and gives way a little."""
+    fall, soft = seg(t, 0, .4) ** 2, .06 * sin(pi * seg(t, .4, .58)) - .025 * sin(pi * seg(t, .58, .76))
+    dome, light, deep = "M96 410C88 250 172 150 290 150C408 150 492 250 484 410Z", mix(YELLOW, "#FFFFFF", .42), mix(YELLOW, "#6B4310", .36)
+    inside = path("M372 130C452 210 452 320 424 420H520V130Z", deep, fill_opacity=.75) + path("M96 372H484V420H96Z", "#000", fill_opacity=.1)
+    ridge = path("M250 156C240 230 238 320 240 404H340C342 320 340 230 330 156Q290 146 250 156Z", light) + path("M312 152Q322 153 330 156C340 230 342 320 340 404H318C322 320 322 230 312 152Z", deep, fill_opacity=.55)
+    side = path("M176 214C152 262 146 322 148 380", None, mix(YELLOW, "#FFFFFF", .7), 13) + path("M402 214C420 262 426 322 424 380", None, deep, 11)
+    brim = path("M52 412Q52 392 78 392H502Q528 392 528 412Q528 438 494 440Q290 456 86 440Q52 438 52 412Z", light) + path("M52 414Q290 440 528 414Q528 438 494 440Q290 456 86 440Q52 438 52 414Z", deep)
+    hat = path(dome, YELLOW) + clip(path(dome, "#000"), inside) + ridge + side + brim
+    plank = rect(20, 442, 540, 38, 9, WOOD) + rect(20, 442, 540, 12, 6, WOOD_LIGHT) + rect(20, 469, 540, 11, 5, WOOD_DARK)
+    return svg(580, 500, plank + group(hat, 0, lerp(-120, 0, fall), lerp(-7, 0, fall), about=(290, 446), stretch=(1 + soft * .6, 1 - soft), opacity=seg(t, 0, .12)))
 
 
 @graphic("wall_painter", "Osoba na drabinie", "people", "loop", length=2, rest=.1, tags="malowanie ściana drabina remont wałek mieszkanie", scale=.36, x=.24, y=.04)
@@ -735,14 +724,14 @@ def wall_painter(t):
     ry = lerp(262, 96, up)
     hand = (424, ry + 96)
     wall = rect(24, 24, 572, 540, 10, "#EFE7D8") + rect(24, 24, 572, 10, 5, WHITE)
-    paint = path("M24 34H372C364 60 380 84 372 112C382 150 366 190 374 226C364 262 380 300 368 336C376 372 362 400 340 408C300 402 280 424 236 416C190 408 160 430 118 420C84 414 60 428 24 420Z", ORANGE) + path("M40 60C140 76 260 52 352 70M36 372C120 356 220 384 340 366M44 210C90 222 150 206 200 214", None, "#FF8A47", 9, stroke_opacity=.7)
-    strip = path("M372 64H476C472 100 480 150 474 200C480 230 474 270 478 306C450 316 400 308 372 312Z", ORANGE) + rect(388, min(ry + 20, 290), 76, max(0, 296 - ry - 20), 8, "#FF9A5E", fill_opacity=.75)
+    paint = path("M24 34H372C364 60 380 84 372 112C382 150 366 190 374 226C364 262 380 300 368 336C376 372 362 400 340 408C300 402 280 424 236 416C190 408 160 430 118 420C84 414 60 428 24 420Z", ORANGE) + path("M40 60C140 76 260 52 352 70M36 372C120 356 220 384 340 366M44 210C90 222 150 206 200 214", None, "#E28D5F", 9, stroke_opacity=.7)
+    strip = path("M372 64H476C472 100 480 150 474 200C480 230 474 270 478 306C450 316 400 308 372 312Z", ORANGE) + rect(388, min(ry + 20, 290), 76, max(0, 296 - ry - 20), 8, "#EF9B6A", fill_opacity=.75)
     floor = rect(24, 546, 572, 20, 0, PALE) + rect(14, 562, 592, 34, 8, WOOD) + rect(14, 562, 592, 10, 5, WOOD_LIGHT)
     rail = lambda y: 58 * (596 - y) / 340
     ladder = line(168, 566, 214, 270, "#6B7680", 14) + line(392, 566, 346, 270, "#6B7680", 14)
     ladder += "".join(rect(178 + rail(y), y, 204 - 2 * rail(y), 20, 4, LIGHT) + rect(178 + rail(y), y + 13, 204 - 2 * rail(y), 7, 3, MID) for y in (536, 474, 412, 350, 300))
-    ladder += path("M168 590L226 252M392 590L334 252", None, YELLOW, 21) + path("M174 590L232 252M398 590L340 252", None, "#D99A00", 7) + rect(156, 580, 32, 18, 6, STEEL) + rect(376, 580, 32, 18, 6, STEEL) + rect(214, 240, 132, 22, 6, ORANGE)
-    bucket = path("M154 300Q183 236 211 300", None, MID, 7) + path("M150 300H214L206 366H158Z", PALE) + dark("M190 300H214L206 366H186Z") + ellipse(182, 300, 32, 9, "#D94F06") + path("M154 304Q160 332 168 308Z", ORANGE)
+    ladder += path("M168 590L226 252M392 590L334 252", None, YELLOW, 21) + path("M174 590L232 252M398 590L340 252", None, "#C8973E", 7) + rect(156, 580, 32, 18, 6, STEEL) + rect(376, 580, 32, 18, 6, STEEL) + rect(214, 240, 132, 22, 6, ORANGE)
+    bucket = path("M154 300Q183 236 211 300", None, MID, 7) + path("M150 300H214L206 366H158Z", PALE) + dark("M190 300H214L206 366H186Z") + ellipse(182, 300, 32, 9, "#AF5A3A") + path("M154 304Q160 332 168 308Z", ORANGE)
     lean = 2.4 * cos(2 * pi * t)
     legs = path("M256 330L252 462", None, BLUE_DARK, 44) + path("M304 330L308 462", None, BLUE, 44) + path("M242 474H258M304 474H320", None, "#5C3A28", 24)
     shoulder, left = (322, 218), (183, 268)
@@ -754,8 +743,8 @@ def wall_painter(t):
     # the head looks at the roller
     tail = group(path("M246 108C206 98 186 128 196 172C200 190 192 204 184 212C214 212 234 194 232 164C230 146 238 136 252 132Z", "#7A4F37") + path("M236 122Q208 126 212 168", None, HAIR, 6), turn=6 * sin(2 * pi * t), about=(246, 118))
     head = rect(258, 146, 38, 52, 10, SKIN_DARK) + tail + path("M236 118C236 80 316 78 318 120C320 126 328 134 330 140C330 146 322 146 318 148C318 168 304 180 282 180C254 180 236 158 236 118Z", SKIN) + path("M236 116C236 148 242 160 256 168C262 150 262 134 272 116Z", HAIR) + circle(264, 136, 10, SKIN_DARK) + circle(302, 126, 6, "#33241D") + path("M306 161Q314 163 318 158", None, "#A4553C", 6)
-    head += path("M230 116C228 62 316 56 322 108Q280 100 230 116Z", RED) + path("M230 116Q280 98 322 108L321 98Q278 86 231 102Z", "#A9201A") + path("M234 108L206 96 212 116 204 132Z", RED) + shine("M252 84Q268 74 288 76", 8, .4)
-    tool = path(f"M{hand[0]} {hand[1] + 26:.1f}V{ry + 52:.1f}H{490}V{ry:.1f}H476", None, MID, 11) + rect(hand[0] - 11, hand[1] - 24, 22, 66, 9, STEEL) + rect(376, ry - 22, 98, 44, 12, "#FF8A47") + rect(376, ry + 6, 98, 16, 8, RUST) + rect(382, ry - 16, 80, 8, 4, "#FFC09A") + rect(372, ry - 14, 9, 28, 4, STEEL)
+    head += path("M230 116C228 62 316 56 322 108Q280 100 230 116Z", RED) + path("M230 116Q280 98 322 108L321 98Q278 86 231 102Z", "#89322A") + path("M234 108L206 96 212 116 204 132Z", RED) + shine("M252 84Q268 74 288 76", 8, .4)
+    tool = path(f"M{hand[0]} {hand[1] + 26:.1f}V{ry + 52:.1f}H{490}V{ry:.1f}H476", None, MID, 11) + rect(hand[0] - 11, hand[1] - 24, 22, 66, 9, STEEL) + rect(376, ry - 22, 98, 44, 12, "#E28D5F") + rect(376, ry + 6, 98, 16, 8, RUST) + rect(382, ry - 16, 80, 8, 4, "#FFC09A") + rect(372, ry - 14, 9, 28, 4, STEEL)
     arm = path(open_line([shoulder, e]), None, WHITE, 37) + path(open_line([e, hand]), None, SKIN, 26) + path(open_line([e, (lerp(e[0], hand[0], .25), lerp(e[1], hand[1], .25))]), None, "#D9DEE3", 33) + circle(*hand, 17, SKIN)
     return svg(620, 620, wall + clip(rect(24, 24, 572, 540, 10, "#000"), paint + strip) + floor + ladder + legs + bucket + arm2 + group(body + head, turn=lean, about=(280, 350)) + tool + arm)
 
@@ -763,8 +752,8 @@ def wall_painter(t):
 @graphic("house_plan", "Plan domu", "paper", "once", length=1.4, tags="projekt dom rzut plan budowa mieszkanie", ways=("Rozkłada się", "Składa się"), scale=.46, y=.06)
 def house_plan(t):
     a, b = -cos(pi * inout(seg(t, .04, .46))), -cos(pi * inout(seg(t, .46, .92)))
-    ink, thin, sheet, back_ = "#F4F9FF", "#9CC6F2", "#1E5AA0", "#D6E4F2"
-    plan = rect(40, 40, 640, 440, 4, sheet) + "".join(line(x, 44, x, 476, "#2F6DB6", 3) for x in range(80, 680, 40)) + "".join(line(44, y, 676, y, "#2F6DB6", 3) for y in range(80, 480, 40))
+    ink, thin, sheet, back_ = "#F4F9FF", "#9CC6F2", "#22599A", "#D6E4F2"
+    plan = rect(40, 40, 640, 440, 4, sheet) + "".join(line(x, 44, x, 476, "#346BAD", 3) for x in range(80, 680, 40)) + "".join(line(44, y, 676, y, "#346BAD", 3) for y in range(80, 480, 40))
     plan += path("M150 110H570V410H150ZM350 110V218M350 290V410M150 270H222M290 270H430M500 270H570", None, ink, 15)
     plan += "".join(line(*q, sheet, 15) + line(*q, thin, 6) for q in ((210, 110, 290, 110), (420, 110, 510, 110), (150, 320, 150, 370), (400, 410, 520, 410)))
     plan += butt(path("M222 270V338A68 68 0 0 0 290 270M430 270V200A70 70 0 0 1 500 270", None, thin, 5)) + line(250, 410, 312, 410, sheet, 17) + path("M250 410V348A62 62 0 0 1 312 410", None, thin, 5)
@@ -788,7 +777,7 @@ def house_plan(t):
 def concrete_mixer(t):
     rings = ((-158, 84), (-40, 142), (34, 142), (118, 74))
     drum = "M-84 -158L-142 -40V34L-74 118Q0 140 74 118L142 34V-40L84 -158Z"
-    skin = path(drum, ORANGE) + path("M-142 -40Q0 -4 142 -40V34Q0 76 -142 34Z", "#FF8238")
+    skin = path(drum, ORANGE) + path("M-142 -40Q0 -4 142 -40V34Q0 76 -142 34Z", "#DA8659")
     for i in range(6):
         a = 2 * pi * (t + i) / 6
         if cos(a) > .05: skin += path("M" + "L".join(f"{r * sin(a):.1f} {y + r * .2 * cos(a):.1f}" for y, r in rings), None, RUST, 5 + 9 * cos(a))
@@ -801,7 +790,7 @@ def concrete_mixer(t):
     legs = path("M196 330L128 520M196 330L330 520M344 330L330 520", None, DARK, 24) + line(110, 520, 420, 520, STEEL, 22) + path("M150 470H300", None, MID, 13)
     yoke = path("M142 250L176 368Q270 420 372 344", None, STEEL, 26)
     wheel = circle(150, 510, 46, STEEL) + circle(150, 510, 27, LIGHT) + circle(150, 510, 9, DARK)
-    motor = rect(60, 300, 122, 100, 14, YELLOW) + dim(60, 370, 122, 30, 12) + "".join(line(84 + 22 * i, 322, 84 + 22 * i, 356, "#D99A00", 10) for i in range(4)) + circle(88, 384, 8, RED) + circle(116, 384, 8, GREEN)
+    motor = rect(60, 300, 122, 100, 14, YELLOW) + dim(60, 370, 122, 30, 12) + "".join(line(84 + 22 * i, 322, 84 + 22 * i, 356, "#C8973E", 10) for i in range(4)) + circle(88, 384, 8, RED) + circle(116, 384, 8, GREEN)
     shake = 2 * sin(4 * pi * t)
     return svg(560, 580, legs + wheel + group(motor, y=shake) + yoke + group(skin + gear + lit + top, 280, 262 + shake, turn=36) + circle(196, 330, 20, LIGHT) + circle(196, 330, 8, STEEL))
 
@@ -861,37 +850,25 @@ def axe_log(t):
     return svg(800, 676, group(stump + logs + axe + chips, 20, 84))
 
 
-@graphic("wheelbarrow", "Taczka z ziemią", "travel", "once", length=1.4, rest=.72, tags="taczka ziemia ogród budowa wysypać wozić", scale=.42, x=.16, y=.1)
+@graphic("wheelbarrow", "Taczka z ziemią", "travel", "once", length=1.4, tags="taczka ziemia ogród budowa praca wozić", scale=.34, x=.24, y=.08)
 def wheelbarrow(t):
-    go, tip, empty = inout(seg(t, .0, .42)), inout(seg(t, .4, .66)), seg(t, .5, .92)
-    x, y = lerp(316, 480, go), 412
-    turn = 62 * tip - 3 * sin(pi * seg(t, .34, .46))
-    bump = -4 * abs(sin(7 * pi * go)) * (go < 1)
-    ground = path("M24 458Q200 448 400 456T792 454V474Q792 486 780 486H36Q24 486 24 474Z", "#7FA85A") + path("M24 474Q200 464 400 472T792 470V474Q792 486 780 486H36Q24 486 24 474Z", "#5C8240")
-    q = out(empty) if empty < 1 else 1
-    heap = ""
-    if empty > .06:
-        s = seg(empty, .06, 1) ** .7
-        d = f"M{672 - 104 * s:.1f} 462C{672 - 70 * s:.1f} {462 - 24 * s:.1f} {672 - 46 * s:.1f} {462 - 98 * s:.1f} {672 - 6 * s:.1f} {462 - 104 * s:.1f}C{672 + 40 * s:.1f} {462 - 106 * s:.1f} {672 + 62 * s:.1f} {462 - 30 * s:.1f} {672 + 108 * s:.1f} 462Z"
-        heap = path(d, SOIL) + clip(path(d, "#000"), path("M690 340C716 390 720 430 700 470H800V340Z", SOIL_DARK, fill_opacity=.6) + "".join(circle(a, b, r, c) for a, b, r, c in ((636, 436, 9, SOIL_LIGHT), (668, 398, 8, SOIL_LIGHT), (656, 452, 7, SOIL_DARK), (690, 430, 9, SOIL_DARK), (620, 452, 7, SOIL_LIGHT), (726, 446, 8, SOIL_LIGHT))))
-    falling = ""
-    noise = random.Random(4)
-    for i in range(26):
-        u, side, size = seg(empty, .02 + .026 * i, .02 + .026 * i + .24), noise.uniform(-1, 1), noise.uniform(9, 19)
-        if 0 < u < 1: falling += circle(lerp(x + 128 + 14 * side, 668 + 40 * side, u), lerp(y - 34 + 12 * side, 430 - 60 * empty, u * u), size, (SOIL, SOIL_DARK, SOIL_LIGHT)[i % 3])
-    full = 1 - seg(empty, 0, .8)
-    mound = path(f"M-178 -128C-150 {-150 - 40 * full:.1f} -110 {-138 - 70 * full:.1f} -60 {-136 - 76 * full:.1f}C-10 {-136 - 74 * full:.1f} 30 {-138 - 34 * full:.1f} 66 -128L20 -60H-130Z", SOIL) + "".join(circle(a, b * full - 134 * (1 - full), 8 * full, c) for a, b, c in ((-120, -164, SOIL_LIGHT), (-70, -190, SOIL_LIGHT), (-30, -168, SOIL_DARK), (12, -160, SOIL_LIGHT), (-90, -152, SOIL_DARK))) if full > .02 else ""
-    tub = path("M-196 -136H92Q100 -134 96 -124L28 -38Q22 -30 10 -30H-124Q-138 -30 -144 -42L-200 -124Q-204 -134 -196 -136Z", ORANGE) + path("M-164 -72H54L28 -38Q22 -30 10 -30H-124Q-138 -30 -144 -42Z", "#000", fill_opacity=.18) + rect(-204, -142, 304, 16, 8, "#FF8A47") + path("M-104 -112L-88 -50M-34 -112V-50", None, RUST, 9) + shine("M-168 -112L-146 -78", 10, .5)
+    """Rolls in with lifted handles, is set down on its legs, the soil jumps once."""
+    go, down = inout(seg(t, 0, .6)), seg(t, .58, .72)
+    x, y = lerp(300, 420, go), 362
+    turn = 9 * (1 - down ** 2) - 1.6 * sin(pi * seg(t, .72, .84))
+    bump, full = -4 * abs(sin(5 * pi * go)) * (go < 1), 1 + .22 * sin(pi * seg(t, .7, .92))
+    ground = path("M24 412Q170 402 330 410T616 408V424Q616 436 604 436H36Q24 436 24 424Z", "#7C9A62") + path("M24 424Q170 414 330 422T616 420V424Q616 436 604 436H36Q24 436 24 424Z", "#5F7D4B")
+    mound = path(f"M-178 -128C-150 {-150 - 40 * full:.1f} -110 {-138 - 70 * full:.1f} -60 {-136 - 76 * full:.1f}C-10 {-136 - 74 * full:.1f} 30 {-138 - 34 * full:.1f} 66 -128L20 -60H-130Z", SOIL) + "".join(circle(a, b * full - 134 * (1 - full), 8 * full, c) for a, b, c in ((-120, -164, SOIL_LIGHT), (-70, -190, SOIL_LIGHT), (-30, -168, SOIL_DARK), (12, -160, SOIL_LIGHT), (-90, -152, SOIL_DARK)))
+    tub = path("M-196 -136H92Q100 -134 96 -124L28 -38Q22 -30 10 -30H-124Q-138 -30 -144 -42L-200 -124Q-204 -134 -196 -136Z", ORANGE) + path("M-164 -72H54L28 -38Q22 -30 10 -30H-124Q-138 -30 -144 -42Z", "#000", fill_opacity=.18) + rect(-204, -142, 304, 16, 8, "#E28D5F") + path("M-104 -112L-88 -50M-34 -112V-50", None, RUST, 9) + shine("M-168 -112L-146 -78", 10, .5)
     frame = path("M0 0L-60 -24H-168L-300 -100", None, DARK, 15) + path("M-300 -100L-250 -71", None, STEEL, 27) + path("M-150 -26L-168 40M-104 -26L-168 40H-190", None, DARK, 14) + line(0, 0, 20, -34, DARK, 13)
-    wheel = group(circle(0, 0, 45, STEEL) + circle(0, 0, 29, YELLOW) + "".join(line(0, 0, *at(0, 0, 24, a), "#B98400", 7) for a in range(0, 360, 72)) + circle(0, 0, 9, STEEL) + "".join(line(*at(0, 0, 40, a), *at(0, 0, 45, a), DARK, 6) for a in range(0, 360, 30)), turn=164 * go / 45 * 180 / pi)
-    barrow = group(mound + tub + frame, turn=turn) + wheel
-    return svg(816, 510, ground + group(barrow, x, y + bump) + falling + heap)
+    wheel = group(circle(0, 0, 45, STEEL) + circle(0, 0, 29, YELLOW) + "".join(line(0, 0, *at(0, 0, 24, a), "#B28324", 7) for a in range(0, 360, 72)) + circle(0, 0, 9, STEEL) + "".join(line(*at(0, 0, 40, a), *at(0, 0, 45, a), DARK, 6) for a in range(0, 360, 30)), turn=120 * go / 45 * 180 / pi)
+    return svg(640, 460, ground + ellipse(x - 90, 412, 150, 8, "#000", fill_opacity=.16) + group(group(mound + tub + frame, turn=turn) + wheel, x, y + bump, about=(0, 0)))
 
 
 @graphic("watering_can", "Konewka i roślina", "nature", "once", length=1.4, rest=.74, tags="konewka podlewać roślina ogród rosnąć woda", ways=("Rośnie", "Maleje"), scale=.34, x=.24, y=.04)
 def watering_can(t):
     tilt, grow = inout(seg(t, .02, .2)) - inout(seg(t, .84, 1)), inout(seg(t, .3, .9))
-    pot = path("M92 432H296L272 566Q270 580 256 580H132Q118 580 116 566Z", "#D0653F") + path("M236 432H296L272 566Q270 580 256 580H214Q232 500 236 432Z", "#000", fill_opacity=.18) + rect(78, 400, 232, 48, 9, "#E27B50") + rect(78, 434, 232, 14, 6, "#A94A2A") + shine("M122 474L132 540", 11, .35)
+    pot = path("M92 432H296L272 566Q270 580 256 580H132Q118 580 116 566Z", "#BF6849") + path("M236 432H296L272 566Q270 580 256 580H214Q232 500 236 432Z", "#000", fill_opacity=.18) + rect(78, 400, 232, 48, 9, "#D47D59") + rect(78, 434, 232, 14, 6, "#A14C30") + shine("M122 474L132 540", 11, .35)
     soil = ellipse(194, 402, 100, 15, mix(SOIL_LIGHT, SOIL_DARK, seg(t, .25, .6)))
     high = lerp(52, 306, grow)
     spot = lambda u: (194 + 22 * sin(3.2 * u) * grow, 402 - high * u)
@@ -904,10 +881,10 @@ def watering_can(t):
     leaves = "".join(leaf(*q) for q in ((.1, 1, .5), (.1, -1, .5), (.34, -1, .92), (.46, 1, .96), (.64, -1, .74), (.76, 1, .66)))
     bloom = back(seg(grow, .72, 1), 1) if grow > .72 else 0
     x, y = spot(1)
-    flower = group("".join(group(ellipse(0, -36, 20, 33, "#FFC20E" if i % 2 else "#FFD95E"), turn=36 * i) for i in range(10)) + circle(0, 0, 24, "#8A4B1C") + circle(-4, -4, 15, "#A9642D"), x, y, scale=max(.02, bloom)) if bloom > 0 else circle(x, y, lerp(9, 17, grow), LEAF)
+    flower = group("".join(group(ellipse(0, -36, 20, 33, "#E4BB5F" if i % 2 else "#F3D475"), turn=36 * i) for i in range(10)) + circle(0, 0, 24, "#8A4B1C") + circle(-4, -4, 15, "#A9642D"), x, y, scale=max(.02, bloom)) if bloom > 0 else circle(x, y, lerp(9, 17, grow), LEAF)
     # the can turns around the middle of its body
     turn = -34 * tilt
-    can = path("M66 -58C140 -88 156 40 66 48", None, "#2F6BA5", 19) + path("M-62 -76C-40 -138 40 -138 60 -76", None, "#2F6BA5", 19) + path("M-60 44L-166 -62L-146 -78L-58 0Z", BLUE) + path("M-60 44L-166 -62L-160 -67L-58 26Z", BLUE_DARK) + path("M-192 -44L-140 -98L-128 -84L-178 -34Z", YELLOW) + path("M-192 -44L-178 -34L-170 -42L-184 -52Z", "#D99A00")
+    can = path("M66 -58C140 -88 156 40 66 48", None, "#2F6BA5", 19) + path("M-62 -76C-40 -138 40 -138 60 -76", None, "#2F6BA5", 19) + path("M-60 44L-166 -62L-146 -78L-58 0Z", BLUE) + path("M-60 44L-166 -62L-160 -67L-58 26Z", BLUE_DARK) + path("M-192 -44L-140 -98L-128 -84L-178 -34Z", YELLOW) + path("M-192 -44L-178 -34L-170 -42L-184 -52Z", "#C8973E")
     can += path("M-66 -78H66L76 72Q76 84 64 84H-64Q-76 84 -76 72Z", BLUE) + path("M30 -78H66L76 72Q76 84 64 84H28Q40 0 30 -78Z", BLUE_DARK) + rect(-72, -86, 144, 18, 8, BLUE_LIGHT) + rect(-74, 30, 150, 12, 0, BLUE_DARK, fill_opacity=.5) + shine("M-46 -46L-50 14", 13, .5)
     cx, cy = 482, 196 - 14 * tilt
     c, s = cos(turn * pi / 180), sin(turn * pi / 180)
@@ -936,16 +913,16 @@ def car_on_lift(t):
     x1, x2 = cx - span / 2, cx + span / 2
     floor = rect(40, base, 560, 28, 8, DARK) + rect(40, base, 560, 9, 4, MID) + "".join(path(f"M{x} {base + 28}l18 -19h18l-18 19Z", YELLOW) for x in range(56, 570, 56))
     cylinder = line(cx - 60, base - 14, lerp(x1, x2, .5) + 40, (top + base) / 2 + 6, STEEL, 27) + line(cx - 10, lerp(base - 14, (top + base) / 2, .5), lerp(x1, x2, .5) + 40, (top + base) / 2 + 6, LIGHT, 13)
-    arms = line(x1, top + 22, x2, base - 10, "#D99A00", 25) + line(x1, base - 10, x2, top + 22, YELLOW, 25) + "".join(circle(a, b, 13, STEEL) + circle(a, b, 5, LIGHT) for a, b in ((x1, base - 10), (x2, base - 10), (cx, (top + base) / 2 + 6), (x1, top + 22), (x2, top + 22)))
+    arms = line(x1, top + 22, x2, base - 10, "#C8973E", 25) + line(x1, base - 10, x2, top + 22, YELLOW, 25) + "".join(circle(a, b, 13, STEEL) + circle(a, b, 5, LIGHT) for a, b in ((x1, base - 10), (x2, base - 10), (cx, (top + base) / 2 + 6), (x1, top + 22), (x2, top + 22)))
     deck = rect(136, top, 368, 25, 7, ORANGE) + rect(136, top + 15, 368, 10, 5, RUST) + "".join(rect(a, top - 20, 46, 22, 5, STEEL) for a in (206, 392))
     # the body comes first, the wheels hang down on their springs before they leave the floor
     y = top - 20
     droop = 15 * seg(p, .0, .16)
     def wheel(x): return group(circle(0, 0, 47, "#1D2228") + circle(0, 0, 30, LIGHT) + "".join(line(0, 0, *at(0, 0, 25, a), DARK, 8) for a in range(0, 360, 60)) + circle(0, 0, 10, STEEL) + path(arc(0, 0, 40, -60, 10), None, "#4A535C", 6), x, y - 8 + droop)
     shell = f"M64 {y - 22}C54 {y - 60} 62 {y - 92} 92 {y - 98}L176 {y - 112}C216 {y - 160} 246 {y - 178} 300 {y - 178}H372C420 {y - 178} 454 {y - 150} 486 {y - 112}L548 {y - 100}C578 {y - 92} 586 {y - 60} 580 {y - 22}Q578 {y - 6} 560 {y - 6}H84Q68 {y - 6} 64 {y - 22}Z"
-    car = path(shell, RED) + clip(path(shell, "#000"), rect(40, y - 44, 580, 50, 0, "#000", fill_opacity=.2) + rect(40, y - 100, 580, 8, 0, "#FF7A6E") + rect(150, y - 184, 330, 14, 0, "#FF7A6E"))
+    car = path(shell, RED) + clip(path(shell, "#000"), rect(40, y - 44, 580, 50, 0, "#000", fill_opacity=.2) + rect(40, y - 100, 580, 8, 0, "#E08076") + rect(150, y - 184, 330, 14, 0, "#E08076"))
     car += path(f"M204 {y - 112}C234 {y - 148} 256 {y - 158} 298 {y - 158}H322V{y - 108}H204ZM342 {y - 158}H372C406 {y - 158} 432 {y - 140} 456 {y - 108}H342Z", "#BFE0F5", "#2A3138", 7) + path(f"M236 {y - 116}L270 {y - 152}H290L254 {y - 116}ZM362 {y - 116}V{y - 152}H378L396 {y - 116}Z", WHITE, fill_opacity=.65)
-    car += path(f"M332 {y - 106}V{y - 16}", None, "#A9201A", 6) + rect(348, y - 88, 34, 9, 4, "#A9201A") + rect(216, y - 88, 34, 9, 4, "#A9201A") + path(f"M556 {y - 88}Q580 {y - 82} 581 {y - 56}H562Q548 {y - 66} 556 {y - 88}Z", "#FFF1BF") + path(f"M66 {y - 84}H84Q90 {y - 66} 82 {y - 54}H61Z", "#FF9A5E") + rect(54, y - 32, 60, 22, 9, STEEL) + rect(534, y - 32, 56, 22, 9, STEEL)
+    car += path(f"M332 {y - 106}V{y - 16}", None, "#89322A", 6) + rect(348, y - 88, 34, 9, 4, "#89322A") + rect(216, y - 88, 34, 9, 4, "#89322A") + path(f"M556 {y - 88}Q580 {y - 82} 581 {y - 56}H562Q548 {y - 66} 556 {y - 88}Z", "#FFF1BF") + path(f"M66 {y - 84}H84Q90 {y - 66} 82 {y - 54}H61Z", "#EF9B6A") + rect(54, y - 32, 60, 22, 9, STEEL) + rect(534, y - 32, 56, 22, 9, STEEL)
     arch = "".join(path(f"M{a - 62} {y - 4}A62 62 0 0 1 {a + 62} {y - 4}Z", STEEL) for a in (164, 474))
     return svg(640, 580, floor + cylinder + arms + deck + car + arch + wheel(164) + wheel(474))
 
@@ -976,7 +953,7 @@ def parts_checklist(t):
     for i, (y, icon) in enumerate(zip(rows, (screw, nut, bearing, coil))):
         q = seg(t, .08 + .21 * i, .2 + .21 * i)
         body += icon(122, y) + rect(182, y - 22, (124, 104, 132, 96)[i], 15, 7, DARK) + rect(182, y + 8, (84, 116, 70, 104)[i], 13, 6, LIGHT) + rect(342, y - 30, 60, 60, 11, mix("#FFFFFF", "#DDF6E5", q), mix(MID, GREEN, q), 8)
-        body += path(open_line([(355, y), (370, y + 17), (370 + 40 * seg(q, .35, 1), y + 17 - 48 * seg(q, .35, 1))] if q > .35 else [(355, y), (355 + 15 * q / .35, y + 17 * q / .35)]), None, "#1F9A4C", 14) if q > 0 else ""
+        body += path(open_line([(355, y), (370, y + 17), (370 + 40 * seg(q, .35, 1), y + 17 - 48 * seg(q, .35, 1))] if q > .35 else [(355, y), (355 + 15 * q / .35, y + 17 * q / .35)]), None, "#3C8E53", 14) if q > 0 else ""
         if i < 3: body += line(92, y + 54, 408, y + 54, "#E3DDCF", 5)
     spots = [(.0, 440, 190)]
     for i, y in enumerate(rows): spots += [(.08 + .21 * i, 355, y), (.122 + .21 * i, 370, y + 17), (.2 + .21 * i, 410, y - 31)]
@@ -997,15 +974,15 @@ def sewing_machine(t):
     d = "M118 178Q118 146 150 146H520Q556 146 556 182V410H436V282Q436 254 408 254H226V318Q226 330 214 330H130Q118 330 118 318Z"
     body = path(d, main) + clip(path(d, "#000"), rect(100, 146, 470, 20, 0, light) + path("M510 140H570V420H510Z", deep) + path("M226 236H436V262H226ZM196 250H232V340H196Z", deep, fill_opacity=.75)) + path("M240 206H400", None, "#F4D08A", 9) + "".join(circle(x, 206, 11, "#F4D08A") for x in (222, 418)) + circle(480, 216, 27, PALE) + circle(480, 216, 19, STEEL) + line(480, 216, 480, 202, WHITE, 6) + circle(480, 316, 16, PALE) + rect(136, 186, 13, 96, 6, "#FFF", fill_opacity=.35)
     # the spool turns, the thread runs over the lever to the needle
-    spool = rect(376, 60, 9, 90, 3, LIGHT) + rect(346, 68, 70, 14, 5, WOOD_LIGHT) + rect(346, 134, 70, 14, 5, WOOD) + rect(352, 80, 58, 56, 5, RED) + "".join(line(352 + 58 * ((i + 3 * t) % 3) / 3, 82, 352 + 58 * ((i + 3 * t) % 3) / 3 - 8, 134, "#A9201A", 6) for i in range(3) if .3 < (i + 3 * t) % 3 < 2.8)
+    spool = rect(376, 60, 9, 90, 3, LIGHT) + rect(346, 68, 70, 14, 5, WOOD_LIGHT) + rect(346, 134, 70, 14, 5, WOOD) + rect(352, 80, 58, 56, 5, RED) + "".join(line(352 + 58 * ((i + 3 * t) % 3) / 3, 82, 352 + 58 * ((i + 3 * t) % 3) / 3 - 8, 134, "#89322A", 6) for i in range(3) if .3 < (i + 3 * t) % 3 < 2.8)
     lever = 176 + 40 * (1 - beat)
-    thread = path(f"M352 104L262 128L104 {lever:.1f}L122 300L172 {346 + needle:.1f}", None, "#E0444C", 6)
+    thread = path(f"M352 104L262 128L104 {lever:.1f}L122 300L172 {346 + needle:.1f}", None, "#B15554", 6)
     guide = circle(262, 132, 8, LIGHT) + line(122, lever + 4, 100, lever, LIGHT, 11) + circle(103, lever, 8, LIGHT) + circle(122, 300, 7, LIGHT)
     pin = rect(163, 318, 18, 24 + needle, 3, LIGHT) + path(f"M167 {338 + needle:.1f}H177L174 {402 + needle * .6:.1f}L172 {408 + needle * .6:.1f}L170 {402 + needle * .6:.1f}Z", PALE, MID, 3) + rect(158, 334 + needle * .9, 28, 13, 4, DARK)
     foot = rect(196, 326, 12, 60, 3, MID) + path("M148 392Q150 384 162 384H208L214 400H150Z", LIGHT) + rect(148, 396, 66, 7, 3, MID)
     cloth = "M36 500C34 440 60 402 110 402H420Q440 400 452 384Q470 392 462 418H112C92 420 84 450 90 500Q62 512 36 500Z"
     walk_ = 2 * pitch * t
-    fabric = path(cloth, YELLOW) + path("M36 500C34 440 60 402 110 402L112 418C92 420 84 450 90 500Q62 512 36 500Z", "#F0AE00") + path("M452 384Q470 392 462 418H400Q440 410 452 384Z", "#D99A00")
+    fabric = path(cloth, YELLOW) + path("M36 500C34 440 60 402 110 402L112 418C92 420 84 450 90 500Q62 512 36 500Z", "#D8A950") + path("M452 384Q470 392 462 418H400Q440 410 452 384Z", "#C8973E")
     route = [(172 - s, 410) if s < 60 else (112 - 46 * sin((s - 60) / 62 * pi / 2 if s < 122 else pi / 2), 410 + (48 * (1 - cos((s - 60) / 62 * pi / 2)) if s < 122 else 48 + s - 122)) for s in range(0, 164, 2)]
     for i in range(6):
         s0 = pitch * (i - 1) + walk_ % pitch

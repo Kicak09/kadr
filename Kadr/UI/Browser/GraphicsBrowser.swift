@@ -1,106 +1,132 @@
 import SwiftUI
 
-/// All graphics of all packs in one place, by what they show. A pack is only a filter.
+/// All graphics of all packs in one place, by what they show. Style and pack are only a filter.
 struct GraphicsBrowser: View {
     @Environment(AppState.self) private var state
     private static let top = "top"
+    /// The quiet drawings of one line, which suit nearly every film
+    private static let calmLook = "spokojne linie"
 
     var body: some View {
         VStack(spacing: 0) {
-            let used = state.document.usedOverlays.count + state.document.usedTitles.count
-            Segments(selection: Binding(get: { state.panels.graphicShelf }, set: { (state.panels.graphicShelf, state.panels.graphicCategory) = ($0, nil) }), options: GraphicShelf.allCases) { L.Graphics.shelf($0, used: used) }
-                .padding(.horizontal, 10).padding(.top, 8)
+            HStack(spacing: 4) {
+                Segments(selection: Binding(get: { state.panels.graphicShelf }, set: { (state.panels.graphicShelf, state.panels.graphicCategory, state.panels.graphicLook) = ($0, nil, nil) }), options: GraphicShelf.allCases, label: L.Graphics.shelf)
+                filter
+            }
+            .padding(.leading, 10).padding(.trailing, 4).padding(.top, 6)
             if state.panels.graphicShelf == .used { UsedElementsView() } else { library }
         }
     }
 
     @ViewBuilder private var library: some View {
-        let items = GraphicItem.all(in: state.packs, pack: state.panels.graphicPack, movingOnly: state.panels.showsMovingOnly, shelf: state.panels.graphicShelf,
-                                    look: state.panels.graphicShelf == .everyday ? state.panels.graphicLook : nil)
+        let items = GraphicItem.all(in: state.packs, pack: state.panels.graphicPack, movingOnly: state.panels.showsMovingOnly, shelf: state.panels.graphicShelf, look: state.panels.graphicLook)
         let groups = Dictionary(grouping: items, by: \.category)
-        let present = GraphicCategory.allCases.filter { groups[$0] != nil }
+        let present = GraphicCategory.sorted(groups.keys)
         let chosen = state.panels.graphicCategory.flatMap { groups[$0] == nil ? nil : $0 }
         let count = state.panels.graphicShelf == .everyday ? 9 : 6
+        let calm = state.panels.graphicShelf == .pictures && state.panels.graphicLook == nil ? items.filter { $0.graphic.look == Self.calmLook } : []
         ScrollViewReader { reader in
             VStack(spacing: 0) {
-                CategoryRow(present: present, chosen: chosen)
+                CategoryRow(present: present, chosen: Binding(get: { chosen }, set: { state.panels.graphicCategory = $0 }))
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
-                        filters.id(Self.top)
-                        ToggleRow(title: L.Colors.auto, isOn: Binding(get: { state.matchesFilm }, set: { state.matchesFilm = $0 }))
+                        Color.clear.frame(height: 0).id(Self.top)
                         if items.isEmpty {
                             Text(L.Graphics.none).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).padding(.vertical, 20)
                         }
                         if let chosen {
                             GraphicGrid(items: groups[chosen] ?? [])
                         } else {
+                            // The first thing on the shelf, before everything that is louder.
+                            if !calm.isEmpty {
+                                GraphicHeader(title: Self.named(Self.calmLook))
+                                GraphicGrid(items: Array(calm.prefix(9)))
+                                if calm.count > 9 { all(calm.count) { state.panels.graphicLook = Self.calmLook } }
+                            }
                             let recent = state.recentGraphics.compactMap { id in items.first { $0.id == id } }
                             if !recent.isEmpty {
-                                header(L.Graphics.recent)
+                                GraphicHeader(title: L.Graphics.recent)
                                 GraphicGrid(items: Array(recent.prefix(6)))
                             }
                             ForEach(present) { category in
-                                let all = groups[category] ?? []
-                                header(L.Graphics.category(category))
-                                GraphicGrid(items: Array(all.prefix(count)))
-                                if all.count > count {
-                                    Button { state.panels.graphicCategory = category } label: { Text(L.Graphics.showAll(all.count)).frame(maxWidth: .infinity) }.buttonStyle(.studio)
-                                }
+                                let found = groups[category] ?? []
+                                GraphicHeader(title: L.Graphics.category(category))
+                                GraphicGrid(items: Array(found.prefix(count)))
+                                if found.count > count { all(found.count) { state.panels.graphicCategory = category } }
                             }
                         }
                     }
-                    .padding(10)
+                    .padding(.horizontal, 10).padding(.bottom, 10)
                 }
             }
             .onChange(of: state.panels.graphicCategory) { reader.scrollTo(Self.top, anchor: .top) }
         }
     }
 
-    @ViewBuilder private var filters: some View {
-        if state.panels.graphicShelf == .everyday {
-            Menu {
-                Button(L.Graphics.allLooks) { state.panels.graphicLook = nil }
-                ForEach(looks, id: \.self) { look in Button(look.prefix(1).uppercased() + look.dropFirst()) { state.panels.graphicLook = look } }
-            } label: {
-                Label(state.panels.graphicLook.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? L.Graphics.allLooks, systemImage: "paintbrush").lineLimit(1).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.studio(active: state.panels.graphicLook != nil))
-            .accessibilityLabel(L.Graphics.look)
-        }
-        HStack(spacing: 6) {
-            Menu {
-                Button(L.Graphics.allPacks) { state.panels.graphicPack = nil }
-                ForEach(state.packs.filter { !$0.visibleGraphics.isEmpty }) { pack in Button(pack.name) { state.panels.graphicPack = pack.id } }
-            } label: {
-                Label(state.packs.first { $0.id == state.panels.graphicPack }?.name ?? L.Graphics.allPacks, systemImage: "chevron.up.chevron.down")
-                    .lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.studio(active: state.panels.graphicPack != nil))
-            .accessibilityLabel(L.Graphics.pack)
-            Button { state.panels.showsMovingOnly.toggle() } label: { Label(L.Graphics.moving, systemImage: "play.circle").lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth: .infinity) }
-                .buttonStyle(.studio(active: state.panels.showsMovingOnly))
-                .accessibilityAddTraits(state.panels.showsMovingOnly ? .isSelected : [])
-        }
+    private func all(_ count: Int, _ open: @escaping () -> Void) -> some View {
+        Button(action: open) { Text(L.Graphics.showAll(count)).frame(maxWidth: .infinity) }.buttonStyle(.studio)
     }
 
-    /// Styles in the order of the packs, each once
+    /// Style, pack and movement behind one button; a dot says that something is left out.
+    private var filter: some View {
+        let isOn = state.panels.graphicLook != nil || state.panels.graphicPack != nil || state.panels.showsMovingOnly
+        return Menu {
+            if isOn {
+                Button(L.Graphics.clearFilter, systemImage: "xmark") { (state.panels.graphicLook, state.panels.graphicPack, state.panels.showsMovingOnly) = (nil, nil, false) }
+            }
+            if !looks.isEmpty {
+                Section(L.Graphics.look) { ForEach(looks, id: \.self) { look in Toggle(Self.named(look), isOn: chosen(look, \.graphicLook)) } }
+            }
+            Toggle(L.Graphics.moving, isOn: Binding(get: { state.panels.showsMovingOnly }, set: { state.panels.showsMovingOnly = $0 }))
+            Toggle(L.Colors.auto, isOn: Binding(get: { state.matchesFilm }, set: { state.matchesFilm = $0 }))
+            Menu(L.Graphics.allPacks) {
+                ForEach(state.packs.filter { !$0.visibleGraphics.isEmpty }) { pack in Toggle(pack.name, isOn: chosen(pack.id, \.graphicPack)) }
+            }
+        } label: {
+            Image(systemName: "line.3.horizontal.decrease").font(StudioTheme.ui(15)).frame(width: 40, height: 44)
+                .overlay(alignment: .topTrailing) { if isOn { Circle().fill(StudioTheme.accent).frame(width: 8, height: 8).padding(6) } }
+        }
+        .menuStyle(.button).buttonStyle(.tool)
+        // What is already in the film is always shown whole.
+        .disabled(state.panels.graphicShelf == .used)
+        .accessibilityLabel(L.Graphics.filter)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    /// One of several, or none after a second tap
+    private func chosen(_ value: String, _ path: WritableKeyPath<PanelState, String?>) -> Binding<Bool> {
+        Binding(get: { state.panels[keyPath: path] == value }, set: { state.panels[keyPath: path] = $0 ? value : nil })
+    }
+
+    private static func named(_ look: String) -> String { look.prefix(1).uppercased() + look.dropFirst() }
+
+    /// Styles of this shelf in the order of the packs, the calm one first
     private var looks: [String] {
         var known: [String] = []
-        for look in state.packs.flatMap(\.visibleGraphics).compactMap(\.look) where !known.contains(look) { known.append(look) }
-        return known
+        for item in GraphicItem.all(in: state.packs, shelf: state.panels.graphicShelf) { if let look = item.graphic.look, !known.contains(look) { known.append(look) } }
+        return known.filter { $0 == Self.calmLook } + known.filter { $0 != Self.calmLook }
     }
+}
 
-    private func header(_ title: String) -> some View {
+struct GraphicHeader: View {
+    let title: String
+
+    var body: some View {
         Text(title).font(StudioTheme.ui(13, weight: .semibold)).foregroundStyle(StudioTheme.text).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
             .accessibilityAddTraits(.isHeader)
     }
 }
 
+extension GraphicItem {
+    @MainActor func matches(_ search: LibrarySearch) -> Bool {
+        search.matches([graphic.name, pack.name, L.Packs.graphics, L.Graphics.category(category)] + (graphic.tags ?? []) + (motion?.ways ?? []))
+    }
+}
+
 /// One row of words that moves sideways
-private struct CategoryRow: View {
+struct CategoryRow: View {
     let present: [GraphicCategory]
-    let chosen: GraphicCategory?
-    @Environment(AppState.self) private var state
+    @Binding var chosen: GraphicCategory?
 
     var body: some View {
         ScrollViewReader { reader in
@@ -120,7 +146,7 @@ private struct CategoryRow: View {
 
     private func chip(_ name: String, _ category: GraphicCategory?) -> some View {
         let isActive = chosen == category
-        return Button { state.panels.graphicCategory = category } label: {
+        return Button { chosen = category } label: {
             Text(name).font(StudioTheme.ui(12, weight: isActive ? .semibold : .regular)).lineLimit(1)
                 .foregroundStyle(isActive ? StudioTheme.text : StudioTheme.secondary)
                 .padding(.horizontal, 10).frame(height: 32)
@@ -136,30 +162,41 @@ private struct CategoryRow: View {
 /// Small square pictures with their names
 struct GraphicGrid: View {
     let items: [GraphicItem]
+    var columns = 3
+    /// After one was added
+    var done: () -> Void = {}
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 6)], spacing: 8) {
-            ForEach(items) { GraphicCard(item: $0) }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 8) {
+            ForEach(items) { GraphicCard(item: $0, done: done) }
         }
     }
 }
 
 struct GraphicCard: View {
     let item: GraphicItem
+    var done: () -> Void = {}
     @Environment(AppState.self) private var state
+
+    private func add() {
+        guard state.panels.pickedGraphics == nil else { state.pick(item); return }
+        state.addGraphic(item.graphic, of: item.pack)
+        done()
+    }
 
     var body: some View {
         // The form that this film would get
         let graphic = item.graphic.fitted(to: state.document.aspect.ratio)
         let url = PackLibrary.effectURL(graphic.file, of: item.pack)
-        let words = CardWords(graphic.text, graphic.clip(of: FilmEffect.mediaID))
-        Button { state.addGraphic(item.graphic, of: item.pack) } label: {
+        let clip = graphic.clip(of: FilmEffect.mediaID)
+        let words = CardWords(graphic.text, clip)
+        Button(action: add) {
             VStack(spacing: 3) {
                 // Neither the light nor the dark drawings disappear on it.
                 Color(hex: 0x4C5055)
-                    .overlay { DrawingPicture(url: url, motion: item.motion, maximumSize: 200, words: words).padding(6) }
+                    .overlay { DrawingPicture(url: url, motion: item.motion, maximumSize: 200, words: words, live: clip.live).padding(6) }
                     .overlay(alignment: .bottomTrailing) {
-                        if item.motion != nil {
+                        if item.moves {
                             Image(systemName: "play.fill").font(.system(size: 8)).foregroundStyle(.white).padding(4).background(.black.opacity(0.55), in: Circle()).padding(3)
                         }
                     }
@@ -170,18 +207,20 @@ struct GraphicCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .modifier(GraphicMark(id: item.id))
         .hoverEffect()
         .accessibilityLabel(item.graphic.name)
-        .accessibilityHint(item.motion == nil ? "" : L.Graphics.moves)
+        .accessibilityHint(item.moves ? L.Graphics.moves : "")
         .contextMenu {
             Section("\(item.graphic.name) · \(item.pack.name)") {
-                Button(L.Graphics.add, systemImage: "plus") { state.addGraphic(item.graphic, of: item.pack) }
+                Button(L.Graphics.add, systemImage: "plus", action: add)
                 if case .overlay(let id) = state.placedSelection, state.document.overlays.contains(where: { $0.id == id && !$0.isInsert }) {
-                    Button(L.Again.replace, systemImage: "arrow.triangle.2.circlepath") { state.replaceGraphic(id, with: item.graphic, of: item.pack) }
+                    Button(L.Again.replace, systemImage: "arrow.triangle.2.circlepath") { state.replaceGraphic(id, with: item.graphic, of: item.pack); done() }
                 }
             }
+            GraphicRemoval(item: item)
         } preview: {
-            DrawingPicture(url: url, motion: item.motion, maximumSize: 420, repeats: true, words: words).padding(20).frame(width: 300, height: 300).background(Color(hex: 0x4C5055))
+            DrawingPicture(url: url, motion: item.motion, maximumSize: 420, repeats: true, words: words, live: clip.live).padding(20).frame(width: 300, height: 300).background(Color(hex: 0x4C5055))
         }
     }
 }
@@ -202,11 +241,15 @@ struct DrawingPicture: View {
     var hasBorder = false
     /// Its sample words are written on it.
     var words: CardWords?
+    /// Drawn by the app; the file then only says how wide it is.
+    var live: LiveDrawing?
     @State private var tone: Double?
     @Environment(AppState.self) private var state
     @Environment(\.accessibilityReduceMotion) private var isCalm
     @State private var still: CGImage?
     @State private var picture: CGImage?
+    /// Pixels of the picture at rest
+    @State private var size = (width: 0, height: 0)
 
     var body: some View {
         ZStack {
@@ -218,9 +261,12 @@ struct DrawingPicture: View {
                     .overlay { if hasBorder { shape.strokeBorder(.white.opacity(0.85), lineWidth: 1.5) } }
             }
         }
-            .task(id: Key(url: url, tint: tint, colors: colors, crop: crop, videoTime: videoTime)) {
+            .task(id: Key(url: url, tint: tint, colors: colors, crop: crop, videoTime: videoTime, live: live)) {
                 tone = nil
-                if let plain = try? await FrameGrabber.picture(at: url, isImage: videoTime == nil, time: videoTime ?? 0, maximumSize: maximumSize).value { still = finished(plain) }
+                if let plain = try? await FrameGrabber.picture(at: url, isImage: videoTime == nil, time: videoTime ?? 0, maximumSize: maximumSize).value {
+                    size = (plain.width, plain.height)
+                    still = finished(live.flatMap { $0.image($0.rest, width: plain.width, height: plain.height) } ?? plain)
+                }
                 await play()
                 picture = nil
             }
@@ -232,6 +278,7 @@ struct DrawingPicture: View {
         var colors: ElementColors?
         var crop: CropArea?
         var videoTime: Double?
+        var live: LiveDrawing?
     }
 
     /// Cut out and coloured as in the film
@@ -248,6 +295,7 @@ struct DrawingPicture: View {
     }
 
     private func play() async {
+        if let live { return await play(live) }
         guard let motion, !isCalm else { return }
         // Cards that only pass by while scrolling stay still.
         try? await Task.sleep(for: .seconds(repeats ? 0.05 : 0.5))
@@ -261,6 +309,22 @@ struct DrawingPicture: View {
                 try? await Task.sleep(for: .seconds(Double(step) / motion.rate))
             }
             if repeats, motion.play != .loop { try? await Task.sleep(for: .seconds(0.6)) }
+        } while repeats && !Task.isCancelled
+    }
+
+    private func play(_ live: LiveDrawing) async {
+        guard !isCalm, live.length > 0.5 else { return }
+        try? await Task.sleep(for: .seconds(repeats ? 0.05 : 0.5))
+        guard !Task.isCancelled, !state.preview.isPlaying || repeats else { return }
+        let (width, height, rate) = (size.width, size.height, repeats ? 30.0 : 15.0)
+        repeat {
+            for step in 0...Int(live.length * rate) {
+                guard !Task.isCancelled else { return }
+                let phases = live.phases(local: Double(step) / rate, duration: 86_400)
+                if let next = await Task.detached(priority: .userInitiated, operation: { live.image(phases, width: width, height: height).map { Unchecked($0) } }).value { picture = finished(next.value) }
+                try? await Task.sleep(for: .seconds(1 / rate))
+            }
+            if repeats { try? await Task.sleep(for: .seconds(1.2)) }
         } while repeats && !Task.isCancelled
     }
 }

@@ -2,7 +2,7 @@ import AVFoundation
 
 /// Records a commentary with the microphone while the film runs.
 @MainActor
-final class NarrationRecorder {
+class NarrationRecorder {
     /// Where on the timeline the recording begins
     let start: Double
     private var recorder: AVAudioRecorder?
@@ -10,7 +10,7 @@ final class NarrationRecorder {
 
     init(start: Double) { self.start = start }
 
-    static func isAllowed() async -> Bool { await AVAudioApplication.requestRecordPermission() }
+    func isAllowed() async -> Bool { await AVAudioApplication.requestRecordPermission() }
 
     /// - Parameter onInterruption: a call or an alarm took the microphone away
     func begin(onInterruption: @escaping @MainActor () -> Void) throws {

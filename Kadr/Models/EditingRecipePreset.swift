@@ -65,8 +65,8 @@ struct AutoSFXSettings: Codable, Sendable, Equatable {
 
     /// Sounds of one kind that may stand for each other
     static let relatives: [String: [String]] = {
-        let families = [["soft_pop", "bubble_pop", "low_pop"], ["click", "mouse_click", "key_press"], ["soft_whoosh", "air_whoosh", "swipe"], ["fast_whoosh", "whip", "swipe"],
-                        ["soft_hit", "drum_hit", "low_pop"], ["paper_rustle", "page_turn"], ["shutter", "slide_projector"], ["pencil", "paper_rustle"], ["keyboard", "typewriter"]]
+        let families = [["soft_pop", "bubble_pop", "low_pop"], ["click", "tick"], ["mouse_click", "key_press"], ["soft_whoosh", "air_whoosh", "swipe"], ["fast_whoosh", "whip"],
+                        ["soft_hit", "drum_hit"], ["paper_rustle", "page_turn"], ["shutter", "slide_projector"], ["pencil", "marker"]]
         var result: [String: [String]] = [:]
         for family in families { for sound in family where result[sound] == nil { result[sound] = family.filter { $0 != sound } } }
         return result
@@ -101,7 +101,7 @@ struct EditingRecipePreset: Codable, Sendable, Equatable, Identifiable {
     var ambientSound: String?
     var ambientVolume: Double
     var musicSound: String?
-    var musicVolume: Double = 0.3
+    var musicVolume: Double = 0.45
     var ducking: DuckingSettings
     var sfx: AutoSFXSettings
     var overlayFrame: OverlayFrameStyle
@@ -137,7 +137,7 @@ extension EditingRecipePreset {
                                  size: 0.095, verticalPosition: 0.30, accentColor: .sage),
         motion: MotionSettings(zoomMode: .punchIn, zoomAmount: 1.09, punchEvery: 2, spring: .editorialCrisp),
         pauses: PauseSettings(threshold: 0.32, padding: 0.055),
-        ambientSound: "room_tone", ambientVolume: 0.12, musicSound: nil, ducking: DuckingSettings(ambientReductionDB: -10),
+        ambientSound: "room_tone", ambientVolume: 0.25, musicSound: nil, ducking: .steadyRoom,
         sfx: AutoSFXSettings(isEnabled: true, overlaySound: "click", emphasisSound: "pencil", titleSound: "soft_pop", volume: 0.18),
         overlayFrame: OverlayFrameStyle(cornerRadius: 0.05, shadow: 0.5, scale: 0.84),
         slots: slots(hook: "Obietnica w jednym zdaniu, mów prosto do kamery.",
@@ -158,8 +158,8 @@ extension EditingRecipePreset {
         motion: MotionSettings(zoomMode: .breathing, zoomAmount: 1.02, spring: .velvetSettle,
                                defaultTransition: ClipTransition(kind: .filmDissolve, duration: 0.6)),
         pauses: PauseSettings(threshold: 0.60, padding: 0.120),
-        ambientSound: "room_tone", ambientVolume: 0.16, musicSound: "soft_piano", musicVolume: 0.22,
-        ducking: DuckingSettings(), sfx: AutoSFXSettings(),
+        ambientSound: "room_tone", ambientVolume: 0.25, musicSound: "soft_piano", musicVolume: 0.45,
+        ducking: .steadyRoom, sfx: AutoSFXSettings(),
         overlayFrame: OverlayFrameStyle(cornerRadius: 0.03, shadow: 0.35, scale: 0.80),
         slots: slots(hook: "Pytanie, które nie daje Ci spokoju.", idea: "Rozwiń jedną myśl, zostaw ciszę między zdaniami.",
                      insert: "Kadr z książki, cytat albo zdjęcie.", close: "Wniosek bez morału, ostatnie zdanie wybrzmiewa.",
@@ -196,7 +196,7 @@ extension EditingRecipePreset {
                                  animation: .typewriterSoft, size: 0.036, tracking: 0.04, verticalPosition: 0.20, textColor: .cream),
         motion: MotionSettings(zoomMode: .punchIn, zoomAmount: 1.05, punchEvery: 3, spring: .microSnap),
         pauses: PauseSettings(threshold: 0.42, padding: 0.070),
-        ambientSound: "tape_hiss", ambientVolume: 0.14, musicSound: nil, ducking: DuckingSettings(),
+        ambientSound: "tape_hiss", ambientVolume: 0.25, musicSound: nil, ducking: .steadyRoom,
         sfx: AutoSFXSettings(isEnabled: true, overlaySound: "paper_rustle", emphasisSound: nil, titleSound: "keyboard", volume: 0.24),
         overlayFrame: OverlayFrameStyle(cornerRadius: 0.03, shadow: 0.4, hasBorder: true, scale: 0.80),
         slots: slots(hook: "Gotowy przedmiot albo biurko z góry.", idea: "Proces krok po kroku, dłonie w kadrze.",
@@ -214,7 +214,7 @@ extension EditingRecipePreset {
         motion: MotionSettings(zoomMode: .punchIn, zoomAmount: 1.06, punchEvery: 2, spring: .velvetSettle,
                                defaultTransition: ClipTransition(kind: .lumaFade, duration: 0.35)),
         pauses: .dynamic,
-        ambientSound: "room_tone", ambientVolume: 0.12, musicSound: nil, ducking: DuckingSettings(),
+        ambientSound: "room_tone", ambientVolume: 0.25, musicSound: nil, ducking: .steadyRoom,
         sfx: AutoSFXSettings(isEnabled: true, overlaySound: "soft_pop", volume: 0.16),
         overlayFrame: OverlayFrameStyle(cornerRadius: 0.06, shadow: 0.45, scale: 0.84),
         slots: slots(hook: "Pierwsze zdanie bez wstępu. Twarz blisko obiektywu.", idea: "Teza i jeden argument.",
@@ -233,7 +233,7 @@ extension EditingRecipePreset {
                                  size: 0.088, verticalPosition: 0.28, accentColor: .butter, outline: 0.04),
         motion: MotionSettings(zoomMode: .punchIn, zoomAmount: 1.12, punchEvery: 2, spring: .microSnap),
         pauses: PauseSettings(threshold: 0.22, padding: 0.045),
-        ambientSound: nil, ambientVolume: 0.12, musicSound: nil, ducking: DuckingSettings(),
+        ambientSound: nil, ambientVolume: 0.4, musicSound: nil, ducking: DuckingSettings(),
         sfx: AutoSFXSettings(isEnabled: true, overlaySound: "bubble_pop", titleSound: "fast_whoosh", volume: 0.2),
         overlayFrame: OverlayFrameStyle(cornerRadius: 0.05, shadow: 0.45, scale: 0.88),
         slots: slots(hook: "Najmocniejsze zdanie od razu, bez powitania.", idea: "Jedna myśl, krótkie zdania.",
@@ -253,7 +253,7 @@ extension EditingRecipePreset {
         motion: MotionSettings(zoomMode: .punchIn, zoomAmount: 1.16, punchEvery: 3, spring: .editorialCrisp,
                                defaultTransition: ClipTransition(kind: .whipPan, duration: 0.25)),
         pauses: PauseSettings(threshold: 0.26, padding: 0.05),
-        ambientSound: nil, ambientVolume: 0.12, musicSound: nil, ducking: DuckingSettings(),
+        ambientSound: nil, ambientVolume: 0.4, musicSound: nil, ducking: DuckingSettings(),
         sfx: AutoSFXSettings(isEnabled: true, overlaySound: "swipe", titleSound: "soft_hit", transitionSound: "fast_whoosh", volume: 0.2),
         overlayFrame: OverlayFrameStyle(cornerRadius: 0.02, shadow: 0.3, scale: 0.9),
         slots: slots(hook: "Trzy słowa, które zatrzymają palec.", idea: "Mów energicznie, po jednym zdaniu na ujęcie.",
@@ -272,7 +272,7 @@ extension EditingRecipePreset {
         motion: MotionSettings(zoomMode: .breathing, zoomAmount: 1.025, spring: .velvetSettle,
                                defaultTransition: ClipTransition(kind: .softFilmFlash, duration: 0.5)),
         pauses: .natural,
-        ambientSound: "vinyl", ambientVolume: 0.26, musicSound: "soft_piano", musicVolume: 0.2, ducking: DuckingSettings(),
+        ambientSound: "vinyl", ambientVolume: 0.45, musicSound: "soft_piano", musicVolume: 0.45, ducking: DuckingSettings(),
         sfx: AutoSFXSettings(isEnabled: true, overlaySound: "shutter", volume: 0.22),
         overlayFrame: OverlayFrameStyle(cornerRadius: 0.012, shadow: 0.4, hasBorder: true, scale: 0.78),
         slots: slots(hook: "Najcieplejszy kadr dnia.", idea: "Wspomnienie opowiedziane w czasie teraźniejszym.",
@@ -289,7 +289,7 @@ extension EditingRecipePreset {
                                  size: 0.180, verticalPosition: 0.32),
         motion: MotionSettings(zoomMode: .none, zoomAmount: 1.02, spring: .slowBreath),
         pauses: .natural,
-        ambientSound: "room_drone", ambientVolume: 0.24, musicSound: nil, ducking: DuckingSettings(ambientReductionDB: -6),
+        ambientSound: "room_drone", ambientVolume: 0.35, musicSound: nil, ducking: DuckingSettings(ambientReductionDB: -6),
         sfx: AutoSFXSettings(), overlayFrame: OverlayFrameStyle(cornerRadius: 0, shadow: 0.2, scale: 0.9), overlayLayout: .fullscreen,
         slots: slots(hook: "Twarz w bocznym świetle, cisza przed zdaniem.", idea: "Fakty, bez ozdobników.",
                      insert: "Dokument, zdjęcie archiwalne, pusta ulica.", close: "Pytanie bez odpowiedzi.",
@@ -307,7 +307,7 @@ extension EditingRecipePreset {
         motion: MotionSettings(zoomMode: .punchIn, zoomAmount: 1.05, punchEvery: 2, spring: .microSnap,
                                defaultTransition: ClipTransition(kind: .gentleZoom, duration: 0.4)),
         pauses: PauseSettings(threshold: 0.40, padding: 0.070),
-        ambientSound: "forest", ambientVolume: 0.18, musicSound: "soft_piano", musicVolume: 0.34, ducking: DuckingSettings(musicReductionDB: -10),
+        ambientSound: "forest", ambientVolume: 0.4, musicSound: "soft_piano", musicVolume: 0.5, ducking: DuckingSettings(),
         sfx: AutoSFXSettings(isEnabled: true, overlaySound: "soft_pop", transitionSound: "soft_whoosh", volume: 0.18),
         overlayFrame: OverlayFrameStyle(cornerRadius: 0.12, shadow: 0.35, scale: 0.8), overlayLayout: .pipTopTrailing,
         syncsCutsToBeat: true,

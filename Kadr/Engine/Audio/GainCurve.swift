@@ -138,11 +138,45 @@ struct LoopPass: Sendable, Equatable {
     var fadeOut: Double
 }
 
+/// Where a song goes round without losing its beat, in seconds of its file: a whole number of bars from `start` to `end`.
+struct LoopSeam: Sendable, Equatable {
+    var start: Double
+    var end: Double
+    var bar: Double
+
+    /// Just long enough to hear no click, and over before the beat, so no drum sounds twice.
+    var fade: Double { min(0.08, start) }
+
+    /// The same bars without the part in front of `time`; `nil` when too little is left to repeat.
+    func from(_ time: Double) -> LoopSeam? {
+        var seam = self
+        if time > start { seam.start += ((time - start) / bar).rounded(.up) * bar }
+        return end - seam.start > max(bar, 2) ? seam : nil
+    }
+}
+
 enum LoopPlanner {
-    /// Overlapping passes with a soft crossfade. A sound that is not looped gives one pass.
-    /// - Parameter loopStart: where later passes begin. The second half of a divided loop starts in the middle of a pass.
+    /// Overlapping passes with a soft crossfade, or bar after bar at the seam. A sound that is not looped gives one pass.
+    /// - Parameters:
+    ///   - loopStart: where later passes begin. The second half of a divided loop starts in the middle of a pass.
+    ///   - seam: of a song with a steady beat
     static func passes(start: Double, end: Double, sourceStart: Double, sourceDuration: Double,
-                       loops: Bool, loopStart: Double? = nil, crossfade: Double = 1.5) -> [LoopPass] {
+                       loops: Bool, loopStart: Double? = nil, seam: LoopSeam? = nil, crossfade: Double = 1.5) -> [LoopPass] {
+        if loops, let seam = seam?.from(loopStart ?? sourceStart), sourceDuration - sourceStart < end - start {
+            var passes: [LoopPass] = []
+            var cursor = start
+            // Behind the seam the sound has gone round already.
+            var position = sourceStart < seam.end ? sourceStart : seam.start + (sourceStart - seam.end).truncatingRemainder(dividingBy: seam.end - seam.start)
+            while cursor < end - 0.01 {
+                let isLast = cursor + seam.end - position >= end - 0.01
+                let length = min(seam.end - position, end - cursor)
+                passes.append(LoopPass(start: cursor, sourceStart: position, duration: length,
+                                       fadeIn: passes.isEmpty ? 0 : min(seam.fade, length), fadeOut: isLast ? 0 : max(seam.fade, 0.01)))
+                if isLast { break }
+                (cursor, position) = (cursor + length - seam.fade, seam.start - seam.fade)
+            }
+            return passes
+        }
         if loops, let loopStart, sourceStart > loopStart {
             let length = sourceDuration - loopStart
             guard length > 0.02, end > start else { return [] }

@@ -56,6 +56,10 @@ final class RenderMeter: @unchecked Sendable {
         var late = 0
         var totalMilliseconds = 0.0
         var worstMilliseconds = 0.0
+        /// Texts that were drawn again because something in them changed
+        var texts = 0
+        /// Pictures that were not ready when a frame needed them
+        var waits = 0
         var error: String?
         var average: Double { totalMilliseconds / Double(max(frames, 1)) }
     }
@@ -71,6 +75,9 @@ final class RenderMeter: @unchecked Sendable {
             if seconds > budget { report.late += 1 }
         }
     }
+
+    func drewText() { lock.withLock { report.texts += 1 } }
+    func waited() { lock.withLock { report.waits += 1 } }
 
     func fail(_ error: String) { lock.withLock { if report.error == nil { report.error = error } } }
 

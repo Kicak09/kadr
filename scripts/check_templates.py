@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Draws the scenes of the templates and reports drawings that cover a title or the captions, or lie under the buttons of a phone app.
+"""Draws the scenes of the templates and reports drawings that cover a title or the captions, or lie under the buttons of a phone app;
+and charts that the app cannot draw.
 
     python3 scripts/check_templates.py <folder for pictures> [theme …]
 """
@@ -139,12 +140,39 @@ def scene(archive, pack, template, graphic, size):
     return picture, covered, outside, under, is_hidden
 
 
+# Kinds that the app can draw from values, and how many values each takes (ChartSpec.swift)
+CHARTS = {"number": (1, 1), "ring": (1, 1), "progress": (1, 1), "battery": (1, 1), "pie": (2, 8), "bars": (2, 8), "rows": (2, 8), "line": (2, 8), "comparison": (2, 4)}
+
+
+def wrong_chart(graphic) -> str | None:
+    """What the app could not draw"""
+    chart = graphic.get("chart")
+    if chart is None: return None
+    if chart.get("kind") not in CHARTS: return f"unknown kind {chart.get('kind')!r}"
+    low, high = CHARTS[chart["kind"]]
+    values = [item["value"] if isinstance(item, dict) else item for item in chart.get("values", [])]
+    if not low <= len(values) <= high: return f"{len(values)} values"
+    if chart["kind"] != "line" and min(values) < 0: return "below zero"
+    if "second" in chart and (chart["kind"] != "line" or len(chart["second"]) != len(values)): return "second line does not fit"
+    if chart.get("highlight", 0) not in range(-1, len(values)): return "highlight outside of the values"
+    if chart.get("ground", "none") not in ("none", "dark", "light"): return f"unknown ground {chart['ground']!r}"
+    return "has a baked movement as well" if "object" in graphic else None
+
+
 def main() -> int:
     target = Path(sys.argv[1])
     problems = 0
     for name in sys.argv[2:] or [p.stem for p in sorted((ROOT / "Packs").glob("*.kadrpack"))]:
         archive = zipfile.ZipFile(ROOT / "Packs" / f"{name}.kadrpack")
         pack = json.loads(archive.read("pack.json"))
+        for graphic in pack["graphics"]:
+            if wrong := wrong_chart(graphic):
+                problems += 1
+                print(f"{name} {graphic['id']}: {wrong}")
+        for template in pack.get("templates", []):
+            for missing in {place["graphicID"] for place in template["graphics"]} - {graphic["id"] for graphic in pack["graphics"]}:
+                problems += 1
+                print(f"{name} {template['id']}: no graphic {missing}")
         cells = []
         for template in pack.get("templates", []):
             for graphic in template["graphics"]:

@@ -6,7 +6,6 @@ import Vision
 final class PersonSegmenter {
     /// The request keeps the previous frames of its film, so every track has its own.
     private var requests: [String: VNGeneratePersonSegmentationRequest] = [:]
-    private var pictures: [(url: URL, mask: CVPixelBuffer?)] = []
 
     /// - Parameters:
     ///   - quarterTurn: how the frame has to be turned to stand upright; lying people are recognised less well
@@ -25,21 +24,10 @@ final class PersonSegmenter {
         return request.results?.first?.pixelBuffer
     }
 
+    func reset() { requests.removeAll() }
+
     /// The main object of a photo or screenshot: a person, a cup, a guitar.
-    func mask(forPicture url: URL) -> CVPixelBuffer? {
-        if let known = pictures.first(where: { $0.url == url }) { return known.mask }
-        let mask = Self.object(in: url)
-        pictures.append((url, mask))
-        if pictures.count > 8 { pictures.removeFirst() }
-        return mask
-    }
-
-    func reset() {
-        requests.removeAll()
-        pictures.removeAll()
-    }
-
-    private static func object(in url: URL) -> CVPixelBuffer? {
+    static func object(in url: URL) -> CVPixelBuffer? {
         // The same upright, reduced picture as the renderer uses.
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                         kCGImageSourceThumbnailMaxPixelSize: 1600]

@@ -324,6 +324,8 @@ extension FilmTemplate {
             moved.append((place.scene, place.offset, time.start))
             var clip = place.clip ?? graphic.clip(of: item.id)
             if place.clip == nil { clip.isGraphic = true }
+            // The drawing has learnt to show own numbers since the template was made.
+            if clip.chart == nil, let chart = graphic.chart { (clip.chart, clip.object) = (chart, nil) }
             clip.fillsFilm = place.duration == 0 ? true : nil
             if let x = place.x { clip.transform.base.x = place.isBesideTitle == true ? x / max(1, document.aspect.ratio) : x }
             clip.isBesideTitle = clip.isBesideTitle ?? place.isBesideTitle
@@ -492,7 +494,7 @@ extension AssetPack.Graphic {
         (frame.appliesLook, frame.shadow, frame.cornerRadius, frame.scale) = (false, 0, 0, scale ?? 0.4)
         var clip = OverlayClip(mediaID: mediaID, start: 0, duration: 3, layout: isFullscreen == true ? .fullscreen : .framed, frame: frame)
         clip.animation = animation ?? ElementAnimation()
-        clip.object = object
+        (clip.object, clip.chart) = (object, chart)
         clip.isGraphic = true
         clip.isFrosted = isFrosted
         (clip.transform.base.x, clip.transform.base.y, clip.transform.base.rotation) = (x ?? 0, y ?? 0, turn ?? 0)

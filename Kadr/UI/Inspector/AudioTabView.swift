@@ -22,6 +22,9 @@ struct AudioTabView: View {
                     get: { state.document.audioClips.first { $0.id == clip.id }?.volume ?? clip.volume },
                     set: { value in state.edit("volume-\(clip.id)") { $0.audioClips.update(clip.id) { $0.volume = value } } }),
                     range: 0...1, format: ParameterSlider.percent)
+                if let distance = belowVoice(clip) {
+                    Text(L.Audio.belowVoice(distance)).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
         }
         autoSFX
@@ -30,6 +33,16 @@ struct AudioTabView: View {
             Button { state.detectBeats(snapCuts: false) } label: { Text(L.Audio.beatMarkers).frame(maxWidth: .infinity) }.buttonStyle(.studio)
             Button { state.detectBeats(snapCuts: true) } label: { Text(L.Audio.beatSnap).frame(maxWidth: .infinity) }.buttonStyle(.studio)
         }
+    }
+
+    /// Known only for a measured sound and a voice that is brought to its level.
+    private func belowVoice(_ clip: AudioClip) -> Int? {
+        let film = state.document
+        guard film.voice.masteringEnabled, clip.volume > 0.005, let loudness = state.audioLibrary.sound(of: clip.asset)?.loudness else { return nil }
+        let reduction = !film.ducking.isEnabled ? 0 : clip.lane == .music ? film.ducking.musicReductionDB : film.ducking.ambientReductionDB
+        let voice = film.voice.mastering.targetLUFS + 20 * log10(max(film.voice.volume, 0.001))
+        let distance = Int((voice - BedLevel.level(volume: clip.volume, loudness: loudness, reductionDB: reduction)).rounded())
+        return distance > 0 ? distance : nil
     }
 
     private var voice: some View {
@@ -138,7 +151,7 @@ struct DuckingSection: View {
         InspectorSection(title: L.Audio.ducking) {
             ToggleRow(title: L.Audio.ducking, isOn: state.binding(\.ducking.isEnabled))
             if state.document.ducking.isEnabled {
-                ParameterSlider(title: L.Audio.musicReduction, value: state.binding(\.ducking.musicReductionDB), range: -24...0, neutral: -12, format: ParameterSlider.decibels)
+                ParameterSlider(title: L.Audio.musicReduction, value: state.binding(\.ducking.musicReductionDB), range: -24...0, neutral: -9, format: ParameterSlider.decibels)
                 ParameterSlider(title: L.Audio.ambientReduction, value: state.binding(\.ducking.ambientReductionDB), range: -24...0, neutral: -8, format: ParameterSlider.decibels)
                 if state.document.audioClips.contains(where: { $0.lane == .narration }) {
                     ParameterSlider(title: L.Audio.voiceReduction, value: Binding(get: { state.document.ducking.voiceReductionDB ?? state.document.ducking.musicReductionDB }, set: { value in state.edit("voiceReduction") { $0.ducking.voiceReductionDB = value } }), range: -30...0, neutral: -12, format: ParameterSlider.decibels)

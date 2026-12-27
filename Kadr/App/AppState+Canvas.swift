@@ -123,7 +123,27 @@ extension AppState {
     /// A tap picks what lies on top; a second tap on the same place lets go.
     func tapCanvas(_ point: CGPoint) {
         let hit = canvasElements.first { $0.contains(point) }?.selection
+        // A quick second tap opens what is written there: words, or the numbers of a chart.
+        let isDouble = lastTap.map { $0.element == hit && Date().timeIntervalSince($0.date) < 0.35 } ?? false
+        lastTap = hit.map { (Date(), $0) }
+        if isDouble, case .overlay(let id) = hit, document.overlays.contains(where: { $0.id == id && $0.writing != nil }) {
+            lastTap = nil
+            return editInk(id)
+        }
+        if isDouble, let hit, let id = field(of: hit) {
+            (selection, wantedField, lastTap) = (hit, id, nil)
+            return
+        }
         selection = hit == selection ? nil : hit
+    }
+
+    /// The element, if it has something to type
+    private func field(of selection: TimelineSelection) -> UUID? {
+        switch selection {
+        case .title(let id): id
+        case .overlay(let id): document.overlays.contains { $0.id == id && $0.chart != nil } ? id : nil
+        default: nil
+        }
     }
 
     // MARK: Basics

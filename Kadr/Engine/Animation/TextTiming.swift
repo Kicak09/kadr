@@ -23,6 +23,7 @@ struct TextTiming: Sendable {
         case .baselineReveal: 0.7 + min(0.06 * count, 0.45)
         case .trackingCollapse, .behindSpeakerChapter: 0.9
         case .typewriterSoft: letters / max(letters / max(duration * 0.6, 0.2), 22)
+        case .handwriting: HandPace(cue).length
         case .popWord: 0.22 + 0.06 * count
         case .activeWordGlow, .activeWordUnderline, .handDrawnUnderline, .markerHighlight, .editorialItalicSwap: 0.45
         }
@@ -31,8 +32,8 @@ struct TextTiming: Sendable {
         natural = whole
         speed = isTitle ? cue.motionLength.map { whole / max(0.1, min($0, duration * 0.45)) } ?? 1 : 1
         exitLength = min(isTitle ? cue.motionLength ?? 0.45 : 0.18, duration * (isTitle ? 0.35 : 0.3))
-        // Letters that are typed do not untype themselves.
-        isReversed = isTitle && style.animation != .typewriterSoft
+        // Letters that are typed or written do not take themselves back.
+        isReversed = isTitle && style.animation != .typewriterSoft && style.animation != .handwriting
         lineDelay = isTitle ? min(style.lineDelay ?? 0, duration * 0.7 / Double(max(1, cue.words.last?.line ?? 0))) : 0
     }
 
@@ -54,6 +55,34 @@ struct TextTiming: Sendable {
     }
 
     var writesLineByLine: Bool { lineDelay > 0 }
+}
+
+/// A hand that writes a text word after word: fourteen letters a second, faster only when the text would not be ready after 60 % of its time
+struct HandPace: Sendable {
+    /// Letters a second
+    let pace: Double
+    /// Seconds of the whole
+    let length: Double
+
+    init(_ cue: CaptionCue) {
+        // The hand needs as long for a space as for a letter.
+        let letters = Double(max(1, cue.words.reduce(-1) { $0 + $1.text.count + 1 }))
+        pace = max(letters / max((cue.end - cue.start) * 0.6, 0.2), 14)
+        length = letters / pace
+    }
+
+    /// How much of a word is written
+    /// - Parameters:
+    ///   - local: seconds since the hand began
+    ///   - before: letters and spaces before the word
+    func share(of word: CaptionWord, at local: Double, before: Int) -> Double {
+        min(max((local * pace - Double(before)) / Double(max(1, word.text.count)), 0), 1)
+    }
+
+    /// A spoken word is written while it is heard.
+    static func share(of word: CaptionWord, spokenAt now: Double) -> Double {
+        min(max((now - word.start + 0.05) / min(max(word.end - word.start, 0.18), 0.7), 0), 1)
+    }
 }
 
 /// Polish typography and places of several texts at once
@@ -92,7 +121,8 @@ enum TextRules {
     /// How far a caption moves so that it does not cover a title: above it, or below when there is no room.
     /// - Parameters: rectangles as parts of the picture, y down
     static func evasion(of caption: CGRect, from titles: [CGRect], top: Double, bottom: Double) -> Double {
-        let gap = 0.03
+        // Two lines of text that nearly touch look like a mistake.
+        let gap = 0.055
         var box = caption
         // Moving away from one title may lead onto the next one.
         for _ in 0..<3 {

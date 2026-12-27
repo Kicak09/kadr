@@ -5,7 +5,15 @@ import AVFoundation
 actor AudioMasteringEngine {
     static let shared = AudioMasteringEngine()
     static let sampleRate = 48_000.0
-    private var running: [URL: Task<URL, any Error>] = [:]
+    private struct Pass {
+        let id = UUID()
+        let task: Task<URL, any Error>
+        /// An export waits for it.
+        var isNeeded: Bool
+    }
+
+    private var running: [URL: Pass] = [:]
+    private var hasTidied = false
 
     /// Location of the finished file, whether or not it exists yet.
     static func targetURL(for source: URL, preset: VoicePreset, settings: MasteringSettings) -> URL {
@@ -23,12 +31,17 @@ actor AudioMasteringEngine {
     /// Speech is one source in the middle; a guitar deserves its stereo image.
     private static func channels(for preset: VoicePreset) -> Int { preset == .vocalGuitar ? 2 : 1 }
 
-    func master(_ source: URL, preset: VoicePreset, settings: MasteringSettings) async throws -> URL {
+    /// - Parameter isNeeded: `false` when the sound may still be changed; then `keep` stops the pass
+    func master(_ source: URL, preset: VoicePreset, settings: MasteringSettings, isNeeded: Bool = true) async throws -> URL {
         if let finished = Self.finishedURL(for: source, preset: preset, settings: settings) { return finished }
         let target = Self.targetURL(for: source, preset: preset, settings: settings)
-        if let task = running[target] { return try await task.value }
+        if let pass = running[target] {
+            if isNeeded { running[target]?.isNeeded = true }
+            return try await pass.task.value
+        }
         let channels = Self.channels(for: preset)
         let task = Task<URL, any Error>.detached(priority: .userInitiated) {
+            try Task.checkCancellation()
             // Pass 1: the noise floor comes from the shared envelope.
             let envelope = try await AudioAnalyzer.shared.envelope(of: source)
             var noiseFloor = pow(10, envelope.percentile(0.1) / 20)
@@ -51,9 +64,34 @@ actor AudioMasteringEngine {
             try await Self.render(input, to: target, channels: channels, settings: settings, noiseFloor: noiseFloor * before, before: before)
             return target
         }
-        running[target] = task
-        defer { running[target] = nil }
+        let pass = Pass(task: task, isNeeded: isNeeded)
+        running[target] = pass
+        // Stopped meanwhile, its place may belong to a newer one.
+        defer { if running[target]?.id == pass.id { running[target] = nil } }
         return try await task.value
+    }
+
+    /// Every touch of a setting asks for another file. Passes for the earlier ones stop, and files nobody has used for a week go.
+    func keep(only wanted: Set<URL>) {
+        for (target, pass) in running where !pass.isNeeded && !wanted.contains(target) {
+            pass.task.cancel()
+            running[target] = nil
+        }
+        guard !hasTidied else { return }
+        hasTidied = true
+        let files = (try? FileManager.default.contentsOfDirectory(at: AppFolders.audioCache, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for file in files where !file.lastPathComponent.hasSuffix(".stretch.caf") {
+            let age = -((try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()).timeIntervalSinceNow
+            // Left behind when the app was closed in the middle
+            let isPiece = file.lastPathComponent.contains(".raw-") || file.lastPathComponent.contains(".part-")
+            if isPiece ? age > 86_400 : file.pathExtension == "caf" && age > 7 * 86_400 && !wanted.contains(file.standardizedFileURL) && !wanted.contains(file) { try? FileManager.default.removeItem(at: file) }
+        }
+    }
+
+    /// Notes that a film still uses the file. Once a day, because sounds made from it know it by its date.
+    static func touch(_ file: URL) {
+        guard let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate, date.timeIntervalSinceNow < -86_400 else { return }
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
     }
 
     private static func render(_ source: URL, to target: URL, channels: Int, settings: MasteringSettings, noiseFloor: Double, before: Double) async throws {

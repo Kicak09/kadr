@@ -4,7 +4,8 @@ import Foundation
 enum FCPXMLExporter {
     /// - Parameter mediaURL: location written into the file for a media file name
     /// - Parameter soundLength: seconds of a sound file; `nil` = long enough
-    static func export(_ document: ProjectDocument, soundLength: (String) -> Double? = { _ in nil }, mediaURL: (String) -> URL) -> String {
+    /// - Parameter seam: where a song is repeated
+    static func export(_ document: ProjectDocument, soundLength: (String) -> Double? = { _ in nil }, seam: (String) -> LoopSeam? = { _ in nil }, mediaURL: (String) -> URL) -> String {
         let edl = document.edl
         let rate = max(1, document.frameRate)
         func frames(_ seconds: Double) -> Int { Int((seconds * Double(rate)).rounded()) }
@@ -120,7 +121,7 @@ enum FCPXMLExporter {
                 let end = min(clip.duration.map { clip.start + $0 } ?? edl.duration, edl.duration)
                 let (lane, role) = clip.lane.exportRole
                 // A loop is written out as its passes.
-                for pass in LoopPlanner.passes(start: clip.start, end: end, sourceStart: clip.sourceStart, sourceDuration: soundLength(clip.asset.exportName) ?? 86_400, loops: clip.loops, loopStart: clip.loopStart) {
+                for pass in LoopPlanner.passes(start: clip.start, end: end, sourceStart: clip.sourceStart, sourceDuration: soundLength(clip.asset.exportName) ?? 86_400, loops: clip.loops, loopStart: clip.loopStart, seam: clip.lane == .music ? seam(clip.asset.exportName) : nil) {
                     let start = frames(pass.start)
                     guard start >= piece.start, start < piece.end else { continue }
                     children += "                        <asset-clip ref=\"\(sound)\" lane=\"\(lane)\" offset=\"\(time(piece.source + start - piece.start))\" name=\"\(escape(clip.asset.title))\" start=\"\(time(frames(pass.sourceStart)))\" duration=\"\(time(max(1, frames(pass.duration))))\" audioRole=\"\(role)\">\n"

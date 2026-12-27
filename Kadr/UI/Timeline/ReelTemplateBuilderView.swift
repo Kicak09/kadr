@@ -13,7 +13,7 @@ struct ReelTemplateBuilderView: View {
                 }), options: state.recipes.map(\.id)) { id in state.recipes.first { $0.id == id }?.name ?? "" }
                 Spacer(minLength: 4)
                 if let id = state.currentRecipe.ambientSound, let sound = state.audioLibrary.sounds.first(where: { $0.asset.id == id }) {
-                    Button { state.audioLibrary.togglePlayback(sound) } label: {
+                    Button { state.listen(to: sound) } label: {
                         Label(sound.asset.title, systemImage: state.audioLibrary.playingID == sound.id ? "stop.fill" : "play.fill")
                     }
                     .buttonStyle(.studio)

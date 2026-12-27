@@ -39,7 +39,7 @@ extension ProjectDocument {
         set.media = used.compactMap { media[$0] }.map { item in
             var item = item
             // The words belong to the film they were spoken in.
-            (item.transcript, item.pauseCuts, item.joinCuts, item.keptSilences) = ([], [], nil, nil)
+            (item.transcript, item.pauseCuts, item.joinCuts, item.keptSilences, item.keptPauses) = ([], [], nil, nil, nil)
             return item
         }
         return set
@@ -245,6 +245,10 @@ private extension OverlayClip {
         let size = frame.scale
         frame = model.frame
         frame.scale = size
+        if let other = model.chart {
+            chart?.font = other.font
+            chart?.ground = other.ground
+        }
         guard let other = model.object, var own = object else { return }
         (own.play, own.isOn, own.isReversed, own.speed, own.held) = (other.play, other.isOn, other.isReversed, other.speed, other.held)
         object = own

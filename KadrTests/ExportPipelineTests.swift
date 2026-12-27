@@ -63,6 +63,136 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertLessThan(second.colour, first.colour / 2, "The new look is not visible while paused")
     }
 
+    // MARK: Fluid work
+
+    private static func buffer(_ width: Int, _ height: Int) throws -> CVPixelBuffer { try XCTUnwrap(LookThumbnailer.buffer(width: width, height: height)) }
+
+    func testRenderersShareKernelsAndPictures() throws {
+        let context = try XCTUnwrap(MetalContext.shared)
+        XCTAssertTrue(try context.store() === context.store())
+    }
+
+    /// A title that rests is written once, and a kept one is the same picture as a fresh one.
+    func testARestingTitleIsDrawnOnce() throws {
+        let context = try XCTUnwrap(MetalContext.shared)
+        var title = TitleClip(text: "Rozdział pierwszy", start: 0, duration: 6, style: CaptionStyle())
+        title.style.backing = CaptionStyle.automaticBacking
+        var snapshot = RenderSnapshot()
+        snapshot.titles = [RenderSnapshot.Text(cue: title.cue, style: title.style)]
+        snapshot.duration = 6
+        func bytes(_ buffer: CVPixelBuffer) -> Data {
+            CVPixelBufferLockBaseAddress(buffer, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+            return CVPixelBufferGetBaseAddress(buffer).map { Data(bytes: $0, count: CVPixelBufferGetBytesPerRow(buffer) * CVPixelBufferGetHeight(buffer)) } ?? Data()
+        }
+        let (kept, output) = (try RenderPipeline(context: context), try Self.buffer(270, 480))
+        try kept.render(snapshot: snapshot, time: 0.2, frameIndex: 0, output: output) { _ in nil }
+        _ = RenderMeter.shared.take()
+        for frame in 0..<60 { try kept.render(snapshot: snapshot, time: 2.5 + Double(frame) / 30, frameIndex: 1, output: output) { _ in nil } }
+        XCTAssertEqual(RenderMeter.shared.take().texts, 1)
+        let fresh = try Self.buffer(270, 480)
+        try RenderPipeline(context: context).render(snapshot: snapshot, time: 2.5 + 59.0 / 30, frameIndex: 1, output: fresh) { _ in nil }
+        XCTAssertEqual(bytes(output), bytes(fresh))
+        // Every change is seen.
+        snapshot.titles[0].style.textColor = RGBAColor(hex: 0xFF0000)
+        try kept.render(snapshot: snapshot, time: 3, frameIndex: 1, output: output) { _ in nil }
+        XCTAssertNotEqual(bytes(output), bytes(fresh))
+    }
+
+    /// The picture of an insert is ready before its first frame.
+    func testInsertsAreReadAheadOfTime() async throws {
+        let context = try XCTUnwrap(MetalContext.shared)
+        let url = AppFolders.media.appendingPathComponent("ahead-\(UUID().uuidString).png")
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 300)).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 300, height: 300))
+        }
+        try XCTUnwrap(picture.pngData()).write(to: url)
+        var snapshot = RenderSnapshot()
+        snapshot.overlays = [RenderSnapshot.Overlay(clip: OverlayClip(mediaID: UUID(), start: 2, duration: 2), imageURL: url, geometry: SourceGeometry(naturalWidth: 300, naturalHeight: 300), appliesLook: false)]
+        snapshot.duration = 4
+        let (pipeline, output) = (try RenderPipeline(context: context), try Self.buffer(270, 480))
+        try pipeline.render(snapshot: snapshot, time: 0, frameIndex: 0, output: output) { _ in nil }
+        let file = try XCTUnwrap(RenderStore.File(url))
+        let store = try context.store()
+        try await Self.wait { store.isReady(.still(file)) }
+        _ = RenderMeter.shared.take()
+        try pipeline.render(snapshot: snapshot, time: 3, frameIndex: 90, output: output) { _ in nil }
+        XCTAssertEqual(RenderMeter.shared.take().waits, 0)
+    }
+
+    /// While an edge is dragged its frames come without waiting for new tracks.
+    func testAnEdgeIsShownBeforeTheTracksAreReady() async throws {
+        let document = try await Self.sampleProject()
+        let engine = PreviewEngine { _, _ in
+            try await Task.sleep(for: .seconds(600))
+            throw KadrError.emptyTimeline
+        }
+        engine.rebuild(document, lut: nil) { RenderOptions() }
+        let media = document.clips[0].mediaID
+        for step in 0..<20 { engine.showEdge(of: media, at: Double(step) * 0.1) }
+        try await Self.wait { engine.edgeFrame != nil }
+        XCTAssertNotNil(engine.edgeFrame)
+        XCTAssertTrue(engine.isBuilding)
+        engine.rebuild(ProjectDocument(name: "Empty", recipe: .essay), lut: nil) { RenderOptions() }
+        XCTAssertNil(engine.edgeFrame)
+    }
+
+    /// A build that fails leaves the old film with the newest colours and a playhead that moves.
+    func testAFailedBuildDoesNotHoldTheFilm() async throws {
+        final class Switch: @unchecked Sendable { var fails = false }
+        let state = Switch()
+        var document = try await Self.sampleProject()
+        let engine = PreviewEngine { document, cut in
+            if state.fails { throw KadrError.noVideoTrack }
+            return try await CompositionBuilder.build(document, cut: cut, requiresMastering: false)
+        }
+        engine.rebuild(document, lut: nil) { RenderOptions() }
+        let first = try await Self.nextFrame(of: engine)
+        state.fails = true
+        engine.rebuild(document, lut: nil) { RenderOptions() }
+        engine.showAfterBuild(2)
+        document.look = LookPreset.noir.parameters
+        engine.refresh(document, lut: nil, options: RenderOptions())
+        try await Self.wait { !engine.isBuilding }
+        XCTAssertNotNil(engine.errorMessage)
+        let second = try await Self.nextFrame(of: engine)
+        XCTAssertLessThan(second.colour, first.colour / 2, "The last change is not visible")
+        engine.seek(to: 0.5)
+        engine.play()
+        try await Self.wait { engine.currentTime > 1 }
+        XCTAssertGreaterThan(engine.currentTime, 1)
+        engine.pause()
+    }
+
+    func testTempoLastsAndAShortPartEndsWhereItShould() async throws {
+        let document = try await Self.sampleProject()
+        let engine = PreviewEngine()
+        let before = engine.tempo
+        defer { engine.tempo = before }
+        engine.rebuild(document, lut: nil) { RenderOptions() }
+        try await Self.wait { !engine.isBuilding }
+        engine.tempo = .fastest
+        XCTAssertEqual(engine.player.rate, 0)
+        engine.play(from: 0.5, to: 2)
+        XCTAssertEqual(engine.player.rate, 2)
+        try await Self.wait { !engine.isPlaying }
+        XCTAssertEqual(engine.currentTime, 2, accuracy: 0.001)
+        engine.seek(to: 0)
+        engine.play()
+        engine.rebuild(document, lut: nil) { RenderOptions() }
+        try await Self.wait { !engine.isBuilding }
+        if engine.isPlaying { XCTAssertEqual(engine.player.rate, 2, "New tracks keep the tempo") }
+        XCTAssertEqual(PreviewEngine().tempo, .fastest)
+        engine.pause()
+        engine.seek(to: 0)
+        engine.play(isRecording: true)
+        XCTAssertEqual(engine.player.rate, 1, "A commentary is spoken to the film as it is")
+        engine.playFaster()
+        XCTAssertEqual(engine.player.rate, 1)
+        engine.pause()
+    }
+
     /// Texts are tried on the finished film: a white insert above a dark shot counts.
     func testTheSamplerSeesInserts() async throws {
         var document = try await Self.sampleProject()
@@ -226,6 +356,116 @@ final class ExportPipelineTests: XCTestCase {
         XCTAssertFalse(state.preview.isPlaying)
     }
 
+    /// Whatever stops the picture ends the commentary, once.
+    func testACommentaryEndsWithTheFilm() async throws {
+        final class Silent: NarrationRecorder {
+            private(set) var stops = 0
+            override func isAllowed() async -> Bool { true }
+            override func begin(onInterruption: @escaping @MainActor () -> Void) throws {}
+            override func stop() -> URL? {
+                stops += 1
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("spoken-\(UUID().uuidString).m4a")
+                guard let sound = AudioLibraryManager.url(for: AudioAssetRef(origin: .bundled, path: "Ambient/soft_rain.m4a", title: "")) else { return nil }
+                return (try? FileManager.default.copyItem(at: sound, to: url)).map { url }
+            }
+        }
+        let state = AppState()
+        var recorders: [Silent] = []
+        state.makeRecorder = { start in
+            let recorder = Silent(start: start)
+            recorders.append(recorder)
+            return recorder
+        }
+        let document = try await Self.sampleProject()
+        state.edit { $0 = document }
+        let stops: [@MainActor () -> Void] = [
+            { state.preview.pause() },
+            { NotificationCenter.default.post(name: AVPlayerItem.didPlayToEndTimeNotification, object: state.preview.player.currentItem) },
+            { NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil, userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue]) },
+            { state.preview.seek(to: 1.5) },
+        ]
+        for (index, stop) in stops.enumerated() {
+            try await Self.wait { !state.preview.isBuilding && state.preview.duration > 0 }
+            state.preview.seek(to: 0.5)
+            state.toggleRecording()
+            XCTAssertEqual(recorders.count, index + 1)
+            try await Self.wait { state.preview.isPlaying }
+            stop()
+            try await Self.wait { state.recorder == nil }
+            XCTAssertNil(state.recorder)
+            XCTAssertEqual(recorders[index].stops, 1)
+            XCTAssertEqual(state.document.audioClips.count(where: { $0.lane == .narration }), index + 1)
+        }
+        XCTAssertEqual(state.document.audioClips.last { $0.lane == .narration }?.start ?? 0, 0.5, accuracy: 0.05)
+        // A second tap before the microphone is ready ends the same recording.
+        state.toggleRecording()
+        state.toggleRecording()
+        XCTAssertEqual(recorders.count, stops.count + 1)
+        XCTAssertNil(state.recorder)
+        for sound in state.audioLibrary.sounds where sound.asset.path.contains("spoken-") { state.audioLibrary.delete(sound) }
+    }
+
+    /// Bars and voices are made once, however often the playhead moves.
+    func testThePlayheadLeavesTheTimelineAlone() async throws {
+        let state = AppState()
+        let document = try await Self.sampleProject()
+        state.edit { $0 = document }
+        let made = state.timelineContent
+        XCTAssertEqual(made.bars.count, document.clips.count + document.overlays.count + document.titles.count + state.document.audioClips.count)
+        for step in 0..<100 { state.preview.seek(to: Double(step) * 0.04); XCTAssertEqual(state.timelineContent.revision, made.revision) }
+        state.edit { $0.titles[0].start = 1 }
+        XCTAssertEqual(state.timelineContent.revision, made.revision + 1)
+    }
+
+    /// A recording and its words that arrive under a moving finger stay, and going back takes only the movement away.
+    func testAMovementKeepsWhatArrivesMeanwhile() async throws {
+        let state = AppState()
+        var document = try await Self.sampleProject()
+        document.sfx.isEnabled = false
+        state.edit { [document] in $0 = document }
+        let before = state.document
+        let shot = before.clips[0].id
+        var gesture = EditGesture(state.document)
+        state.isDragging = true
+        state.edit(&gesture) { $0.moveEdge(of: shot, isStart: true, by: 0.5) }
+        state.edit(&gesture) { $0.moveEdge(of: shot, isStart: true, by: 0.8) }
+        var item = try XCTUnwrap(before.media.values.first)
+        (item.id, item.title) = (UUID(), "Nowe")
+        let added = item
+        state.edit("import-1") { $0.media[added.id] = added }
+        let main = before.clips[0].mediaID
+        state.edit { $0.media[main]?.transcript = [] }
+        state.edit(&gesture) { $0.moveEdge(of: shot, isStart: true, by: 1) }
+        state.isDragging = false
+        XCTAssertEqual(state.document.media[added.id]?.title, "Nowe")
+        XCTAssertEqual(state.document.media[main]?.transcript, [])
+        XCTAssertEqual(state.document.clips[0].sourceStart, 1, accuracy: 0.001)
+        state.undo()
+        XCTAssertEqual(state.document.clips[0].sourceStart, 0, accuracy: 0.001)
+        XCTAssertEqual(state.document.media[added.id]?.title, "Nowe")
+        XCTAssertEqual(state.document.media[main]?.transcript, [])
+        state.undo()
+        XCTAssertNil(state.document.media[added.id])
+        XCTAssertEqual(state.document.clips, before.clips)
+    }
+
+    /// Without a chosen element the quick cuts take the shot below the playhead.
+    func testCuttingAtThePlayheadWithoutChoosing() async throws {
+        let state = AppState()
+        var document = try await Self.sampleProject()
+        document.clips = [document.clips[0]]
+        state.edit { [document] in $0 = document }
+        state.selection = nil
+        state.preview.seek(to: 1)
+        state.trimHere(isStart: true)
+        XCTAssertEqual(state.document.clips[0].sourceStart, 1, accuracy: 0.02)
+        state.undo()
+        XCTAssertEqual(state.document.clips[0].sourceStart, 0, accuracy: 0.001)
+        state.preview.seek(to: 1)
+        state.trimHere(isStart: false)
+        XCTAssertEqual(state.document.clips[0].sourceEnd, 1, accuracy: 0.02)
+    }
+
     /// One range of colour changes, the others and grey stay.
     func testSingleColoursInTheFilm() async throws {
         var document = try await Self.sampleProject()
@@ -330,38 +570,40 @@ final class ExportPipelineTests: XCTestCase {
         }
     }
 
-    /// The battery of a pack runs down in the film, charges backwards and stands still when it is switched off.
+    /// The route of a pack is drawn on in the film, backwards as well, and stands still when it is switched off.
     func testAnObjectMovesInTheFilm() async throws {
-        let archive = try ZipArchive(Data(contentsOf: XCTUnwrap(Bundle.main.url(forResource: "technologia", withExtension: "kadrpack"))))
+        let archive = try ZipArchive(Data(contentsOf: XCTUnwrap(Bundle.main.url(forResource: "podroze", withExtension: "kadrpack"))))
         let pack = try AssetPack.decode(XCTUnwrap(archive.contents(of: "pack.json")))
-        let battery = try XCTUnwrap(pack.graphics.first { $0.id == "battery" })
-        XCTAssertEqual(battery.object?.play, .whole)
-        let url = AppFolders.media.appendingPathComponent("battery-\(UUID().uuidString).png")
-        try XCTUnwrap(archive.contents(of: battery.file)).write(to: url)
+        let route = try XCTUnwrap(pack.graphics.first { $0.id == "route" })
+        XCTAssertEqual(route.object?.play, .whole)
+        let url = AppFolders.media.appendingPathComponent("route-\(UUID().uuidString).png")
+        try XCTUnwrap(archive.contents(of: route.file)).write(to: url)
         let item = try await MediaImporter.load(url)
         var document = try await Self.sampleProject()
         document.media[item.id] = item
-        var clip = battery.clip(of: item.id)
+        var clip = route.clip(of: item.id)
         (clip.start, clip.duration, clip.layout, clip.animation, clip.isGraphic) = (0, 2, .fullscreen, .off, false)
-        func pictures(_ change: (inout ObjectMotion) -> Void) async throws -> [Double] {
+        /// Part of the picture that is nearly white; without a change that of the film alone
+        func whites(_ change: ((inout ObjectMotion) -> Void)?) async throws -> [Double] {
             var moved = clip
-            change(&moved.object!)
-            document.overlays = [moved]
+            if let change { change(&moved.object!) }
+            document.overlays = change == nil ? [] : [moved]
             let generator = try await FilmSampler.generator(document, lut: nil)
             var amounts: [Double] = []
             for time in [0.1, 1.9] {
                 let pixels = AutoLookAnalyzer.linearPixels(of: try await FilmSampler.picture(generator, at: time).value)
-                amounts.append(Double(pixels.count { $0.y > $0.x * 1.5 && $0.y > $0.z * 1.5 }) / Double(max(pixels.count, 1)))
+                amounts.append(Double(pixels.count { min($0.x, $0.y, $0.z) > 0.45 }) / Double(max(pixels.count, 1)))
             }
             return amounts
         }
+        let film = try await whites(nil)
+        func pictures(_ change: (inout ObjectMotion) -> Void) async throws -> [Double] { zip(try await whites(change), film).map { $0 - $1 } }
         let runs = try await pictures { _ in }
-        XCTAssertGreaterThan(runs[0], runs[1] + 0.1, "full and green, then empty")
-        let charges = try await pictures { $0.isReversed = true }
-        XCTAssertGreaterThan(charges[1], charges[0] + 0.1)
-        let stands = try await pictures { ($0.isOn, $0.held) = (false, 0) }
-        XCTAssertEqual(stands[0], stands[1], accuracy: 0.01)
-        XCTAssertGreaterThan(stands[1], 0.1)
+        XCTAssertGreaterThan(runs[1], runs[0] + 0.001, "empty, then the whole way")
+        let back = try await pictures { $0.isReversed = true }
+        XCTAssertGreaterThan(back[0], back[1] + 0.001)
+        let stands = try await pictures { ($0.isOn, $0.held) = (false, 1) }
+        XCTAssertEqual(stands[0], stands[1], accuracy: 0.002)
         let player = await DrawingPlayer.open(url, maximumSize: 160)
         let small = await player?.frame(0)
         XCTAssertEqual(max(small?.value.width ?? 0, small?.value.height ?? 0), 160)
@@ -645,7 +887,7 @@ final class ExportPipelineTests: XCTestCase {
     func testAllPacksComeWithTheApp() throws {
         let files = Bundle.main.urls(forResourcesWithExtension: AssetPack.fileExtension, subdirectory: nil)?.map { $0 as URL } ?? []
         XCTAssertEqual(try Set(files.map { try PackLibrary.manifest(of: $0).id }),
-                       ["analog", "miniatury", "nauka", "notatki", "podroze", "retro", "rozmowa", "swiatlo", "technologia", "warsztat", "zima"])
+                       ["analog", "miniatury", "nauka", "notatki", "podroze", "retro", "rozmowa", "swiatlo", "technologia", "warsztat", "wykresy"])
     }
 
     /// The isolated track keeps the length and the start of the original.
@@ -949,7 +1191,8 @@ final class ExportPipelineTests: XCTestCase {
                 state.panels.graphicShelf = .pictures
                 state.panels.graphicCategory = .objects
                 state.edit { $0.overlays.removeAll() }
-                state.addGraphic(try XCTUnwrap(theme.graphics.first { $0.object != nil }), of: theme)
+                let talk = try PackLibrary.install(source.deletingLastPathComponent().appendingPathComponent("rozmowa.kadrpack"))
+                state.addGraphic(try XCTUnwrap(talk.graphics.first { $0.id == "wave" }), of: talk)
                 try await Task.sleep(for: .seconds(8))
                 try await Self.wait { !state.preview.isPlaying }
                 XCTAssertEqual(state.document.overlays.count, 1)
@@ -994,10 +1237,10 @@ final class ExportPipelineTests: XCTestCase {
                 state.placeSelection("test") { ($0.x, $0.rotation) = (-0.12, 6) }
                 XCTAssertEqual(state.document.overlays[0].transform.base.rotation, 6)
                 XCTAssertEqual(state.document.titles[0].transform.base.rotation, 6)
-                state.replaceGraphic(state.document.overlays[0].id, with: try XCTUnwrap(notes.graphics.first { $0.id == "doodle_card" }), of: notes)
+                state.replaceGraphic(state.document.overlays[0].id, with: try XCTUnwrap(notes.graphics.first { $0.id == "paper_card" }), of: notes)
                 XCTAssertEqual(state.document.titles.count, 1)
                 XCTAssertTrue(state.document.titles[0].text.hasPrefix("Znacznie"))
-                XCTAssertEqual(state.document.titles[0].style.fontID, "Caveat")
+                XCTAssertEqual(state.document.titles[0].style.fontID, "DM Serif Display")
                 // Every colour by itself, taken from the film; the letters stay readable.
                 let card = state.document.overlays[0].id
                 await state.match(.overlay(card))

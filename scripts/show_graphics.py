@@ -25,7 +25,7 @@ def main() -> None:
     pen = ImageDraw.Draw(sheet)
     for index, drawing in enumerate(drawings):
         left, top = index // rows * (9 * SIDE + 20), index % rows * (SIDE + 22)
-        rest, others = found[drawing.id]
+        rest, others, _ = found[drawing.id]
         pen.text((left + 4, top + 4), f"{drawing.id}  {drawing.category}  {drawing.play or 'still'}", fill="white")
         for column, picture in enumerate([rest] * 3 + others):
             small = picture.copy()

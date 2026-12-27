@@ -24,18 +24,17 @@ CATEGORIES = ("cards", "notes", "tags", "bubbles", "shapes", "frames", "arrows",
               "time", "paper", "screens", "objects", "people", "music", "nature", "travel", "holidays", "labels")
 # Drawings whose place in the app differs from the group in which they were made
 PLACES = {place: words.split() for place, words in {
-    "cards": "definition_card quote_card",
-    "tags": "place_label topic_tag source_tag parts_tag chapter_card verse_reference strip tape callout callout_orange plate plate_navy plate_white plate_black plate_wine plate_orange plate_red timestamp_chip masking_tape_label hazard",
-    "bubbles": "bubble bubble_yellow question_answer typing_dots bubble_thought bubble_clash bubble_stack chat_answer",
-    "shapes": "burst burst_red burst_yellow",
-    "frames": "negative_frame medium_format_frame deckle_frame slide_mount album_corners contact_sheet gate_weave_frame split_talk_frame portrait_round illuminated_corners phone_frame monitor_frame blueprint_frame frame corners split split_yellow",
-    "marks": "quote quote_white", "numbers": "rating_stars",
-    "charts": "venn_circles mind_map flow_blocks percent_ring poll_result growth_bars bar_chart line_chart pie_chart chart_falling time_axis progress loading countdown_321 counter_rolling",
-    "cinema": "analog_viewfinder light_leak film_burn film_dust hair_in_gate oval_vignette vhs_overlay film_leader_count film_countdown halftone_dots spotlight rays speed_lines",
-    "objects": "question_mark exclamation_mark comic_blast curtain_reveal crack_glass spreading_crack flower_seventies rainbow_arc price_tag_cut film_box_label bulb_sign ticket_stub open_neon",
-    "nature": "frost_growth snowy_ledge", "travel": "boarding_pass signpost binoculars_view", "holidays": "gift_tag star star_white", "screens": "key_cap pixel_grid"}.items()}
+    "cards": "definition_card",
+    "tags": "place_label topic_tag parts_tag chapter_card verse_reference callout masking_tape_label",
+    "bubbles": "question_answer typing_dots bubble_thought bubble_stack chat_answer",
+    "frames": "negative_frame medium_format_frame deckle_frame slide_mount album_corners contact_sheet torn_paper_edge gate_weave_frame split_talk_frame portrait_round illuminated_corners phone_frame monitor_frame blueprint_frame corners split",
+    "marks": "quote",
+    "charts": "venn_circles mind_map flow_blocks percent_ring bar_chart line_chart pie_chart time_axis progress",
+    "cinema": "analog_viewfinder light_leak film_burn film_dust hair_in_gate oval_vignette vhs_overlay halftone_dots spotlight rays",
+    "objects": "spreading_crack flower_seventies rainbow_arc film_box_label bulb_sign ticket_stub open_neon",
+    "nature": "frost_growth snowy_ledge", "travel": "boarding_pass signpost binoculars_view", "holidays": "gift_tag star", "screens": "key_cap pixel_grid"}.items()}
 # Size of moving pictures: enough for a third of a 1080p film; those over the whole film are soft anyway
-AREA, FULL_AREA, COLORS = 480 * 480, 720 * 405, 96
+AREA, FULL_AREA, COLORS, GLOW_COLORS = 480 * 480, 720 * 405, 96, 256  # soft light needs more steps
 RATE = {"once": 25, "loop": 18, "backForth": 18, "whole": 12}
 
 
@@ -162,6 +161,12 @@ class Drawing:
         return entry
 
 
+def for_bright_films(draw, colors: dict[str, str], tall: dict | None = None) -> list[dict]:
+    """`forms` with the same drawing in dark lines; tall = place and size in a film for the phone"""
+    def dark(t): return re.sub("|".join(colors), lambda found: colors[found[0]], draw(t))
+    return [{"ratio": ratio, "isDark": True, "draw": dark, "suffix": "dark", **more} for ratio, more in ((16 / 9, {}), *([(9 / 16, tall)] if tall else []))] + ([{"ratio": 9 / 16, **tall}] if tall else [])
+
+
 def with_forms(drawings: list[Drawing]) -> list[Drawing]:
     """The drawings and, as files of their own, their forms for other formats of the film"""
     result = []
@@ -171,7 +176,7 @@ def with_forms(drawings: list[Drawing]) -> list[Drawing]:
         for form in drawing.more.get("forms", []):
             if "draw" not in form or form["suffix"] in seen: continue
             seen.add(form["suffix"])
-            result.append(Drawing(f"{drawing.id}.{form['suffix']}", drawing.name, drawing.category, form["draw"]))
+            result.append(Drawing(f"{drawing.id}.{form['suffix']}", drawing.name, drawing.category, form["draw"], drawing.play, drawing.length, drawing.rest))
     return result
 
 
@@ -180,7 +185,7 @@ def catalogue():
     drawings: list[Drawing] = []
 
     def graphic(id, name, category, play=None, length=None, rest=None, ways=None, tags="", **more):
-        assert category in CATEGORIES, category
+        assert category in CATEGORIES or category[:1].isupper(), category  # a name of your own, as the app shows it: "Święta"
         assert play in (None, *RATE), play
         def add(function):
             assert all(d.id != id for d in drawings), id
@@ -214,8 +219,8 @@ DRAW = """const {chromium} = require('playwright'); const fs = require('fs');
 })();"""
 
 
-def pictures(drawings: list[Drawing], font: Path, times=None) -> dict[str, tuple[Image.Image, list[Image.Image]]]:
-    """Drawing at rest and all pictures of every drawing."""
+def pictures(drawings: list[Drawing], font: Path, times=None) -> dict[str, tuple[Image.Image, list[Image.Image], int]]:
+    """Drawing at rest, all pictures and the number of colours of every drawing."""
     import json
     result = {}
     with tempfile.TemporaryDirectory() as temporary:
@@ -231,19 +236,19 @@ def pictures(drawings: list[Drawing], font: Path, times=None) -> dict[str, tuple
                 size, (width, height) = f'width="{width}" height="{height}"', (round(width * factor), round(height * factor))
                 bodies = [body.replace(size, f'width="{width}" height="{height}"', 1) for body in bodies]
             columns = max(1, min(len(bodies), 4000 // width))
-            sizes[drawing.id] = (width, height, columns, len(bodies))
+            sizes[drawing.id] = (width, height, columns, len(bodies), GLOW_COLORS if any("Gradient" in body for body in bodies) else COLORS)
             (folder / f"{drawing.id}.json").write_text(json.dumps({"width": width, "height": height, "columns": columns, "pictures": bodies}), encoding="utf-8")
         script = folder / "draw.js"
         script.write_text(DRAW, encoding="utf-8")
         subprocess.run(["node", str(script), str(folder), str(font), "3"], check=True)
-        for name, (width, height, columns, count) in sizes.items():
+        for name, (width, height, columns, count, colors) in sizes.items():
             sheet = Image.open(folder / f"{name}.png").convert("RGBA")
             cells = [sheet.crop((x := i % columns * width, y := i // columns * height, x + width, y + height)) for i in range(count)]
-            result[name] = (cells[0], cells[1:])
+            result[name] = (cells[0], cells[1:], colors)
     return result
 
 
-def save(rest: Image.Image, others: list[Image.Image], target: Path) -> None:
+def save(rest: Image.Image, others: list[Image.Image], colors: int, target: Path) -> None:
     """Pictures that move share one palette: half the size, and what stands still stays exactly the same."""
     if not others:
         rest.save(target, "PNG", optimize=True)
@@ -252,7 +257,7 @@ def save(rest: Image.Image, others: list[Image.Image], target: Path) -> None:
     width, height = rest.size
     sheet = Image.new("RGBA", (width, height * (len(others) + 1)))
     for index, picture in enumerate([rest, *others]): sheet.paste(picture, (0, index * height))
-    sheet = imagequant.quantize_pil_image(sheet, dithering_level=0, max_colors=COLORS, min_quality=0, max_quality=100).convert("RGBA")
+    sheet = imagequant.quantize_pil_image(sheet, dithering_level=0, max_colors=colors, min_quality=0, max_quality=100).convert("RGBA")
     rest, *others = [sheet.crop((0, i * height, width, (i + 1) * height)) for i in range(len(others) + 1)]
     plain = io.BytesIO()
     rest.save(plain, "PNG", optimize=True)
@@ -274,7 +279,7 @@ def save(rest: Image.Image, others: list[Image.Image], target: Path) -> None:
 def write(found: dict, folder: Path) -> None:
     """All files, on all processors"""
     with ProcessPoolExecutor() as pool:
-        for job in [pool.submit(save, rest, others, folder / f"{name}.png") for name, (rest, others) in found.items()]: job.result()
+        for job in [pool.submit(save, *parts, folder / f"{name}.png") for name, parts in found.items()]: job.result()
 
 
 class Moving:

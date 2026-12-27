@@ -6,8 +6,8 @@ from .kit import *
 GRAPHICS, graphic = catalogue()
 
 INK, NIGHT, SLATE, STEEL, MIST = "#0E1320", "#1E2740", "#4A5878", "#7586A8", "#C3CEE2"
-WHITE, CYAN, VIOLET, DEEP = "#F7F7F5", "#4DE1FF", "#8B6CFF", "#5B3FD1"
-GREEN, LIME, RED, AMBER, ORANGE = "#34C759", "#C6F135", "#FF4B4B", "#FEBC2E", "#FF7A33"
+WHITE, CYAN, VIOLET, DEEP = "#F7F7F5", "#8FC3CF", "#8F88B8", "#5F5890"
+GREEN, LIME, RED, AMBER, ORANGE = "#6FA47F", "#D8C27C", "#B06C61", "#CAAA6B", "#BD815D"
 SKIN, SKIN_DARK, NAIL = "#E8B08A", "#C98A63", "#F7D3BC"
 STILL = {"entrance": "fade", "loop": "none", "exit": "fade", "length": 0.4, "strength": 1}
 
@@ -88,9 +88,9 @@ def phone_scroll(t):
     for k in range(-1, 4):
         y, kind = 62 + k * 218 - moved, k % 2
         feed += circle(158, y + 14, 14, (VIOLET, AMBER)[kind]) + rect(182, y + 7, 78, 14, 7, STEEL)
-        frame = rect(142, y + 38, 184, 152, 16, ("#2F6BFF", "#FF8A5C")[kind])
-        view = circle(282, y + 78, 19, "#FFE08A") + poly([(142, y + 190), (142, y + 152), (196, y + 100), (246, y + 152), (276, y + 126), (326, y + 166), (326, y + 190)], "#123A9C") if not kind else ellipse(234, y + 118, 52, 30, INK) + circle(234, y + 118, 34, WHITE) + circle(234, y + 118, 17, INK)
-        if kind: view = rect(180, y + 88, 108, 72, 16, INK) + rect(212, y + 76, 44, 20, 8, INK) + circle(234, y + 124, 27, WHITE) + circle(234, y + 124, 14, "#2F6BFF")
+        frame = rect(142, y + 38, 184, 152, 16, ("#445D91", "#D18E75")[kind])
+        view = circle(282, y + 78, 19, "#F5DC98") + poly([(142, y + 190), (142, y + 152), (196, y + 100), (246, y + 152), (276, y + 126), (326, y + 166), (326, y + 190)], "#1E3566") if not kind else ellipse(234, y + 118, 52, 30, INK) + circle(234, y + 118, 34, WHITE) + circle(234, y + 118, 17, INK)
+        if kind: view = rect(180, y + 88, 108, 72, 16, INK) + rect(212, y + 76, 44, 20, 8, INK) + circle(234, y + 124, 27, WHITE) + circle(234, y + 124, 14, "#445D91")
         feed += frame + clip(frame, view)
     swipe = inout(seg(u, .06, .42)) * (1 - inout(seg(u, .55, .98)))
     lifted = sin(pi * seg(u, .5, 1))
@@ -120,7 +120,7 @@ def laptop_open(t):
         inner = [(300 - half + 16, top + (hinge - top) * .055), (300 + half - 16, top + (hinge - top) * .055), (506, hinge - (hinge - top) * .07), (94, hinge - (hinge - top) * .07)]
         lid = poly(corners, SLATE, SLATE, 22) + poly(inner, INK, INK, 8)
         if lit:
-            picture = rect(80, 50, 440, 300, 0, "#4B32B8") + circle(410, 128, 38, "#FFE08A") + poly([(80, 350), (80, 270), (190, 170), (285, 262), (360, 206), (520, 330), (520, 350)], CYAN) + poly([(80, 350), (190, 170), (240, 218), (170, 350)], "#2BB6D6")
+            picture = rect(80, 50, 440, 300, 0, "#38366B") + circle(410, 128, 38, "#F5DC98") + poly([(80, 350), (80, 270), (190, 170), (285, 262), (360, 206), (520, 330), (520, 350)], CYAN) + poly([(80, 350), (190, 170), (240, 218), (170, 350)], "#55ACC3")
             lid += group(clip(poly(inner, "#000", "#000", 8), picture), opacity=lit)
     return svg(600, 500, deck + lid if top > hinge - 6 else lid + deck)
 
@@ -143,12 +143,12 @@ def robot_head(t):
 @graphic("brain_circuit", "Mózg AI", "objects", "loop", rest=.3, tags="mózg ai sztuczna inteligencja myślenie sieć neuronowa", scale=.24, x=.32)
 def brain_circuit(t):
     half = "M238 78C214 34 146 42 134 88C92 86 66 126 80 164C36 182 28 244 62 272C36 312 58 366 104 372C108 424 170 446 204 418C222 408 238 392 238 366Z"
-    left = path(half, "#F58FB4", "#F58FB4", 14) + path("M134 90C136 118 158 128 178 118M82 164C104 156 126 168 130 188M236 150C206 146 190 164 196 186C200 206 180 216 164 208M62 272C82 256 110 262 116 282M236 250C212 240 188 252 186 274C184 294 160 300 146 290M106 372C104 346 122 330 142 338M236 338C214 328 194 338 192 358C190 374 176 382 164 376", None, "#C2527F", 14)
+    left = path(half, "#D993AB", "#D993AB", 14) + path("M134 90C136 118 158 128 178 118M82 164C104 156 126 168 130 188M236 150C206 146 190 164 196 186C200 206 180 216 164 208M62 272C82 256 110 262 116 282M236 250C212 240 188 252 186 274C184 294 160 300 146 290M106 372C104 346 122 330 142 338M236 338C214 328 194 338 192 358C190 374 176 382 164 376", None, "#9C5B72", 14)
     right = group(path(half, INK, SLATE, 20), 500, 0, stretch=(-1, 1))
     tracks = [((272, 118), (320, 118), (352, 90)), ((272, 178), (334, 178), (374, 138)), ((272, 238), (400, 238), (424, 214)), ((272, 298), (372, 298), (400, 326)), ((272, 352), (322, 352), (358, 388))]
     lines = lights = ""
     for i, points in enumerate(tracks):
-        lines += path("M" + "L".join(f"{x} {y}" for x, y in points), None, "#2F8FB0", 11)
+        lines += path("M" + "L".join(f"{x} {y}" for x, y in points), None, "#3A8CAA", 11)
         u = (t + (i * .37) % 1) % 1
         lengths = [math.dist(points[0], points[1]), math.dist(points[1], points[2])]
         way = clamp(u / .6) * sum(lengths)
@@ -156,7 +156,7 @@ def brain_circuit(t):
         part = (way - (lengths[0] if k else 0)) / lengths[k]
         x, y = lerp(points[k][0], points[k + 1][0], part), lerp(points[k][1], points[k + 1][1], part)
         lit = seg(u, .55, .62) * (1 - seg(u, .8, 1))
-        lights += circle(*points[2], 17, mix("#2F8FB0", CYAN, lit)) + circle(*points[2], 7 + 3 * lit, mix(INK, WHITE, lit))
+        lights += circle(*points[2], 17, mix("#3A8CAA", CYAN, lit)) + circle(*points[2], 7 + 3 * lit, mix(INK, WHITE, lit))
         if u < .6: lights += circle(x, y, 12, WHITE, opacity=f"{min(1, u * 12):.2f}")
     return svg(500, 470, group(left + right + lines + lights, 2, 2))
 
@@ -190,7 +190,7 @@ def chat_answer(t):
 
 @graphic("token_stream", "Tekst na kawałki", "screens", "once", tags="token tekst model językowy podział ai", scale=.55, y=.24, ways=("Dzieli się", "Składa się"), animation=STILL)
 def token_stream(t):
-    widths, colors = (128, 84, 150, 70, 118, 82), (VIOLET, "#2F9BFF", "#16B5A0", "#7CB518", "#F59E1B", "#F2588A")
+    widths, colors = (128, 84, 150, 70, 118, 82), (VIOLET, "#5C8ABB", "#4EA898", "#7C985C", "#C99A65", "#AF6A7C")
     apart, tint, body, x = back(seg(t, .3, .62), .9) if t > .3 else 0, seg(t, .24, .4), "", 0
     left = lerp(84, 30, apart)
     for i, (w, c) in enumerate(zip(widths, colors)):
@@ -212,17 +212,17 @@ def token_stream(t):
 @graphic("image_generate", "Obraz z szumu", "screens", "once", length=2, tags="generowanie obrazu ai szum grafika piksele", scale=.25, x=.31)
 def image_generate(t):
     def color(x, y):
-        if (x - .7) ** 2 + (y - .3) ** 2 < .0121: return "#FFE27A"
-        if y > .62 + .2 * abs(x - .32) + .09 * sin(5 * x): return "#1E8E6E"
-        if y > .52 + .55 * abs(x - .74) - .05: return "#36B58A"
-        return mix("#6B4DE6", "#FF9E7A", y / .75)
+        if (x - .7) ** 2 + (y - .3) ** 2 < .0121: return "#EEDA95"
+        if y > .62 + .2 * abs(x - .32) + .09 * sin(5 * x): return "#36876C"
+        if y > .52 + .55 * abs(x - .74) - .05: return "#59A688"
+        return mix("#524E86", "#E4A086", y / .75)
     noise, step = random.Random(7), min(4, int(t / .16))
-    if t > .8: inner = "".join(rect(50, 50 + i * 20, 400, 21, 0, mix("#6B4DE6", "#FF9E7A", i / 15)) for i in range(20)) + circle(330, 170, 46, "#FFE27A") + poly([(50 + i * 10, 50 + 400 * min(1, .52 + .55 * abs(i / 40 - .74) - .05)) for i in range(41)] + [(450, 450)], "#36B58A") + poly([(50 + i * 10, 50 + 400 * (.62 + .2 * abs(i / 40 - .32) + .09 * sin(5 * i / 40))) for i in range(41)] + [(450, 450), (50, 450)], "#1E8E6E")
+    if t > .8: inner = "".join(rect(50, 50 + i * 20, 400, 21, 0, mix("#524E86", "#E4A086", i / 15)) for i in range(20)) + circle(330, 170, 46, "#EEDA95") + poly([(50 + i * 10, 50 + 400 * min(1, .52 + .55 * abs(i / 40 - .74) - .05)) for i in range(41)] + [(450, 450)], "#59A688") + poly([(50 + i * 10, 50 + 400 * (.62 + .2 * abs(i / 40 - .32) + .09 * sin(5 * i / 40))) for i in range(41)] + [(450, 450), (50, 450)], "#36876C")
     else:
         n, share, inner = (8, 10, 16, 20, 40)[step], (0, .35, .62, .84, 1)[step], ""
         for row in range(n):
             for column in range(n):
-                other = noise.choice((VIOLET, CYAN, "#FF9E7A", INK, WHITE, "#36B58A", "#FFE27A", SLATE))
+                other = noise.choice((VIOLET, CYAN, "#E4A086", INK, WHITE, "#59A688", "#EEDA95", SLATE))
                 inner += rect(50 + column * 400 / n, 50 + row * 400 / n, 400 / n + .7, 400 / n + .7, 0, mix(other, color((column + .5) / n, (row + .5) / n), share))
     shine = back(seg(t, .8, .92), 1.7) if t > .8 else 0
     window = rect(50, 50, 400, 400, 26, WHITE)
@@ -247,9 +247,9 @@ def cloud_upload(t):
     shape = "M132 296C74 296 34 256 34 206C34 158 70 122 116 118C130 62 180 30 238 30C300 30 350 66 366 122C424 124 466 160 466 210C466 260 428 296 372 296Z"
     rise = inout(seg(t, .1, .56))
     filled = inout(seg(t, .4, .74))
-    cloud = path(shape, WHITE) + clip(path(shape, WHITE), rect(20, 310 - 300 * filled, 460, 300, 0, "#2F9BFF")) + path(shape, None, "#2F9BFF", 16)
+    cloud = path(shape, WHITE) + clip(path(shape, WHITE), rect(20, 310 - 300 * filled, 460, 300, 0, "#5C8ABB")) + path(shape, None, "#5C8ABB", 16)
     file = clip(rect(100, 290, 300, 220, 0, "#000"), leaf(188, lerp(286, 96, rise), 124, 160, VIOLET, WHITE, "#CFC3FF"))
-    push = path("M250 236V112M196 164L250 110L304 164", None, "#2F9BFF", 24, opacity=f"{1 - seg(t, .3, .45):.2f}") if t < .45 else ""
+    push = path("M250 236V112M196 164L250 110L304 164", None, "#5C8ABB", 24, opacity=f"{1 - seg(t, .3, .45):.2f}") if t < .45 else ""
     return svg(500, 470, group(file + cloud + push + tick(250, 172, 150, WHITE, inout(seg(t, .64, .82)), 30), y=lerp(0, 76, rise)))
 
 
@@ -292,7 +292,7 @@ def padlock_close(t):
     lift = 78 * (1 - drop)
     shackle = path("M118 330V150A92 92 0 0 1 302 150V262", None, STEEL, 46) + path("M108 230V148A100 100 0 0 1 180 58", None, MIST, 12)
     shackle = clip(rect(0, -100, 420, 352 + jolt, 0, "#000"), group(shackle, 0, jolt * .6 + 6 - lift))
-    body = rect(40, 236, 340, 250, 46, VIOLET) + clip(rect(40, 236, 340, 250, 46, VIOLET), rect(40, 440, 340, 60, 0, DEEP) + rect(40, 236, 340, 22, 0, "#A892FF"))
+    body = rect(40, 236, 340, 250, 46, VIOLET) + clip(rect(40, 236, 340, 250, 46, VIOLET), rect(40, 440, 340, 60, 0, DEEP) + rect(40, 236, 340, 22, 0, "#988ECC"))
     body += circle(210, 340, 33, INK) + path("M196 350L186 408Q210 418 234 408L224 350Z", INK, INK, 6)
     return svg(420, 560, group(shackle + group(body, 0, jolt), 0, 48))
 
@@ -328,7 +328,7 @@ def fingerprint_scan(t):
               "M124 306V258A126 126 0 0 1 154 178", "M174 157A126 126 0 0 1 376 258V304", "M162 118A158 158 0 0 1 338 118"]
     draw = lambda color: "".join(path(d, None, color, 15) for d in ridges)
     y, on = lerp(70, 430, inout(seg(t, .06, .72))), seg(t, .06, .72)
-    body = rect(30, 30, 440, 440, 100, INK, SLATE, 16) + draw(STEEL) + clip(rect(0, 0, 500, y if on < 1 else 500, 0, "#000"), draw(mix(CYAN, "#4BE07A", seg(t, .74, .86))))
+    body = rect(30, 30, 440, 440, 100, INK, SLATE, 16) + draw(STEEL) + clip(rect(0, 0, 500, y if on < 1 else 500, 0, "#000"), draw(mix(CYAN, "#7FBA8B", seg(t, .74, .86))))
     if 0 < on < 1: body += clip(rect(46, 46, 408, 408, 84, "#000"), rect(46, y - 60, 408, 60, 0, CYAN, opacity=.22) + line(76, y, 424, y, WHITE, 13))
     return svg(500, 500, body)
 
@@ -343,7 +343,7 @@ def plug_connect(t):
     prongs = "".join(rect(376, y, 116, 26, 8, MIST) + rect(376, y, 116, 9, 4.5, WHITE) for y in (134, 220))
     plug = path("M-140 190C40 190 80 190 190 190", None, SLATE, 32) + path("M-140 184C40 184 80 184 190 184", None, STEEL, 8)
     plug += path("M182 158L262 128V252L182 222Q172 218 172 208V172Q172 162 182 158Z", DEEP) + "".join(line(200 + i * 22, 168 - i * 7, 200 + i * 22, 212 + i * 7, VIOLET, 10) for i in range(3))
-    plug += rect(252, 88, 132, 204, 30, VIOLET) + clip(rect(252, 88, 132, 204, 30, VIOLET), rect(252, 256, 132, 40, 0, DEEP) + rect(252, 88, 132, 18, 0, "#A892FF")) + rect(300, 146, 36, 88, 12, DEEP)
+    plug += rect(252, 88, 132, 204, 30, VIOLET) + clip(rect(252, 88, 132, 204, 30, VIOLET), rect(252, 256, 132, 40, 0, DEEP) + rect(252, 88, 132, 18, 0, "#988ECC")) + rect(300, 146, 36, 88, 12, DEEP)
     socket = path("M620 190H764", None, SLATE, 32) + path("M620 184H764", None, STEEL, 8) + path("M404 100Q404 72 432 72H586Q650 72 650 136V244Q650 308 586 308H432Q404 308 404 280Z", WHITE)
     socket += clip(path("M404 100Q404 72 432 72H586Q650 72 650 136V244Q650 308 586 308H432Q404 308 404 280Z", WHITE), rect(400, 268, 260, 50, 0, "#BFC7D8")) + rect(396, 88, 34, 204, 12, SLATE) + rect(396, 130, 34, 34, 6, INK) + rect(396, 216, 34, 34, 6, INK)
     socket += (glow(560, 190, 62, GREEN, .75 * on) if on else "") + circle(560, 190, 25, mix(STEEL, GREEN, on)) + circle(553, 182, 7, WHITE, opacity=.6)
@@ -372,7 +372,7 @@ def circuit_board(t):
         for i, points in enumerate(shapes):
             c, s = cos(side * pi / 2), sin(side * pi / 2)
             real = [(250 + x * c - y * s, 250 + x * s + y * c) for x, y in points]
-            lines += path("M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in real), None, "#35B79C", 13)
+            lines += path("M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in real), None, "#55AC97", 13)
             u = (t + (side * 5 + i * 3) % 12 / 12 * 1.0) % 1
             total = [math.dist(a, b) for a, b in zip(real, real[1:])]
             way = clamp(u / .55) * sum(total)
@@ -380,7 +380,7 @@ def circuit_board(t):
             f = (way - (total[0] if k else 0)) / total[k]
             x, y = lerp(real[k][0], real[k + 1][0], f), lerp(real[k][1], real[k + 1][1], f)
             lit = seg(u, .5, .56) * (1 - seg(u, .72, .95))
-            lines += circle(*real[-1], 18, mix("#35B79C", LIME, lit)) + circle(*real[-1], 8, INK)
+            lines += circle(*real[-1], 18, mix("#55AC97", LIME, lit)) + circle(*real[-1], 8, INK)
             if .02 < u < .55: lights += circle(x, y, 13, LIME) + circle(x, y, 6, WHITE)
     chip = "".join(group("".join(rect(250 + x - 11, 250 - 122, 22, 40, 6, MIST) for x in (-60, -20, 20, 60)), turn=90 * k, about=(250, 250)) for k in range(4))
     chip += rect(152, 152, 196, 196, 24, INK) + rect(180, 180, 140, 140, 14, NIGHT, SLATE, 10) + circle(204, 204, 9, CYAN) + rect(212, 238, 76, 13, 6.5, CYAN) + rect(212, 266, 48, 13, 6.5, STEEL)
@@ -423,10 +423,10 @@ def bug_walk(t):
             swing = 17 * sin(2 * pi * (step + (i + (side > 0)) % 2 / 2)) if 0 < u < 1 else 6 * (1, -1)[(i + (side > 0)) % 2]
             hip, spread = (-34 + i * 36, side * 46), (-26, 0, 30)[i]
             knee = (hip[0] + spread * .7 + swing * .6, side * 86)
-            legs += path(f"M{hip[0]} {hip[1]}L{knee[0]:.1f} {knee[1]}L{knee[0] + spread * .8 + swing * .8 - 8:.1f} {side * 116}", None, "#D9682A", 13)
+            legs += path(f"M{hip[0]} {hip[1]}L{knee[0]:.1f} {knee[1]}L{knee[0] + spread * .8 + swing * .8 - 8:.1f} {side * 116}", None, "#AB6D50", 13)
     feel = 5 * sin(2 * pi * step)
-    bug = legs + path(f"M92 -16Q120 -30 {132 + feel:.1f} -52M92 16Q120 30 {132 - feel:.1f} 52", None, "#D9682A", 11) + circle(78, 0, 31, "#5E260F") + circle(94, -14, 7, WHITE) + circle(94, 14, 7, WHITE)
-    shell = path("M62 0C62 44 26 62 -18 62C-66 62 -92 34 -92 0C-92 -34 -66 -62 -18 -62C26 -62 62 -44 62 0Z", "#FF9A3D")
+    bug = legs + path(f"M92 -16Q120 -30 {132 + feel:.1f} -52M92 16Q120 30 {132 - feel:.1f} 52", None, "#AB6D50", 11) + circle(78, 0, 31, "#5E260F") + circle(94, -14, 7, WHITE) + circle(94, 14, 7, WHITE)
+    shell = path("M62 0C62 44 26 62 -18 62C-66 62 -92 34 -92 0C-92 -34 -66 -62 -18 -62C26 -62 62 -44 62 0Z", "#D2996D")
     bug += shell + clip(shell, rect(-100, 14, 180, 60, 0, "#000000", opacity=.16) + rect(38, -70, 40, 140, 0, "#5E260F")) + line(34, 0, -90, 0, "#5E260F", 9) + "".join(circle(a, b, 12, "#5E260F") for a, b in ((4, -34), (4, 34), (-48, -30), (-48, 30)))
     return svg(700, 440, body + group(bug, x, 220))
 
@@ -452,13 +452,13 @@ def error_window(t):
 def folder_open(t):
     u = back(seg(t, .12, .55), .8) if t > .12 else 0
     body = path("M40 190Q40 158 72 158H186Q200 158 210 168L234 192H428Q460 192 460 224V440Q460 470 430 470H70Q40 470 40 440Z", DEEP)
-    cards = ((96, -9, CYAN, WHITE, .0), (276, 9, "#FFB46B", WHITE, .05), (184, 0, WHITE, MIST, .1))
+    cards = ((96, -9, CYAN, WHITE, .0), (276, 9, "#E8B281", WHITE, .05), (184, 0, WHITE, MIST, .1))
     for x, turn, color, lines, late in cards:
         v = back(seg(t, .16 + late, .6 + late), .9) if t > .16 + late else 0
         body += group(leaf(x, lerp(216, 62 - (30 if turn == 0 else 0), v), 136, 200, color, lines, "#D8DFEC" if turn == 0 else None), turn=turn * v, about=(250, 440))
     top, lean = lerp(222, 286, u), 34 * u
     front = f"M{40 - lean * .6:.1f} {top + 28:.1f}Q{40 - lean * .6 - 4:.1f} {top:.1f} {68 - lean * .6:.1f} {top:.1f}H{432 + lean * .6:.1f}Q{464 + lean * .6:.1f} {top:.1f} {460 + lean * .6:.1f} {top + 28:.1f}L458 442Q454 470 426 470H74Q46 470 42 442Z"
-    return svg(500, 500, body + path(front, VIOLET) + clip(path(front, VIOLET), rect(0, top, 500, 16, 0, "#A892FF")) + rect(86, 412, 120, 22, 11, DEEP))
+    return svg(500, 500, body + path(front, VIOLET) + clip(path(front, VIOLET), rect(0, top, 500, 16, 0, "#988ECC")) + rect(86, 412, 120, 22, 11, DEEP))
 
 
 @graphic("trash_delete", "Usuwanie do kosza", "objects", "once", length=1.5, rest=.3, tags="kosz usuwanie plik kasowanie śmieci", scale=.22, x=.32)
@@ -488,7 +488,7 @@ def speed_gauge(t):
     turn = -84 + 160 * p + 5 * sin(2 * pi * 4 * seg(t, .56, .84)) * (1 - seg(t, .56, .84)) + 60 * antic(t)
     at = lambda r, a: (290 + r * sin(a * pi / 180), 294 - r * cos(a * pi / 180))
     outer = "M26 304A264 264 0 0 1 554 304V322Q554 350 526 350H54Q26 350 26 322Z"
-    body, colors = path(outer, INK, SLATE, 14), (GREEN, "#8CCB2F", "#D4CF2B", AMBER, "#FF9A2E", "#FF7038", RED)
+    body, colors = path(outer, INK, SLATE, 14), (GREEN, "#8DAA6E", "#BCBB76", AMBER, "#CF996A", "#BC7A63", RED)
     for i, c in enumerate(colors):
         a, b = -84 + i * 24 + 1.8, -60 + i * 24 - 1.8
         (x1, y1), (x2, y2), (x3, y3), (x4, y4) = at(230, a), at(230, b), at(178, b), at(178, a)
@@ -525,11 +525,11 @@ def robot_arm(t):
     ex, ey = sx + a * cos(base - bend), sy + a * sin(base - bend)
     held = shut >= 1
     cube_x, cube_y = (x, y + 88) if held else (366, 416)
-    cube = rect(cube_x - 36, cube_y - 36, 72, 72, 10, CYAN) + rect(cube_x - 36, cube_y + 16, 72, 20, 8, "#22AFCF") + rect(cube_x - 9, cube_y - 36, 18, 34, 3, WHITE)
+    cube = rect(cube_x - 36, cube_y - 36, 72, 72, 10, CYAN) + rect(cube_x - 36, cube_y + 16, 72, 20, 8, "#4EA5BD") + rect(cube_x - 9, cube_y - 36, 18, 34, 3, WHITE)
     gap = lerp(58, 43, shut)
     grip = rect(x - 60, y + 22, 120, 24, 10, SLATE) + "".join(path(f"M{x + s * gap:.1f} {y + 40:.1f}V{y + 98:.1f}", None, STEEL, 16) for s in (-1, 1)) + rect(x - 17, y - 4, 34, 34, 8, STEEL)
     body = rect(286, 452, 278, 24, 10, SLATE) + rect(60, 440, 200, 38, 14, SLATE) + path("M104 444L122 300H198L216 444Z", INK) + path("M112 386H208L212 414H108Z", ORANGE)
-    arm = line(sx, sy, ex, ey, ORANGE, 58) + line(sx, sy, ex, ey, "#FF9A5F", 14) + line(ex, ey, x, y, "#D9531A", 44) + line(ex, ey, x, y, ORANGE, 28)
+    arm = line(sx, sy, ex, ey, ORANGE, 58) + line(sx, sy, ex, ey, "#DA9B78", 14) + line(ex, ey, x, y, "#9E5F48", 44) + line(ex, ey, x, y, ORANGE, 28)
     joints = circle(sx, sy, 44, INK) + circle(sx, sy, 19, MIST) + circle(ex, ey, 36, INK) + circle(ex, ey, 15, MIST) + circle(x, y, 27, INK) + circle(x, y, 11, MIST)
     return svg(600, 500, body + cube + grip + arm + joints)
 
@@ -574,7 +574,7 @@ def pixel_grid(t):
 @graphic("watch_rings", "Zegarek z pierścieniami", "time", "once", length=1.4, tags="zegarek smartwatch aktywność trening kroki zdrowie cel", ways=("Zapełnia się", "Cofa się"), scale=.27, x=.31)
 def watch_rings(t):
     band = path("M136 150L152 44Q156 22 178 22H282Q304 22 308 44L324 150Z", DEEP) + path("M136 410L152 526Q156 548 178 548H282Q304 548 308 526L324 410Z", DEEP) + path("M150 134L164 44Q166 34 178 34H200L190 134Z", VIOLET) + path("M150 426L164 526Q166 536 178 536H200L190 426Z", VIOLET)
-    band += "".join(rect(216, y, 28, 11, 5.5, "#3A2796") for y in (478, 500, 522))
+    band += "".join(rect(216, y, 28, 11, 5.5, "#2D2A5E") for y in (478, 500, 522))
     body = band + "".join(group(rect(384, 262, 30, 36, 8, MIST) + rect(384, 282, 30, 16, 6, STEEL), turn=a, about=(230, 280)) for a in (-30, 30)) + circle(230, 280, 166, SLATE) + path("M76 268A154 154 0 0 1 218 126", None, STEEL, 10) + circle(230, 280, 142, INK) + "".join(line(230 + 134 * cos(a), 280 + 134 * sin(a), 230 + 126 * cos(a), 280 + 126 * sin(a), STEEL, 6) for a in (pi * k / 6 for k in range(12)))
     for i, (r, color, goal) in enumerate(((102, VIOLET, 1), (72, CYAN, .86), (42, AMBER, .72))):
         part = goal * inout(seg(t, .06 + i * .1, .62 + i * .1))
@@ -597,7 +597,7 @@ def vr_goggles_person(t):
     gx = hx + 9 * look
     head += path(f"M{hx - 98} {hy + 2}H{hx + 98}", None, INK, 30) + rect(gx - 104, hy - 46, 208, 104, 38, "#93A2C2") + rect(gx - 98, hy - 40, 196, 84, 33, WHITE) + rect(gx - 88, hy - 32, 176, 72, 27, INK)
     head += path(f"M{gx - 66} {hy - 12}Q{gx - 62} {hy - 20} {gx - 50} {hy - 20}H{gx - 8}", None, CYAN, 9) + "".join(circle(gx + x, hy + 20, 6, CYAN) for x in (34, 56))
-    head += path(f"M{hx + 4 * look - 8} {hy + 74}Q{hx + 4 * look} {hy + 80} {hx + 4 * look + 9} {hy + 74}", None, SKIN_DARK, 8) + path(f"M{hx + 4 * look - 24} {hy + 100}Q{hx + 4 * look} {hy + 120 + 5 * apart} {hx + 4 * look + 24} {hy + 100}", None, "#A4553C", 9)
+    head += path(f"M{hx + 4 * look - 8} {hy + 74}Q{hx + 4 * look} {hy + 80} {hx + 4 * look + 9} {hy + 74}", None, SKIN_DARK, 8) + path(f"M{hx + 4 * look - 24} {hy + 100}Q{hx + 4 * look} {hy + 120 + 5 * apart} {hx + 4 * look + 24} {hy + 100}", None, "#965743", 9)
     # The cube between the hands makes a quarter turn, so that the loop joins.
     size, cy, cube = 48 + 17 * apart, 436, []
     corners = [(size * 1.414 * cos(pi / 2 * (t + k) + .5), size * 1.414 * sin(pi / 2 * (t + k) + .5)) for k in range(4)]
@@ -607,12 +607,12 @@ def vr_goggles_person(t):
         middle = (corners[k][1] + corners[(k + 1) % 4][1]) / 2
         if middle > 0:
             side = (corners[k][0] + corners[(k + 1) % 4][0]) / 2 / size
-            faces += poly([at(k, -1), at(k + 1, -1), at(k + 1, 1), at(k, 1)], mix("#2BB6D6", "#0E6E8E", .5 + .5 * side), WHITE, 7)
+            faces += poly([at(k, -1), at(k + 1, -1), at(k + 1, 1), at(k, 1)], mix("#55ACC3", "#0E6E8E", .5 + .5 * side), WHITE, 7)
     faces += poly([at(k, -1) for k in range(4)], "#A6F1FF", WHITE, 7)
     hands = ""
     for s in (-1, 1):
         x, y = 280 + s * (118 + 27 * apart), 438 + 4 * look * s
-        hands += path(f"M{280 + s * 170} 556L{280 + s * 208} 500L{x + s * 30:.1f} {y + 24:.1f}", None, DEEP, 62) + path(f"M{280 + s * 170} 556L{280 + s * 208} 500L{x + s * 34:.1f} {y + 22:.1f}", None, "#A892FF" if s < 0 else VIOLET, 48)
+        hands += path(f"M{280 + s * 170} 556L{280 + s * 208} 500L{x + s * 30:.1f} {y + 24:.1f}", None, DEEP, 62) + path(f"M{280 + s * 170} 556L{280 + s * 208} 500L{x + s * 34:.1f} {y + 22:.1f}", None, "#988ECC" if s < 0 else VIOLET, 48)
         fingers = path("M0 30C-22 30 -34 14 -32 -8L-30 -26H26L30 4C30 22 18 30 0 30Z", SKIN) + "".join(line(-22 + i * 16, -22, -27 + i * 19, -62 - (0, 12, 12, 2)[i], SKIN, 17) for i in range(4)) + path("M-22 14L-46 -14", None, SKIN, 19) + "".join(line(-14 + i * 16, -22, -15 + i * 16, -36, SKIN_DARK, 4) for i in range(3))
         hands += f'<g transform="translate({x:.1f} {y:.1f}) scale({s} 1) rotate({-12 + 10 * apart:.1f})">{fingers}</g>'
     return svg(560, 580, clip(rect(0, 0, 560, 566, 0, "#000"), body + head + glow(280, cy, 128, CYAN, .3) + faces + hands))
@@ -641,8 +641,8 @@ def two_monitors_person(t):
     look = clamp(1.5 * sin(2 * pi * t), -1, 1)
     hx = 350 + 13 * look
     tap = [5 * abs(sin(2 * pi * (4 * t + k / 4))) for k in (0, 1)]
-    person = path(f"M236 520C224 440 236 372 296 352H404C464 372 476 440 464 520Z", "#3FA7C4") + path("M404 352C464 372 476 440 464 520H410C424 450 416 392 372 352Z", "#2B7E99")
-    for s in (-1, 1): person = path(f"M{350 + s * 92} 398L{350 + s * 134} {430 + tap[s > 0]:.1f}L{350 + s * 96} {340 - tap[s > 0]:.1f}", None, "#3FA7C4" if s < 0 else "#2B7E99", 42) + circle(350 + s * 92, 330 - tap[s > 0], 20, SKIN) + person
+    person = path(f"M236 520C224 440 236 372 296 352H404C464 372 476 440 464 520Z", "#4DA3BC") + path("M404 352C464 372 476 440 464 520H410C424 450 416 392 372 352Z", "#2B7E99")
+    for s in (-1, 1): person = path(f"M{350 + s * 92} 398L{350 + s * 134} {430 + tap[s > 0]:.1f}L{350 + s * 96} {340 - tap[s > 0]:.1f}", None, "#4DA3BC" if s < 0 else "#2B7E99", 42) + circle(350 + s * 92, 330 - tap[s > 0], 20, SKIN) + person
     person += rect(324, 290, 52, 76, 18, SKIN_DARK) + path("M298 354Q350 384 402 354L392 338Q350 362 308 338Z", "#1E6178")
     head = ellipse(hx - 68, 244, 13, 20, SKIN) + ellipse(hx + 68, 244, 13, 20, SKIN) + path(f"M{hx - 66} 236C{hx - 72} 140 {hx + 72} 140 {hx + 66} 236C{hx + 66} 284 {hx + 40} 312 {hx} 312C{hx - 40} 312 {hx - 66} 284 {hx - 66} 236Z", "#4A2F24")
     head += path(f"M{hx - 46} 206C{hx - 34} 178 {hx - 6} 168 {hx + 14} 172", None, "#7A5240", 10) + path(f"M{hx - 72} 238C{hx - 82} 128 {hx + 82} 128 {hx + 72} 238", None, INK, 15) + rect(hx - 88, 222, 26, 56, 12, VIOLET) + rect(hx + 62, 222, 26, 56, 12, DEEP)
@@ -657,19 +657,19 @@ def satellite_orbit(t):
         x, y = 212 * cos(a), 88 * sin(a)
         return 300 + x * cos(tilt) - y * sin(tilt), 270 + x * sin(tilt) + y * cos(tilt)
     ring = lambda a, b: "M" + "L".join("{:.1f} {:.1f}".format(*at(lerp(a, b, i / 40))) for i in range(41))
-    sea = circle(300, 270, 132, "#2F6BFF")
+    sea = circle(300, 270, 132, "#445D91")
     lands = ""
     for lap in (-1, 0, 1):
         for d in ("M20 -96C60 -116 96 -92 88 -62C80 -40 56 -44 52 -18C70 -4 90 14 78 48C66 86 46 98 38 64C32 36 8 26 6 -12C-14 -40 -8 -80 20 -96Z", "M176 -78C214 -104 280 -86 296 -52C306 -28 268 -30 262 -6C258 20 236 30 222 8C206 -4 190 10 178 -10C160 -30 156 -62 176 -78Z", "M268 34C294 24 318 42 310 66C300 88 268 82 262 62Z", "M118 58C136 48 150 62 142 76C130 86 112 74 118 58Z"):
-            lands += group(path(d, "#3CC47C"), 130 + 340 * (lap + t), 270)
+            lands += group(path(d, "#6AAA81"), 130 + 340 * (lap + t), 270)
     planet = glow(300, 270, 178, CYAN, .42) + sea + clip(circle(300, 270, 132, "#000"), group(lands, turn=-14, about=(300, 270)) + path("M330 130A146 146 0 0 1 250 405H460V130Z", INK, opacity=".28")) + path("M196 244A108 108 0 0 1 254 172", None, "#A9C6FF", 12)
     x, y = at(a)
     # Beside the planet the panels turn away, so that they do not touch it when the satellite goes behind.
     size = .72 + .12 * sin(a)
     def panel(s):
-        body = rect(-64, -34, 128, 68, 6, "#2447B8", MIST, 7) + "".join(line(-64 + 32 * i, -32, -64 + 32 * i, 32, "#6E93FF", 5) for i in (1, 2, 3)) + line(-62, 0, 62, 0, "#6E93FF", 5)
+        body = rect(-64, -34, 128, 68, 6, "#2C4073", MIST, 7) + "".join(line(-64 + 32 * i, -32, -64 + 32 * i, 32, "#7388C2", 5) for i in (1, 2, 3)) + line(-62, 0, 62, 0, "#7388C2", 5)
         return group(body, s * 114, 0)
-    craft = line(-60, 0, 60, 0, STEEL, 14) + panel(-1) + panel(1) + rect(-38, -46, 76, 92, 13, AMBER) + rect(10, -46, 28, 92, 10, "#D08A1C") + rect(-24, -30, 26, 22, 5, WHITE) + line(0, 44, 0, 66, STEEL, 9) + path("M-34 62H34Q28 94 0 94Q-28 94 -34 62Z", WHITE) + path("M6 62H34Q28 94 0 94Q12 84 6 62Z", MIST)
+    craft = line(-60, 0, 60, 0, STEEL, 14) + panel(-1) + panel(1) + rect(-38, -46, 76, 92, 13, AMBER) + rect(10, -46, 28, 92, 10, "#B38750") + rect(-24, -30, 26, 22, 5, WHITE) + line(0, 44, 0, 66, STEEL, 9) + path("M-34 62H34Q28 94 0 94Q-28 94 -34 62Z", WHITE) + path("M6 62H34Q28 94 0 94Q12 84 6 62Z", MIST)
     craft += line(0, -46, 0, -70, STEEL, 7) + circle(0, -74, 9, mix("#6E2A34", RED, .5 + .5 * cos(2 * pi * 3 * t)))
     craft = group(back_plate(craft, 8, .3), x, y, -24 + 8 * cos(a), stretch=(size * (.56 + .44 * sin(a) ** 2), size))
     orbit = lambda a, b: path(ring(a, b), None, SLATE, 13) + path(ring(a, b), None, WHITE, 6, stroke_dasharray="14 15")
@@ -685,10 +685,10 @@ def electric_car_charge(t):
     post = rect(26, 384, 132, 22, 8, SLATE) + rect(42, 70, 100, 320, 24, WHITE, STEEL, 7) + path("M112 70H118Q142 70 142 94V366Q142 390 118 390H112Z", MIST) + rect(58, 92, 68, 82, 12, INK) + path("M98 100L74 138H92L86 166L110 126H92Z", mix(CYAN, GREEN, full)) + rect(58, 194, 68, 10, 5, VIOLET) + circle(92, 236, 14, SLATE)
     wire = path("M92 236C92 356 190 372 206 292C212 262 214 240 232 232", None, INK, 15) + path("M92 236C92 356 190 372 206 292C212 262 214 240 232 232", None, SLATE, 6)
     shell = "M214 262C210 226 220 206 244 186C286 130 340 96 428 95C520 94 576 136 628 184C690 192 728 210 734 262V318Q734 340 712 340H236Q214 340 214 318Z"
-    car = path(shell, "#2F9BFF") + clip(path(shell, "#000"), rect(200, 288, 560, 60, 0, "#1F6FC4") + path("M244 190H626", None, "#8CC8FF", 9))
+    car = path(shell, "#5C8ABB") + clip(path(shell, "#000"), rect(200, 288, 560, 60, 0, "#3C6495") + path("M244 190H626", None, "#90C5F7", 9))
     car += path("M290 188C326 144 362 121 432 119V188Z", INK) + path("M450 119C520 120 556 146 598 188H450Z", INK) + path("M316 182C340 154 358 144 384 134L354 182Z", SLATE) + path("M474 182L500 130L520 136L492 182Z", SLATE)
-    car += path("M441 124V282", None, "#1F6FC4", 6) + rect(462, 212, 40, 9, 4.5, "#CFE7FF") + path("M700 214C722 220 730 236 730 252H704C694 240 692 226 700 214Z", "#FFF3B0") + rect(216, 226, 14, 40, 6, RED)
-    for x in (310, 634): car += circle(x, 338, 64, "#1F6FC4") + circle(x, 344, 56, INK) + circle(x, 344, 34, MIST) + circle(x, 344, 34, None, STEEL, 6) + "".join(line(x, 344, x + 28 * cos(k * 2 * pi / 5 + .3), 344 + 28 * sin(k * 2 * pi / 5 + .3), SLATE, 9) for k in range(5)) + circle(x, 344, 9, INK)
+    car += path("M441 124V282", None, "#3C6495", 6) + rect(462, 212, 40, 9, 4.5, "#CFE7FF") + path("M700 214C722 220 730 236 730 252H704C694 240 692 226 700 214Z", "#FFF3B0") + rect(216, 226, 14, 40, 6, RED)
+    for x in (310, 634): car += circle(x, 338, 64, "#3C6495") + circle(x, 344, 56, INK) + circle(x, 344, 34, MIST) + circle(x, 344, 34, None, STEEL, 6) + "".join(line(x, 344, x + 28 * cos(k * 2 * pi / 5 + .3), 344 + 28 * sin(k * 2 * pi / 5 + .3), SLATE, 9) for k in range(5)) + circle(x, 344, 9, INK)
     # A look inside: the battery in the floor
     car += rect(382, 250, 180, 78, 14, INK, WHITE, 8) + rect(565, 274, 11, 30, 4, WHITE)
     for i in range(6): car += rect(395 + i * 26.4, 263, 21, 52, 5, mix("#2B3654", mix(AMBER, GREEN, seg(i + 6 * full, 0, 4)), clamp(n - i)))
@@ -722,7 +722,7 @@ def printer_3d(t):
         w, y = wide(i), base - (i + 1) * h
         left = 250 + w - 2 * w * part if i % 2 == 0 else 250 - w
         body += rect(left, y, 2 * w * part, h + .6, 5, ORANGE)
-        body += clip(rect(left, y, 2 * w * part, h + .6, 5, "#000"), rect(250 + w * .35, y, w, h + 1, 0, "#D9531A") + rect(250 - w * .72, y, w * .3, h + 1, 0, "#FFB183")) + line(250 - w + 5, y + h, 250 - w + 2 * w * part - 5, y + h, "#C2481A", 2.5) * (part >= 1)
+        body += clip(rect(left, y, 2 * w * part, h + .6, 5, "#000"), rect(250 + w * .35, y, w, h + 1, 0, "#9E5F48") + rect(250 - w * .72, y, w * .3, h + 1, 0, "#F1B18C")) + line(250 - w + 5, y + h, 250 - w + 2 * w * part - 5, y + h, "#91533E", 2.5) * (part >= 1)
     rail = tip - 74
     body += path(f"M{x:.1f} {rail - 20:.1f}C{x:.1f} {max(70, rail - 90):.1f} 330 96 330 64", None, INK, 9)
     body += rect(50, rail - 14, 400, 28, 8, MIST) + rect(50, rail + 4, 400, 10, 5, "#93A2C2") + rect(46, rail - 24, 62, 48, 10, INK) + rect(392, rail - 24, 62, 48, 10, INK)
@@ -734,7 +734,7 @@ def printer_3d(t):
 def code_scan(t):
     noise, dots = random.Random(21), ""
     done = seg(t, .7, .78)
-    ink = mix(INK, "#0F6B45", done)
+    ink = mix(INK, "#1F6745", done)
     eyes = ((0, 0), (6, 0), (0, 6))
     for row in range(9):
         for column in range(9):
@@ -760,7 +760,7 @@ def video_call_four(t):
     talks = int(t * 4 + 1e-6) % 4
     u = t * 4 % 1
     def person(k, x, y):
-        wall, wear, skin, hair = (("#5E7BE0", "#F6C445", SKIN, "#3B2A24"), ("#2FA98C", "#F7F7F5", "#8D5A3C", "#1C1512"), ("#E58A5B", "#2B3A67", "#F3C7A5", "#B5562B"), ("#8A6BE8", "#37B6A2", "#C88F63", "#D9DDE6"))[k]
+        wall, wear, skin, hair = (("#6073AB", "#D8BB7A", SKIN, "#3B2A24"), ("#4BA088", "#F7F7F5", "#8D5A3C", "#1C1512"), ("#CB8B6B", "#2B3A67", "#F3C7A5", "#985A40"), ("#7469A3", "#53AD9D", "#C88F63", "#D9DDE6"))[k]
         dark = mix(skin, "#000000", .2)
         frame, on = rect(x, y, 274, 184, 20, wall), talks == k
         say = abs(sin(2 * pi * 2 * u)) * (on and .02 < u < .98)
@@ -779,7 +779,7 @@ def video_call_four(t):
         shut = max(sin(pi * seg(t, .1 + k * .2, .16 + k * .2)), 0)
         head += "".join(ellipse(cx + s * 16, cy - 2, 5.5, 6.5 * (1 - .85 * shut), "#1C1512") for s in (-1, 1))
         if k == 1: head += "".join(circle(cx + s * 17, cy - 2, 14, None, INK, 5) for s in (-1, 1)) + line(cx - 4, cy - 3, cx + 4, cy - 3, INK, 5)
-        head += ellipse(cx, cy + 27, 12, 3 + 9 * say, "#7A2430") if say > .15 else path(f"M{cx - 13} {cy + 24}Q{cx} {cy + 35} {cx + 13} {cy + 24}", None, "#8E3B3B" if k != 3 else "#6E2A34", 6)
+        head += ellipse(cx, cy + 27, 12, 3 + 9 * say, "#692A31") if say > .15 else path(f"M{cx - 13} {cy + 24}Q{cx} {cy + 35} {cx + 13} {cy + 24}", None, "#7F3F3D" if k != 3 else "#6E2A34", 6)
         inside += group(head, turn=tilt, about=(cx, cy + 50))
         if k == 2:
             wave_ = 20 * sin(2 * pi * 4 * t)
@@ -807,8 +807,8 @@ def search_results(t):
         p = back(seg(t, .42 + i * .13, .66 + i * .13), .8) if t > .42 + i * .13 else 0
         if not p: continue
         y = 204 + i * 94 + 36 * (1 - p)
-        frame = rect(56, y, 102, 76, 14, ("#5E7BE0", "#FF9E7A", "#36B58A")[i])
-        view = (circle(134, y + 22, 11, "#FFE08A") + poly([(56, y + 76), (56, y + 58), (90, y + 28), (118, y + 56), (134, y + 44), (158, y + 64), (158, y + 76)], "#24398F"), circle(107, y + 32, 15, WHITE) + path(f"M76 {y + 78}C78 {y + 48} 136 {y + 48} 138 {y + 78}Z", WHITE), path(f"M95 {y + 20}L126 {y + 38}L95 {y + 56}Z", WHITE, WHITE, 8))[i]
+        frame = rect(56, y, 102, 76, 14, ("#6073AB", "#E4A086", "#59A688")[i])
+        view = (circle(134, y + 22, 11, "#F5DC98") + poly([(56, y + 76), (56, y + 58), (90, y + 28), (118, y + 56), (134, y + 44), (158, y + 64), (158, y + 76)], "#263668"), circle(107, y + 32, 15, WHITE) + path(f"M76 {y + 78}C78 {y + 48} 136 {y + 48} 138 {y + 78}Z", WHITE), path(f"M95 {y + 20}L126 {y + 38}L95 {y + 56}Z", WHITE, WHITE, 8))[i]
         row = frame + clip(frame, view) + rect(180, y + 6, w1, 20, 10, VIOLET) + rect(180, y + 38, w2, 12, 6, "#A9B5CC") + rect(180, y + 60, w3, 12, 6, "#C9D2E3")
         body += group(row, opacity=seg(t, .42 + i * .13, .52 + i * .13))
     return svg(640, 520, body)
@@ -849,9 +849,9 @@ def keyboard_typing(t):
                     age = (t - k / len(order)) % 1
                     press = max(press, seg(age, 0, .03) * (1 - seg(age, .09, .19)))
             special = (r, c) in ((0, 10), (2, 0), (2, 9), (3, 0))
-            top, side = (VIOLET, "#46309F") if special else (WHITE, "#8E9BB8")
+            top, side = (VIOLET, "#373267") if special else (WHITE, "#8E9BB8")
             y = 56 + r * 64 + 9 * press
-            body += rect(x + 3, 56 + r * 64 + 9, wide - 6, 50, 11, mix(side, "#1C93AE", press)) + rect(x + 3, y, wide - 6, 45, 11, mix(top, CYAN, press)) + rect(x + 12, y + 6, wide - 24, 7, 3.5, "#FFFFFF", opacity=".8" if not special else ".3")
+            body += rect(x + 3, 56 + r * 64 + 9, wide - 6, 50, 11, mix(side, "#358EA5", press)) + rect(x + 3, y, wide - 6, 45, 11, mix(top, CYAN, press)) + rect(x + 12, y + 6, wide - 24, 7, 3.5, "#FFFFFF", opacity=".8" if not special else ".3")
             if not special and not (r == 3): body += rect(x + wide / 2 - 9, y + 23, 18, 8, 4, mix("#A9B5CC", INK, press))
             x += wide
     return svg(800, 370, body)

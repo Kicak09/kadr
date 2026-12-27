@@ -34,9 +34,12 @@ struct FontList: View {
     /// The user's own words show best how a font will look.
     private var sample: String {
         let now = state.preview.currentTime
-        if case .title(let id) = state.selection, let title = state.document.titles.first(where: { $0.id == id }) { return title.text }
-        return state.captionCues.first { now < $0.end }?.text ?? L.Captions.sample
+        if case .title(let id) = state.selection, let title = state.document.titles.first(where: { $0.id == id }) { return Self.start(of: title.text) }
+        return state.captionCues.first { now < $0.end }.map { Self.start(of: $0.text) } ?? L.Captions.sample
     }
+
+    /// Three words fit in a row of the list, whatever the font.
+    private static func start(of text: String) -> String { text.split(whereSeparator: \.isWhitespace).prefix(3).joined(separator: " ") }
 
     var body: some View {
         ScrollView {

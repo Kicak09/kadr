@@ -5,6 +5,7 @@ struct LibraryResults: View {
     let query: String
     let gallery: LookGallery
     @Environment(AppState.self) private var state
+    @State private var showsAllSounds = false
 
     private struct Found<Value>: Identifiable {
         var id: String
@@ -15,14 +16,12 @@ struct LibraryResults: View {
     var body: some View {
         let search = LibrarySearch(query)
         let titles = found(search, \.titles, L.Packs.titles) { ($0.id, [$0.name, $0.text] + ($0.tags ?? [])) }
-        let graphics = GraphicItem.all(in: state.packs).filter { item in
-            search.matches([item.graphic.name, item.pack.name, L.Packs.graphics, L.Graphics.category(item.category)] + (item.graphic.tags ?? []) + (item.motion?.ways ?? []))
-        }
+        let graphics = GraphicItem.all(in: state.packs).filter { $0.matches(search) }
         let effects = found(search, \.effects, L.Packs.effects) { ($0.id, [$0.name]) }
         let looks = found(search, \.looks, L.Packs.looks) { ($0.id, [$0.name]) }
         let builtIn = LookPreset.allCases.filter { search.matches([L.Color.lookName($0), L.Packs.looks]) }
         let styles = state.recipes.filter { search.matches([$0.name, $0.summary, L.Packs.styles]) }
-        let sounds = state.audioLibrary.sounds.filter { search.matches([$0.asset.title, $0.category, $0.mood ?? "", L.Audio.shelf($0.shelf)]) }
+        let sounds = state.audioLibrary.sounds.filter { $0.matches(search) }
         let functions = AppFunction.all.filter { $0.name != query && search.matches([$0.name, $0.words]) }
         let templates = state.packs.map { pack in (pack: pack, found: pack.templates.filter { search.matches([$0.name, $0.about, pack.name, L.Templates.title]) }) }.filter { !$0.found.isEmpty }
         ScrollView {
@@ -32,13 +31,13 @@ struct LibraryResults: View {
                 }
                 if state.browserTab == .graphics { drawings(graphics) }
                 if !functions.isEmpty {
-                    header(L.Search.functions)
+                    GraphicHeader(title: L.Search.functions)
                     ForEach(functions, id: \.name) { function in
                         Button { function.open(state) } label: { Label(function.name, systemImage: function.symbol).frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(.studio)
                     }
                 }
                 if !templates.isEmpty {
-                    header(L.Templates.title)
+                    GraphicHeader(title: L.Templates.title)
                     ForEach(templates, id: \.pack.id) { TemplateList(pack: $0.pack, templates: $0.found) }
                 }
                 section(L.Packs.titles, titles.isEmpty) { ForEach(titles) { TitleCard(title: $0.value) } }
@@ -54,12 +53,18 @@ struct LibraryResults: View {
                     ForEach(styles) { recipe in card(recipe.name, gallery.pictures["recipe-" + recipe.id]) { state.applyRecipe(recipe) } }
                 }
                 if !sounds.isEmpty {
-                    header(L.Search.sounds)
-                    ForEach(sounds.prefix(40)) { sound in SoundRow(sound: sound) }
+                    GraphicHeader(title: L.Search.sounds)
+                    UnderVoiceSwitch()
+                    ForEach(sounds.prefix(showsAllSounds ? .max : 40)) { sound in SoundRow(sound: sound) }
+                    if sounds.count > 40, !showsAllSounds {
+                        Button { showsAllSounds = true } label: { Text(L.Graphics.showAll(sounds.count)).frame(maxWidth: .infinity) }.buttonStyle(.studio)
+                    }
                 }
             }
             .padding(10)
         }
+        .onChange(of: query) { showsAllSounds = false }
+        .onDisappear { state.stopListening() }
     }
 
     private func found<Value>(_ search: LibrarySearch, _ list: KeyPath<AssetPack, [Value]>, _ kind: String, _ describe: (Value) -> (id: String, fields: [String])) -> [Found<Value>] {
@@ -73,7 +78,7 @@ struct LibraryResults: View {
 
     @ViewBuilder private func drawings(_ items: [GraphicItem]) -> some View {
         if !items.isEmpty {
-            header("\(L.Packs.graphics) (\(items.count))")
+            GraphicHeader(title: "\(L.Packs.graphics) (\(items.count))")
             GraphicGrid(items: items)
         }
     }
@@ -84,14 +89,11 @@ struct LibraryResults: View {
 
     @ViewBuilder private func section<Content: View>(_ title: String, _ isEmpty: Bool, @ViewBuilder _ content: () -> Content) -> some View {
         if !isEmpty {
-            header(title)
+            GraphicHeader(title: title)
             CardGrid(content: content)
         }
     }
 
-    private func header(_ title: String) -> some View {
-        Text(title).font(StudioTheme.ui(13, weight: .semibold)).foregroundStyle(StudioTheme.text).padding(.top, 6)
-    }
 }
 
 struct LibrarySearchField: View {
@@ -131,14 +133,18 @@ private struct AppFunction {
             }
         }
         func film(_ page: WorkspacePage, _ tab: InspectorTab, _ section: String? = nil) -> (AppState) -> Void {
-            { state in state.page = page; state.selection = nil; state.inspectorTab = tab; state.wantedSection = section }
+            { state in
+                // Without a film its settings are not on the screen.
+                guard !state.document.clips.isEmpty else { state.message = L.Errors.emptyTimeline; return }
+                state.page = page; state.selection = nil; state.inspectorTab = tab; state.wantedSection = section
+            }
         }
         return [
             AppFunction(name: L.Speed.title, words: L.Search.speedWords, symbol: "speedometer", open: shot(L.Speed.title)),
             AppFunction(name: L.Tracking.stabilization, words: L.Search.steadyWords, symbol: "gyroscope", open: shot(L.Tracking.stabilization)),
             AppFunction(name: L.Cutout.title, words: L.Search.cutoutWords, symbol: "person.crop.rectangle", open: shot(L.Cutout.title)),
             AppFunction(name: L.Timeline.transition, words: L.Search.transitionWords, symbol: "arrow.right.arrow.left", open: film(.edit, .motion, L.Motion.transitions)),
-            AppFunction(name: L.Effects.title, words: L.Effects.words, symbol: "drop", open: { $0.showBrowser(.looks) }),
+            AppFunction(name: L.Effects.title, words: L.Effects.words, symbol: "drop", open: { $0.showBrowser(.looks); $0.wantedSection = L.Effects.title }),
             AppFunction(name: L.Effects.freeze, words: L.Effects.frameWords, symbol: "pause.rectangle", open: { $0.freezeFrame() }),
             AppFunction(name: L.Effects.saveFrame, words: L.Effects.frameWords, symbol: "photo.badge.arrow.down", open: { $0.saveFrame(withWords: true) }),
             AppFunction(name: L.Effects.ends, words: L.Effects.endsWords, symbol: "circle.lefthalf.filled", open: film(.edit, .motion, L.Effects.ends)),

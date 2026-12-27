@@ -58,6 +58,14 @@ enum AppFolders {
 extension MediaItem {
     /// The file is gone, for example deleted in the Files app.
     var isMissing: Bool { !FileManager.default.fileExists(atPath: AppFolders.media.appendingPathComponent(fileName).path) }
+
+    /// Without a recorder sound whose file is gone: the camera is heard until somebody shows where the file is.
+    var playable: MediaItem {
+        guard let sound = externalAudio, !FileManager.default.fileExists(atPath: AppFolders.media.appendingPathComponent(sound.fileName).path) else { return self }
+        var item = self
+        item.externalAudio = nil
+        return item
+    }
 }
 
 extension ProjectDocument {
@@ -66,9 +74,14 @@ extension ProjectDocument {
         audioClips.filter { clip in AudioLibraryManager.url(for: clip.asset).map { !FileManager.default.fileExists(atPath: $0.path) } ?? true }.map(\.asset.title)
     }
 
-    /// Recordings and pictures of the film whose files are gone
-    var missingMedia: [MediaItem] {
-        let used = Set(clips.map(\.mediaID) + overlays.map(\.mediaID))
-        return media.values.filter { used.contains($0.id) && $0.isMissing }.sorted { $0.title < $1.title }
+    /// Recordings, pictures and recorder sounds of the film whose files are gone
+    var missingMedia: [NeededFile] {
+        neededFiles.filter { !FileManager.default.fileExists(atPath: AppFolders.media.appendingPathComponent($0.name).path) }
+    }
+
+    var playable: ProjectDocument {
+        var film = self
+        film.media = media.mapValues(\.playable)
+        return film
     }
 }

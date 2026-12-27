@@ -103,7 +103,7 @@ enum FilmPalette {
 
     static func lab(_ c: RGBAColor) -> Lab { lab(linear: SIMD3(linear(c.red), linear(c.green), linear(c.blue))) }
 
-    private static func lab(linear c: SIMD3<Double>) -> Lab {
+    static func lab(linear c: SIMD3<Double>) -> Lab {
         let l = cbrt(0.4122214708 * c.x + 0.5363325363 * c.y + 0.0514459929 * c.z)
         let m = cbrt(0.2119034982 * c.x + 0.6806995451 * c.y + 0.1073969566 * c.z)
         let s = cbrt(0.0883024619 * c.x + 0.2817188376 * c.y + 0.6299787005 * c.z)

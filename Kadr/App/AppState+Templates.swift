@@ -204,7 +204,6 @@ extension AppState {
 
     /// "Relacja", "Relacja 2" …
     func freeName(_ name: String) -> String {
-        reloadProjects()
         let taken = Set(projectList.map(\.name) + [document.name])
         guard taken.contains(name) else { return name }
         return (2...).lazy.map { "\(name) \($0)" }.first { !taken.contains($0) } ?? name

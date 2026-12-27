@@ -135,10 +135,14 @@ extension FilmSampler {
 }
 
 enum CompositionBuilder {
-    /// - Parameter requiresMastering: the export waits for the mastered voice; the preview uses the raw one until it is ready
-    static func build(_ document: ProjectDocument, requiresMastering: Bool) async throws -> TimelineBuild {
-        let document = document.shown
-        let edl = document.edl
+    /// - Parameters:
+    ///   - cut: of this document, when somebody has worked it out already
+    ///   - requiresMastering: the export waits for the mastered voice; the preview uses the raw one until it is ready
+    static func build(_ document: ProjectDocument, cut: CutFilm? = nil, requiresMastering: Bool) async throws -> TimelineBuild {
+        // The volume of a shot is part of the cut, so a track that is switched off asks for a new one.
+        let known = document.lanes?.off.isEmpty ?? true ? cut?.edl : nil
+        let document = document.shown.playable
+        let edl = known ?? document.edl
         guard !edl.segments.isEmpty else { throw KadrError.emptyTimeline }
         let composition = AVMutableComposition()
         let video = TrackAllocator(composition: composition, mediaType: .video)
@@ -171,7 +175,7 @@ enum CompositionBuilder {
                 fitsWholeFrame: document.clips.first { $0.id == segment.clipID }?.fitsWholeFrame ?? false,
                 reframePath: item.reframePath, isLog: item.isLog == true))
         }
-        if missing > 0, missing == segments.count { throw KadrError.missingFile(document.missingMedia.first?.title ?? "") }
+        if missing > 0, missing == segments.count { throw KadrError.missingFile(document.missingMedia.first { !$0.isSound }?.title ?? "") }
 
         // Voice
         let mixer = AudioMixerAndDucking(composition: composition, ends: document.ends?.gain(of: edl.duration))
@@ -264,7 +268,10 @@ enum CompositionBuilder {
             }
             guard let entry = try? await cache.entry(for: url),
                   let track = entry.audio, let curve = curves[clip.lane] else { continue }
-            try mixer.add(clip, source: track, sourceDuration: entry.audioEnd, filmDuration: edl.duration, ducking: curve)
+            // Only a song that is repeated needs to know its bars.
+            let isRepeated = clip.lane == .music && clip.loops && (clip.duration ?? edl.duration - clip.start) > entry.audioEnd - clip.sourceStart
+            let seam = isRepeated ? await AudioAnalyzer.shared.seam(of: url) : nil
+            try mixer.add(clip, source: track, sourceDuration: entry.audioEnd, filmDuration: edl.duration, seam: seam, ducking: curve)
         }
         return TimelineBuild(composition: composition, audioMix: mixer.audioMix, segments: segments, overlays: overlays, duration: edl.duration)
     }
@@ -322,22 +329,39 @@ enum CompositionBuilder {
 
     /// Voice files that still have to be mastered for this project.
     static func pendingMastering(_ document: ProjectDocument) -> [(url: URL, kind: VoiceKind)] {
+        voiceFiles(document).filter { file in
+            let (preset, settings) = document.voice.treatment(file.kind)
+            guard let ready = AudioMasteringEngine.finishedURL(for: file.url, preset: preset, settings: settings) else { return true }
+            AudioMasteringEngine.touch(ready)
+            return false
+        }
+    }
+
+    /// Mastered voices the project uses now, ready or not
+    static func masteredFiles(_ document: ProjectDocument) -> Set<URL> {
+        Set(voiceFiles(document).map { file in
+            let (preset, settings) = document.voice.treatment(file.kind)
+            return AudioMasteringEngine.targetURL(for: file.url, preset: preset, settings: settings)
+        })
+    }
+
+    private static func voiceFiles(_ document: ProjectDocument) -> [(url: URL, kind: VoiceKind)] {
         guard document.voice.masteringEnabled else { return [] }
         let used = document.heardMedia
         var files = document.audioClips.filter { $0.lane == .narration }.compactMap { AudioLibraryManager.url(for: $0.asset) }.map { (url: $0, kind: VoiceKind.commentary) }
         for item in document.media.values where used.contains(item.id) && !item.isMissing && item.isVoice {
+            let item = item.playable
             if let link = item.externalAudio { files.append((AppFolders.media.appendingPathComponent(link.fileName), .recorder)) }
             if item.hasAudio, item.externalAudio.map({ $0.covered.start > 0.05 || $0.covered.end < item.duration - 0.05 }) ?? true { files.append((AppFolders.media.appendingPathComponent(item.fileName), .camera)) }
         }
-        return files.filter { file in
-            let (preset, settings) = document.voice.treatment(file.kind)
-            return AudioMasteringEngine.finishedURL(for: file.url, preset: preset, settings: settings) == nil
-        }
+        return files
     }
 
     // MARK: Rendering description
 
-    static func snapshot(_ document: ProjectDocument, build: TimelineBuild, lut: CubeLUT?, options: RenderOptions) -> RenderSnapshot {
+    static func snapshot(_ document: ProjectDocument, cut: CutFilm? = nil, build: TimelineBuild, lut: CubeLUT?, options: RenderOptions) -> RenderSnapshot {
+        // Without the track of the commentaries other words are written.
+        let known = document.lanes?.off.isEmpty ?? true ? cut : nil
         let document = document.shown
         var snapshot = RenderSnapshot()
         let clips = Dictionary(document.clips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -374,16 +398,20 @@ enum CompositionBuilder {
                 clip.color = live.color
                 clip.tint = live.tint
                 clip.colors = live.colors
+                clip.chart = live.chart
                 clip.effect = live.effect
+                clip.writing = live.writing
                 geometry.crop = live.crop
                 geometry.isMirrored = live.isMirrored == true
             }
             return RenderSnapshot.Overlay(clip: clip, trackID: overlay.trackID, imageURL: overlay.imageURL, geometry: geometry,
                                           appliesLook: overlay.trackID != nil && clip.frame.appliesLook, isLog: document.media[clip.mediaID]?.isLog == true)
         }
-        snapshot.captions = document.captionsVisible ? document.captionCues(using: document.edl) : []
+        let cut = known ?? CutFilm(document)
+        snapshot.captions = document.captionsVisible ? cut.cues : []
         snapshot.captionStyle = document.captionStyle
-        if document.captionStyle.backing == CaptionStyle.automaticBacking { snapshot.clearCaptions = document.clearCaptions(among: snapshot.captions) }
+        if document.captionStyle.backing == CaptionStyle.automaticBacking { snapshot.clearCaptions = document.clearCaptions(among: snapshot.captions, edl: cut.edl) }
+        snapshot.shade = document.shadeColor
         snapshot.captionTransform = TransformTrack(base: document.captionTransform ?? .identity)
         snapshot.titles = document.titles.map { RenderSnapshot.Text(cue: $0.cue, style: $0.style, transform: $0.transform, loop: $0.loop ?? .none, countsUp: $0.countsUp == true, card: $0.plate?.overlay) }
         snapshot.look = document.look.scaled(document.lookIntensity)

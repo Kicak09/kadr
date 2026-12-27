@@ -6,7 +6,7 @@ extension AppState {
         do {
             try PackLibrary.updateOwn(change)
             reloadPacks()
-            message = L.Packs.templateSaved
+            say(L.Packs.templateSaved)
         } catch {
             DiagnosticLog.shared.add("ERROR", "own pack: \(error)")
             message = L.Packs.notSaved(error.localizedDescription)
@@ -23,7 +23,7 @@ extension AppState {
 
     func saveTemplate(_ clip: OverlayClip, named name: String) {
         guard let item = document.media[clip.mediaID], item.kind == .image else { return }
-        let words = document.words(on: clip.id).flatMap { title in title.plate.map { PlateText(area: $0.area, sample: title.text, style: title.style, followsTint: $0.followsTint) } }
+        let words = document.words(on: clip.id).flatMap { title in title.plate.map { PlateText(area: $0.area, sample: title.text, style: title.style, followsTint: $0.followsTint, countsUp: title.countsUp == true) } }
         save { pack in
             let source = AppFolders.media.appendingPathComponent(item.fileName)
             let file = "graphics/\(UUID().uuidString.lowercased()).\(source.pathExtension)"
@@ -73,7 +73,7 @@ extension AppState {
 
     /// Builds the file for the share sheet.
     func exportOwnPack() {
-        do { ownPackFile = try PackLibrary.exportOwn(styles: userRecipes) } catch is AssetPack.Failure { message = L.Packs.nothingToShare } catch { message = L.Packs.notSaved(L.Jobs.reason(error)) }
+        do { ownPackFile = try PackLibrary.exportOwn(styles: userRecipes, without: removedGraphics) } catch is AssetPack.Failure { message = L.Packs.nothingToShare } catch { message = L.Packs.notSaved(L.Jobs.reason(error)) }
     }
 
     func toggleOwnColor(_ color: RGBAColor) {

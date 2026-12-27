@@ -111,6 +111,7 @@ extension PlateText {
     func title(on card: OverlayClip) -> TitleClip {
         var title = TitleClip(text: sample, start: card.start, duration: card.duration, style: style)
         title.plate = TextPlate(overlay: card.id, area: area, size: style.size, followsTint: followsTint)
+        title.countsUp = countsUp ?? CaptionCue.isLargeNumber(sample) ? true : nil
         if let tint = card.tint {
             title.style.textColor = followsTint == true ? tint : FilmPalette.ink(on: tint)
             title.style.secondLine?.textColor = title.style.textColor

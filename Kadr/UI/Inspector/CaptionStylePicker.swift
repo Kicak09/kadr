@@ -31,7 +31,7 @@ struct CaptionStylePicker: View {
             VStack(spacing: 4) {
                 CaptionSample(style: sample, width: 132, height: 60)
                 Text(L.Captions.styleName(animation)).font(StudioTheme.ui(11)).foregroundStyle(isSelected ? StudioTheme.text : StudioTheme.secondary)
-                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .lineLimit(1).minimumScaleFactor(0.9)
             }
             .padding(4)
             .frame(width: 140)
@@ -79,7 +79,7 @@ struct CaptionSample: View {
                                  provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent),
               let context = CGContext(data: nil, width: width * 2, height: height * 2, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
-        context.draw(band, in: CGRect(x: 0, y: height * 2 - bitmap.y - bitmap.height, width: bitmap.width, height: bitmap.height))
+        context.draw(band, in: CGRect(x: bitmap.x, y: height * 2 - bitmap.y - bitmap.height, width: bitmap.width, height: bitmap.height))
         return context.makeImage()
     }
 

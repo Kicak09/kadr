@@ -288,6 +288,8 @@ Pobrał je i przygotował `scripts/fetch_cc0_audio.py` (wybór fragmentu, wyrów
 | Zakłócenie | electrosnail | [glitch](https://freesound.org/people/electrosnail/sounds/58930/) |
 | Wibracja telefonu | richwise | [phone_buzz](https://freesound.org/people/richwise/sounds/476836/) |
 
+Nie ma ich już na liście w aplikacji, ale zostają w repozytorium dla filmów, które ich używają: Samochody na mokrej jezdni (`wet_road`), Powolny jazz-funk (`slow_funk`), Powolne kroki (`smooth_steps`).
+
 ## Pixabay i Mixkit
 
 Ich licencje pozwalają używać dźwięków w filmach, ale nie rozpowszechniać samych plików. Dlatego nie ma ich w repozytorium. Pobierz je samodzielnie i dodaj w aplikacji: **Audio → Biblioteka dźwięków → Importuj**.

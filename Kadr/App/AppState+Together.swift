@@ -13,7 +13,7 @@ extension AppState {
         isPicking = true
     }
 
-    func endPicking() { (isPicking, picked) = (false, []) }
+    func endPicking() { (isPicking, picked, textSelection) = (false, [], []) }
 
     func togglePick(_ id: UUID) {
         let group = document.withPartners([id])
@@ -99,7 +99,7 @@ extension AppState {
             item.camera = CameraLink(main: main.id, offset: clocks?.offset ?? result.offset, drift: clocks?.drift)
             let added = item
             self.edit { $0.media[added.id] = added }
-            self.message = L.Cameras.ready
+            self.say(L.Cameras.ready, undoes: true)
         }
     }
 
@@ -146,7 +146,7 @@ extension AppState {
             }
             FontLibraryManager.shared.reload()
             self.audioLibrary.reload()
-            if self.openNew(film) { self.message = L.Travel.opened(film.name) }
+            if self.openNew(film) { self.say(L.Travel.opened(film.name)) }
         }
     }
 

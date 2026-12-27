@@ -8,27 +8,54 @@ extension AppState {
         if url.pathExtension.lowercased() == AssetPack.fileExtension { importPacks([url]) } else { importRecipe(url) }
     }
 
+    /// What came is shown in the library at once, so nobody has to look for it.
     func importPacks(_ urls: [URL]) {
         run(L.Packs.importing, waits: true) { _ in
-            var names: [String] = []
+            var new: [AssetPack] = []
             var failed: [String] = []
             for url in urls {
                 do {
-                    let pack = try await Task.detached(priority: .userInitiated) { try PackLibrary.install(url) }.value
-                    names.append(pack.name)
-                    self.openPackID = pack.id
+                    new.append(try await Task.detached(priority: .userInitiated) { try PackLibrary.install(url) }.value)
                 } catch {
                     DiagnosticLog.shared.add("ERROR", "pack: \(error)")
-                    let isFull = (error as NSError).code == NSFileWriteOutOfSpaceError || (error as NSError).code == 28
-                    failed.append("\(url.lastPathComponent): " + (isFull ? L.Jobs.reason(NSError(domain: NSPOSIXErrorDomain, code: 28)) : L.Packs.failed))
+                    failed.append("\(url.lastPathComponent): \(Self.reason(error))")
                 }
             }
-            if !names.isEmpty {
+            if !new.isEmpty {
+                // Somebody who loads a pack again although all of it was deleted wants to have it back.
+                for pack in new where pack.hiding(self.removedGraphics).visibleGraphics.isEmpty { self.forgetRemovals(in: pack.id) }
                 self.reloadPacks()
-                self.browserTab = .packs
+                self.settleFilters()
+                // The settings stay open only for what they have to say about a file that did not work.
+                if self.sheet == .settings, failed.isEmpty { self.sheet = nil }
+                self.show(self.packs.filter { pack in new.contains { $0.id == pack.id } })
             }
-            self.message = ((names.isEmpty ? [] : [L.Packs.installed(names.joined(separator: ", "))]) + failed).joined(separator: "\n")
+            if !failed.isEmpty { self.message = failed.joined(separator: "\n") }
         }
+    }
+
+    /// Why a pack could not be used, in plain words
+    private static func reason(_ error: any Error) -> String {
+        switch error {
+        case is ZipArchive.Failure: L.Packs.damaged
+        case is AssetPack.Failure, is DecodingError: L.Packs.incomplete
+        case let error as NSError where error.code == NSFileWriteOutOfSpaceError || error.code == 28: L.Jobs.reason(NSError(domain: NSPOSIXErrorDomain, code: 28))
+        default: L.Packs.damaged
+        }
+    }
+
+    private func show(_ new: [AssetPack]) {
+        guard let first = new.first else { return }
+        openPackID = first.id
+        if page != .edit { page = .edit }
+        let count = new.reduce(0) { $0 + $1.visibleGraphics.count }
+        let drawn = new.filter { !$0.visibleGraphics.isEmpty }
+        if drawn.isEmpty { showBrowser(.packs) } else {
+            openGraphics(of: drawn[0].id)
+            // Several packs together are seen without a filter for one of them.
+            if drawn.count > 1 { panels.graphicPack = nil }
+        }
+        say(new.count < 3 ? L.Packs.arrived(new.map(\.name).joined(separator: ", "), graphics: count) : L.Packs.arrivedMany(new.count, graphics: count), seconds: 5)
     }
 
     /// All ready packs come with the app. A newer Kadr brings newer ones; a pack that was deleted stays deleted.
@@ -38,36 +65,181 @@ extension AppState {
         // Earlier versions brought only this one.
         if defaults.bool(forKey: "starterPack") { offered.insert("nauka") }
         let installed = Dictionary(packs.map { ($0.id, $0.version) }, uniquingKeysWith: max)
-        let files = Bundle.main.urls(forResourcesWithExtension: AssetPack.fileExtension, subdirectory: nil)?.map { $0 as URL } ?? []
+        // Looking into every file takes a while, and they only change together with the app.
+        let state = Self.packState(installed)
+        guard defaults.string(forKey: Self.packStateKey) != state else { return }
         Task {
-            var hasNew = false
-            for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            var hasFailed = false
+            var hasNew = await retirePacks(offered)
+            for (_, file) in PackLibrary.bundled.sorted(by: { $0.key < $1.key }) {
                 let known = offered
-                let result = await Task.detached(priority: .utility) { () -> String? in
+                let result = await Task.detached(priority: .utility) { () -> (id: String?, isDone: Bool) in
                     do {
                         let bundled = try PackLibrary.manifest(of: file)
-                        guard bundled.isWanted(installed: installed, offered: known) else { return nil }
-                        return try PackLibrary.install(file).id
+                        guard bundled.isWanted(installed: installed, offered: known) else { return (nil, true) }
+                        return (try PackLibrary.install(file).id, true)
                     } catch {
                         // Tried again at the next start, for example when there is room on the disk.
                         DiagnosticLog.shared.add("ERROR", "bundled pack \(file.lastPathComponent): \(error)")
-                        return nil
+                        return (nil, false)
                     }
                 }.value
-                guard let result else { continue }
+                if !result.isDone { hasFailed = true }
+                guard let id = result.id else { continue }
                 hasNew = true
-                offered.insert(result)
+                offered.insert(id)
                 defaults.set(offered.sorted(), forKey: "bundledPacks")
+            }
+            if !hasFailed {
+                let now = await Task.detached(priority: .utility) { Dictionary(PackLibrary.installed().map { ($0.id, $0.version) }, uniquingKeysWith: max) }.value
+                defaults.set(Self.packState(now), forKey: Self.packStateKey)
             }
             guard hasNew else { return }
             if openPackID == nil { openPackID = "nauka" }
             reloadPacks()
+            settleFilters()
         }
     }
 
+    private static let packStateKey = "bundledPacksState"
+
+    /// The packs in the app and those on this iPad
+    private static func packState(_ installed: [String: Int]) -> String {
+        let files = PackLibrary.bundled.map { id, file in
+            let values = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+            return "\(id) \(values?.fileSize ?? 0) \(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)"
+        }
+        // "Moje" changes with every saved element and has nothing to do with the app.
+        return (files.sorted() + installed.filter { $0.key != PackLibrary.ownID }.map { "\($0.key) \($0.value)" }.sorted()).joined(separator: "|")
+    }
+
+    /// Packs that do not come with the app any more leave once, if nobody uses them. Later they are files like any other.
+    private func retirePacks(_ offered: Set<String>) async -> Bool {
+        let key = "retiredPacks"
+        let done = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        let waiting = offered.subtracting(PackLibrary.bundled.keys).subtracting(done)
+        guard !waiting.isEmpty else { return false }
+        let packs = packs
+        let leaving = packs.filter { waiting.contains($0.id) }
+        let gone: [String] = leaving.isEmpty ? [] : await Task.detached(priority: .utility) {
+            let work = PackLibrary.savedWork(withCopies: true)
+            return leaving.filter { pack in pack.mayRetire(offered: offered, others: packs.filter { $0.id != pack.id }, work: work.isWhole ? work.list : nil) }.map(\.id)
+        }.value
+        for id in gone {
+            PackLibrary.remove(id)
+            DiagnosticLog.shared.add("PACK", "retired \(id)")
+        }
+        UserDefaults.standard.set(done.union(waiting).sorted(), forKey: key)
+        return !gone.isEmpty
+    }
+
+    // MARK: Deleting and bringing back
+
+    /// Packs of the app that are not on this iPad now
+    var missingPacks: [URL] {
+        let known = Set(packs.map(\.id))
+        return PackLibrary.bundled.filter { !known.contains($0.key) }.sorted { $0.key < $1.key }.map(\.value)
+    }
+
+    func restorePacks() { importPacks(missingPacks) }
+
     func deletePack(_ pack: AssetPack) {
         PackLibrary.remove(pack.id)
+        // Loaded again, it is complete again.
+        forgetRemovals(in: pack.id)
         reloadPacks()
+        settleFilters()
+        say(L.Packs.deleted(pack.name))
+    }
+
+    /// What is said before a pack is deleted: what goes, what stays, and which films would look or sound different.
+    func consequences(of pack: AssetPack) async -> String {
+        let film = document
+        let others = packs.filter { $0.id != pack.id }
+        let work = await Task.detached(priority: .userInitiated) {
+            let own = pack.provides(besides: others)
+            // The open film may be ahead of its file.
+            let open = (try? JSONEncoder().encode(film)).flatMap(PackNeeds.init(json:))
+            return (PackLibrary.savedWork(withCopies: false, withOwn: pack.id != PackLibrary.ownID).list + [open].compactMap { $0 }).map { $0.shared(with: own) }.filter { !$0.isEmpty }
+        }.value
+        func names(_ path: KeyPath<PackNeeds, Set<String>>) -> String? {
+            let list = Set(work.filter { !$0[keyPath: path].isEmpty }.map(\.name)).sorted().map { "„\($0)”" }
+            return list.isEmpty ? nil : list.joined(separator: ", ")
+        }
+        var lines = pack.visibleGraphics.isEmpty ? [] : [L.Packs.graphicsGo(pack.visibleGraphics.count)]
+        if let films = names(\.fonts) { lines.append(L.Packs.fontsGo(work.reduce(into: Set<String>()) { $0.formUnion($1.fonts) }.sorted().joined(separator: ", "), films)) }
+        if let films = names(\.tables) { lines.append(L.Packs.looksGo(films)) }
+        if let films = names(\.sounds) { lines.append(L.Packs.soundsGo(films)) }
+        if work.isEmpty { lines.append(L.Packs.filmsStay) }
+        if PackLibrary.bundled[pack.id] != nil { lines.append(L.Packs.comesBack) }
+        return lines.joined(separator: "\n")
+    }
+
+    // MARK: Graphics taken out of the library
+
+    private static let removedKey = "removedGraphics"
+    static var savedRemovals: Set<String> { Set(UserDefaults.standard.stringArray(forKey: removedKey) ?? []) }
+    /// The installed packs as the user has arranged them
+    static func readPacks() -> [AssetPack] {
+        let removed = savedRemovals
+        return PackLibrary.installed().map { $0.hiding(removed) }
+    }
+
+    /// They are only left out, so they can come back and stay away also after an update of their pack.
+    func removeGraphics(_ items: [GraphicItem]) {
+        let ids = GraphicItem.twins(of: items, in: packs).subtracting(removedGraphics)
+        guard !ids.isEmpty else { return }
+        keepRemovals(removedGraphics.union(ids))
+        let removal = PanelState.Removal(text: items.count == 1 ? L.Graphics.removed(items[0].graphic.name) : L.Graphics.removedMany(items.count), ids: ids)
+        (panels.pickedGraphics, panels.removal) = (nil, removal)
+        Task {
+            try? await Task.sleep(for: .seconds(8))
+            if panels.removal == removal { panels.removal = nil }
+        }
+    }
+
+    func undoRemoval() {
+        guard let removal = panels.removal else { return }
+        panels.removal = nil
+        keepRemovals(removedGraphics.subtracting(removal.ids))
+    }
+
+    func restoreGraphics() {
+        let count = removedCount
+        panels.removal = nil
+        keepRemovals([])
+        say(L.Graphics.restored(count))
+    }
+
+    /// Those whose packs are still here
+    var removedCount: Int { removedGraphics.isEmpty ? 0 : packs.reduce(0) { $0 + $1.graphics.count { $0.isRemoved == true && $0.isHidden != true } } }
+
+    /// Everything with the name of a group, in the pack that is shown or in all of them
+    func graphics(like item: GraphicItem) -> [GraphicItem] {
+        GraphicItem.all(in: packs, pack: panels.graphicPack).filter { $0.category == item.category }
+    }
+
+    func pick(_ item: GraphicItem) { panels.pickedGraphics?.formSymmetricDifference([item.id]) }
+
+    func removePicked() {
+        let picked = panels.pickedGraphics ?? []
+        removeGraphics(GraphicItem.every(in: packs).filter { picked.contains($0.id) })
+        panels.pickedGraphics = nil
+    }
+
+    private func forgetRemovals(in pack: String) { keepRemovals(removedGraphics.filter { !$0.hasPrefix(AssetPack.key("", in: pack)) }) }
+
+    private func keepRemovals(_ ids: Set<String>) {
+        guard ids != removedGraphics else { return }
+        removedGraphics = ids
+        UserDefaults.standard.set(ids.sorted(), forKey: Self.removedKey)
+        settleFilters()
+    }
+
+    /// A filter for something that is not there any more would leave an empty library.
+    private func settleFilters() {
+        if let id = panels.graphicPack, packs.first(where: { $0.id == id })?.visibleGraphics.isEmpty != false { panels.graphicPack = nil }
+        if let look = panels.graphicLook, !packs.contains(where: { $0.visibleGraphics.contains { $0.look == look } }) { panels.graphicLook = nil }
     }
 
     /// Lays light over the film from the playhead on.
@@ -124,6 +296,7 @@ extension AppState {
             }
             item.title = title
             var clip = graphic.clip(of: item.id)
+            if clip.chart?.font == nil { clip.chart?.font = self.document.titleStyle.fontID }
             clip.start = start
             clip.fillsFilm = isWhole ? true : nil
             clip.isInk = isInk ? true : nil

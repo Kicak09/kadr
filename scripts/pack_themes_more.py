@@ -5,8 +5,8 @@ import math
 from math import cos, pi, sin
 
 from graphics.kit import back as spring, clip, group, inout, lerp, mix, moving, seg, settle, wave as swing
-from pack_themes import (BLACK, CREAM, GOLD, GREEN, NAVY, ORANGE, RED, STEEL, WHITE, WINE, YELLOW, arrow, brush, bubble, callout, corners, divider,
-                         number, pressed, quote, rays, scribble_circle, sheet, strip, strokes, svg, text, underline)
+from pack_themes import (BLACK, BRICK, CREAM, GOLD, GREEN, HONEY, NAVY, ORANGE, RED, SAGE, STEEL, WHITE, WINE, YELLOW, arrow, brush, bubble, callout, corners, divider,
+                         pressed, quote, rays, scribble_circle, sheet, steps, strip, strokes, svg, text, underline)
 
 CYAN, VIOLET, INK, PAPER = "#4DE1FF", "#8B6CFF", "#0E1320", "#F4EAD2"
 MUSTARD, RUST, TEAL, FOREST, SAND = "#E0A526", "#C8502B", "#2F7F7A", "#2F5D46", "#E9D9B8"
@@ -22,9 +22,7 @@ def app_tile(color, glyph) -> str:
 
 GLYPHS = {
     "code": '<path d="M190 180L115 250 190 320M310 180L385 250 310 320M275 150L225 350"/>',
-    "spark": '<path d="M250 120Q260 240 380 250Q260 260 250 380Q240 260 120 250Q240 240 250 120Z" fill="#fff"/>',
     "chat": '<path d="M130 160H370Q395 160 395 185V290Q395 315 370 315H250L180 370V315H130Q105 315 105 290V185Q105 160 130 160Z"/>',
-    "bolt": '<path d="M275 110L160 275H245L225 390 340 225H255Z" fill="#fff"/>',
     "chip": '<rect x="170" y="170" width="160" height="160" rx="18"/><path d="M210 170V115M290 170V115M210 385V330M290 385V330M170 210H115M170 290H115M385 210H330M385 290H330"/>',
 }
 
@@ -36,7 +34,7 @@ def window(title_bar, body, content) -> str:
 
 def code_lines(t=1.0) -> str:
     """Seven lines, typed one after another."""
-    widths = [(0, 220, VIOLET), (1, 340, CYAN), (1, 260, "#9FB1C9"), (2, 300, GREEN), (2, 190, "#9FB1C9"), (1, 120, CYAN), (0, 90, VIOLET)]
+    widths = [(0, 220, "#B08FA0"), (1, 340, "#8FB4C4"), (1, 260, "#9FB1C9"), (2, 300, HONEY), (2, 190, "#9FB1C9"), (1, 120, "#8FB4C4"), (0, 90, "#B08FA0")]
     whole, done, result = sum(w for _, w, _ in widths), 0, ""
     typed = whole * seg(t, .04, .9)
     for i, (d, w, c) in enumerate(widths):
@@ -60,7 +58,7 @@ def cursor(color, t=1.0) -> str:
     if down: arrow_ = group(arrow_, about=(300, 420), scale=1 - .16 * down)
     wide = seg(t, .22, .74)
     point = (98, 101)
-    ring_ = "".join(f'<circle cx="{point[0]}" cy="{point[1]}" r="{lerp(14, 78, 1 - (1 - wide) ** 2):.1f}" fill="none" stroke="{c}" stroke-width="{w * (1 - .4 * wide):.1f}" opacity="{1 - wide:.3f}"/>' for c, w in ((BLACK, 26), ("#4DE1FF", 15))) if 0 < wide < 1 else ""
+    ring_ = "".join(f'<circle cx="{point[0]}" cy="{point[1]}" r="{lerp(14, 78, 1 - (1 - wide) ** 2):.1f}" fill="none" stroke="{c}" stroke-width="{w * (1 - .4 * wide):.1f}" opacity="{1 - wide:.3f}"/>' for c, w in ((BLACK, 26), (HONEY, 15))) if 0 < wide < 1 else ""
     return svg(360, 460, ring_ + arrow_)
 
 
@@ -96,19 +94,11 @@ def network(color, t=0.0) -> str:
 
 
 @moving("once", ways=("Włącza się", "Wyłącza się"))
-def toggle(color, t=1.0) -> str:
+def toggle(t=1.0) -> str:
+    """Thin outline; the knob fills with the accent when it is on."""
     on = inout(seg(t, .12, .62))
-    return svg(500, 280, f'<rect x="30" y="30" width="440" height="220" rx="110" fill="{mix("#7A7F85", color, on) if on < 1 else color}"/><ellipse cx="{140 + 220 * on:.1f}" cy="140" rx="{90 * (1 + .12 * sin(pi * on)):.1f}" ry="90" fill="#fff"/>')
-
-
-@moving("whole", rest=.29, ways=("Rozładowuje się", "Ładuje się"))
-def battery(color, t=.29) -> str:
-    """Runs down from full to empty: green, amber below 40 %, red below 15 %. Four fifths full at rest."""
-    level = 1 - seg(t, .12, .97)
-    if level < .42: color = mix("#FFB020", color, (level - .38) / .04) if level > .17 else mix("#E5322D", "#FFB020", (level - .13) / .04)
-    width = int(420 * level + .5)
-    charge = f'<rect x="60" y="80" width="{width}" height="140" rx="20" fill="{color}"/>' if width >= 40 else clip('<rect x="60" y="80" width="420" height="140" rx="20" fill="#fff"/>', f'<rect x="{20 + width}" y="80" width="40" height="140" rx="20" fill="{color}"/>') if width else ""
-    return svg(600, 300, f'<rect x="30" y="50" width="480" height="200" rx="40" fill="none" stroke="#fff" stroke-width="20"/><rect x="528" y="110" width="34" height="80" rx="12" fill="#fff"/>{charge}')
+    knob = f'<circle cx="{140 + 220 * on:.1f}" cy="140" r="66" '
+    return svg(500, 280, f'<g stroke-width="13"><rect x="30" y="30" width="440" height="220" rx="110" fill="#E8C15A" fill-opacity="{.22 * on:.3f}" stroke="{CREAM}"/>{knob}fill="none" stroke="{CREAM}" stroke-opacity="{1 - on:.3f}"/>{knob}fill="#E8C15A" stroke="#E8C15A" opacity="{on:.3f}"/></g>')
 
 
 def line_arrow(color, flip=False, straight=False) -> str:
@@ -134,21 +124,23 @@ def fine_marks(main, second=WHITE) -> list:
 
     ends = "".join(f'<circle cx="{x}" cy="{y}" r="17"/><circle cx="{x}" cy="{y}" r="5" fill="{main}"/>' for x, y in ((40, 250), (760, 60)))
     return [("fine_arrow", "Cienka strzałka", line_arrow(second)), ("fine_arrow_left", "Cienka strzałka w lewo", line_arrow(second, flip=True)), ("fine_ring", "Cienkie zaznaczenie", focus_ring(main)),
-            ("fine_check", "Cienki znak: dobrze", drawn(400, 400, '<path d="M196 40A160 160 0 1 0 356 178" stroke-width="9" opacity=".8"/><path d="M124 196L188 262 330 96"/>', "#45C98A", 20)),
-            ("fine_cross", "Cienki znak: źle", drawn(400, 400, '<circle cx="200" cy="200" r="160" stroke-width="9" opacity=".8" stroke-dasharray="900 106" transform="rotate(-70 200 200)"/><path d="M142 142L258 258M258 142L142 258"/>', "#F0574B", 20)),
+            ("fine_check", "Cienki znak: dobrze", drawn(400, 400, '<path d="M196 40A160 160 0 1 0 356 178" stroke-width="9" opacity=".8"/><path d="M124 196L188 262 330 96"/>', "#8DBB97", 20)),
+            ("fine_cross", "Cienki znak: źle", drawn(400, 400, '<circle cx="200" cy="200" r="160" stroke-width="9" opacity=".8" stroke-dasharray="900 106" transform="rotate(-70 200 200)"/><path d="M142 142L258 258M258 142L142 258"/>', "#D0705C", 20)),
             ("fine_link", "Linia łącząca", drawn(800, 310, f'{ends}<path d="M60 250H330Q400 250 400 180V130Q400 60 470 60H740" stroke-width="9"/>')),
-            ("fine_brace", "Klamra", drawn(200, 700, '<path d="M150 30Q90 30 90 100V280Q90 350 40 350Q90 350 90 420V600Q90 670 150 670"/>', second)),
-            ("fine_marker", "Zakreślacz", svg(800, 140, f'<rect x="20" y="24" width="760" height="92" rx="10" fill="{main}" fill-opacity=".42"/>'))]
+            ("fine_brace", "Klamra", drawn(200, 700, '<path d="M150 30Q90 30 90 100V280Q90 350 40 350Q90 350 90 420V600Q90 670 150 670"/>', second))]
 
 
 # MARK: Conversation
 
 @moving("loop")
 def microphone(color, t=0.0) -> str:
-    """The level of the voice falls and rises inside the capsule."""
-    level = 1 - .5 * (1 - cos(2 * pi * t)) * (.74 + .2 * cos(6 * pi * t))
-    quiet = clip('<rect x="120" y="40" width="160" height="290" rx="80" fill="#fff"/>', f'<rect x="120" y="40" width="160" height="{290 * (1 - level):.1f}" fill="#101216" opacity=".62"/>') if level < .999 else ""
-    return svg(400, 600, f'<rect x="120" y="40" width="160" height="290" rx="80" fill="{color}"/>{quiet}<g fill="none" stroke="{color}" stroke-width="26" stroke-linecap="round"><path d="M60 230V260Q60 400 200 400Q340 400 340 260V230M200 400V520M110 540H290"/></g>')
+    """The voice in the grille: slits get longer and shorter. The front stands free in its fork, on a round foot."""
+    slits = ""
+    for i, wide in enumerate((52, 82, 104, 70, 92, 46)):
+        w = wide * (1 + .34 * (sin(2 * pi * ((1 + i % 2) * t + i * .31)) - sin(2 * pi * i * .31)))
+        slits += f'<path d="M{200 - w / 2:.1f} {112 + i * 34}H{200 + w / 2:.1f}"/>'
+    return svg(400, 600, f'<defs><mask id="m"><rect width="400" height="600" fill="#fff"/><g stroke="#000" stroke-width="11" stroke-linecap="round">{slits}</g></mask></defs><rect x="118" y="36" width="164" height="318" rx="82" fill="{color}" mask="url(#m)"/>'
+               f'<g fill="none" stroke="{color}" stroke-width="20" stroke-linecap="round"><path d="M70 236V272A130 130 0 0 0 330 272V236M200 402V520"/></g><path d="M96 552Q96 512 200 512Q304 512 304 552Q304 564 292 564H108Q96 564 96 552Z" fill="{color}"/>')
 
 
 @moving("loop")
@@ -171,14 +163,6 @@ def on_air(t=0.0) -> str:
     """The red lamp fades and comes back; one ring spreads from it."""
     ring_ = f'<circle cx="96" cy="110" r="{lerp(30, 62, t):.1f}" fill="none" stroke="{RECORD}" stroke-width="{12 * (1 - .5 * t):.1f}" opacity="{(1 - t) * min(1, t * 8):.3f}"/>' if 0 < t < 1 else ""
     return svg(700, 220, f'<rect x="20" y="20" width="660" height="180" rx="34" fill="{BLACK}"/>{ring_}<circle cx="96" cy="110" r="30" fill="{RECORD}" opacity="{.65 + .35 * cos(2 * pi * t):.3f}"/><text x="400" y="140" font-family="PackHeavy" font-size="84" text-anchor="middle" fill="#fff">NA ŻYWO</text>')
-
-
-def person_plate(color, accent) -> str:
-    return svg(1000, 200, f'<rect x="20" y="20" width="16" height="160" fill="{accent}"/><rect x="48" y="20" width="930" height="160" rx="8" fill="{color}"/>')
-
-
-def frame_line(color, width=1600, height=900) -> str:
-    return svg(width, height, f'<rect x="40" y="40" width="{width - 80}" height="{height - 80}" rx="10" fill="none" stroke="{color}" stroke-width="10"/>')
 
 
 # MARK: Retro
@@ -214,10 +198,6 @@ def film_frame(t=0.0) -> str:
     holes = "".join(f'<rect x="{34 + i * 74 + 74 * t:.2f}" y="{y}" width="42" height="32" rx="7" fill="#000"/>' for i in range(-1, 16) for y in (18, 750) if 34 + i * 74 + 74 * t > -38)
     name = f"m{t * 1000:.0f}"
     return svg(1200, 800, f'<defs><mask id="{name}"><rect width="1200" height="800" fill="#fff"/><rect x="60" y="76" width="1080" height="648" rx="18" fill="#000"/>{holes}</mask></defs><rect width="1200" height="800" fill="#141210" mask="url(#{name})"/>')
-
-
-def photo_frame() -> str:
-    return svg(700, 820, '<defs><filter id="s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-opacity=".5"/></filter></defs><path fill-rule="evenodd" filter="url(#s)" d="M40 40H660V780H40ZM85 85V610H615V85Z" fill="#F8F4EA"/>')
 
 
 def tape(color) -> str:
@@ -257,17 +237,6 @@ def split_line(color) -> str:
     return svg(1920, 1080, f'<path d="M990 0L930 1080" stroke="{BLACK}" stroke-opacity=".35" stroke-width="30"/><path d="M990 0L930 1080" stroke="{color}" stroke-width="14"/>')
 
 
-@moving("loop")
-def burst(color, t=0.0) -> str:
-    """Turns by one point; stands still in the middle for the words above it."""
-    points = " ".join(f"{300 + (285 if i % 2 == 0 else 225) * math.cos((i + 2 * t) * math.pi / 14):.{0 if t in (0, 1) else 1}f},{300 + (285 if i % 2 == 0 else 225) * math.sin((i + 2 * t) * math.pi / 14):.{0 if t in (0, 1) else 1}f}" for i in range(28))
-    return svg(600, 600, f'<polygon points="{points}" fill="{color}"/>')
-
-
-def big_arrow(fill, border=WHITE) -> str:
-    return svg(700, 460, f'<path d="M60 160H380V50L650 230 380 410V300H60Z" fill="{fill}" stroke="{border}" stroke-width="26" stroke-linejoin="round"/>')
-
-
 def ring(color) -> str:
     return svg(600, 600, f'<circle cx="300" cy="300" r="260" fill="none" stroke="#fff" stroke-width="54"/><circle cx="300" cy="300" r="260" fill="none" stroke="{color}" stroke-width="34"/>')
 
@@ -281,13 +250,16 @@ def spotlight() -> str:
 @moving("once", ways=("Wbija się", "Odrywa się"))
 def pin(color, t=1.0) -> str:
     """Drops, gives way a little on landing, a ring spreads on the ground."""
-    shape = f'<path d="M200 530Q60 330 60 200A140 140 0 0 1 340 200Q340 330 200 530Z" fill="{color}"/><circle cx="200" cy="200" r="60" fill="#fff"/>'
-    if t >= .86: return svg(400, 560, shape)
+    drop = "M200 520C184 470 68 350 68 212A132 132 0 0 1 332 212C332 350 216 470 200 520Z"
+    shape = (f'<path d="{drop}" fill="{color}"/>' + clip(f'<path d="{drop}" fill="#000"/>', '<path d="M236 60H360V540H196C250 420 300 330 296 212C294 150 270 100 236 60Z" fill="#000" fill-opacity=".16"/>')
+             + f'<path d="M104 212A96 96 0 0 1 158 126" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="13" stroke-linecap="round"/><circle cx="200" cy="212" r="52" fill="#FBF6EC"/>')
+    ground = '<ellipse cx="200" cy="524" rx="{:.1f}" ry="{:.1f}" fill="#000" opacity=".22"/>'.format
+    if t >= .86: return svg(400, 560, ground(58, 11) + shape)
     fall = seg(t, .04, .36) ** 2
     size, soft = lerp(.52, 1, fall), .09 * sin(pi * seg(t, .34, .54)) - .03 * sin(pi * seg(t, .54, .7))
     wide = seg(t, .36, .8)
     ring_ = f'<ellipse cx="200" cy="524" rx="{lerp(20, 176, 1 - (1 - wide) ** 2):.1f}" ry="{lerp(4, 25, 1 - (1 - wide) ** 2):.1f}" fill="none" stroke="{color}" stroke-width="{14 - 6 * wide:.1f}" opacity="{1 - wide:.3f}"/>' if 0 < wide < 1 else ""
-    return svg(400, 560, ring_ + group(shape, 0, lerp(-232, 0, fall), about=(200, 530), stretch=(size * (1 + soft), size * (1 - soft)), opacity=seg(t, 0, .1)))
+    return svg(400, 560, ground(58 * fall, 11 * fall) + ring_ + group(shape, 0, lerp(-232, 0, fall), about=(200, 520), stretch=(size * (1 + soft), size * (1 - soft)), opacity=seg(t, 0, .1)))
 
 
 @moving("whole", ways=("Tam", "Z powrotem"))
@@ -327,24 +299,44 @@ def compass(color, needle, t=1.0) -> str:
 
 
 def mountains(color, snow) -> str:
-    return svg(1000, 460, f'<path d="M20 440L290 110 430 280 600 60 980 440Z" fill="{color}"/><path d="M290 110L352 185 318 210 292 180 262 214 230 184ZM600 60L690 150 646 178 604 136 566 184 528 154Z" fill="{snow}"/>')
+    """Three depths: a pale ridge, two peaks lit from the left, the dark edge of a forest."""
+    pale, shadow, forest, blue = mix(color, "#DCE3E0", .55), mix(color, "#10201C", .32), mix(color, "#0F1F18", .5), mix(snow, "#7F97AC", .45)
+    def peak(x, y, left, right, base, ridge, cap):
+        """ridge: x of the edge between light and shade on the ground; cap: height of the snow"""
+        def on(ax, ay, bx, by, h): return ax + (bx - ax) * h, ay + (by - ay) * h
+        (lx, ly), (rx, ry), h = on(x, y, left, base, cap), on(x, y, right, base, cap), base - y
+        mx, my = x + (ridge - x) * cap * .8, y + h * cap * .8
+        body = f'<path d="M{x} {y}L{left} {base}H{ridge}L{x + 22} {y + h * .62:.0f} {x - 10} {y + h * .4:.0f}Z" fill="{mix(color, "#FFFFFF", .16)}"/><path d="M{x} {y}L{right} {base}H{ridge}L{x + 22} {y + h * .62:.0f} {x - 10} {y + h * .4:.0f}Z" fill="{shadow}"/>'
+        lit = f'<path d="M{x} {y}L{lx:.0f} {ly:.0f} {lx + (mx - lx) * .4:.0f} {ly - h * .05:.0f} {lx + (mx - lx) * .62:.0f} {ly + h * .07:.0f} {x - 10 * cap / .4:.0f} {my:.0f}Z" fill="{snow}"/>'
+        dull = f'<path d="M{x} {y}L{rx:.0f} {ry:.0f} {rx - (rx - mx) * .35:.0f} {ry - h * .07:.0f} {rx - (rx - mx) * .6:.0f} {ry + h * .06:.0f} {x - 10 * cap / .4:.0f} {my:.0f}Z" fill="{blue}"/>'
+        return body + lit + dull
+    trees = "".join(f'<path d="M{x} {404 - h}L{x + h * .3:.0f} 420H{x - h * .3:.0f}Z"/>' for x, h in ((86, 40), (122, 62), (158, 46), (204, 34), (250, 54), (288, 38), (700, 36), (742, 58), (780, 44), (826, 66), (866, 48), (906, 34)))
+    ground = "M24 424C160 392 300 402 460 410S800 396 976 424Q984 446 962 448H38Q16 446 24 424Z"
+    return svg(1000, 460, f'<path d="M60 424L196 250 262 300 392 176 520 290 700 196 800 268 852 236 948 424Z" fill="{pale}"/>' + peak(330, 118, 110, 590, 424, 380, .36) + peak(626, 40, 372, 900, 424, 690, .38) + f'<g fill="{forest}">{trees}<path d="{ground}"/></g>')
 
 
 @moving("loop", length=3)
 def tree(color, t=0.0) -> str:
-    """Sways in the wind, the top most and last; the trunk stands."""
+    """Sways in the wind, the top most and last; the trunk stands. Five layers of boughs, darker on the right."""
     def at(x, y):
-        h = (480 - y) / 450
-        return f"{x + 20 * h ** 1.4 * swing(t) + 7 * h ** 3 * swing(t, 2):.1f} {y}"
-    outline = [(200, 30), (300, 190), (250, 190), (340, 330), (275, 330), (375, 480), (25, 480), (125, 330), (60, 330), (150, 190), (100, 190)]
-    return svg(400, 560, f'<path d="M{"L".join(at(x, y) for x, y in outline)}Z" fill="{color}"/><rect x="176" y="478" width="48" height="60" fill="#5B3D26"/>')
+        h = (490 - y) / 460
+        return f"{x + 20 * max(h, 0) ** 1.4 * swing(t) + 7 * max(h, 0) ** 3 * swing(t, 2):.1f} {y:.1f}"
+    body, dark = "", mix(color, "#0C1A14", .4)
+    for i in range(5):                                             # from below, so that every layer lies on the next
+        top, low, wide = 330 - i * 78, 494 - i * 84, 172 - i * 29
+        ends = [(200 - wide, low - 8), (200 - wide * .62, low + 4), (200 - wide * .5, low + 20), (200 - wide * .16, low + 8), (200, low + 26)]
+        def outline(side): return f"M{at(200, top)}Q{at(200 + side * wide * .34, lerp(top, low, .62))} " + "L".join(at(200 + side * (200 - x), y) for x, y in ends) + "Z"
+        tone = mix(color, "#FFFFFF", .05 + .05 * i)
+        body += f'<path d="{outline(-1)}" fill="{tone}" stroke="{tone}" stroke-width="5" stroke-linejoin="round"/><path d="{outline(1)}" fill="{mix(dark, color, .12 * i)}" stroke="{mix(dark, color, .12 * i)}" stroke-width="5" stroke-linejoin="round"/>'
+    return svg(400, 560, f'<ellipse cx="200" cy="540" rx="120" ry="12" fill="#000" opacity=".2"/><path d="M180 480H220L228 542H172Z" fill="#6B4A2F"/><path d="M202 480H220L228 542H204Z" fill="#4A3220"/>{body}')
 
 
 @moving("loop")
 def sun(color, t=0.0) -> str:
-    """The rays turn by one step and are long and short in turn."""
-    beams = "".join(f'<path d="M250 {40 - (-1) ** i * 20 * sin(2 * pi * t):.1f}V95" transform="rotate({(i + t) * 30:.2f} 250 250)"/>' for i in range(12))
-    return svg(500, 500, f'<circle cx="250" cy="250" r="110" fill="{color}"/><g stroke="{color}" stroke-width="24" stroke-linecap="round">{beams}</g>')
+    """Long and short rays turn by one step; the disc is brighter towards the light."""
+    beams = "".join(f'<path d="M250 {(28 if i % 2 == 0 else 62) + 7 * sin(2 * pi * t):.1f}Q{250 + 5} 84 263 112Q250 118 237 112Q{250 - 5} 84 250 {(28 if i % 2 == 0 else 62) + 7 * sin(2 * pi * t):.1f}Z" transform="rotate({i * 22.5 + t * 45:.2f} 250 250)"/>' for i in range(16))
+    disc = '<circle cx="250" cy="250" r="112" fill="{}"/>'.format
+    return svg(500, 500, f'<g fill="{mix(color, "#E08A2E", .22)}" stroke="{mix(color, "#E08A2E", .22)}" stroke-width="7" stroke-linejoin="round">{beams}</g>' + disc(color) + clip(disc("#000"), f'<circle cx="222" cy="222" r="112" fill="{mix(color, "#FFFFFF", .28)}"/><circle cx="204" cy="204" r="92" fill="{mix(color, "#FFFFFF", .46)}"/>'))
 
 
 @moving("once", length=1.4)
@@ -377,19 +369,18 @@ MORE = {
         ],
         "titles": [
             ("command", "Polecenie", "/nowy-projekt", text("JetBrains Mono", 0.075, y=0.30, weight=700, animation="typewriterSoft", box=INK)), ("huge", "Wielkie słowo", "Automatyzacja", text("League Spartan", 0.13, y=0.24, weight=700, tracking=-0.04)),
-            ("neon", "Neon", "Nowa wersja", text("Audiowide", 0.09, CYAN, y=0.26)), ("guide", "Plakietka", "Pełny poradnik", text("Poppins SemiBold", 0.06, y=0.30, box=VIOLET)),
+            ("guide", "Plakietka", "Pełny poradnik", text("Poppins SemiBold", 0.06, y=0.30, box=VIOLET)),
             ("result", "Wynik w procentach", "87%", text("Poppins ExtraBold", 0.20, GREEN, y=0.38), 0, None, True), ("shortcut", "Skrót", "Ctrl + K", text("JetBrains Mono", 0.06, BLACK, y=0.62, weight=700, box=WHITE)),
-            ("free", "Za darmo", "Za darmo", text("Montserrat", 0.09, BLACK, y=0.30, weight=800, box=GREEN), -4), ("side", "Uwaga na marginesie", "to działa bez internetu", text("Poppins SemiBold", 0.046, CYAN, y=0.66))],
-        "graphics": lambda: [("arrow", "Strzałka", line_arrow(CYAN)), ("arrow_left", "Strzałka w lewo", line_arrow(CYAN, flip=True)), ("arrow_straight", "Strzałka prosta", line_arrow(WHITE, straight=True)), ("circle", "Zaznaczenie", focus_ring(CYAN)), ("underline", "Podkreślenie", underline(VIOLET)),
-            ("tile_code", "Kafelek: kod", app_tile("#2563EB", GLYPHS["code"])), ("tile_spark", "Kafelek: iskra AI", app_tile("#D97745", GLYPHS["spark"])), ("tile_chat", "Kafelek: rozmowa", app_tile("#16A36F", GLYPHS["chat"])), ("tile_bolt", "Kafelek: szybkość", app_tile("#8B5CF6", GLYPHS["bolt"])), ("tile_chip", "Kafelek: procesor", app_tile("#1F2937", GLYPHS["chip"])),
-            ("window_code", "Okno z kodem", window_code()), ("window_empty", "Puste okno", window("#E8E8EC", WHITE, "")), ("cursor", "Kursor", cursor(WHITE)), ("network", "Sieć połączeń", network(CYAN)), ("toggle", "Przełącznik", toggle("#34C759")), ("battery", "Bateria", battery("#34C759")),
-            ("corners", "Ramka na szczegół", corners(CYAN)), ("progress", "Pasek postępu filmu", progress(None, CYAN)), ("loading", "Ładowanie", loading(VIOLET))],
+            ("side", "Uwaga na marginesie", "to działa bez internetu", text("Poppins SemiBold", 0.046, CYAN, y=0.66))],
+        "graphics": lambda: [("tile_code", "Kafelek: kod", app_tile("#2563EB", GLYPHS["code"])), ("tile_chat", "Kafelek: rozmowa", app_tile("#16A36F", GLYPHS["chat"])), ("tile_chip", "Kafelek: procesor", app_tile("#1F2937", GLYPHS["chip"])),
+            ("window_code", "Okno z kodem", window_code()), ("window_empty", "Puste okno", window("#E8E8EC", WHITE, "")), ("cursor", "Kursor", cursor(WHITE)), ("network", "Sieć połączeń", network("#8FC3CF")), ("toggle", "Przełącznik", toggle()),
+            ("progress", "Pasek postępu filmu", progress(None, "#8FB4C4"))],
         "effects": ["neon_grid", "light_sweep", "flash"],
         "templates": [
             {"id": "tool", "name": "Pokaz narzędzia", "about": "Efekt, instalacja, trzy kroki, podsumowanie.", "styleID": "demo", "scenes": [("Efekt końcowy", 5), ("Zapowiedź", 8), ("Krok 1", 0), ("Krok 2", 0), ("Krok 3", 0), ("Podsumowanie", 10)],
-             "titles": [("huge", "Zrób to w 5 minut", 0, 0.3, 4), ("guide", "Pełny poradnik", 1, 0.5, 4), ("command", "krok 1", 2, 0.3, 3), ("command", "krok 2", 3, 0.3, 3), ("command", "krok 3", 4, 0.3, 3), ("free", "Wypróbuj", 5, 1, 5)], "graphics": [("progress", 0, 0, 0), ("cursor", 1, 2, 4, 0.18, 0.12, 0.14)]},
+             "titles": [("huge", "Zrób to w 5 minut", 0, 0.3, 4), ("guide", "Pełny poradnik", 1, 0.5, 4), ("command", "krok 1", 2, 0.3, 3), ("command", "krok 2", 3, 0.3, 3), ("command", "krok 3", 4, 0.3, 3), ("guide", "Wypróbuj", 5, 1, 5)], "graphics": [("progress", 0, 0, 0), ("cursor", 1, 2, 4, 0.18, 0.12, 0.14)]},
             {"id": "compare", "name": "Porównanie dwóch rzeczy", "about": "Pytanie, dwie próby i wynik w procentach.", "styleID": "night_code", "scenes": [("Pytanie", 6), ("Pierwsza próba", 0), ("Druga próba", 0), ("Wynik", 8)],
-             "titles": [("neon", "Co jest szybsze?", 0, 0.4, 4), ("shortcut", "Próba A", 1, 0.3, 3), ("shortcut", "Próba B", 2, 0.3, 3), ("result", "87%", 3, 0.8, 5)], "graphics": [("progress", 0, 0, 0)]}],
+             "titles": [("huge", "Co jest szybsze?", 0, 0.4, 4), ("shortcut", "Próba A", 1, 0.3, 3), ("shortcut", "Próba B", 2, 0.3, 3), ("result", "87%", 3, 0.8, 5)], "graphics": [("progress", 0, 0, 0)]}],
     },
     "rozmowa": {
         "name": "Rozmowa i podcast", "about": "Podpisy osób, cytaty, fala dźwięku i spokojne obrazy do rozmów, wykładów i homilii.",
@@ -402,18 +393,16 @@ MORE = {
         "fonts": [("DMSerifDisplay-Regular", "DM Serif Display", "serif"), ("LeagueSpartan", "League Spartan", "sans"), ("Montserrat", "Montserrat", "sans"), ("Poppins-SemiBold", "Poppins SemiBold", "sans"), ("BarlowCondensed-Bold", "Barlow Condensed Bold", "sans"), ("Kalam-Bold", "Kalam Bold", "handwritten")],
         "styles": [
             {"base": "essay", "id": "interview", "name": "Wywiad", "summary": "Biały tekst z wyróżnianym słowem, ciepły obraz.", "look": "studio_warm", "musicSound": "soft_piano",
-             "captionStyle": text("Montserrat", 0.058, y=0.74, weight=700, animation="activeWordGlow", accent_color=YELLOW, outline=0.03, maxWordsPerCue=4), "titleStyle": text("DM Serif Display", 0.10, y=0.28)},
+             "captionStyle": text("Montserrat", 0.058, y=0.74, weight=700, animation="activeWordGlow", accent_color=HONEY, outline=0.03, maxWordsPerCue=4), "titleStyle": text("DM Serif Display", 0.10, y=0.28)},
             {"base": "essay", "id": "yellow_band", "name": "Żółte pasy", "summary": "Wielkie litery na żółtych pasach, wers po wersie.", "look": "dark_set", "musicSound": None,
-             "captionStyle": text("Montserrat", 0.050, BLACK, y=0.80, weight=800, box="#FFC928", maxWordsPerCue=5), "titleStyle": text("Montserrat", 0.085, BLACK, y=0.34, weight=800, box="#FFC928", upper=True, wrapWidth=0.6)},
+             "captionStyle": text("Montserrat", 0.050, BLACK, y=0.80, weight=800, box=HONEY, maxWordsPerCue=5), "titleStyle": text("Montserrat", 0.085, BLACK, y=0.34, weight=800, box=HONEY, upper=True, wrapWidth=0.6)},
         ],
         "titles": [
             
-            ("bands", "Tytuł na pasach", "Tytuł w trzech wersach", text("Montserrat", 0.085, BLACK, y=0.36, weight=800, box="#FFC928", upper=True, wrapWidth=0.6)), ("quote", "Cytat", "Zdanie, które warto zapamiętać", text("DM Serif Display", 0.085, CREAM, y=0.46)),
-            ("source", "Źródło cytatu", "autor, tytuł", text("Poppins SemiBold", 0.034, GOLD, y=0.62)), ("episode", "Numer odcinka", "Odcinek 12", text("Barlow Condensed Bold", 0.06, y=0.14, box=RED, upper=True)),
-            ("question", "Pytanie do gościa", "Od czego zacząć?", text("DM Serif Display", 0.095, y=0.30)), ("chapter", "Temat rozmowy", "Temat 1", text("Barlow Condensed Bold", 0.075, YELLOW, y=0.18, upper=True))],
-        "graphics": lambda: [("quote", "Cudzysłów", quote("#FFC928")), ("quote_white", "Cudzysłów biały", quote(WHITE)), ("microphone", "Mikrofon", microphone(WHITE)), ("microphone_yellow", "Mikrofon żółty", microphone("#FFC928")), ("wave", "Fala dźwięku", waveform("#FFC928")), ("wave_white", "Fala dźwięku biała", waveform(WHITE)),
-            ("on_air", "Na żywo", on_air()), ("plate_navy", "Pasek podpisu granatowy", person_plate(NAVY, GOLD)), ("plate_white", "Pasek podpisu biały", person_plate(WHITE, RED)), ("plate_black", "Pasek podpisu czarny", person_plate(BLACK, "#FFC928")), ("bubble", "Dymek", bubble(WHITE, BLACK)), ("bubble_yellow", "Dymek żółty", bubble("#FFC928", BLACK)),
-            ("frame", "Cienka ramka", frame_line(WHITE)), ("underline", "Podkreślenie", underline("#FFC928")), ("divider", "Ozdobna linia", divider(GOLD)), ("progress", "Pasek postępu filmu", progress(None, "#FFC928"))],
+            ("bands", "Tytuł na pasach", "Tytuł w trzech wersach", text("Montserrat", 0.085, BLACK, y=0.36, weight=800, box=HONEY, upper=True, wrapWidth=0.6)), ("quote", "Cytat", "Zdanie, które warto zapamiętać", text("DM Serif Display", 0.085, CREAM, y=0.46)),
+            ("source", "Źródło cytatu", "autor, tytuł", text("Poppins SemiBold", 0.034, GOLD, y=0.62)), ("episode", "Numer odcinka", "Odcinek 12", text("Barlow Condensed Bold", 0.06, y=0.14, box=BRICK, upper=True)),
+            ("question", "Pytanie do gościa", "Od czego zacząć?", text("DM Serif Display", 0.095, y=0.30)), ("chapter", "Temat rozmowy", "Temat 1", text("Barlow Condensed Bold", 0.075, HONEY, y=0.18, upper=True))],
+        "graphics": lambda: [("quote", "Cudzysłów", quote(GOLD)), ("wave", "Fala dźwięku", waveform(CREAM)), ("microphone", "Mikrofon", microphone(WHITE)), ("on_air", "Na żywo", on_air()), ("progress", "Pasek postępu filmu", progress(None, HONEY))],
         "effects": ["soft_light", "dust_gold"],
         "templates": [
             {"id": "talk", "name": "Rozmowa z gościem", "about": "Mocne zdanie na start, podpis, rozmowa, zakończenie.", "styleID": "interview", "scenes": [("Najmocniejsze zdanie", 12), ("Powitanie", 10), ("Rozmowa", 0), ("Zakończenie", 10)],
@@ -429,7 +418,7 @@ MORE = {
             ("tape_home", "Kaseta wideo", lut(0.1, (0.05, 0.05, 0.062), (0.96, 0.955, 0.95), 0.80, (0.004, 0, 0.014), (0.008, 0, 0.004), 0.3, 0.2), dict(grain=0.30, bloom=0.22)),
             ("stage", "Koncert", lut(0.6, (0.012, 0.006, 0.020), (1, 0.96, 0.90), 1.14, (0.004, -0.006, 0.026), (0.034, 0.004, -0.016), 0.4, 0.1), dict(halation=0.34, bloom=0.22, vignette=0.24)),
         ],
-        "fonts": [("Shrikhand-Regular", "Shrikhand", "serif"), ("Righteous-Regular", "Righteous", "sans"), ("Monoton-Regular", "Monoton", "sans"), ("Limelight-Regular", "Limelight", "serif"), ("Lobster-Regular", "Lobster", "handwritten"), ("BebasNeue-Regular", "Bebas Neue", "sans"), ("AbrilFatface-Regular", "Abril Fatface", "serif"), ("Bangers-Regular", "Bangers", "sans")],
+        "fonts": [("Shrikhand-Regular", "Shrikhand", "serif"), ("Righteous-Regular", "Righteous", "sans"), ("Monoton-Regular", "Monoton", "sans"), ("Limelight-Regular", "Limelight", "serif"), ("Lobster-Regular", "Lobster", "handwritten"), ("BebasNeue-Regular", "Bebas Neue", "sans"), ("AbrilFatface-Regular", "Abril Fatface", "serif"), ("Bangers-Regular", "Bangers", "sans"), ("DMSerifDisplay-Regular", "DM Serif Display", "serif"), ("Poppins-SemiBold", "Poppins SemiBold", "sans")],
         "styles": [
             {"base": "nostalgia35", "id": "poster", "name": "Plakat z 1977", "summary": "Gruby szeryf, musztarda i rdza.", "look": "seventies", "musicSound": "funk_jam",
              "captionStyle": text("Righteous", 0.062, PAPER, y=0.77, accent_color=MUSTARD, outline=0.03, maxWordsPerCue=5), "titleStyle": text("Shrikhand", 0.13, MUSTARD, y=0.30)},
@@ -437,17 +426,16 @@ MORE = {
              "captionStyle": text("Abril Fatface", 0.056, PAPER, y=0.78, maxWordsPerCue=6), "titleStyle": text("Limelight", 0.105, PAPER, y=0.34, animation="trackingCollapse", tracking=0.03)},
         ],
         "titles": [
-            ("poster", "Plakat", "Lato 1977", text("Shrikhand", 0.15, MUSTARD, y=0.32)), ("neon_sign", "Szyld neonowy", "Na scenie", text("Monoton", 0.12, "#FF6A5C", y=0.32)),
+            ("poster", "Plakat", "Lato 1977", text("Shrikhand", 0.15, MUSTARD, y=0.32)),
             ("band", "Nazwa zespołu", "Nazwa zespołu", text("Abril Fatface", 0.11, PAPER, y=0.70)), ("song", "Tytuł utworu", "Strona A, utwór 1", text("Righteous", 0.05, BLACK, y=0.82, box=MUSTARD)),
-            ("comic", "Komiks", "Uwaga!", text("Bangers", 0.15, YELLOW, y=0.34, outline=0.05), -6), ("year", "Wielki rok", "1977", text("Bebas Neue", 0.26, PAPER, y=0.34, animation="behindSpeakerChapter")),
+            ("year", "Wielki rok", "1977", text("Bebas Neue", 0.26, PAPER, y=0.34, animation="behindSpeakerChapter")),
             ("cinema", "Początek filmu", "Kadr przedstawia", text("Limelight", 0.075, PAPER, y=0.46, animation="trackingCollapse")), ("diner", "Zaproszenie", "Zapraszamy", text("Lobster", 0.13, PAPER, y=0.36), -5)],
-        "graphics": lambda: [("vinyl", "Płyta winylowa", vinyl(RUST)), ("vinyl_teal", "Płyta z morską etykietą", vinyl(TEAL)), ("cassette", "Kaseta", cassette("#D9C9A3", PAPER)), ("cassette_dark", "Kaseta ciemna", cassette("#2B2622", MUSTARD)), ("sunburst", "Promienie plakatu", sunburst(MUSTARD, RUST)), ("sunburst_teal", "Promienie morskie", sunburst(TEAL, PAPER)),
-            ("stripes", "Paski", stripes(MUSTARD, RUST, TEAL)), ("film", "Klatka filmu", film_frame()), ("photo", "Ramka zdjęcia", photo_frame()), ("tape", "Taśma klejąca", tape("#EADFB8")), ("note", "Nuta", note(MUSTARD)), ("note_white", "Nuta biała", note(WHITE)), ("microphone", "Mikrofon", microphone(PAPER)), ("burst", "Gwiazdka z gazety", burst(RUST)),
-            ("wave", "Fala dźwięku", waveform(MUSTARD)), ("divider", "Ozdobna linia", divider(PAPER))],
+        "graphics": lambda: [("film", "Klatka filmu", film_frame()), ("vinyl", "Płyta winylowa", vinyl(RUST)), ("cassette", "Kaseta", cassette("#D9C9A3", PAPER)), ("sunburst", "Promienie plakatu", sunburst(MUSTARD, RUST)),
+            ("stripes", "Paski", stripes(MUSTARD, RUST, TEAL)), ("note", "Nuta", note(MUSTARD))],
         "effects": ["vhs", "smoke", "soft_light"],
         "templates": [
             {"id": "music_clip", "name": "Występ muzyczny", "about": "Plansza, wejście, utwór, podziękowanie.", "styleID": "jazz_club", "scenes": [("Miejsce", 5), ("Muzycy z bliska", 5), ("Utwór", 0), ("Ukłon", 6)],
-             "titles": [("cinema", "Kadr przedstawia", 0, 0.5, 4), ("band", "Nazwa zespołu", 1, 0.5, 4), ("song", "Tytuł utworu", 2, 1, 6), ("diner", "Dziękujemy", 3, 0.6, 5)], "graphics": [("vinyl", 0, 0.5, 4.5, 0, 0.18, 0.18)]},
+             "titles": [("cinema", "Kadr przedstawia", 0, 0.5, 4), ("band", "Nazwa zespołu", 1, 0.5, 4), ("song", "Tytuł utworu", 2, 1, 6), ("diner", "Dziękujemy", 3, 0.6, 5)], "graphics": []},
             {"id": "memory", "name": "Wspomnienie", "about": "Stare zdjęcia i filmy, rok na wielkiej planszy.", "styleID": "poster", "scenes": [("Miejsce dziś", 5), ("Stare ujęcie 1", 5), ("Stare ujęcie 2", 5), ("Stare ujęcie 3", 5), ("Zakończenie", 7)],
              "titles": [("poster", "Jak to było", 0, 0.4, 4), ("year", "1977", 1, 0.2, 4), ("diner", "Do zobaczenia", 4, 1, 5)], "graphics": [("film", 1, 0, 14)]}],
     },
@@ -470,10 +458,8 @@ MORE = {
             ("before", "Przed", "Przed", text("Archivo Black", 0.08, y=0.14, box=RED, upper=True)), ("after", "Po", "Po", text("Archivo Black", 0.08, BLACK, y=0.14, box=GREEN, upper=True)),
             ("speed", "Pęd", "W 24 godziny", text("Barlow Condensed ExtraBold Italic", 0.14, YELLOW, y=0.26, outline=0.05, upper=True), -4), ("count", "Licznik", "1000 zł", text("Anton", 0.20, GREEN, y=0.40, outline=0.05), 0, None, True),
             ("boring", "Spokojna ironia", "nudne, ale działa", text("Montserrat", 0.085, BLACK, y=0.16, weight=700, box=WHITE)), ("story", "Tytuł historii", "Dzień, w którym wszystko się zmieniło", text("Bebas Neue", 0.13, y=0.42, animation="trackingCollapse"))],
-        "graphics": lambda: [("arrow_red", "Czerwona strzałka", big_arrow(RECORD)), ("arrow_yellow", "Żółta strzałka", big_arrow(YELLOW, BLACK)), ("arrow", "Strzałka rysowana", arrow(RECORD)), ("arrow_left", "Strzałka rysowana w lewo", arrow(RECORD, flip=True)), ("ring", "Czerwone kółko", ring(RECORD)), ("circle", "Zakreślenie", scribble_circle(YELLOW)),
-            ("versus", "VS", versus()), ("split", "Linia przed i po", split_line(WHITE)), ("split_yellow", "Linia przed i po, żółta", split_line(YELLOW)), ("burst_red", "Pieczęć czerwona", burst(RECORD)), ("burst_yellow", "Pieczęć żółta", burst(YELLOW)), ("spotlight", "Skupienie na środku", spotlight()),
-            ("underline", "Podkreślenie", underline(RECORD, True)), ("strip", "Pasek pod tekst", strip(YELLOW)), ("progress", "Pasek postępu filmu", progress(None, RECORD))]
-            + [(f"number_{i}", f"Numer {i}", number(i, RECORD)) for i in range(1, 4)],
+        "graphics": lambda: [("split", "Linia przed i po", split_line(WHITE)), ("spotlight", "Skupienie na środku", spotlight()), ("progress", "Pasek postępu filmu", progress(None, HONEY)),
+            ] + steps(),
         "effects": ["flash", "light_sweep", "smoke"],
         "templates": [
             {"id": "before_after", "name": "Przed i po", "about": "Stan na początku, praca w skrócie, efekt.", "styleID": "loud", "scenes": [("Efekt na zachętę", 3), ("Przed", 6), ("Praca 1", 5), ("Praca 2", 5), ("Praca 3", 5), ("Po", 8)],
@@ -500,16 +486,15 @@ MORE = {
             ("place", "Nazwa miejsca", "Dolina o świcie", text("Staatliches", 0.14, y=0.38, animation="trackingCollapse", tracking=0.05)), ("day", "Dzień wyprawy", "Dzień 1", text("Amatic SC", 0.17, y=0.32)),
             ("height", "Wysokość", "1894 m n.p.m.", text("Oswald", 0.09, y=0.44, weight=600), 0, None, True), ("distance", "Odległość", "24 km", text("Saira Stencil One", 0.13, SAND, y=0.42), 0, None, True),
             ("tag", "Etykieta", "Obozowisko", text("Oswald", 0.052, y=0.70, weight=500, box=FOREST)), ("postcard", "Pocztówka", "Pozdrowienia z drogi", text("Pacifico", 0.12, y=0.36), -4),
-            ("careful", "Cytat z drogi", "„Tylko ostrożnie.”", text("Kalam Bold", 0.085, y=0.26, outline=0.02)), ("time", "Godzina", "5:40", text("League Spartan", 0.12, SAND, y=0.20, weight=600))],
-        "graphics": lambda: [("route", "Trasa", route(WHITE)), ("route_red", "Trasa czerwona", route(RECORD)), ("route_straight", "Trasa prosta", route(WHITE, ((40, 220), (340, 180), (660, 240), (960, 200)))), ("pin", "Pinezka", pin(RECORD)), ("pin_green", "Pinezka zielona", pin(FOREST)), ("compass", "Kompas", compass(WHITE, RECORD)), ("mountains", "Góry", mountains(FOREST, WHITE)), ("mountains_white", "Góry białe", mountains(WHITE, "#B9C7D4")),
-            ("tree", "Świerk", tree(FOREST)), ("sun", "Słońce", sun("#FFC24B")), ("stamp_road", "Stempel: w drodze", stamp(RUST, "W DRODZE")), ("stamp_done", "Stempel: zdobyte", stamp("#F3EEDF", "ZDOBYTE")), ("photo", "Ramka zdjęcia", photo_frame()), ("tape", "Taśma klejąca", tape("#EADFB8")), ("map", "Kartka mapy", sheet("grid", SAND, FOREST)), ("arrow", "Strzałka", arrow(WHITE)), ("callout", "Wskaźnik", callout(WHITE)),
-            ("progress", "Pasek postępu filmu", progress(None, SAND))],
+            ("careful", "Cytat z drogi", "„Tylko ostrożnie.”", text("Kalam Bold", 0.085, y=0.26, shadowOpacity=0.5)), ("time", "Godzina", "5:40", text("League Spartan", 0.12, SAND, y=0.20, weight=600))],
+        "graphics": lambda: [("route", "Trasa", route(WHITE)), ("route_straight", "Trasa prosta", route(WHITE, ((40, 220), (340, 180), (660, 240), (960, 200)))), ("compass", "Kompas", compass(CREAM, HONEY)),
+            ("pin", "Pinezka", pin(RUST)), ("mountains", "Góry", mountains(FOREST, WHITE)), ("tree", "Świerk", tree(FOREST)), ("sun", "Słońce", sun("#FFC24B")), ("stamp_road", "Stempel: w drodze", stamp(RUST, "W DRODZE")), ("stamp_done", "Stempel: zdobyte", stamp("#F3EEDF", "ZDOBYTE"))],
         "effects": ["rain", "god_rays", "snow_soft"],
         "templates": [
             {"id": "one_day", "name": "Jeden dzień w drodze", "about": "Poranek, trasa, trzy miejsca i wieczór.", "styleID": "trip", "scenes": [("Poranek", 5), ("Droga", 7), ("Miejsce 1", 6), ("Miejsce 2", 6), ("Miejsce 3", 6), ("Wieczór", 7)],
              "titles": [("day", "Dzień 1", 0, 0.4, 4), ("distance", "24 km", 1, 1, 4), ("tag", "Miejsce 1", 2, 0.4, 4), ("tag", "Miejsce 2", 3, 0.4, 4), ("tag", "Miejsce 3", 4, 0.4, 4), ("postcard", "Do jutra", 5, 1, 5)], "graphics": [("route", 1, 0.5, 6, 0, -0.2, 0.42)]},
             {"id": "summit", "name": "Droga na szczyt", "about": "Zapowiedź, podejście, trudne miejsce, szczyt.", "styleID": "expedition", "scenes": [("Szczyt w oddali", 5), ("Podejście", 8), ("Trudne miejsce", 0), ("Szczyt", 9)],
-             "titles": [("place", "Droga na szczyt", 0, 0.5, 4), ("careful", "„Tylko ostrożnie.”", 2, 1, 4), ("height", "1894 m n.p.m.", 3, 0.8, 5)], "graphics": [("compass", 0, 0.5, 4), ("stamp_done", 3, 4, 4)]}],
+             "titles": [("place", "Droga na szczyt", 0, 0.5, 4), ("careful", "„Tylko ostrożnie.”", 2, 1, 4), ("height", "1894 m n.p.m.", 3, 0.8, 5)], "graphics": [("compass", 0, 0.5, 4)]}],
     },
 }
 
@@ -517,17 +502,17 @@ FIRST_TEMPLATES = {
     "nauka": [{"id": "lesson", "name": "Lekcja w trzech krokach", "about": "Pytanie, trzy kroki, podsumowanie.", "styleID": "explain", "scenes": [("Pytanie", 7), ("Krok 1", 0), ("Krok 2", 0), ("Krok 3", 0), ("Podsumowanie", 10)],
                "titles": [("question", "Czy to ma sens?", 0, 0.4, 5), ("step", "Krok 1", 1, 0.3, 4), ("step", "Krok 2", 2, 0.3, 4), ("step", "Krok 3", 3, 0.3, 4), ("list", "Pierwsza rzecz\nDruga rzecz\nTrzecia rzecz", 4, 0.5, 8)], "graphics": [("number_1", 1, 0.2, 3, -0.2, -0.255, 0.12), ("number_2", 2, 0.2, 3, -0.2, -0.255, 0.12), ("number_3", 3, 0.2, 3, -0.2, -0.255, 0.12)]},
               {"id": "myth", "name": "Mit i prawda", "about": "Pionowy film: co się mówi, a jak jest.", "aspect": "reels", "styleID": "label", "scenes": [("Mit", 7), ("Dlaczego nie", 0), ("Prawda", 8)],
-               "titles": [("headline", "Mit", 0, 0.2, 5), ("lime", "Prawda", 2, 0.2, 6)], "graphics": [("fine_cross", 0, 1, 4), ("fine_check", 2, 1, 4, 0.33, -0.225, 0.2)]}],
+               "titles": [("headline", "Mit", 0, 0.2, 5), ("clean", "Prawda", 2, 0.2, 6)], "graphics": [("fine_cross", 0, 1, 4), ("fine_check", 2, 1, 4, 0.33, -0.225, 0.2)]}],
     "warsztat": [{"id": "build", "name": "Budowa krok po kroku", "about": "Gotowy projekt, części, etapy pracy, próba.", "styleID": "build", "scenes": [("Gotowy projekt", 5), ("Części na stole", 8), ("Etap 1", 0), ("Etap 2", 0), ("Etap 3", 0), ("Próba", 12)],
-                  "titles": [("stencil", "Projekt", 0, 0.3, 4), ("part", "Części", 1, 0.5, 5), *[("part", f"Etap {i}", i + 1, 0.3, 3) for i in (1, 2, 3)], ("tilt", "Zrobione ręcznie", 5, 1, 5)], "graphics": [("gear", 0, 0.3, 4), ("number_1", 2, 0.2, 3, -0.13, 0.19, 0.1), ("number_2", 3, 0.2, 3, -0.13, 0.19, 0.1), ("number_3", 4, 0.2, 3, -0.13, 0.19, 0.1), ("stamp", 5, 5, 4)]},
+                  "titles": [("stencil", "Projekt", 0, 0.3, 4), ("part", "Części", 1, 0.5, 5), *[("part", f"Etap {i}", i + 1, 0.3, 3) for i in (1, 2, 3)], ("marker", "zrobione ręcznie", 5, 1, 5)], "graphics": [("number_1", 2, 0.2, 3, -0.13, 0.19, 0.1), ("number_2", 3, 0.2, 3, -0.13, 0.19, 0.1), ("number_3", 4, 0.2, 3, -0.13, 0.19, 0.1)]},
                  {"id": "gear_test", "name": "Test sprzętu", "about": "Pierwsze wrażenie, wymiary, próba, ocena.", "styleID": "service", "scenes": [("Sprzęt z bliska", 6), ("Wymiary i szczegóły", 10), ("Próba w terenie", 0), ("Ocena", 12)],
-                  "titles": [("ops", "Test sprzętu", 0, 0.3, 5), ("measure", "120 mm", 1, 1, 4), ("pointer", "Nazwa części", 1, 5.2, 4.5), ("orange", "Ocena", 3, 0.4, 6)], "graphics": [("ruler", 1, 1, 4), ("hazard", 2, 0, 3)]}],
+                  "titles": [("ops", "Test sprzętu", 0, 0.3, 5), ("measure", "120 mm", 1, 1, 4), ("pointer", "Nazwa części", 1, 5.2, 4.5), ("orange", "Ocena", 3, 0.4, 6)], "graphics": [("ruler", 1, 1, 4)]}],
     "swiatlo": [{"id": "reading", "name": "Czytanie z komentarzem", "about": "Tytuł, tekst, komentarz i zdanie na koniec.", "styleID": "reading", "scenes": [("Spokojne ujęcie", 7), ("Czytanie", 0), ("Komentarz", 0), ("Zakończenie", 9)],
-                 "titles": [("inscription", "Tytuł", 0, 0.6, 5.5), ("wine", "Myśl na dziś", 2, 0.5, 6), ("signed", "Zdanie na koniec\nźródło", 3, 0.6, 7)], "graphics": [("divider", 0, 1.4, 4.7, 0, 0.13, 0.34), ("candle", 3, 0.5, 8)]},
+                 "titles": [("inscription", "Tytuł", 0, 0.6, 5.5), ("wine", "Myśl na dziś", 2, 0.5, 6), ("signed", "Zdanie na koniec\nźródło", 3, 0.6, 7)], "graphics": [("divider", 0, 1.4, 4.7, 0, 0.13, 0.34)]},
                 {"id": "wishes", "name": "Życzenia", "about": "Pionowy film z życzeniami od jednej osoby.", "aspect": "reels", "styleID": "talk", "scenes": [("Powitanie", 5), ("Życzenia", 0), ("Pożegnanie", 6)],
-                 "titles": [("lower", "Imię i nazwisko\npozdrowienia z domu", 0, 0.6, 4), ("wish", "Wszystkiego dobrego", 2, 0.4, 5)], "graphics": [("star", 2, 0.4, 5)]}],
+                 "titles": [("lower", "Imię i nazwisko\npozdrowienia z domu", 0, 0.6, 4), ("wish", "Wszystkiego dobrego", 2, 0.4, 5)], "graphics": [("divider", 2, 0.4, 5, 0, 0.13, 0.4)]}],
     "zima": [{"id": "winter_day", "name": "Zimowy dzień", "about": "Śnieg, dom, stół i życzenia.", "styleID": "winter_vlog", "scenes": [("Śnieg za oknem", 5), ("Przygotowania", 6), ("Przy stole", 6), ("Światła", 5), ("Życzenia", 8)],
-              "titles": [("snow_note", "pierwszy śnieg", 0, 0.4, 4), ("swing", "Zapraszam do stołu", 2, 0.4, 5), ("merry", "Wesołych Świąt", 4, 0.8, 6)], "graphics": [("garland", 3, 0, 5), ("snowflake", 0, 0.3, 4)]},
+              "titles": [("snow_note", "pierwszy śnieg", 0, 0.4, 4), ("evening", "Zapraszam do stołu", 2, 0.4, 5), ("merry", "Wesołych Świąt", 4, 0.8, 6)], "graphics": [("garland", 3, 0, 5), ("snowflake", 0, 0.3, 4)]},
              {"id": "greeting", "name": "Kartka z życzeniami", "about": "Krótki pionowy film ze złotym pismem.", "aspect": "reels", "styleID": "wishes", "scenes": [("Choinka albo świeca", 6), ("Osoba z życzeniami", 0), ("Ostatnie ujęcie", 6)],
               "titles": [("evening", "Wigilia", 0, 0.5, 5), ("merry", "Wesołych Świąt", 2, 0.4, 5)], "graphics": [("star", 0, 0.5, 5), ("divider", 2, 0.8, 5, 0, 0.17, 0.4)]}],
 }
@@ -560,12 +545,14 @@ def details(name: str) -> dict:
     if base in ("star", "sun", "bubble", "ring", "microphone"): result["animation"] = move("pop", "pulse")
     if base in ("candle", "tree", "mountains", "arch", "book", "battery", "wave"): result["animation"] = move("drawUp" if base != "wave" else "drawRight", "none", length=0.8)
     if base in ("sheet", "sticky", "paper", "card", "photo", "map", "window", "cassette"): result["animation"] = move("slideUp", "none", "slideUp")
-    if base in ("corners", "versus", "burst", "warning"): result["animation"] = move("pop", "heartbeat")
+    if base in ("versus", "warning"): result["animation"] = move("pop", "heartbeat")
+    if name == "toggle": result.update(look="spokojne linie", scale=0.22, x=0.28, y=0.0)
+    if base == "corners": result["animation"] = move("grow", length=0.6)
     if base == "on": result["animation"] = move("fade", "blink", strength=0.35)
     if base in ("spotlight", "film", "frame", "split"): result.update(animation=move("fade"), scale=1)
     if base in ("spotlight", "film", "frame", "split"): result["isFullscreen"] = True
     # What moves by itself is not turned, swung or beaten from outside as well, and what draws itself only fades in.
-    if base in ("loading", "route", "gear", "vinyl", "snowflake", "garland", "bauble", "note", "compass", "star", "sun", "bubble", "microphone", "versus", "burst", "warning", "on"): result["animation"]["loop"] = "none"
+    if base in ("loading", "route", "gear", "vinyl", "snowflake", "garland", "bauble", "note", "compass", "star", "sun", "bubble", "microphone", "versus", "warning", "on"): result["animation"]["loop"] = "none"
     if base in ("ruler", "book", "pin", "stamp", "sticky", "quote", "versus", "compass", "cursor"): result["animation"] = move("fade", length=0.2)
     # Small drawings stand beside the speaker, not on the face.
     beside = {"number": (0.15, -0.36, -0.30), "check": (0.22, 0.32, -0.18), "cross": (0.22, 0.32, -0.18), "gear": (0.20, 0.35, 0.06), "star": (0.18, 0.36, -0.30), "snowflake": (0.18, 0.36, -0.30),
@@ -573,12 +560,13 @@ def details(name: str) -> dict:
     if base in beside: result.update(zip(("scale", "x", "y"), beside[base]))
     if base == "cursor": result["animation"] = move("slideRight", "none", length=0.8)
     if base in ("stamp",): result["animation"] = move("grow", length=0.25)
-    if base in ("garland", "bauble", "gift", "candle", "hazard", "fir", "vinyl", "cassette", "sunburst", "stripes", "mountains", "tree", "window", "tile", "sheet", "photo", "film", "battery", "toggle", "versus", "spotlight", "on", "map", "paper", "card"):
+    if base in ("garland", "bauble", "gift", "candle", "hazard", "fir", "vinyl", "cassette", "sunburst", "stripes", "mountains", "tree", "window", "tile", "sheet", "photo", "film", "number", "toggle", "versus", "spotlight", "on", "map", "paper", "card", "pin", "sun"):
         result["isColorful"] = True
+    if base == "number": result.update(look="spokojne linie", chart={"kind": "number", "values": [{"value": int(name[-1])}], "length": 0.6}, animation=move("fade", length=0.4))
     words = {"arrow": "wskaż pokaż kierunek", "circle": "kółko zaznacz okrąg", "ring": "kółko zaznacz okrąg", "underline": "podkreśl linia", "double": "podkreśl linia", "check": "ptaszek tak ok zgoda", "cross": "krzyżyk nie błąd iks", "link": "połączenie schemat diagram", "brace": "nawias grupa razem", "marker": "podkreśl zaznacz tło", "strip": "etykieta tło", "plate": "etykieta tło podpis belka lower third",
              "bubble": "rozmowa czat komentarz", "corners": "celownik zaznacz szczegół", "sheet": "papier notatka zeszyt", "sticky": "papier notatka", "number": "cyfra krok etap punkt", "gear": "mechanizm ustawienia", "ruler": "miara długość linijka", "callout": "część opis szczegół", "warning": "uwaga wykrzyknik",
              "quote": "cytat zdanie", "divider": "ornament", "star": "błysk", "candle": "światło ogień", "book": "czytanie książka pismo", "arch": "okno ramka", "route": "mapa droga linia podróż", "pin": "mapa miejsce", "compass": "kierunek podróż", "vinyl": "muzyka jazz gramofon", "cassette": "muzyka taśma", "note": "muzyka jazz dźwięk",
-             "wave": "muzyka głos podcast", "microphone": "podcast głos muzyka", "tile": "aplikacja ikona program", "window": "program komputer ekran", "cursor": "myszka klik", "versus": "porównanie kontra", "split": "porównanie podział", "burst": "gwiazdka promocja naklejka", "spotlight": "winieta przyciemnienie", "photo": "polaroid zdjęcie",
+             "wave": "muzyka głos podcast", "microphone": "podcast głos muzyka", "tile": "aplikacja ikona program", "window": "program komputer ekran", "cursor": "myszka klik", "versus": "porównanie kontra", "split": "porównanie podział", "spotlight": "winieta przyciemnienie", "photo": "polaroid zdjęcie",
              "film": "kino klisza", "garland": "święta choinka światełka", "bauble": "święta choinka", "gift": "święta podarunek", "fir": "święta choinka", "snowflake": "śnieg zima święta", "stamp": "pieczątka", "on": "transmisja live"}.get(base)
     if words: result["tags"] = words.split()
     return result

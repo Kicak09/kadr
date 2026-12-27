@@ -67,6 +67,8 @@ struct RenderSnapshot: Sendable {
     var captionStyle = CaptionStyle()
     /// Captions that need no automatic shade
     var clearCaptions: Set<UUID> = []
+    /// Colour of the soft patch behind texts
+    var shade: RGBAColor?
     var captionTransform = TransformTrack()
     var titles: [Text] = []
     var look = LookParameters.neutral

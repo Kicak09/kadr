@@ -1,12 +1,14 @@
 """Drawings of the pack "Nauka i praca": explaining, planning, measuring time, science at school."""
 import random
 
+from . import lines
 from .kit import *
 
 GRAPHICS, graphic = catalogue()
+lines.register(graphic)  # the quiet set stands first
 
-WHITE, BLACK, YELLOW, RED, BLUE = "#F7F7F5", "#111111", "#FFD400", "#E8362D", "#5B7DB8"
-NAVY, SLATE, SILVER, AMBER, SKY = "#34466B", "#55637A", "#C5CEDA", "#E5A800", "#A9C4EE"
+WHITE, BLACK, YELLOW, RED, BLUE = "#F7F7F5", "#111111", "#E3B34C", "#B9503C", "#6E86A3"
+NAVY, SLATE, SILVER, AMBER, SKY = "#34466B", "#55637A", "#C5CEDA", "#BC8A2E", "#A9C4EE"
 WOOD, WOOD_DARK, SKIN, SKIN_DARK, HAIR = "#C98B4E", "#94602F", "#F2B78F", "#D58E66", "#6B402B"
 FADE = {"entrance": "fade", "loop": "none", "exit": "fade", "length": 0.4, "strength": 1}
 
@@ -52,14 +54,14 @@ def joint(a, b, first, second, side=1):
 def light_bulb(t):
     red, lit, rays = seg(t, .05, .3), inout(seg(t, .3, .5)), back(seg(t, .4, .72), 1.7)
     glass = "M203 368C203 322 134 304 134 226A116 116 0 0 1 366 226C366 304 297 322 297 368Z"
-    body = glow(250, 230, 226, "#FFE45C", .75 * lit)
+    body = glow(250, 230, 226, "#F0DD7B", .75 * lit)
     if t > .4:
         for i in range(7):
             turn = -105 + 35 * i
             body += line(*at(250, 230, 146, turn), *at(250, 230, 146 + (56 if i % 2 else 40) * rays, turn), YELLOW, 20)
-    wire = mix(mix("#6A7486", "#FF4A1F", red), "#FFFFFF", lit)
+    wire = mix(mix("#6A7486", "#BA614D", red), "#FFFFFF", lit)
     body += path(glass, mix("#B9C6D6", YELLOW, lit)) + clip(path(glass, "#000"), path("M330 100C372 200 330 290 270 380H400V100Z", "#000", fill_opacity=.12))
-    body += path("M228 368L206 238M272 368L294 238", None, mix("#6A7486", "#B07800", lit), 10) + path("M206 238L223 214 239 246 256 214 272 246 294 238", None, wire, 12)
+    body += path("M228 368L206 238M272 368L294 238", None, mix("#6A7486", "#AB7719", lit), 10) + path("M206 238L223 214 239 246 256 214 272 246 294 238", None, wire, 12)
     body += shine("M164 226A86 86 0 0 1 206 152", 16, .75)
     body += rect(196, 366, 108, 30, 10, SILVER) + rect(202, 398, 96, 26, 10, "#9AA6B6") + rect(208, 426, 84, 24, 10, SILVER) + path("M222 452H278L264 474H236Z", SLATE)
     return svg(500, 500, body + rect(270, 368, 30, 80, 8, "#000", fill_opacity=.15))
@@ -67,10 +69,10 @@ def light_bulb(t):
 
 @graphic("brain_signals", "Mózg i sygnały", "people", "loop", tags="mózg myślenie pamięć neurony psychologia", rest=.4, scale=.26, x=.3, y=-.12)
 def brain_signals(t):
-    pink, dark = "#F2979B", "#CC6470"
+    pink, dark = "#F2979B", "#C46670"
     shape = "M62 262C28 236 34 186 66 170C66 122 112 90 156 100C182 58 246 50 282 76C330 54 390 76 408 118C452 134 478 186 460 230C472 274 440 316 398 316C372 346 306 356 268 338C226 366 164 354 148 318C108 324 72 302 62 262Z"
     body = path("M288 330C300 370 302 400 296 444C318 454 342 450 352 438C350 400 356 370 372 336Z", dark)
-    body += path("M330 336C350 300 440 290 452 326C462 362 420 400 376 394C346 390 326 366 330 336Z", "#D97882") + path("M352 350C380 336 414 334 436 340M360 372C384 362 406 360 424 364", None, "#B04E5C", 10)
+    body += path("M330 336C350 300 440 290 452 326C462 362 420 400 376 394C346 390 326 366 330 336Z", "#D97882") + path("M352 350C380 336 414 334 436 340M360 372C384 362 406 360 424 364", None, "#AB4F5C", 10)
     body += path(shape, pink) + clip(path(shape, "#000"), path("M40 270C130 330 330 330 480 200V380H40Z", "#000", fill_opacity=.08))
     body += path("M150 316C178 276 250 292 330 246M282 80C262 116 300 140 276 184M156 104C146 130 170 146 160 170M66 172C88 170 104 180 108 196M406 120C390 134 398 156 378 166M458 232C436 220 416 234 410 254M70 262C92 270 108 262 114 252", None, dark, 13)
     nodes = [(118, 222), (212, 146), (232, 236), (346, 122), (340, 204), (420, 190)]
@@ -138,7 +140,7 @@ def presenter_board(t):
     hand = (shoulder[0] + 88 * cos(turn), shoulder[1] + 88 * sin(turn))
     body += path("M88 330L82 456M142 330L146 456", None, NAVY, 40) + path("M66 470H92M130 470H164", None, "#6B402B", 20)
     body += rect(94, 140, 38, 50, 10, SKIN_DARK) + path("M60 220C60 186 84 178 113 178C146 178 170 188 170 222L166 342H64Z", RED) + dim("M134 342C142 280 142 230 132 180C156 184 170 196 170 222L166 342Z") + path("M94 178H134L114 206Z", WHITE)
-    body += path("M74 214L54 282L78 330", None, "#C42820", 32) + circle(80, 336, 16, SKIN)
+    body += path("M74 214L54 282L78 330", None, "#973F35", 32) + circle(80, 336, 16, SKIN)
     body += path("M76 100C76 66 154 66 154 102V118C154 146 138 162 118 162C94 162 76 144 76 118Z", SKIN) + path("M68 126C54 74 76 46 118 46C150 46 164 64 160 92C136 96 110 92 98 84C98 104 90 112 84 126Z", HAIR) + circle(139, 110, 6, "#3A2A24") + path("M130 136Q138 140 146 134", None, "#A4553C", 7)
     body += path(open_line([hand, tip]), None, WOOD_DARK, 10) + path(open_line([shoulder, hand]), None, RED, 34) + circle(*hand, 18, SKIN) + circle(*tip, 9, RED)
     return svg(764, 500, body)
@@ -192,7 +194,7 @@ def alarm_clock(t):
     for side, turn in ((-1, -36), (1, 36)):
         bells += group(rect(240, 78, 20, 50, 6, SLATE) + path("M184 92C184 24 316 24 316 92Z", YELLOW) + clip(path("M184 92C184 24 316 24 316 92Z", "#000"), rect(276, 20, 50, 80, 0, "#000", fill_opacity=.18)) + rect(176, 82, 148, 20, 10, AMBER) + circle(250, 36, 12, AMBER), turn=turn + 1.6 * swing * side, about=(250, 285))
     hammer = group(line(250, 130, 250, 62, SLATE, 14) + rect(222, 40, 56, 30, 12, SILVER), turn=24 * swing, about=(250, 130))
-    face = circle(250, 285, 176, RED) + butt(path(arc(250, 285, 163, 50, 200), None, "#B92720", 26)) + circle(250, 285, 140, WHITE)
+    face = circle(250, 285, 176, RED) + butt(path(arc(250, 285, 163, 50, 200), None, "#923B32", 26)) + circle(250, 285, 140, WHITE)
     face += "".join(line(*at(250, 285, 122, 30 * i), *at(250, 285, 102 if i % 3 == 0 else 114, 30 * i), NAVY, 12) for i in range(12))
     face += line(250, 285, *at(250, 285, 66, 195 + 15 * p), NAVY, 20) + line(250, 285, *at(250, 285, 96, 180 + 180 * p), NAVY, 14) + circle(250, 285, 16, RED) + shine(arc(250, 285, 158, -70, -30), 12)
     waves = ""
@@ -243,7 +245,7 @@ def calendar_pages(t):
         piece_ = "" if p >= 1 else group(sheet(12 + i, mix(WHITE, "#E3E8EF", min(1, 5 * p))), 70 * p, -164 * p ** 1.5, turn=20 * p * p, about=(234, 180), scale=1 - .5 * p, opacity=1 - seg(p, .65, 1))
         if p > .25: loose = piece_ + loose
         else: body += piece_
-    body += path("M76 188V126Q76 96 106 96H362Q392 96 392 126V188Z", RED) + dim("M340 188V96H362Q392 96 392 126V188Z") + "".join(circle(x, 142, 17, "#8E1D18") + rect(x - 9, 66, 18, 78, 9, SILVER) for x in (152, 316))
+    body += path("M76 188V126Q76 96 106 96H362Q392 96 392 126V188Z", RED) + dim("M340 188V96H362Q392 96 392 126V188Z") + "".join(circle(x, 142, 17, "#7D2720") + rect(x - 9, 66, 18, 78, 9, SILVER) for x in (152, 316))
     return svg(500, 500, body + loose)
 
 
@@ -252,108 +254,12 @@ def checklist(t):
     body = rect(74, 56, 352, 420, 28, WOOD) + rect(100, 94, 300, 356, 10, WHITE) + path("M190 48H214Q218 24 250 24Q282 24 286 48H310Q322 48 322 60V104H178V60Q178 48 190 48Z", SLATE) + circle(250, 52, 11, WOOD) + rect(178, 84, 144, 20, 6, "#000", fill_opacity=.18)
     for i, w in enumerate((150, 120, 160, 134)):
         y, p = 156 + 76 * i, seg(t, .06 + .17 * i, .22 + .17 * i)
-        body += rect(126, y - 24, 48, 48, 12, mix(SILVER, "#2FA866", min(1, 2 * p))) + (rect(135, y - 15, 30, 30, 5, WHITE, fill_opacity=1 - min(1, 2 * p)) if p < .5 else "") + rect(196, y - 11, w, 22, 11, mix(SLATE, "#A9B4C3", p if i == 3 else 0))
+        body += rect(126, y - 24, 48, 48, 12, mix(SILVER, "#449F69", min(1, 2 * p))) + (rect(135, y - 15, 30, 30, 5, WHITE, fill_opacity=1 - min(1, 2 * p)) if p < .5 else "") + rect(196, y - 11, w, 22, 11, mix(SLATE, "#A9B4C3", p if i == 3 else 0))
         body += drawn(f"M138 {y}L147 {y + 10}L163 {y - 10}", out(p), WHITE, 11)
     return svg(500, 500, body + drawn("M182 388Q262 376 346 382", inout(seg(t, .74, .88)), RED, 10))
 
 
 # MARK: Charts and diagrams
-
-def axes(right=470, corner=(58, 440), top=44): return path(f"M{corner[0]} {top}V{corner[1]}H{right}", None, WHITE, 18)
-
-
-@graphic("bar_chart", "Wykres słupkowy", "time", "once", length=1.5, tags="wykres słupki wzrost dane wyniki", ways=("Rośnie", "Maleje"), scale=.27, x=.26)
-def bar_chart(t):
-    body = ""
-    for i, h in enumerate((110, 170, 142, 236, 336)):
-        p = back(seg(t, .04 + .12 * i, .34 + .12 * i))
-        color = RED if i == 4 else YELLOW
-        if p > .01: body += path(f"M{90 + 76 * i} 431V{431 - h * p + 12 * min(1, p)}q0 -12 12 -12h32q12 0 12 12V431Z", color) + rect(90 + 76 * i + 40, 431 - h * p + 12, 16, max(h * p - 12, 0), 0, "#000", fill_opacity=.16)
-    return svg(500, 500, back_plate(axes(476)) + body)
-
-
-@graphic("line_chart", "Wykres liniowy", "time", "once", length=1.5, tags="wykres trend rośnie spada statystyka", scale=.28, x=.26)
-def line_chart(t):
-    points = [(92, 380), (180, 270), (262, 330), (352, 190), (440, 92)]
-    p = inout(seg(t, .04, .72))
-    lengths = [sum(math.dist(a, b) for a, b in zip(points[:i + 1], points[1:i + 1])) for i in range(5)]
-    x, _ = along(points, p)
-    body = back_plate(axes(476))
-    area = [q for q in points if q[0] < x] + [along(points, p)]
-    body += poly([(92, 431), *area, (x, 431)], YELLOW, fill_opacity=.28) if p > .01 else ""
-    body += drawn(open_line(points), p, YELLOW, 22)
-    for (a, b), length in list(zip(points, lengths))[:4]: body += circle(a, b, 19 * back(clamp((p - length / lengths[-1]) * 9 + (.6 if not length else 0)), 1.7), WHITE, NAVY, 11 * clamp((p - length / lengths[-1]) * 9 + (.6 if not length else 0)))
-    e = seg(t, .7, .92)
-    if e > 0: body += circle(440, 92, 24 + 28 * e, None, RED, 10, opacity=f"{1 - e:.2f}") + circle(440, 92, 27 * back(min(1, e * 1.6), 1.7), RED)
-    return svg(500, 500, body)
-
-
-@graphic("pie_chart", "Wykres kołowy", "time", "once", length=1.5, tags="koło udział procent część podział", scale=.24, x=.3)
-def pie_chart(t):
-    p, slide, body = 360 * inout(seg(t, .02, .6)), 34 * back(seg(t, .62, .84), 1.7) if t > .62 else 0, ""
-    for a, b, color, moves in ((100, 230, BLUE, 0), (230, 360, WHITE, 0), (0, 100, YELLOW, 1)):
-        if p <= a: continue
-        x, y = at(238, 264, slide * moves, 50)
-        piece = path(sector(x, y, 190, a, min(b, p)), color, color, 2)
-        body += piece + (butt(path(arc(x, y, 176, a, min(b, p)), None, "#000", 28, stroke_opacity=.12)) if min(b, p) - a > 1 else "")
-    if p >= 359: body += path("M238 264L" + "%.1f %.1f" % at(238, 264, 190, 230), None, "#2C3A55", 10, stroke_opacity=.35)
-    return svg(500, 500, back_plate(body, 14) if body else "")
-
-
-@graphic("percent_ring", "Pierścień procentowy", "numbers", "once", length=2, tags="procent postęp sto ile wynik", ways=("Rośnie", "Maleje"), scale=.24, x=.3)
-def percent_ring(t):
-    p = inout(seg(t, .03, .85))
-    body = circle(250, 250, 214, "#27334C") + circle(250, 250, 176, None, "#465675", 46)
-    if p > .003: body += path(arc(250, 250, 176, 0, 360 * p), None, YELLOW, 46) if p < .999 else circle(250, 250, 176, None, YELLOW, 46)
-    n = round(100 * p)
-    return svg(500, 500, body + label(250, 284, f"{n}%", 96 if n < 100 else 88, WHITE))
-
-
-@graphic("venn_circles", "Dwa zbiory", "marks", "once", tags="wspólne zbiory różnice część wspólna porównanie", ways=("Łączą się", "Rozdzielają się"), scale=.36)
-def venn_circles(t):
-    d = lerp(204, 104, back(seg(t, .12, .65)) if t > .12 else -antic(t))
-    left, right = circle(400 - d, 250, 174, YELLOW, fill_opacity=.92), circle(400 + d, 250, 174, BLUE, fill_opacity=.92)
-    lens = clip(circle(400 - d, 250, 174, "#000"), circle(400 + d, 250, 174, "#36B37E"))
-    lights = "".join(shine(arc(400 + s * d, 250, 146, a, b), 14, .5) for s, a, b in ((-1, -75, -30),))
-    return svg(800, 500, left + right + lens + lights)
-
-
-@graphic("mind_map", "Mapa myśli", "marks", "once", length=1.6, tags="mapa myśli notatki plan skojarzenia temat", ways=("Rozwija się", "Zwija się"), scale=.42)
-def mind_map(t):
-    ends = [(134, 104, BLUE, "M400 250C310 250 300 104 214 104"), (134, 392, RED, "M400 250C310 250 300 392 214 392"), (400, 62, WHITE, "M400 250V102"), (666, 104, RED, "M400 250C490 250 500 104 586 104"), (666, 392, BLUE, "M400 250C490 250 500 392 586 392")]
-    branches = bubbles = ""
-    for i, (x, y, color, d) in enumerate(ends):
-        a = .06 + .1 * i
-        branches += drawn(d, out(seg(t, a, a + .26)), WHITE, 16)
-        if t > a + .2: bubbles += group(rect(x - 98, y - 40, 196, 80, 40, color), about=(x, y), scale=back(seg(t, a + .2, a + .4), 1.7))
-    return svg(800, 500, (back_plate(branches + bubbles, 12) if branches else "") + rect(262, 186, 276, 128, 64, YELLOW) + shine("M322 206H400", 10, .6))
-
-
-@graphic("time_axis", "Oś czasu", "time", "whole", tags="oś czasu historia etapy kolejność kiedyś", scale=.8, animation=FADE)
-def time_axis(t):
-    p, flags, dots = seg(t, .02, .94), "", ""
-    for i in range(5):
-        x = 110 + 180 * i
-        rise = back(seg(p, (x - 34) / 932, (x - 34) / 932 + .11), 1.4) if p * 932 > x - 34 else 0
-        if rise > .02:
-            top = 156 - 122 * rise
-            flags += line(x, 156, x, top, SILVER, 10) + path(f"M{x} {top}h{116 * min(1, rise):.1f}l-18 29l18 29H{x}Z", (YELLOW, BLUE, YELLOW, BLUE, RED)[i])
-        dots += circle(x, 156, 15 + 5 * min(1, rise), mix("#8792A3", YELLOW if i < 4 else RED, rise), WHITE, 10)
-    return svg(1000, 200, back_plate(line(34, 156, 966, 156, "#8792A3", 14) + drawn("M34 156H966", p, WHITE, 14) + flags + dots, 10))
-
-
-@graphic("flow_blocks", "Schemat blokowy", "marks", "once", length=2.4, tags="schemat proces krok decyzja algorytm", scale=.6)
-def flow_blocks(t):
-    p = seg(t, .04, .9)
-    route = [(98, 190), (290, 190), (502, 190), (702, 190)]
-    x, _ = along(route, p)
-    lit = [seg(x, c - 70, c - 10) if p > 0 else 0 for c, _ in route]
-    links = path("M150 190H700M502 270V352H290V240", None, WHITE, 14) + path("M270 262L290 238 310 262", None, WHITE, 14)
-    body = back_plate(links, 12)
-    for i, (c, y) in enumerate(route):
-        color = mix("#3C4B69", (YELLOW, YELLOW, RED, "#36B37E")[i], lit[i])
-        body += poly([(c, y - 104), (c + 96, y), (c, y + 104), (c - 96, y)], color, WHITE, 12) if i == 2 else rect(c - 72, y - 56, 144, 112, 20, color, WHITE, 12)
-    return svg(800, 400, body + (circle(x, 190, 21 * min(1, 12 * p, 14 * (1 - p)), WHITE, NAVY, 10 * min(1, 12 * p, 14 * (1 - p))) if 0 < p < 1 else ""))
 
 
 def token(kind, x, y, size=1.0, turn=0.0, opacity=1.0):
@@ -433,9 +339,9 @@ def iceberg(t):
     tip = "M178 200L206 132 232 116 258 50 296 92 318 142 350 200Z"
     mass = "M110 186H414L456 262 432 352 366 414 330 502 268 548 216 486 142 432 104 344 60 270Z"
     water = f"M24 {level}H476V540Q476 576 440 576H60Q24 576 24 540Z"
-    body = path(water, "#4E86D6", fill_opacity=.62) + path(mass, "#CFE3FA") + path("M414 186L456 262 432 352 366 414 330 502 268 548 300 400 260 300 330 186Z", "#94B9E8") + path("M110 186L190 280 142 432 104 344 60 270Z", "#B4D0F3")
+    body = path(water, "#5283CA", fill_opacity=.62) + path(mass, "#CFE3FA") + path("M414 186L456 262 432 352 366 414 330 502 268 548 300 400 260 300 330 186Z", "#94B9E8") + path("M110 186L190 280 142 432 104 344 60 270Z", "#B4D0F3")
     edge = lerp(level, 600, p)
-    if p < 1: body += clip(path(water, "#000"), path(f"M0 {edge}Q63 {edge - 14} 125 {edge}T250 {edge}T375 {edge}T500 {edge}V640H0Z", "#2B5CA8"))
+    if p < 1: body += clip(path(water, "#000"), path(f"M0 {edge}Q63 {edge - 14} 125 {edge}T250 {edge}T375 {edge}T500 {edge}V640H0Z", "#2F5A9E"))
     body += clip(rect(0, 0, 500, level, 0, "#000"), back_plate(path(tip, WHITE), 10)) + path(tip, WHITE) + path("M258 50L296 92 318 142 350 200H270L284 140Z", "#C3D8F2") + path("M178 200L206 132 232 116 222 200Z", "#E4EEFA") + rect(24, level - 4, 452, 14, 7, "#DDEBFF")
     return svg(500, 600, body)
 
@@ -486,7 +392,7 @@ def chemistry_flask(t):
     inner = "M218 160H282V262L392 430Q404 458 374 458H126Q96 458 108 430L218 262Z"
     y = 336
     liquid = f"M60 {y}Q{155} {y + 12 * wave(t):.1f} 250 {y}T440 {y}V480H60Z"
-    body = path(outer, "#DCE8F5", fill_opacity=.55) + clip(path(inner, "#000"), path(liquid, "#36B37E") + path(f"M250 {y}Q345 {y - 12 * wave(t):.1f} 440 {y}V480H330Q360 420 250 {y}Z", "#000", fill_opacity=.12)
+    body = path(outer, "#DCE8F5", fill_opacity=.55) + clip(path(inner, "#000"), path(liquid, "#45AD7E") + path(f"M250 {y}Q345 {y - 12 * wave(t):.1f} 440 {y}V480H330Q360 420 250 {y}Z", "#000", fill_opacity=.12)
         + "".join(circle(x + 9 * sin(2 * pi * (p * 1 + s)), lerp(462, y + 14, p), r * min(1, 5 * p, 12 * (1 - p)), "#C9F2DE") for x, s, r in ((170, .1, 13), (222, .55, 18), (268, .3, 11), (310, .8, 16), (346, .45, 11)) for p in [(t + s) % 1]))
     body += path(outer, None, WHITE, 14) + rect(188, 140, 124, 28, 14, WHITE) + shine("M206 292L142 392", 13, .75)
     steam = ""
@@ -529,7 +435,7 @@ def dna_helix(t):
     return svg(400, 600, back_plate("".join(p for _, p in sorted(pieces, key=lambda q: q[0])), 10))
 
 
-GREENISH = "#36B37E"
+GREENISH = "#6F9A7C"
 
 
 @graphic("horseshoe_magnet", "Magnes", "objects", "once", tags="magnes przyciąga uwaga siła fizyka", ways=("Przyciąga", "Puszcza"), scale=.24, x=.3)
@@ -599,7 +505,7 @@ def pencil_writing(t):
     n = max(1, round(clamp(p) * 400))
     x, y = points[n]
     body = (back_plate(path(open_line(points[:n + 1]), None, WHITE, 14), 12) if n > 1 else "")
-    pencil = poly([(0, 0), (-25, -62), (25, -62)], "#F3D3A6") + poly([(0, 0), (-9, -23), (9, -23)], "#3A4152") + path("M-25 -58Q-17 -72 -8 -60Q0 -72 8 -60Q17 -72 25 -58V-260H-25Z", YELLOW) + rect(-25, -260, 16, 196, 0, "#FFFFFF", fill_opacity=.45) + rect(9, -260, 16, 196, 0, "#000", fill_opacity=.18) + rect(-27, -292, 54, 36, 5, SILVER) + rect(-27, -280, 54, 9, 0, "#8C98AA") + path("M-25 -292V-316Q-25 -330 -11 -330H11Q25 -330 25 -316V-292Z", "#F0817A")
+    pencil = poly([(0, 0), (-25, -62), (25, -62)], "#F3D3A6") + poly([(0, 0), (-9, -23), (9, -23)], "#3A4152") + path("M-25 -58Q-17 -72 -8 -60Q0 -72 8 -60Q17 -72 25 -58V-260H-25Z", YELLOW) + rect(-25, -260, 16, 196, 0, "#FFFFFF", fill_opacity=.45) + rect(9, -260, 16, 196, 0, "#000", fill_opacity=.18) + rect(-27, -292, 54, 36, 5, SILVER) + rect(-27, -280, 54, 9, 0, "#8C98AA") + path("M-25 -292V-316Q-25 -330 -11 -330H11Q25 -330 25 -316V-292Z", "#E4837C")
     return svg(780, 420, body + group(pencil, x, y, turn=32))
 
 
@@ -630,12 +536,6 @@ def definition_card(t):
     return svg(800, 500, shade(rect(36, 40, 728, 412, 32, WHITE)) + path(top, YELLOW) + rect(36, 158, 728, 10, 0, AMBER) + lines + path("M676 40H724V126L700 104 676 126Z", RED))
 
 
-@graphic("source_tag", "Podpis źródła", "labels", tags="źródło przypis badanie autor książka", scale=.6, y=.32, animation=FADE)
-def source_tag(t):
-    book = path("M100 70C76 52 50 52 34 58V136C52 130 78 132 100 148Z", YELLOW) + path("M100 70C124 52 150 52 166 58V136C148 130 122 132 100 148Z", WHITE) + path("M118 84Q134 76 150 77M118 106Q134 98 150 99", None, "#8A97AA", 8) + path("M50 77Q66 76 82 84M50 99Q66 98 82 106", None, "#A87C00", 8)
-    return svg(1000, 200, rect(24, 28, 952, 144, 28, "#27334C") + path("M24 56Q24 28 52 28H200V172H52Q24 172 24 144Z", NAVY) + group(book, 12, -3) + rect(236, 128, 690, 10, 5, "#8A97AA"))
-
-
 # MARK: More
 
 def star(x, y, r, fill=YELLOW): return path(f"M{x} {y - r}Q{x + r * .12:.1f} {y - r * .12:.1f} {x + r} {y}Q{x + r * .12:.1f} {y + r * .12:.1f} {x} {y + r}Q{x - r * .12:.1f} {y + r * .12:.1f} {x - r} {y}Q{x - r * .12:.1f} {y - r * .12:.1f} {x} {y - r}Z", fill) if r > .5 else ""
@@ -655,14 +555,14 @@ def microscope_sample(t):
     tube += group(rect(-23, -96, 46, 104, 8, WHITE) + rect(6, -96, 17, 104, 6, "#000", fill_opacity=.12) + rect(-29, -120, 58, 34, 9, NAVY) + rect(-23, -72, 46, 11, 0, YELLOW), 142, 126, -40)
     body += group(tube, 0, drop)
     body += rect(70, 318, 216, 22, 8, NAVY) + rect(70, 318, 216, 7, 3, "#FFFFFF", fill_opacity=.25)
-    body += group(rect(104, 304, 132, 14, 4, "#CFE3FA", SKY, 3) + rect(150, 302, 40, 12, 6, "#E0567A"), -64 * (1 - slide), 0, opacity=min(1, 5 * t + .2)) + rect(212, 298, 40, 20, 6, SILVER)
+    body += group(rect(104, 304, 132, 14, 4, "#CFE3FA", SKY, 3) + rect(150, 302, 40, 12, 6, "#BD6075"), -64 * (1 - slide), 0, opacity=min(1, 5 * t + .2)) + rect(212, 298, 40, 20, 6, SILVER)
     body += circle(288, 356, 31, YELLOW) + path(arc(288, 356, 25, 60, 200), None, AMBER, 11) + group(line(288, 336, 288, 347, NAVY, 8), turn=150 * focus, about=(288, 356)) + circle(288, 356, 9, NAVY)
     # what the eye sees: one cell becomes two
     p, split = back(seg(t, .4, .62), 1.3) if t > .4 else 0, inout(seg(t, .62, .95))
     if p > .01:
         d = 40 * split
-        cells = "".join(ellipse(s * d, 0, 46 - 10 * split, 48 - 8 * split, "#F08AA6", "#C2436B", 7) for s in (-1, 1)) + (rect(-d, -40 + 10 * split, 2 * d, 80 - 20 * split, 10, "#F08AA6") if split < .75 else "")
-        cells += "".join(circle(s * d, 0, 17 - 3 * split, "#8E2A50") + circle(s * d - 5, -5, 4, "#FFFFFF", fill_opacity=.6) for s in (-1, 1))
+        cells = "".join(ellipse(s * d, 0, 46 - 10 * split, 48 - 8 * split, "#F08AA6", "#A64D65", 7) for s in (-1, 1)) + (rect(-d, -40 + 10 * split, 2 * d, 80 - 20 * split, 10, "#F08AA6") if split < .75 else "")
+        cells += "".join(circle(s * d, 0, 17 - 3 * split, "#842F4D") + circle(s * d - 5, -5, 4, "#FFFFFF", fill_opacity=.6) for s in (-1, 1))
         view = circle(0, 0, 88, "#FDEAF0") + circle(-52, 58, 26, "#F9C9D7") + circle(62, -56, 20, "#F9C9D7") + circle(54, 66, 14, "#F9C9D7") + group(cells, turn=-24)
         body += "".join(circle(x, y, r * min(1, p), WHITE, NAVY, 5) for x, y, r in ((306, 262, 9), (330, 232, 13))) + group(clip(circle(0, 0, 88, "#000"), view) + circle(0, 0, 88, None, NAVY, 14) + circle(0, 0, 80, None, WHITE, 5), 388, 128, scale=p)
     return svg(500, 500, back_plate(body, 8, .25))
@@ -675,7 +575,7 @@ def telescope_planet(t):
     x, y = px + 330 * cos(turn * pi / 180), py + 330 * sin(turn * pi / 180)
     sky = "".join(star(a, b, r * (1 + .28 * wave(t, n, a))) for a, b, r, n in ((70, 110, 19, 2), (212, 62, 24, 1), (394, 40, 15, 2), (590, 262, 17, 1), (612, 32, 14, 2)))
     ring = lambda a, b: butt(path(f"M{-104 * a} 0A104 30 0 0 {b} {104 * a} 0", None, "#F0C987", 17)) + butt(path(f"M{-88 * a} 0A88 22 0 0 {b} {88 * a} 0", None, "#B98545", 7))
-    ball = circle(0, 0, 62, "#E98A4B") + clip(circle(0, 0, 62, "#000"), path("M-70 -34Q0 -14 70 -34V-14Q0 6 -70 -14ZM-70 16Q0 36 70 16V28Q0 48 -70 28Z", "#F7C48C") + path("M20 -70Q46 10 -30 70H70V-70Z", "#000", fill_opacity=.17)) + shine(arc(0, 0, 46, -70, -30), 10, .6)
+    ball = circle(0, 0, 62, "#DC8B57") + clip(circle(0, 0, 62, "#000"), path("M-70 -34Q0 -14 70 -34V-14Q0 6 -70 -14ZM-70 16Q0 36 70 16V28Q0 48 -70 28Z", "#F7C48C") + path("M20 -70Q46 10 -30 70H70V-70Z", "#000", fill_opacity=.17)) + shine(arc(0, 0, 46, -70, -30), 10, .6)
     planet = group(ring(1, 1) + ball + ring(1, 0), x, y, -16, scale=lerp(.8, 1, p))
     legs = "".join(line(px, py + 26, a, 484, c, 19) for a, c in ((214, WOOD_DARK), (112, WOOD), (316, WOOD))) + line(160, 412, 266, 412, WOOD_DARK, 9) + "".join(rect(a - 15, 478, 30, 15, 6, NAVY) for a in (112, 214, 316))
     tube = rect(-128, -18, 66, 36, 6, SILVER) + rect(-150, -25, 32, 50, 8, NAVY) + rect(-74, -31, 128, 62, 8, BLUE) + rect(44, -40, 112, 80, 10, "#7C9BD2") + rect(146, -47, 26, 94, 8, NAVY) + ellipse(172, 0, 8, 38, "#CFE3FA") + rect(36, -42, 18, 84, 5, YELLOW) + rect(-82, -34, 16, 68, 5, YELLOW)
@@ -685,7 +585,7 @@ def telescope_planet(t):
 
 def apple(x, y, turn=0.0, scale=1.0):
     d = "M0 -30C-14 -46 -54 -42 -51 2C-49 40 -22 56 0 46C22 56 49 40 51 2C54 -42 14 -46 0 -30Z"
-    return group(path("M14 -54C24 -82 52 -80 62 -74C56 -50 34 -42 14 -54Z", "#2E9E6B") + path(d, RED) + clip(path(d, "#000"), path("M24 -60C44 0 20 40 -30 60H70V-60Z", "#000", fill_opacity=.16)) + ellipse(0, -31, 15, 6, "#A9201A") + path("M0 -30Q-2 -50 8 -62", None, WOOD_DARK, 9) + path("M-34 6Q-36 -18 -20 -25", None, "#FFFFFF", 10, stroke_opacity=.6), x, y, turn, scale=scale)
+    return group(path("M14 -54C24 -82 52 -80 62 -74C56 -50 34 -42 14 -54Z", "#2E9E6B") + path(d, RED) + clip(path(d, "#000"), path("M24 -60C44 0 20 40 -30 60H70V-60Z", "#000", fill_opacity=.16)) + ellipse(0, -31, 15, 6, "#89322A") + path("M0 -30Q-2 -50 8 -62", None, WOOD_DARK, 9) + path("M-34 6Q-36 -18 -20 -25", None, "#FFFFFF", 10, stroke_opacity=.6), x, y, turn, scale=scale)
 
 
 @graphic("falling_apple", "Spadające jabłko", "nature", "once", length=1.4, rest=.36, tags="jabłko spada grawitacja drzewo fizyka odkrycie", ways=("Spada", "Wraca na drzewo"), scale=.28, x=.28)
@@ -711,7 +611,7 @@ def falling_apple(t):
 def book_stack(t):
     body = ""
     # height, width, shift, colour, turned with its pages to the front
-    books = ((62, 372, 0, NAVY, 0), (50, 340, 12, RED, 1), (66, 352, -8, YELLOW, 0), (46, 300, 16, BLUE, 1), (58, 322, -10, "#2FA866", 0), (48, 278, 6, WHITE, 0), (52, 296, -4, RED, 0))
+    books = ((62, 372, 0, NAVY, 0), (50, 340, 12, RED, 1), (66, 352, -8, YELLOW, 0), (46, 300, 16, BLUE, 1), (58, 322, -10, "#449F69", 0), (48, 278, 6, WHITE, 0), (52, 296, -4, RED, 0))
     base = 470
     for i, (h, w, dx, color, pages) in enumerate(books):
         a = .02 + .115 * i
@@ -751,31 +651,13 @@ def graduation_cap(t):
     return svg(440, 710, clip(rect(0, 0, 440, 702, 0, "#000"), group(bits + lower + back_plate(group(cap + tassel, 220, y - 24, turn, scale=.98), 8, .3), 0, 104)))
 
 
-@graphic("calculator_count", "Kalkulator liczy", "numbers", "once", length=1.4, tags="kalkulator liczenie matematyka wynik działanie koszty", scale=.27, x=.32)
-def calculator_count(t):
-    keys = ("7", "8", "9", "÷", "4", "5", "6", "×", "1", "2", "3", "−", "0", ",", "=", "+")
-    presses = {8: .08, 9: .22, 7: .36, 1: .5, 14: .66}
-    shown = "0"
-    for key, words in ((8, "1"), (9, "12"), (7, "12×"), (1, "12×8"), (14, "96")):
-        if t >= presses[key]: shown = words
-    body = rect(40, 24, 340, 536, 40, NAVY) + rect(40, 24, 340, 516, 40, "#4A6090") + shine("M74 46H250", 9, .3) + rect(68, 60, 284, 120, 18, "#1D2A46") + rect(76, 68, 268, 104, 12, "#D7EBC9") + rect(76, 68, 268, 14, 7, "#000", fill_opacity=.12)
-    big = 1 + .12 * sin(pi * seg(t, .66, .86))
-    body += group(label(328, 148, shown, 70, "#22351F", "end"), about=(328, 130), scale=big)
-    for i, words in enumerate(keys):
-        x, y, a = 68 + 73 * (i % 4), 208 + 82 * (i // 4), presses.get(i, 9)
-        down = sin(pi * seg(t, a - .05, a + .11))
-        color, ink = (RED, WHITE) if words == "=" else (YELLOW, NAVY) if i % 4 == 3 else (WHITE, NAVY)
-        body += rect(x, y + 8, 65, 62, 14, mix(color, "#000000", .38)) + group(rect(x, y, 65, 62, 14, mix(color, YELLOW if color == WHITE else "#FFFFFF", .6 * down)) + rect(x + 9, y + 5, 47, 6, 3, "#FFFFFF", fill_opacity=.45) + label(x + 32.5, y + 46, words, 42, ink), 0, 8 * down)
-    return svg(420, 584, body)
-
-
 @graphic("task_board", "Tablica zadań", "paper", "once", length=1.4, tags="tablica zadania karteczki projekt postęp organizacja", ways=("Do przodu", "Wstecz"), scale=.42, x=.2)
 def task_board(t):
     body = rect(24, 24, 712, 452, 28, WOOD) + rect(24, 456, 712, 20, 10, WOOD_DARK) + rect(46, 46, 668, 404, 14, WHITE)
     for i, color in enumerate((RED, YELLOW, GREENISH)): body += rect(62 + 216 * i, 62, 204, 372, 12, "#E3E9F1") + rect(62 + 216 * i, 62, 204, 42, 12, color) + rect(82 + 216 * i, 77, 100 - 16 * i, 12, 6, WHITE if i != 1 else NAVY) + circle(242 + 216 * i, 83, 8, WHITE if i != 1 else NAVY)
     spot = lambda column, row: (164 + 216 * column, 160 + 104 * row)
     # colour, from, to, start; a card that is moved lies on top
-    cards = (("#FFE36B", (0, 0), (0, 0), 0), ("#F7A6A0", (1, 1), (1, 1), 0), ("#BFD4F5", (2, 0), (2, 0), 0), ("#A9E3C6", (1, 0), (2, 1), .04), ("#BFD4F5", (0, 1), (1, 0), .32), ("#FFE36B", (0, 2), (2, 2), .6))
+    cards = (("#F5DE7E", (0, 0), (0, 0), 0), ("#F7A6A0", (1, 1), (1, 1), 0), ("#BFD4F5", (2, 0), (2, 0), 0), ("#A9E3C6", (1, 0), (2, 1), .04), ("#BFD4F5", (0, 1), (1, 0), .32), ("#F5DE7E", (0, 2), (2, 2), .6))
     lying = lifted = ""
     for i, (color, a, b, start) in enumerate(cards):
         p = seg(t, start, start + .3) if a != b else 0
@@ -888,7 +770,7 @@ def team_table(t):
 
 @graphic("test_tubes", "Probówki zmieniają kolor", "objects", "once", length=1.4, tags="probówki chemia reakcja kolor laboratorium eksperyment", ways=("Barwią się", "Odbarwiają się"), scale=.3, x=.28)
 def test_tubes(t):
-    colors, xs, y0 = (RED, YELLOW, "#2FB57A", "#8C5BD0"), (110, 220, 330, 440), 268
+    colors, xs, y0 = (RED, YELLOW, "#48AC7B", "#7A5DA9"), (110, 220, 330, 440), 268
     tube = lambda x, k=0: f"M{x - 34 + k} 172V{388}A{34 - k} {34 - k} 0 0 0 {x + 34 - k} 388V172Z"
     body = rect(36, 196, 24, 290, 6, WOOD_DARK) + rect(490, 196, 24, 290, 6, WOOD_DARK) + rect(28, 354, 494, 26, 8, WOOD_DARK)
     drops, start = "", lambda i: .03 + .19 * i
@@ -926,11 +808,11 @@ def diploma_unroll(t):
         x, r = 320 + s * half, lerp(27, 19, p)
         body += rect(x - r, 58, 2 * r, 358, 10, cream) + rect(x + r * .25, 62, r * .75, 350, 6, "#000", fill_opacity=.16) + rect(x - r * .6, 74, r * .4, 326, 4, "#FFFFFF", fill_opacity=.8) + ellipse(x, 60, r, 8, shadow) + ellipse(x, 60, r * .5, 4, "#A98F5E") + ellipse(x, 414, r, 8, shadow)
     tie = 1 - seg(t, .04, .16)
-    if tie > 0: body += group(rect(268, 218, 104, 40, 8, RED) + rect(268, 244, 104, 14, 6, "#000", fill_opacity=.2) + path("M320 236C286 196 262 214 268 236C262 258 290 270 320 236C354 196 378 214 372 236C378 258 350 270 320 236Z", "#C42820") + circle(320, 237, 14, RED), about=(320, 238), scale=max(.72 * tie, .02), opacity=tie)
+    if tie > 0: body += group(rect(268, 218, 104, 40, 8, RED) + rect(268, 244, 104, 14, 6, "#000", fill_opacity=.2) + path("M320 236C286 196 262 214 268 236C262 258 290 270 320 236C354 196 378 214 372 236C378 258 350 270 320 236Z", "#973F35") + circle(320, 237, 14, RED), about=(320, 238), scale=max(.72 * tie, .02), opacity=tie)
     q = seg(t, .62, .8)
     if q > 0:
         tails = back(seg(t, .72, .94), 1.4)
-        ribbon = "".join(path(f"M{s * 6} 10L{s * 14 + 26 * s * tails:.1f} {20 + 88 * tails:.1f}L{s * 14 + 6 * s * tails:.1f} {12 + 72 * tails:.1f}L{s * 14 - 16 * s * tails:.1f} {24 + 94 * tails:.1f}L{-s * 14} 10Z", c) for s, c in ((-1, "#C42820"), (1, "#A9201A")))
-        seal = "".join(circle(*at(0, 0, 44, 30 * i), 13, RED) for i in range(12)) + circle(0, 0, 46, RED) + circle(0, 0, 36, "#C42820") + circle(0, 0, 36, None, "#F0726A", 4) + path("M0 -24L7 -8 24 -7 11 4 15 21 0 12 -15 21 -11 4 -24 -7 -7 -8Z", YELLOW) + shine(arc(0, 0, 46, -70, -20), 6, .5)
+        ribbon = "".join(path(f"M{s * 6} 10L{s * 14 + 26 * s * tails:.1f} {20 + 88 * tails:.1f}L{s * 14 + 6 * s * tails:.1f} {12 + 72 * tails:.1f}L{s * 14 - 16 * s * tails:.1f} {24 + 94 * tails:.1f}L{-s * 14} 10Z", c) for s, c in ((-1, "#973F35"), (1, "#89322A")))
+        seal = "".join(circle(*at(0, 0, 44, 30 * i), 13, RED) for i in range(12)) + circle(0, 0, 46, RED) + circle(0, 0, 36, "#973F35") + circle(0, 0, 36, None, "#D6776F", 4) + path("M0 -24L7 -8 24 -7 11 4 15 21 0 12 -15 21 -11 4 -24 -7 -7 -8Z", YELLOW) + shine(arc(0, 0, 46, -70, -20), 6, .5)
         body += group(ribbon * (q >= 1) + seal, 320, 356, lerp(-14, 0, q), scale=lerp(1.7, 1, q * q), opacity=min(1, 3 * q))
     return svg(640, 500, back_plate(body, 8, .3))

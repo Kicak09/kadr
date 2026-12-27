@@ -66,6 +66,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
     var textsChecked: Bool?
     /// Where captions were tried on the picture. A caption does what the nearest try in its shot says.
     var shadeTries: [CaptionTry]?
+    /// The dark colour of the film, for the soft patch behind its texts
+    var shadeColor: RGBAColor?
     /// The template it was made from
     var templateID: String?
     /// As it was then: a newer version of the template counts its places in another way.
@@ -130,45 +132,23 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
         return (spoken.filter { word in !covered.contains { word.start < $0.end && word.end > $0.start } } + read).sorted { $0.start < $1.start }
     }
 
-    /// New words for one caption. Only the text changes, never the film.
-    mutating func rewrite(_ cue: CaptionCue, as text: String) {
-        let ids = cue.words.map(\.id)
-        guard let first = ids.first else { return }
-        func rewrite(_ list: [TranscriptWord]) -> [TranscriptWord]? {
-            guard let at = list.firstIndex(where: { $0.id == first }) else { return nil }
-            let ids = ids.filter { id in list.contains { $0.id == id } }
-            var words = text.split(whereSeparator: \.isWhitespace).map(String.init)
-            guard !words.isEmpty else { return nil }
-            // More words than before share the time of the last one, fewer leave their time to it.
-            if words.count > ids.count { words = Array(words.prefix(ids.count - 1)) + [words.dropFirst(ids.count - 1).joined(separator: " ")] }
-            let removed = Set(ids.dropFirst(words.count))
-            let last = list.last { $0.id == ids.last }
-            // A word never reaches over a cut: its middle would be gone, and the caption with it.
-            let isWhole = !list[at...].prefix { $0.id != ids.last }.contains(where: \.isCut)
-            var result = list.filter { !removed.contains($0.id) }
-            for index in result.indices {
-                guard let place = ids.firstIndex(of: result[index].id) else { continue }
-                result[index].text = words[place]
-                if place == words.count - 1, !removed.isEmpty, isWhole, let last { result[index].end = last.end }
-            }
-            return result
-        }
-        for key in Array(media.keys) { if let new = rewrite(media[key]?.transcript ?? []) { media[key]?.transcript = new; return } }
-        for index in audioClips.indices { if let new = rewrite(audioClips[index].transcript ?? []) { audioClips[index].transcript = new; return } }
+    /// New words for one caption or sentence. Only the text changes, never the film.
+    mutating func rewrite(_ ids: [UUID], as text: String) {
+        for key in Array(media.keys) { if let new = WordRewrite.apply(text, to: ids, in: media[key]?.transcript ?? []) { media[key]?.transcript = new; return } }
+        for index in audioClips.indices { if let new = WordRewrite.apply(text, to: ids, in: audioClips[index].transcript ?? []) { audioClips[index].transcript = new; return } }
     }
 
-    mutating func hideWords(_ ids: Set<UUID>, _ isHidden: Bool) {
-        for key in Array(media.keys) {
-            for index in media[key]?.transcript.indices ?? 0..<0 where ids.contains(media[key]?.transcript[index].id ?? UUID()) {
-                media[key]?.transcript[index].isHidden = isHidden ? true : nil
-            }
+    /// Changes words wherever they are, in a recording or in a commentary.
+    mutating func updateWords(_ ids: Set<UUID>, _ change: (inout TranscriptWord) -> Void) {
+        for key in Array(media.keys) where media[key]?.transcript.contains(where: { ids.contains($0.id) }) == true {
+            for index in media[key]?.transcript.indices ?? 0..<0 where ids.contains(media[key]?.transcript[index].id ?? UUID()) { if var word = media[key]?.transcript[index] { change(&word); media[key]?.transcript[index] = word } }
         }
-        for clip in audioClips.indices {
-            for index in audioClips[clip].transcript?.indices ?? 0..<0 where ids.contains(audioClips[clip].transcript?[index].id ?? UUID()) {
-                audioClips[clip].transcript?[index].isHidden = isHidden ? true : nil
-            }
+        for clip in audioClips.indices where audioClips[clip].transcript?.contains(where: { ids.contains($0.id) }) == true {
+            for index in audioClips[clip].transcript?.indices ?? 0..<0 where ids.contains(audioClips[clip].transcript?[index].id ?? UUID()) { if var word = audioClips[clip].transcript?[index] { change(&word); audioClips[clip].transcript?[index] = word } }
         }
     }
+
+    mutating func hideWords(_ ids: Set<UUID>, _ isHidden: Bool) { updateWords(ids) { $0.isHidden = isHidden ? true : nil } }
 
     // MARK: Recipes
 
@@ -222,8 +202,8 @@ struct ProjectDocument: Codable, Sendable, Equatable, Identifiable {
             id: "user-\(UUID().uuidString)", name: name, summary: "Własny preset",
             look: look.scaled(lookIntensity), captionStyle: captionStyle, titleStyle: titleStyle,
             motion: motion, pauses: pauses,
-            ambientSound: ambient?.asset.catalogID, ambientVolume: ambient?.volume ?? 0.2,
-            musicSound: music?.asset.catalogID, musicVolume: music?.volume ?? 0.3,
+            ambientSound: ambient?.asset.catalogID, ambientVolume: ambient?.volume ?? BedLevel.volume(.ambient, loudness: -22),
+            musicSound: music?.asset.catalogID, musicVolume: music?.volume ?? BedLevel.volume(.music, loudness: -18),
             ducking: ducking, sfx: sfx, overlayFrame: overlayFrame, overlayLayout: overlayLayout,
             syncsCutsToBeat: cutsFollowBeat == true, slots: emptySlots)
     }
@@ -749,9 +729,10 @@ extension ProjectDocument {
     }
 
     /// Captions that need no automatic shade. On a surface nobody has looked at they keep it.
-    func clearCaptions(among cues: [CaptionCue]) -> Set<UUID> {
+    /// - Parameter edl: of this film, when it is known already
+    func clearCaptions(among cues: [CaptionCue], edl: EditDecisionList? = nil) -> Set<UUID> {
         guard let shadeTries, shadeTries.contains(where: \.isClear) else { return [] }
-        let (tries, edl) = (Dictionary(grouping: shadeTries, by: \.surface), self.edl)
+        let (tries, edl) = (Dictionary(grouping: shadeTries, by: \.surface), edl ?? self.edl)
         // A caption that runs over the edge of an insert has to be readable on both sides.
         let moments = cues.flatMap { cue in [min(cue.start + 0.05, cue.end), (cue.start + cue.end) / 2, max(cue.end - 0.05, cue.start)] }
         let isClear = surfaces(at: moments, edl: edl).map { place -> Bool in

@@ -12,7 +12,7 @@ struct SpeedSection: View {
         InspectorSection(title: L.Speed.title, startsClosed: true) {
             SpeedSlider(rate: Binding(get: { clip.speed.rate }, set: { rate in set { $0.rate = rate } }))
             Segments(selection: Binding(get: { clip.speed.curve.isEmpty ? clip.speed.rate : 0 }, set: { rate in set { $0 = ClipSpeed(rate: rate) } }),
-                     options: [0.5, 1, 1.5, 2]) { SpeedSlider.text($0) }
+                     options: [0.5, 1, 1.5, 2]) { ClipSpeed.text($0) }
             MenuRow(title: L.Speed.curve, selection: Binding(get: { shape }, set: { shape in
                 activePoint = nil
                 if let shape { set { $0.curve = shape.points } }
@@ -78,12 +78,7 @@ struct SpeedSlider: View {
                 let raw = pow(10, value)
                 // Holds on to the original speed.
                 rate = abs(raw - 1) < 0.03 ? 1 : (raw * 100).rounded() / 100
-            }), range: -1...1, neutral: 0) { Self.text(pow(10, $0)) }
-    }
-
-    nonisolated static func text(_ rate: Double) -> String {
-        let rounded = (rate * 100).rounded() / 100
-        return (rounded == rounded.rounded() ? String(format: "%.0f", rounded) : String(format: "%.4g", rounded)) + "×"
+            }), range: -1...1, neutral: 0) { ClipSpeed.text(pow(10, $0)) }
     }
 }
 
@@ -141,7 +136,7 @@ private struct SpeedCurveEditor: View {
             line.move(to: place(0, rate, area))
             line.addLine(to: place(1, rate, area))
             context.stroke(line, with: .color(StudioTheme.hairline), lineWidth: 1)
-            context.draw(Text(SpeedSlider.text(rate)).font(StudioTheme.number(9)).foregroundStyle(StudioTheme.secondary),
+            context.draw(Text(ClipSpeed.text(rate)).font(StudioTheme.number(9)).foregroundStyle(StudioTheme.secondary),
                          at: CGPoint(x: area.minX, y: place(0, rate, area).y + (rate == 0.1 ? -7 : 7)), anchor: .leading)
         }
         var head = Path()

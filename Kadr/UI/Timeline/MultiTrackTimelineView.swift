@@ -6,6 +6,7 @@ struct MultiTrackTimelineView: View {
     @State private var pinchStart = 60.0
     @AppStorage("usesPencil") private var usesPencil = false
     @State private var drag: DragState?
+    @State private var scrub: Scrub?
     @State private var lift: Lifted?
     @State private var popup: Popup?
     /// Moves the film on while a finger holds something at the edge of the screen
@@ -22,19 +23,34 @@ struct MultiTrackTimelineView: View {
 
     /// What lies beside a cut that was tapped, or an element or empty place that was held
     private struct Popup: Identifiable {
-        enum Kind { case transition(UUID), element, empty }
+        enum Kind { case transition(UUID), pause(SpokenPause), words(Set<UUID>, of: UUID), element, empty }
         var id = UUID()
         var kind: Kind
         var place: CGRect
     }
 
-    /// What the current pan does.
+    /// The film below a moving finger. A class, because no view has to be made anew for it.
+    private final class Scrub {
+        var time: Double
+        var last: CGFloat = 0
+        init(time: Double) { self.time = time }
+    }
+
+    /// An element or an edge below the finger
     private struct DragState {
-        enum Kind { case scrub, move(TimelineBar), trimStart(TimelineBar), trimEnd(TimelineBar) }
+        enum Kind { case move, trimStart, trimEnd }
         var kind: Kind
+        var bar: TimelineBar
         var startTime: Double
-        var base: ProjectDocument
-        var key = UUID().uuidString
+        var gesture: EditGesture
+        /// Moments it holds on to, in the film before the gesture: its cuts do not move away while the finger moves.
+        var targets: [Double] = []
+        /// The one it holds on to now
+        var target: Double?
+        /// Beside a transition the bar reaches further than the shot; what snaps is the shot itself.
+        var handle = 0.0
+        /// Rows do not get lower again before the finger is up.
+        var lines: [TimelineLane: Int]
         var last: CGFloat = 0
         /// Seconds the film has moved on below the finger
         var scroll = 0.0
@@ -44,39 +60,43 @@ struct MultiTrackTimelineView: View {
         var isPencil = false
         /// Picked up by a long press; it has not moved yet.
         var isHeld = false
-        var bar: TimelineBar? { switch kind { case .scrub: nil; case .move(let bar), .trimStart(let bar), .trimEnd(let bar): bar } }
-        var isTrimming: Bool { switch kind { case .trimStart, .trimEnd: true; case .scrub, .move: false } }
+        var isTrimming: Bool { kind != .move }
     }
 
+    /// Nothing here reads the playhead: while the film runs only the views inside of `AtPlayhead` are made anew.
     var body: some View {
         VStack(spacing: 0) {
             if state.isPicking { PickBar() } else { CameraBar() }
             GeometryReader { proxy in
-                let edl = state.edl
-                let cues = state.captionCues
-                let bars = state.document.timelineBars(edl: edl, audioLength: audioLength)
-                let layout = TimelineLayout(size: proxy.size, headerWidth: 96, pointsPerSecond: lift == nil ? pointsPerSecond : min(pointsPerSecond, Double(proxy.size.width - 156) / max(edl.duration, 0.1)),
-                                            currentTime: lift != nil ? edl.duration / 2 : drag.flatMap { $0.bar == nil ? nil : $0.startTime + $0.scroll } ?? state.preview.currentTime,
-                                            used: state.document.timelineLanes(bars, hasCaptions: !cues.isEmpty))
+                let content = state.timelineContent
+                let still = still(content)
+                let layout = layout(proxy.size, content, still)
+                let now = { layout.at(still ?? state.preview.currentTime) }
                 ZStack(alignment: .topLeading) {
-                    TimelineCanvas(document: state.document, edl: edl, bars: bars, cues: cues, layout: layout, selection: state.selection, picked: state.picked, cache: cache, revision: cache.revision)
+                    AtPlayhead(still: still) { time in
+                        MovingTracks(content: content, layout: layout.at(time), selection: state.selection, picked: state.picked, cache: cache)
+                    }
+                    if content.document.overlays.isEmpty { overlaysHint(layout) }
+                    if lift == nil { Playhead().offset(x: layout.playheadX - 6) }
                     TimelineGestureSurface(
-                        onTap: { tap($0, layout, bars) },
-                        onPan: { phase, isPencil in pan(phase, isPencil, layout, bars) },
+                        onTap: { tap($0, now(), content) },
+                        onPan: { phase, isPencil in pan(phase, isPencil, now(), content) },
                         onPinch: { scale, isStart in
                             if isStart { pinchStart = pointsPerSecond }
                             state.setTimelineZoom(pinchStart * scale)
                         },
-                        onLift: { phase in lift(phase, layout, bars) })
-                    if let lift { liftedShot(lift, layout, bars) }
-                    if let drag { bubble(drag, layout, bars) }
+                        onLift: { phase in lift(phase, now(), content) })
+                    if let lift { liftedShot(lift, layout, content.bars) }
+                    if let drag { bubble(drag, layout, content.bars) }
                     TimelineHeaders(layout: layout)
-                    if isVoiceOverOn { spokenBars(bars, layout) }
+                    if isVoiceOverOn { AtPlayhead(still: still) { time in spokenBars(content.bars, layout.at(time)) } }
                 }
                 .clipped()
                 .popover(item: $popup, attachmentAnchor: .rect(.rect(popup?.place ?? .zero)), arrowEdge: .bottom) { popup in
                     switch popup.kind {
                     case .transition(let id): transition(id)
+                    case .pause(let pause): actions { cutPause(pause) }
+                    case .words(let ids, let media): actions { cutWords(ids, media) }
                     case .element: actions { ElementActions { self.popup = nil } }
                     case .empty: actions { PlaceActions { self.popup = nil } }
                     }
@@ -90,10 +110,24 @@ struct MultiTrackTimelineView: View {
 
     private var pointsPerSecond: Double { state.pointsPerSecond }
 
-    /// Length of the sound file from its waveform; a second until it is known.
-    private func audioLength(_ clip: AudioClip) -> Double {
-        let count = cache.waveform(AudioLibraryManager.url(for: clip.asset)).count
-        return count == 0 ? 1 : max(0.1, Double(count) * 0.01 - clip.sourceStart)
+    /// Where the film stands while something is in the hand; otherwise it follows the playhead.
+    private func still(_ content: TimelineContent) -> Double? {
+        lift != nil ? content.edl.duration / 2 : drag.map { $0.startTime + $0.scroll }
+    }
+
+    private func layout(_ size: CGSize, _ content: TimelineContent, _ still: Double?) -> TimelineLayout {
+        // A shot in the hand sees all the places it can go to.
+        let zoom = lift == nil ? pointsPerSecond : min(pointsPerSecond, Double(size.width - 156) / max(content.edl.duration, 0.1))
+        let lines = content.lines.merging(drag?.lines ?? [:]) { max($0, $1) }
+        return TimelineLayout(size: size, headerWidth: 96, pointsPerSecond: zoom, currentTime: still ?? 0, lines: lines)
+    }
+
+    private func overlaysHint(_ layout: TimelineLayout) -> some View {
+        let row = layout.row(.overlays)
+        return Text(L.Timeline.overlaysLong + ". " + L.Timeline.overlaysHint).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary.opacity(0.7)).lineLimit(1)
+            .frame(width: max(0, layout.size.width - layout.headerWidth - 24), height: row.height, alignment: .leading)
+            .offset(x: layout.headerWidth + 12, y: row.y)
+            .allowsHitTesting(false).accessibilityHidden(true)
     }
 
     // MARK: VoiceOver
@@ -125,24 +159,25 @@ struct MultiTrackTimelineView: View {
     /// A shot changes places, everything else moves by half a second.
     private func nudge(_ bar: TimelineBar, by step: Int) {
         if case .clip(let id) = bar.selection { state.moveClip(id, by: step); return }
-        move(bar, by: Double(step) * 0.5, DragState(kind: .move(bar), startTime: state.preview.currentTime, base: state.document))
+        state.edit { Self.place(bar, at: max(0, bar.start + Double(step) * 0.5), in: &$0) }
     }
 
     // MARK: Moving a shot
 
-    private func lift(_ phase: TimelineGestureSurface.Lift, _ layout: TimelineLayout, _ bars: [TimelineBar]) {
+    private func lift(_ phase: TimelineGestureSurface.Lift, _ layout: TimelineLayout, _ content: TimelineContent) {
+        let bars = content.bars
         switch phase {
         case .began(let point):
             guard point.x > layout.headerWidth, point.y > TimelineLayout.rulerHeight else { return }
             if state.isPicking, bar(at: point, layout, bars) == nil { return }
-            guard let bar = bars.first(where: { $0.lane == .video && layout.rect($0).contains(point) }) else { return hold(point, layout, bars) }
+            guard let bar = bars.first(where: { $0.lane == .video && layout.rect($0).contains(point) }) else { return hold(point, layout, content) }
             guard !state.isPicking, !state.document.isLocked(bar.lane.code), state.document.clips.count > 1, let index = state.document.clips.firstIndex(where: { $0.id == bar.id }) else { return }
             state.preview.pause()
             state.selection = bar.selection
             lift = Lifted(id: bar.id, from: index, to: index, point: point)
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         case .moved(let point):
-            if var drag, drag.bar != nil {
+            if var drag {
                 let way = point.x - drag.last
                 if drag.isHeld, abs(way) < 8 { return }
                 drag.isHeld = false
@@ -159,8 +194,8 @@ struct MultiTrackTimelineView: View {
             (current.to, current.point) = (place, point)
             lift = current
         case .ended:
-            if let drag, let bar = drag.bar {
-                if drag.isHeld, !state.isPicking { popup = Popup(kind: .element, place: layout.rect(bar).intersection(CGRect(origin: .zero, size: layout.size))) }
+            if let drag {
+                if drag.isHeld, !state.isPicking { popup = Popup(kind: .element, place: layout.rect(drag.bar).intersection(CGRect(origin: .zero, size: layout.size))) }
                 finishDrag()
             }
             if let lift, lift.to != lift.from { state.moveClip(lift.id, to: lift.to) }
@@ -172,8 +207,8 @@ struct MultiTrackTimelineView: View {
     }
 
     /// Any insert, title or sound can be picked up at once, without choosing it first. Let go in the same place, it shows what can be done with it.
-    private func hold(_ point: CGPoint, _ layout: TimelineLayout, _ bars: [TimelineBar]) {
-        guard let bar = bar(at: point, layout, bars) else {
+    private func hold(_ point: CGPoint, _ layout: TimelineLayout, _ content: TimelineContent) {
+        guard let bar = bar(at: point, layout, content.bars) else {
             let captions = layout.row(.captions)
             if point.y >= captions.y, point.y < captions.y + captions.height { return }
             state.preview.pause()
@@ -183,10 +218,9 @@ struct MultiTrackTimelineView: View {
         if case .clip = bar.selection { return }
         state.preview.pause()
         if state.isPicking { if !state.picked.contains(bar.id) { state.togglePick(bar.id) } } else { state.selection = bar.selection }
-        state.isDragging = true
-        var held = DragState(kind: .move(bar), startTime: state.preview.currentTime, base: state.document)
-        (held.last, held.place, held.width, held.isHeld) = (point.x, point.x, layout.size.width, true)
-        drag = held
+        begin(.move, bar, at: point.x, layout, content)
+        drag?.last = point.x
+        drag?.isHeld = true
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
@@ -198,7 +232,7 @@ struct MultiTrackTimelineView: View {
 
     /// How long it is now, or where it begins, beside the finger
     @ViewBuilder private func bubble(_ drag: DragState, _ layout: TimelineLayout, _ bars: [TimelineBar]) -> some View {
-        if let id = drag.bar?.id, !drag.isHeld, let bar = bars.first(where: { $0.id == id }) {
+        if !drag.isHeld, let bar = bars.first(where: { $0.id == drag.bar.id }) {
             let rect = layout.rect(bar)
             let text = drag.isTrimming ? TimeFormat.decimal(bar.end - bar.start) + " s" : TimeFormat.short(bar.start)
             Text(text).font(StudioTheme.number(13)).foregroundStyle(StudioTheme.background)
@@ -239,12 +273,13 @@ struct MultiTrackTimelineView: View {
                 return rect.insetBy(dx: -max(0, (30 - rect.width) / 2), dy: -max(1, (height - rect.height) / 2)).contains(point)
             }
         }
-        // First what lies under the finger, then what lies next to it.
+        // First what lies under the finger, then what lies next to it, the nearest last.
         let exact = hits(0)
-        return exact.isEmpty ? hits(38) : exact
+        return exact.isEmpty ? hits(38).sorted { abs(layout.rect($0).midY - point.y) > abs(layout.rect($1).midY - point.y) } : exact
     }
 
-    private func tap(_ point: CGPoint, _ layout: TimelineLayout, _ bars: [TimelineBar]) {
+    private func tap(_ point: CGPoint, _ layout: TimelineLayout, _ content: TimelineContent) {
+        let bars = content.bars
         guard point.x > layout.headerWidth else { return }
         if point.y < TimelineLayout.rulerHeight {
             state.preview.seek(to: layout.time(at: point.x))
@@ -263,7 +298,7 @@ struct MultiTrackTimelineView: View {
             }
             return
         }
-        if let joint = joint(at: point, layout) {
+        if let joint = joint(at: point, layout) ?? seam(at: point, layout) {
             state.preview.pause()
             popup = joint
             return
@@ -281,7 +316,7 @@ struct MultiTrackTimelineView: View {
     /// The cut under the finger. Between short shots a tap means the shots.
     private func joint(at point: CGPoint, _ layout: TimelineLayout) -> Popup? {
         let row = layout.row(.video)
-        guard point.y >= row.y, point.y < row.y + row.height else { return nil }
+        guard point.y >= row.y, point.y < row.y + row.height, !state.document.isLocked(TimelineLane.video.code) else { return nil }
         let starts = state.edl.segments.filter(\.isClipStart)
         for (index, segment) in starts.enumerated().dropFirst() {
             let before = starts[index - 1]
@@ -293,6 +328,39 @@ struct MultiTrackTimelineView: View {
         return nil
     }
 
+    /// The red line under the finger: a pause or words that were cut out of a shot. Where lines stand close together a tap means the shot.
+    private func seam(at point: CGPoint, _ layout: TimelineLayout) -> Popup? {
+        let row = layout.row(.video)
+        guard point.y >= row.y, point.y < row.y + row.height, !state.document.isLocked(TimelineLane.video.code) else { return nil }
+        let segments = state.edl.segments
+        let seams = segments.indices.dropFirst().filter { !segments[$0].isClipStart }
+        func way(_ index: Int) -> CGFloat { abs(layout.x(segments[index].start) - point.x) }
+        guard let index = seams.min(by: { way($0) < way($1) }), way(index) < 11, seams.allSatisfy({ $0 == index || way($0) > 22 }) else { return nil }
+        let place = CGRect(x: layout.x(segments[index].start) - 11, y: row.y, width: 22, height: row.height)
+        if let pause = state.pause(atJoint: segments[index].start) { return Popup(kind: .pause(pause), place: place) }
+        let gap = TimeSpan(start: segments[index - 1].sourceEnd, end: segments[index].sourceStart)
+        let words = state.document.media[segments[index].mediaID]?.transcript.filter { $0.isCut && TimeSpan(start: $0.start, end: $0.end).overlaps(gap) } ?? []
+        return words.isEmpty ? nil : Popup(kind: .words(Set(words.map(\.id)), of: segments[index].mediaID), place: place)
+    }
+
+    @ViewBuilder private func cutPause(_ pause: SpokenPause) -> some View {
+        cutActions(L.Timeline.pauseHere(TimeFormat.decimal(pause.span.duration))) { state.listen(to: pause) } restore: { state.restorePause(pause) }
+    }
+
+    @ViewBuilder private func cutWords(_ ids: Set<UUID>, _ media: UUID) -> some View {
+        let words = state.document.media[media]?.transcript.filter { ids.contains($0.id) } ?? []
+        cutActions(L.Timeline.wordsHere(words.map(\.text).joined(separator: " "))) { if let first = words.first { state.listen(to: first, of: media) } } restore: { state.setWordsCut(false, ids, in: media) }
+    }
+
+    /// Listening leaves the choice open, so that it can be made with the sound still in the ear.
+    @ViewBuilder private func cutActions(_ name: String, listen: @escaping () -> Void, restore: @escaping () -> Void) -> some View {
+        Text(name).font(StudioTheme.ui(13)).foregroundStyle(StudioTheme.text).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: 6) {
+            Button(action: listen) { Label(L.Timeline.listen, systemImage: "ear").frame(maxWidth: .infinity) }.buttonStyle(.studio)
+            Button { popup = nil; restore() } label: { Label(L.Timeline.bringBack, systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity) }.buttonStyle(.studioPrimary)
+        }
+    }
+
     @ViewBuilder private func transition(_ id: UUID) -> some View {
         if let index = state.document.clips.firstIndex(where: { $0.id == id }) {
             VStack(alignment: .leading, spacing: 4) { TransitionRows(clip: state.document.clips[index], index: index) }
@@ -301,43 +369,66 @@ struct MultiTrackTimelineView: View {
         }
     }
 
-    private func pan(_ phase: TimelineGestureSurface.Phase, _ isPencil: Bool, _ layout: TimelineLayout, _ bars: [TimelineBar]) {
+    private func pan(_ phase: TimelineGestureSurface.Phase, _ isPencil: Bool, _ layout: TimelineLayout, _ content: TimelineContent) {
         switch phase {
         case .began(let point):
             state.preview.pause()
             if isPencil, !usesPencil { usesPencil = true }
-            state.isDragging = true
-            var new = DragState(kind: dragKind(at: point, layout, bars), startTime: state.preview.currentTime, base: state.document)
-            (new.place, new.width, new.isPencil) = (point.x, layout.size.width, isPencil)
-            drag = new
+            if let (kind, bar) = grip(at: point, layout, content.bars) {
+                begin(kind, bar, at: point.x, layout, content)
+                drag?.isPencil = isPencil
+            } else { scrub = Scrub(time: state.preview.currentTime) }
         case .moved(let x, let place):
-            guard var drag else { return }
-            if drag.bar == nil {
-                let step = Double(x - drag.last) / pointsPerSecond * (isPencil ? 0.25 : 1)
-                drag.startTime = min(max(0, drag.startTime - step), state.preview.duration)
-                let rate = Double(state.document.frameRate)
-                state.preview.seek(to: isPencil ? (drag.startTime * rate).rounded() / rate : drag.startTime)
-                drag.last = x
-                self.drag = drag
+            if let scrub {
+                scrub.time = min(max(0, scrub.time - Double(x - scrub.last) / pointsPerSecond * (isPencil ? 0.25 : 1)), state.preview.duration)
+                scrub.last = x
+                if isPencil {
+                    let rate = Double(max(1, state.document.frameRate))
+                    state.preview.seek(to: (scrub.time * rate).rounded() / rate)
+                } else {
+                    // The further out, the more film passes below one point, and the less a few frames matter.
+                    state.preview.scrub(to: scrub.time, tolerance: min(6 / pointsPerSecond, 0.25))
+                }
             } else {
-                drag.place = place
-                self.drag = drag
+                drag?.place = place
                 apply(x)
             }
-        case .ended: finishDrag()
+        case .ended:
+            if scrub != nil { state.preview.seek(to: state.preview.currentTime) }
+            scrub = nil
+            if drag != nil { finishDrag() }
         }
+    }
+
+    private func begin(_ kind: DragState.Kind, _ bar: TimelineBar, at x: CGFloat, _ layout: TimelineLayout, _ content: TimelineContent) {
+        state.isDragging = true
+        var new = DragState(kind: kind, bar: bar, startTime: state.preview.currentTime, gesture: EditGesture(state.document), lines: content.lines)
+        (new.place, new.width) = (x, layout.size.width)
+        let film = content.document
+        // The visible cut lies in the middle of a transition.
+        let cuts = content.edl.segments.map { $0.start + $0.transition.duration / 2 }
+        new.targets = [0, new.startTime, content.edl.duration] + cuts + film.markers.map(\.time)
+        // Frame, text and picture that belong together begin and end together.
+        for other in content.bars where other.id != bar.id && (other.lane == .overlays || other.lane == .effects || other.lane == .titles) { new.targets += [other.start, other.end] }
+        if kind != .move {
+            var joint: Double?
+            if case .clip(let id) = bar.selection, let pieces = content.pieces[id], let first = pieces.first, let last = pieces.last {
+                let next = content.edl.segments.first { $0.start > last.start && $0.clipID != id }
+                joint = (kind == .trimStart ? first : next).map { $0.start + $0.transition.duration / 2 }
+                new.handle = kind == .trimStart ? first.head : -last.tail
+            }
+            // It does not hold on to the place it comes from.
+            let own = (kind == .trimStart ? bar.start : bar.end) + new.handle
+            new.targets.removeAll { abs($0 - own) <= 0.001 || $0 == joint }
+        }
+        drag = new
     }
 
     /// Moves or trims to where the finger is now.
     private func apply(_ way: CGFloat) {
         guard let drag else { return }
         let seconds = Double(way) / pointsPerSecond * (drag.isPencil && drag.isTrimming ? 0.25 : 1) + drag.scroll
-        switch drag.kind {
-        case .scrub: return
-        case .move(let bar): move(bar, by: seconds, drag)
-        case .trimStart(let bar): trim(bar, isStart: true, by: seconds, drag)
-        case .trimEnd(let bar): trim(bar, isStart: false, by: seconds, drag)
-        }
+        if drag.isTrimming { trim(by: seconds) } else { move(by: seconds) }
         scrollAtEdge(way)
     }
 
@@ -355,7 +446,7 @@ struct MultiTrackTimelineView: View {
         guard scroller == nil, let drag, Self.scrollSpeed(drag, way) != 0 else { return }
         let beginning = drag.place - way
         scroller = Task {
-            while !Task.isCancelled, var drag = self.drag, drag.bar != nil {
+            while !Task.isCancelled, var drag = self.drag {
                 let speed = Self.scrollSpeed(drag, drag.place - beginning)
                 guard speed != 0 else { break }
                 let goal = drag.startTime + drag.scroll + speed / 30 / pointsPerSecond
@@ -377,96 +468,81 @@ struct MultiTrackTimelineView: View {
         let last = drag
         drag = nil
         state.isDragging = false
+        guard let last else { return }
+        if last.isTrimming {
+            state.preview.endEdge()
+            // Below the finger a picture close to the edge was enough.
+            if !isFilm(last.bar) { state.preview.showAfterBuild(state.preview.currentTime) }
+        }
         // Carried or stretched out of sight, the element takes the playhead along.
-        guard let last, last.scroll != 0, let span = state.selectedSpan else { return }
+        guard last.scroll != 0, let span = state.selectedSpan else { return }
         switch last.kind {
         case .trimEnd: state.preview.showAfterBuild(max(span.start, min(span.end, state.edl.duration) - 0.05))
         case .trimStart: state.preview.showAfterBuild(span.start)
-        case .move, .scrub: state.reveal(span, atRest: true)
+        case .move: state.reveal(span, atRest: true)
         }
     }
 
-    private func dragKind(at point: CGPoint, _ layout: TimelineLayout, _ bars: [TimelineBar]) -> DragState.Kind {
+    /// What a finger takes hold of; `nil` = the film itself
+    private func grip(at point: CGPoint, _ layout: TimelineLayout, _ bars: [TimelineBar]) -> (DragState.Kind, TimelineBar)? {
         if state.isPicking {
             // Every chosen element takes the others along. Shots stay where they are.
-            guard let bar = self.bars(at: point, layout, bars).last(where: { state.picked.contains($0.id) && $0.lane != .video }) else { return .scrub }
-            return .move(bar)
+            return self.bars(at: point, layout, bars).last { state.picked.contains($0.id) && $0.lane != .video }.map { (.move, $0) }
         }
-        guard let selected = bars.first(where: { $0.selection == state.selection }) else { return .scrub }
+        guard let selected = bars.first(where: { $0.selection == state.selection }) else { return nil }
         let rect = layout.rect(selected)
-        guard point.y >= rect.minY - 6, point.y <= rect.maxY + 6 else { return .scrub }
+        guard point.y >= rect.minY - 6, point.y <= rect.maxY + 6 else { return nil }
         // Handles stick out, so short bars can still be moved by their middle.
         let inside = min(18, rect.width / 4)
-        if point.x > rect.minX - 32, point.x < rect.minX + inside { return .trimStart(selected) }
-        if point.x < rect.maxX + 32, point.x > rect.maxX - inside { return .trimEnd(selected) }
-        if case .clip = selected.selection { return .scrub }
-        return rect.contains(point) ? .move(selected) : .scrub
+        if point.x > rect.minX - 32, point.x < rect.minX + inside { return (.trimStart, selected) }
+        if point.x < rect.maxX + 32, point.x > rect.maxX - inside { return (.trimEnd, selected) }
+        if case .clip = selected.selection { return nil }
+        return rect.contains(point) ? (.move, selected) : nil
     }
 
-    /// Snaps to the playhead, cuts and markers within 8 points, otherwise to whole frames.
-    private func snapped(_ time: Double, _ drag: DragState, except own: Double? = nil, joints: [Double] = []) -> Double {
-        // The film before the gesture: its cuts do not move away while the finger moves.
-        var targets: [Double] = [0, drag.startTime]
-        // The visible cut lies in the middle of a transition.
-        targets += drag.base.edl.segments.map { $0.start + $0.transition.duration / 2 }
-        targets += drag.base.markers.map(\.time)
-        targets.append(drag.base.edl.duration)
-        // Frame, text and picture that belong together begin and end together.
-        let id = drag.bar?.id
-        for clip in drag.base.overlays where clip.id != id { targets += [clip.start, clip.end] }
-        for title in drag.base.titles where title.id != id { targets += [title.start, title.start + title.duration] }
-        if let own { targets.removeAll { abs($0 - own) <= 0.001 } }
-        targets.removeAll { joints.contains($0) }
+    /// Snaps to the playhead, cuts and markers within 8 points, otherwise to whole frames. The finger feels where it holds on.
+    private func snapped(_ time: Double, _ drag: inout DragState) -> Double {
         let rate = Double(max(1, state.document.frameRate))
-        let nearest: Double = targets.min { abs($0 - time) < abs($1 - time) } ?? 0
-        return abs(nearest - time) * pointsPerSecond < 8 ? nearest : (time * rate).rounded() / rate
+        let target = drag.targets.min { abs($0 - time) < abs($1 - time) }.flatMap { abs($0 - time) * pointsPerSecond < 8 ? $0 : nil }
+        if let target, target != drag.target { UISelectionFeedbackGenerator().selectionChanged() }
+        drag.target = target
+        return target ?? (time * rate).rounded() / rate
     }
 
-    private func move(_ bar: TimelineBar, by seconds: Double, _ drag: DragState) {
-        let start = max(0, snapped(bar.start + seconds, drag))
-        if state.isPicking {
-            let ids = state.picked
-            state.edit(drag.key) { document in
-                document = drag.base
-                document.shift(ids, by: start - bar.start)
-            }
-            return
-        }
-        state.edit(drag.key) { document in
-            switch bar.selection {
-            case .overlay(let id): document.overlays.update(id) { $0.start = start }
-            case .title(let id): document.titles.update(id) { $0.start = start }
-            case .audio(let id): document.audioClips.update(id) { $0.start = start; $0.isAutomatic = false }
-            case .clip, .captions: break
-            }
+    private static func place(_ bar: TimelineBar, at start: Double, in film: inout ProjectDocument) {
+        switch bar.selection {
+        case .overlay(let id): film.overlays.update(id) { $0.start = start }
+        case .title(let id): film.titles.update(id) { $0.start = start }
+        case .audio(let id): film.audioClips.update(id) { $0.start = start; $0.isAutomatic = false }
+        case .clip, .captions: break
         }
     }
 
-    private func trim(_ bar: TimelineBar, isStart: Bool, by seconds: Double, _ drag: DragState) {
+    private func move(by seconds: Double) {
+        guard var drag else { return }
+        let bar = drag.bar
+        let start = max(0, snapped(bar.start + seconds, &drag))
+        let ids = state.isPicking ? state.picked : []
+        state.edit(&drag.gesture) { film in
+            if ids.isEmpty { Self.place(bar, at: start, in: &film) } else { film.shift(ids, by: start - bar.start) }
+        }
+        self.drag = drag
+    }
+
+    private func trim(by seconds: Double) {
+        guard var drag else { return }
+        let (bar, isStart) = (drag.bar, drag.kind == .trimStart)
         let origin = isStart ? bar.start : bar.end
-        // Beside a transition the bar reaches further than the shot; what snaps is the shot itself.
-        var handle = 0.0
-        var joints: [Double] = []
-        if case .clip(let id) = bar.selection {
-            let pieces = drag.base.edl.segments.filter { $0.clipID == id }
-            let next = pieces.last.flatMap { last in drag.base.edl.segments.first { $0.start > last.start && $0.clipID != id } }
-            joints = [isStart ? pieces.first : next].compactMap { $0 }.map { $0.start + $0.transition.duration / 2 }
-            handle = isStart ? pieces.first?.head ?? 0 : -(pieces.last?.tail ?? 0)
-        }
-        let edge = snapped(origin + handle + seconds, drag, except: origin + handle, joints: joints) - handle
+        let edge = snapped(origin + drag.handle + seconds, &drag) - drag.handle
         let start = isStart ? min(max(0, edge), bar.end - 0.15) : bar.start
         let end = isStart ? bar.end : max(edge, bar.start + 0.15)
         let shift = start - bar.start
-        state.edit(drag.key) { document in
+        state.edit(&drag.gesture) { film in
             switch bar.selection {
-            case .clip(let id):
-                let seconds = edge - origin
-                // Always from the state before the gesture, so inserts return when the trim is undone by hand.
-                document = drag.base
-                document.moveEdge(of: id, isStart: isStart, by: seconds)
+            case .clip(let id): film.moveEdge(of: id, isStart: isStart, by: edge - origin)
             case .overlay(let id):
-                guard let original = drag.base.overlays.first(where: { $0.id == id }), let item = drag.base.media[original.mediaID] else { return }
-                document.overlays.update(id) { clip in
+                guard let original = film.overlays.first(where: { $0.id == id }), let item = film.media[original.mediaID] else { return }
+                film.overlays.update(id) { clip in
                     if item.kind == .video {
                         let rate = original.speed.rate
                         let head = max(shift, -original.sourceStart / rate)
@@ -477,348 +553,57 @@ struct MultiTrackTimelineView: View {
                         clip.start = start
                         clip.duration = end - start
                     }
-                    clip.transform = original.transform
                     clip.transform.shiftKeys(by: original.start - clip.start)
                 }
             case .title(let id):
-                guard let original = drag.base.titles.first(where: { $0.id == id }) else { return }
-                document.titles.update(id) { title in
+                film.titles.update(id) { title in
+                    title.transform.shiftKeys(by: title.start - start)
                     title.start = start
                     title.duration = end - start
-                    title.transform = original.transform
-                    title.transform.shiftKeys(by: original.start - start)
                 }
             case .audio(let id):
-                guard let original = drag.base.audioClips.first(where: { $0.id == id }) else { return }
+                guard let original = film.audioClips.first(where: { $0.id == id }) else { return }
                 let room = state.soundRoom(original)
-                document.audioClips.update(id) { clip in
-                    let head = max(shift, -original.sourceStart)
-                    (clip.sourceStart, clip.start, clip.loopStart) = (original.sourceStart, original.start, original.loopStart)
-                    clip.moveStart(by: head)
+                film.audioClips.update(id) { clip in
+                    clip.moveStart(by: max(shift, -original.sourceStart))
                     clip.duration = max(0.1, min(end, original.start + room) - clip.start)
                     clip.isAutomatic = false
                 }
             case .captions: break
             }
         }
-        // The preview shows the frame at the new edge as soon as the film is ready again.
-        guard let new = state.document.timelineBars(edl: state.edl, audioLength: audioLength).first(where: { $0.id == bar.id }) else { return }
-        // Behind a transition the shot itself begins later than its bar.
-        let pieces = state.edl.segments.filter { bar.selection == .clip($0.clipID) }
-        let (head, tail) = (pieces.first?.head ?? 0, pieces.last?.tail ?? 0)
-        state.preview.showAfterBuild(isStart ? new.start + head : max(new.start, new.end - tail - 1 / Double(max(1, state.document.frameRate))))
+        self.drag = drag
+        showEdge(of: bar, isStart)
     }
-}
 
-/// The whole film in one thin strip. A finger on it goes to any place at once, however long the film is.
-struct FilmStrip: View {
-    /// Under the words it is the only way through the film, so it is taller and has a handle.
-    var isLarge = false
-    @Environment(AppState.self) private var state
-
-    var body: some View {
-        let edl = state.edl
-        let length = max(edl.duration, 0.1)
-        let time = state.preview.currentTime
-        let inserts = state.document.overlays.map { TimeSpan(start: $0.start, end: $0.end) }
-        let window = 500 / state.pointsPerSecond
-        let markers = state.document.markers.filter { $0.isBeat != true }.map(\.time) + state.document.titles.filter { $0.isChapter == true }.map(\.start)
-        GeometryReader { proxy in
-            Canvas { context, size in
-                let scale = size.width / length
-                for (index, segment) in edl.segments.enumerated() {
-                    let rect = CGRect(x: segment.start * scale, y: 7, width: max(1, (segment.end - segment.start) * scale - 0.5), height: size.height - 10)
-                    context.fill(Path(rect), with: .color(index.isMultiple(of: 2) ? StudioTheme.raised : StudioTheme.secondary.opacity(0.35)))
-                }
-                for insert in inserts { context.fill(Path(CGRect(x: insert.start * scale, y: 3, width: max(2, insert.duration * scale), height: 3)), with: .color(StudioTheme.secondary)) }
-                for marker in markers { context.fill(Path(CGRect(x: marker * scale, y: 3, width: 2, height: size.height - 6)), with: .color(StudioTheme.text)) }
-                let shown = CGRect(x: max(0, (time - window) * scale), y: 1, width: min(size.width, 2 * window * scale), height: size.height - 2)
-                if !isLarge { context.stroke(Path(shown), with: .color(StudioTheme.text.opacity(0.35)), lineWidth: 1) }
-                let place = min(time * scale, size.width - 2)
-                context.fill(Path(CGRect(x: place, y: 0, width: 2, height: size.height)), with: .color(StudioTheme.playhead))
-                if isLarge { context.fill(Path(roundedRect: CGRect(x: min(max(0, place - 6), size.width - 14), y: 10, width: 14, height: size.height - 20), cornerRadius: 3), with: .color(StudioTheme.playhead)) }
-            }
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                if state.preview.isPlaying { state.preview.pause() }
-                state.preview.seek(to: min(max(0, value.location.x / max(proxy.size.width, 1)), 1) * edl.duration)
-            }.onEnded { _ in state.followText() })
+    /// The picture at the new edge while the finger moves; new tracks are only made once it rests.
+    private func showEdge(of bar: TimelineBar, _ isStart: Bool) {
+        let content = state.timelineContent
+        let frame = 1 / Double(max(1, content.document.frameRate))
+        if case .clip(let id) = bar.selection {
+            guard let pieces = content.pieces[id], let first = pieces.first, let last = pieces.last else { return }
+            state.preview.showEdge(of: first.mediaID, at: isStart ? first.sourceStart : max(last.map.sourceStart, last.sourceEnd - frame))
+            // Behind a transition the shot itself begins later than its bar.
+            state.preview.showAfterBuild(isStart ? first.start + first.head : max(first.start, last.end - last.tail - frame))
+            return
         }
-        .frame(height: isLarge ? 44 : 26)
-        .background(StudioTheme.bar)
-        .overlay(alignment: isLarge ? .bottom : .top) { StudioTheme.separator.frame(height: 1) }
-        .accessibilityElement()
-        .accessibilityLabel(L.Timeline.overview)
-        .accessibilityValue(TimeFormat.short(time))
-        .accessibilityAdjustableAction { state.preview.seek(to: time + ($0 == .increment ? 10 : -10)) }
-    }
-}
-
-// MARK: - Drawing
-
-private struct TimelineCanvas: View {
-    let document: ProjectDocument
-    let edl: EditDecisionList
-    let bars: [TimelineBar]
-    let cues: [CaptionCue]
-    let layout: TimelineLayout
-    let selection: TimelineSelection?
-    let picked: Set<UUID>
-    let cache: TimelineMediaCache
-    let revision: Int
-
-    var body: some View {
-        Canvas { context, _ in
-            drawRuler(context)
-            drawRows(context)
-            drawVoice(context)
-            drawCues(context)
-            for bar in bars { draw(bar, context) }
-            drawSwitchedOff(context)
-            drawCuts(context)
-            drawMarkers(context)
-            drawKeys(context)
-            if let bar = bars.first(where: { $0.selection == selection }) { drawHandles(bar, context) }
-            drawPlayhead(context)
-        }
-        .accessibilityHidden(true)
-    }
-
-    private func drawPlayhead(_ context: GraphicsContext) {
-        let x = layout.playheadX
-        context.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: layout.size.height)), with: .color(StudioTheme.playhead))
-        var head = Path()
-        head.move(to: CGPoint(x: x - 6, y: 0))
-        head.addLine(to: CGPoint(x: x + 6, y: 0))
-        head.addLine(to: CGPoint(x: x, y: 9))
-        head.closeSubpath()
-        context.fill(head, with: .color(StudioTheme.playhead))
-    }
-
-    private func drawRuler(_ context: GraphicsContext) {
-        context.fill(Path(CGRect(x: 0, y: 0, width: layout.size.width, height: TimelineLayout.rulerHeight)), with: .color(StudioTheme.bar))
-        let steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120]
-        let step = steps.first { $0 * layout.pointsPerSecond >= 70 } ?? 300
-        let visible = layout.visible
-        var time = max(0, (visible.start / step).rounded(.down) * step)
-        while time <= min(visible.end, edl.duration + step) {
-            let x = layout.x(time)
-            context.fill(Path(CGRect(x: x, y: 0, width: 1, height: TimelineLayout.rulerHeight)), with: .color(StudioTheme.hairline))
-            for part in 1..<5 {
-                context.fill(Path(CGRect(x: x + CGFloat(Double(part) * step / 5 * layout.pointsPerSecond), y: TimelineLayout.rulerHeight - 4, width: 1, height: 4)), with: .color(StudioTheme.hairline))
-            }
-            let label = step < 1 ? TimeFormat.short(time) : TimeFormat.ruler(time)
-            context.draw(Text(label).font(StudioTheme.number(10)).foregroundStyle(StudioTheme.secondary), at: CGPoint(x: x + 5, y: 9), anchor: .leading)
-            time += step
+        guard let new = content.bars.first(where: { $0.id == bar.id }) else { return }
+        let time = isStart ? new.start : max(new.start, new.end - frame)
+        if isFilm(bar), let clip = content.overlays[bar.id] {
+            state.preview.showEdge(of: clip.mediaID, at: clip.map.source(at: time - clip.start))
+            state.preview.showAfterBuild(time)
+        } else {
+            // Nothing in the film below has changed its place, so the old tracks can show it.
+            state.preview.scrub(to: time, tolerance: 0.1)
         }
     }
 
-    /// Tracks that are not in the film now
-    private func drawSwitchedOff(_ context: GraphicsContext) {
-        for row in layout.rows() where document.isOff(row.lane.code) {
-            context.fill(Path(CGRect(x: layout.headerWidth, y: row.y, width: layout.size.width, height: row.height)), with: .color(StudioTheme.background.opacity(0.72)))
-        }
-    }
-
-    private func drawRows(_ context: GraphicsContext) {
-        for row in layout.rows() {
-            context.fill(Path(CGRect(x: layout.headerWidth, y: row.y, width: layout.size.width, height: row.height)), with: .color(Color(hex: 0x1A1A1A)))
-            if row.lane == .overlays, document.overlays.isEmpty {
-                context.draw(Text(L.Timeline.overlaysLong + ". " + L.Timeline.overlaysHint).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary.opacity(0.7)),
-                             at: CGPoint(x: layout.headerWidth + 12, y: row.y + row.height / 2), anchor: .leading)
-            }
-        }
-    }
-
-    /// Phrases of the captions. They belong to the words, so they are moved by cutting the text.
-    private func drawCues(_ context: GraphicsContext) {
-        let row = layout.row(.captions)
-        let colors = StudioTheme.track(.captions)
-        for cue in cues where cue.end > layout.visible.start && cue.start < layout.visible.end {
-            let rect = CGRect(x: layout.x(cue.start), y: row.y + 1, width: max(3, CGFloat((cue.end - cue.start) * layout.pointsPerSecond) - 1), height: row.height - 2)
-            let shape = Path(roundedRect: rect, cornerRadius: 2)
-            context.fill(shape, with: .color(colors.fill))
-            guard rect.width > 24 else { continue }
-            var inner = context
-            inner.clip(to: shape)
-            inner.draw(Text(cue.text).font(StudioTheme.ui(10.5)).foregroundStyle(StudioTheme.text), at: CGPoint(x: max(rect.minX, layout.headerWidth) + 5, y: rect.midY), anchor: .leading)
-        }
-    }
-
-    private func draw(_ bar: TimelineBar, _ context: GraphicsContext) {
-        let rect = layout.rect(bar)
-        guard rect.maxX > layout.headerWidth, rect.minX < layout.size.width else { return }
-        let shape = Path(roundedRect: rect, cornerRadius: 2)
-        let colors = StudioTheme.track(bar.lane)
-        context.fill(shape, with: .color(colors.fill))
-        var inner = context
-        inner.clip(to: shape)
+    /// A shot or a filmed insert: its edge is a frame of a recording
+    private func isFilm(_ bar: TimelineBar) -> Bool {
         switch bar.selection {
-        case .clip:
-            for segment in edl.segments where segment.clipID == bar.id {
-                drawPictures(segment.mediaID, map: segment.map, start: segment.start, end: segment.end, rect, inner)
-            }
-        case .overlay(let id):
-            if let clip = document.overlays.first(where: { $0.id == id }) {
-                drawPictures(clip.mediaID, map: clip.map, start: clip.start, end: clip.end, rect, inner)
-            }
-        case .audio(let id):
-            if let clip = document.audioClips.first(where: { $0.id == id }) {
-                let wave = cache.waveform(AudioLibraryManager.url(for: clip.asset))
-                drawWave(wave, map: TimeMap(sourceStart: clip.sourceStart, duration: 1, rate: 1), loops: clip.loops, rect, inner, colors.detail.opacity(0.8))
-            }
-        case .title, .captions: break
-        }
-        let isPicture = bar.lane == .video || bar.lane == .overlays
-        // A white drawing would run through its own name.
-        let isDrawing: Bool = if case .overlay(let id) = bar.selection { document.overlays.first { $0.id == id }?.isGraphic == true } else { false }
-        // The name of a film sits on a dark strip, so it stays readable on every picture.
-        if isPicture { inner.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 14)), with: .color(.black.opacity(isDrawing ? 0.9 : 0.55))) }
-        let name = inner.resolve(Text(bar.title).font(StudioTheme.ui(10.5, weight: .medium)).foregroundStyle(StudioTheme.text))
-        // The handle of the chosen neighbour stands on the beginning of this one.
-        let handle = bars.first { $0.selection == selection && $0.lane == bar.lane && $0.id != bar.id }.map { layout.rect($0).maxX + 12 } ?? 0
-        // Nor does the name stand below the bow tie of a transition.
-        var lead = 0.0
-        if case .clip(let id) = bar.selection, let segment = edl.segments.first(where: { $0.clipID == id && $0.isClipStart }), segment.start > 0.01, segment.transition.kind != .cut { lead = segment.transition.duration * layout.pointsPerSecond }
-        let isBehindHandle = handle > rect.minX && handle < rect.minX + 70
-        let place = CGPoint(x: max(isBehindHandle ? handle : rect.minX, rect.minX + CGFloat(lead), layout.headerWidth) + 5, y: isPicture ? rect.minY + 7 : rect.midY)
-        if case .audio = bar.selection {
-            // The wave does not run through the letters.
-            let size = name.measure(in: CGSize(width: 1000, height: rect.height))
-            inner.fill(Path(CGRect(x: place.x - 5, y: rect.minY, width: size.width + 10, height: rect.height)), with: .color(colors.fill.opacity(0.9)))
-        }
-        inner.draw(name, at: place, anchor: .leading)
-        if bar.selection == selection || picked.contains(bar.id) { context.stroke(shape, with: .color(StudioTheme.accent), lineWidth: 2) }
-    }
-
-    private func drawPictures(_ mediaID: UUID, map: TimeMap, start: Double, end: Double, _ rect: CGRect, _ context: GraphicsContext) {
-        guard let item = document.media[mediaID] else { return }
-        let ratio = item.height > 0 ? min(max(item.width / item.height, 0.4), 2.4) : 1
-        let width = rect.height * ratio
-        let left = layout.x(start)
-        let right = layout.x(end)
-        guard width > 2, right > layout.headerWidth, left < layout.size.width else { return }
-        var clipped = context
-        clipped.clip(to: Path(CGRect(x: left, y: rect.minY, width: right - left, height: rect.height)))
-        var x = left + max(0, ((layout.headerWidth - left) / width).rounded(.down)) * width
-        while x < min(right, layout.size.width) {
-            let time = max(0, map.source(at: Double(x - left) / layout.pointsPerSecond))
-            if let image = cache.thumbnail(item, at: time) {
-                clipped.draw(Image(decorative: image, scale: 1), in: CGRect(x: x, y: rect.minY, width: width, height: rect.height))
-            }
-            x += width
-        }
-    }
-
-    private func drawVoice(_ context: GraphicsContext) {
-        let row = layout.row(.voice)
-        for span in edl.voiceSpans() {
-            guard let item = document.media[span.mediaID], span.end > layout.visible.start, span.start < layout.visible.end else { continue }
-            let source = TranscriptEngine.audioSource(of: item)
-            let rect = CGRect(x: layout.x(span.start), y: row.y, width: CGFloat(span.duration * layout.pointsPerSecond), height: row.height)
-            let colors = StudioTheme.track(.voice)
-            context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(colors.fill))
-            drawWave(cache.waveform(source.url), map: span.map.shifted(bySource: source.offset), loops: false, rect, context, colors.detail)
-        }
-    }
-
-    private func drawWave(_ wave: [Float], map: TimeMap, loops: Bool, _ rect: CGRect, _ context: GraphicsContext, _ color: Color) {
-        guard !wave.isEmpty else { return }
-        let left = max(rect.minX, layout.headerWidth)
-        let right = min(rect.maxX, layout.size.width)
-        guard right > left else { return }
-        // Bars are fixed to the sound, not to the screen, so they do not flicker while scrolling.
-        let step: CGFloat = 3
-        var x = rect.minX + ((left - rect.minX) / step).rounded(.down) * step
-        let window = max(1, Int(Double(step) / layout.pointsPerSecond * 100))
-        var path = Path()
-        while x < right {
-            var index = Int(map.source(at: Double(x - rect.minX) / layout.pointsPerSecond) * 100)
-            if loops { index %= wave.count }
-            if index >= 0, index < wave.count {
-                let level = wave[index..<min(index + window, wave.count)].max() ?? 0
-                let height = max(1.5, CGFloat(level) * rect.height * 0.86)
-                path.addRect(CGRect(x: x, y: rect.midY - height / 2, width: 2, height: height))
-            }
-            x += step
-        }
-        context.fill(path, with: .color(color))
-    }
-
-    /// Thin red seams where words or pauses were removed; a bow tie marks transitions.
-    private func drawCuts(_ context: GraphicsContext) {
-        let row = layout.row(.video)
-        for segment in edl.segments.dropFirst() {
-            let x = layout.x(segment.start)
-            guard x > layout.headerWidth, x < layout.size.width else { continue }
-            if segment.transition.kind != .cut {
-                let width = CGFloat(segment.transition.duration * layout.pointsPerSecond)
-                let box = CGRect(x: x, y: row.y, width: width, height: row.height)
-                context.fill(Path(box), with: .color(StudioTheme.background.opacity(0.35)))
-                // Two triangles that meet: one picture goes, the other one comes.
-                var tie = Path()
-                tie.addLines([CGPoint(x: box.minX, y: box.minY), CGPoint(x: box.midX, y: box.midY), CGPoint(x: box.minX, y: box.maxY)])
-                tie.closeSubpath()
-                tie.addLines([CGPoint(x: box.maxX, y: box.minY), CGPoint(x: box.midX, y: box.midY), CGPoint(x: box.maxX, y: box.maxY)])
-                tie.closeSubpath()
-                context.fill(tie, with: .color(StudioTheme.cream.opacity(0.3)))
-                context.stroke(tie, with: .color(StudioTheme.cream.opacity(0.8)), lineWidth: 1)
-            } else {
-                context.fill(Path(CGRect(x: x - 0.5, y: row.y, width: segment.isClipStart ? 3 : 1, height: row.height)),
-                             with: .color(segment.isClipStart ? StudioTheme.separator : StudioTheme.danger.opacity(0.8)))
-            }
-        }
-    }
-
-    private func drawMarkers(_ context: GraphicsContext) {
-        for marker in document.markers {
-            let x = layout.x(marker.time)
-            guard x > layout.headerWidth, x < layout.size.width else { continue }
-            var path = Path()
-            path.move(to: CGPoint(x: x - 4, y: 14))
-            path.addLine(to: CGPoint(x: x + 4, y: 14))
-            path.addLine(to: CGPoint(x: x, y: 21))
-            path.closeSubpath()
-            context.fill(path, with: .color(StudioTheme.accent))
-        }
-    }
-
-    /// Keyframes as diamonds on the lower edge of their bar.
-    private func drawKeys(_ context: GraphicsContext) {
-        for bar in bars {
-            let times: [Double] = switch bar.selection {
-            case .clip(let id):
-                document.clips.first { $0.id == id }.map { clip in
-                    clip.transform.keys.compactMap { edl.timelineTime(of: SourcePosition(mediaID: clip.mediaID, clipID: id, time: $0.time)) }
-                } ?? []
-            case .overlay(let id): document.overlays.first { $0.id == id }?.transform.keys.map { $0.time + bar.start } ?? []
-            case .title(let id): document.titles.first { $0.id == id }?.transform.keys.map { $0.time + bar.start } ?? []
-            case .audio, .captions: []
-            }
-            let rect = layout.rect(bar)
-            for time in times {
-                // Keys at the edges stay clear of the handles of the chosen bar.
-                let room: CGFloat = bar.selection == selection && rect.width > 50 ? 15 : 0
-                let center = CGPoint(x: min(max(layout.x(time), rect.minX + room), rect.maxX - room), y: rect.maxY - 6)
-                guard center.x > layout.headerWidth, center.x < layout.size.width else { continue }
-                var diamond = Path()
-                diamond.move(to: CGPoint(x: center.x, y: center.y - 5))
-                diamond.addLine(to: CGPoint(x: center.x + 5, y: center.y))
-                diamond.addLine(to: CGPoint(x: center.x, y: center.y + 5))
-                diamond.addLine(to: CGPoint(x: center.x - 5, y: center.y))
-                diamond.closeSubpath()
-                context.fill(diamond, with: .color(bar.selection == selection ? StudioTheme.accent : StudioTheme.text))
-                context.stroke(diamond, with: .color(StudioTheme.separator), lineWidth: 1)
-            }
-        }
-    }
-
-    private func drawHandles(_ bar: TimelineBar, _ context: GraphicsContext) {
-        let rect = layout.rect(bar)
-        for x in [rect.minX - 12, rect.maxX] {
-            let handle = CGRect(x: x, y: rect.minY, width: 12, height: rect.height)
-            context.fill(Path(roundedRect: handle, cornerRadius: 3), with: .color(StudioTheme.accent))
-            context.fill(Path(CGRect(x: handle.midX - 0.75, y: handle.midY - 6, width: 1.5, height: 12)), with: .color(StudioTheme.separator))
+        case .clip: true
+        case .overlay(let id): state.document.overlays.first { $0.id == id }.map { $0.effect == nil && state.document.media[$0.mediaID]?.kind == .video } ?? false
+        case .title, .audio, .captions: false
         }
     }
 }

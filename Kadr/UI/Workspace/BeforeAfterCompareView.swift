@@ -4,14 +4,15 @@ import SwiftUI
 struct BeforeAfterCompareView: View {
     @Environment(AppState.self) private var state
     @State private var isHolding = false
-    var isNamed = true
+    /// Room for a tool with its name; `nil` = only the picture
+    var room: Double? = BarPlan.named
 
     var body: some View {
         HStack(spacing: 0) {
-            Button { state.setCompareSplit(state.renderOptions.compareSplit == nil ? 0.5 : nil) } label: { ToolIcon(symbol: "square.split.2x1", name: L.Tool.compare, isWide: isNamed) }
+            Button { state.setCompareSplit(state.renderOptions.compareSplit == nil ? 0.5 : nil) } label: { ToolIcon(symbol: "square.split.2x1", name: L.Tool.compare, room: room) }
                 .buttonStyle(.tool(active: state.renderOptions.compareSplit != nil))
                 .accessibilityLabel(L.Preview.compare)
-            ToolIcon(symbol: isHolding ? "eye.fill" : "eye", name: L.Preview.before, isWide: isNamed)
+            ToolIcon(symbol: isHolding ? "eye.fill" : "eye", name: L.Preview.before, room: room)
                 .foregroundStyle(isHolding ? StudioTheme.accent : StudioTheme.text)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())

@@ -6,6 +6,8 @@ struct HorizontalPan: UIViewRepresentable {
     /// Movement since the start as a share of the width.
     var onChange: (_ share: Double, _ isStart: Bool) -> Void
     var onReset: () -> Void
+    /// The finger is gone.
+    var onEnd: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -40,6 +42,7 @@ struct HorizontalPan: UIViewRepresentable {
             guard let view = recognizer.view, view.bounds.width > 0 else { return }
             if recognizer.state == .began { surface.onChange(0, true) }
             if recognizer.state == .changed { surface.onChange(Double(recognizer.translation(in: view).x / view.bounds.width), false) }
+            if [.ended, .cancelled, .failed].contains(recognizer.state) { surface.onEnd() }
         }
 
         @objc func reset(_ recognizer: UITapGestureRecognizer) { surface.onReset() }

@@ -13,11 +13,11 @@ struct UsedElementsView: View {
                 if !graphics.isEmpty || !titles.isEmpty { MatchEverythingButton() }
                 if !graphics.isEmpty {
                     header(L.Again.usedGraphics)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 6)], spacing: 6) { ForEach(graphics) { UsedOverlayCard(element: $0) } }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 6)], spacing: 6) { ForEach(graphics) { UsedOverlayCard(element: $0) } }
                 }
                 if !titles.isEmpty {
                     header(L.Again.usedTitles)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 6)], spacing: 6) { ForEach(titles) { UsedTitleCard(element: $0) } }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 6)], spacing: 6) { ForEach(titles) { UsedTitleCard(element: $0) } }
                 }
             }
             .padding(10)
@@ -36,6 +36,7 @@ private struct UsedOverlayCard: View {
 
     var body: some View {
         if let clip = element.elements.overlays.first, let item = element.elements.media.first {
+            let name = clip.isInsert ? element.name : element.name.withoutPack
             Button { state.put(element.elements, at: [state.preview.currentTime]) } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Color(hex: 0x4C5055)
@@ -43,17 +44,17 @@ private struct UsedOverlayCard: View {
                         .overlay(alignment: .topTrailing) { UsedCount(count: element.count) }
                         .aspectRatio(1.2, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: StudioTheme.radius))
-                    Text(element.name).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(1)
+                    Text(name).font(StudioTheme.ui(11)).foregroundStyle(StudioTheme.secondary).lineLimit(1)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .hoverEffect()
-            .accessibilityLabel(element.name)
+            .accessibilityLabel(name)
             .accessibilityHint(L.Again.pasteHere)
             .contextMenu {
                 UsedActions(element: element)
-                if item.kind == .image { Button(L.Again.save, systemImage: "square.and.arrow.down") { state.saveTemplate(clip, named: element.name) } }
+                if item.kind == .image { Button(L.Again.save, systemImage: "square.and.arrow.down") { state.saveTemplate(clip, named: name) } }
             } preview: {
                 ElementPicture(clip: clip, item: item, maximumSize: 420, repeats: true, words: element.words).padding(24).frame(width: 300, height: 300).background(Color(hex: 0x4C5055))
             }
@@ -145,7 +146,7 @@ struct ElementPicture: View {
 
     private var picture: some View {
         DrawingPicture(url: AppFolders.media.appendingPathComponent(item.fileName), motion: clip.object?.isOn == false ? nil : clip.object, maximumSize: maximumSize, repeats: repeats,
-                       tint: clip.tint, colors: clip.colors, crop: clip.crop, videoTime: item.kind == .video ? clip.sourceStart + 0.3 : nil, corners: clip.isInsert ? clip.frame.cornerRadius : 0, hasBorder: clip.isInsert && clip.frame.hasBorder, words: CardWords(words, clip))
+                       tint: clip.tint, colors: clip.colors, crop: clip.crop, videoTime: item.kind == .video ? clip.sourceStart + 0.3 : nil, corners: clip.isInsert ? clip.frame.cornerRadius : 0, hasBorder: clip.isInsert && clip.frame.hasBorder, words: CardWords(words, clip), live: clip.live)
             .rotation3DEffect(.degrees(clip.isMirrored == true ? 180 : 0), axis: (x: 0, y: 1, z: 0))
     }
 

@@ -19,6 +19,8 @@ final class MetalContext: @unchecked Sendable {
     let ciContext: CIContext
     private let textureCache: CVMetalTextureCache
     private let lock = NSLock()
+    private let storeLock = NSLock()
+    private var madeStore: RenderStore?
 
     private init?() {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -48,6 +50,22 @@ final class MetalContext: @unchecked Sendable {
         return texture
     }
 
+    /// Kernels and pictures for every renderer. Two that start at the same time get the same ones.
+    func store() throws -> RenderStore {
+        try storeLock.withLock {
+            if let madeStore { return madeStore }
+            let store = try RenderStore(device: device, library: library)
+            madeStore = store
+            return store
+        }
+    }
+
+    /// Drops everything that can be made again.
+    func releaseMemory() {
+        storeLock.withLock { madeStore }?.purge()
+        flushTextureCache()
+    }
+
     func flushTextureCache() {
         lock.lock()
         defer { lock.unlock() }
@@ -69,7 +87,7 @@ final class TexturePool {
 
     init(device: any MTLDevice) { self.device = device }
 
-    func texture(width: Int, height: Int, format: MTLPixelFormat = .rgba16Float, cpuWritable: Bool = false) -> (any MTLTexture)? {
+    func texture(width: Int, height: Int, format: MTLPixelFormat = .rgba16Float) -> (any MTLTexture)? {
         let key = Key(width: max(1, width), height: max(1, height), format: format.rawValue)
         if let texture = free[key]?.popLast() {
             used.append(texture)
@@ -77,7 +95,7 @@ final class TexturePool {
         }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: key.width, height: key.height, mipmapped: false)
         descriptor.usage = [.shaderRead, .shaderWrite]
-        descriptor.storageMode = cpuWritable ? .shared : .private
+        descriptor.storageMode = .private
         guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
         used.append(texture)
         return texture

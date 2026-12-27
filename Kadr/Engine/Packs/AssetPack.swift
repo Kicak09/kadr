@@ -3,6 +3,13 @@ import Foundation
 /// A set of looks, styles, fonts, sounds and light effects in one .kadrpack file.
 struct AssetPack: Codable, Sendable, Equatable, Identifiable {
     static let fileExtension = "kadrpack"
+    /// The pack of everything the user has saved
+    static let ownID = "moje"
+    /// Up to this version all packs came with the app. Some are extra files now, and those are newer.
+    static let lastSharedVersion = 8
+
+    /// Name of a graphic beyond its pack
+    static func key(_ graphic: String, in pack: String) -> String { "\(pack)/\(graphic)" }
 
     /// Whether a pack of the app has to be unpacked.
     /// - Parameters:
@@ -11,6 +18,28 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
     func isWanted(installed: [String: Int], offered: Set<String>) -> Bool {
         if let present = installed[id] { return present < version }
         return !offered.contains(id)
+    }
+
+    /// Whether a pack that is no longer part of the app may go by itself: only the copy that came with the app, and only when nothing needs it.
+    /// - Parameter work: every film, style and own template; `nil` when one of them cannot be read
+    func mayRetire(offered: Set<String>, others: [AssetPack], work: [PackNeeds]?) -> Bool {
+        guard version <= Self.lastSharedVersion, offered.contains(id), let work else { return false }
+        let own = provides(besides: others)
+        return work.allSatisfy { $0.shared(with: own).isEmpty }
+    }
+
+    /// What films lose without this pack. Pictures and light effects are copied into every film, so they are not among it.
+    func provides(besides others: [AssetPack]) -> PackNeeds {
+        PackNeeds(fonts: Set(fonts.map(\.name)).subtracting(others.flatMap(\.fonts).map(\.name)),
+                  tables: Set((looks.map(\.look) + styles.map(\.look)).compactMap(\.lutFileName)),
+                  sounds: Set(sounds.map { $0.kind + "/" + installedName($0.file) }))
+    }
+
+    /// The same pack without the graphics that the user has taken out of the library. Films and templates still find them.
+    func hiding(_ removed: Set<String>) -> AssetPack {
+        var pack = self
+        for index in graphics.indices { pack.graphics[index].isRemoved = removed.contains(Self.key(graphics[index].id, in: id)) ? true : nil }
+        return pack
     }
 
     struct Look: Codable, Sendable, Equatable, Identifiable {
@@ -67,6 +96,8 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
         var animation: ElementAnimation?
         /// What the object itself does
         var object: ObjectMotion?
+        /// Values that the app draws; the file only gives proportion and colours.
+        var chart: ChartSpec?
         /// Group in the list of all graphics
         var category: String?
         /// Several colours that belong together; not matched to the film by itself
@@ -84,6 +115,8 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
         var template: OverlayClip?
         /// Belongs to a film template only
         var isHidden: Bool?
+        /// Taken out of the library by the user. Set when packs are read, never written into one.
+        var isRemoved: Bool?
         /// Name of the style in which it is drawn, to find others that go with it
         var look: String?
         /// Words that are written on it
@@ -141,7 +174,7 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
     var titles: [Title]
     var graphics: [Graphic]
     var templates: [FilmTemplate] = []
-    var visibleGraphics: [Graphic] { graphics.filter { $0.isHidden != true } }
+    var visibleGraphics: [Graphic] { graphics.filter { $0.isHidden != true && $0.isRemoved != true } }
 
     /// Every file is named after its pack, so packs never overwrite each other or the user's own files.
     func installedName(_ file: String) -> String { id + "-" + (file.split(separator: "/").last.map(String.init) ?? file) }
@@ -188,7 +221,7 @@ struct AssetPack: Codable, Sendable, Equatable, Identifiable {
         (root["looks"], root["styles"]) = (looks, styles)
         for key in ["fonts", "sounds", "effects", "graphics", "templates"] where root[key] == nil { root[key] = [Any]() }
         let pack = try JSONDecoder().decode(AssetPack.self, from: JSONSerialization.data(withJSONObject: root))
-        guard !pack.id.isEmpty, pack.id.count <= 40, pack.id.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") }) else { throw Failure.invalid("id") }
+        guard !pack.id.isEmpty, pack.id.count <= 40, pack.id.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-" || $0 == "_") }) else { throw Failure.invalid("id") }
         return pack
     }
 
