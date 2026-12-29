@@ -171,7 +171,7 @@ function Notes({ errors }) {
   return <div class="notes" aria-live="polite" ref={place}>
     {engine.isCopying && <div class="note" role="status"><div><b>Kopiuję pliki</b><progress aria-label="Kopiuję pliki" /></div></div>}
     {work(job?.import, 'cancelImport')}{work(job?.job, 'cancelJob')}
-    {finished.length > 0 && <div class="note"><div><b>Plik gotowy</b><Finished files={finished} /></div><Button onClick={() => engine.call('hideFinished')}>Schowaj</Button></div>}
+    {finished.length > 0 && <div class="note ready"><header><b>Plik gotowy</b><Button onClick={() => engine.call('hideFinished')}>Schowaj</Button></header><Finished files={finished} isShort /></div>}
     {ui?.message && <div class="note"><p>{ui.message}</p><Button onClick={() => engine.call('closeMessage')}>Dobrze</Button></div>}
     {note && <div class="note"><p>{note.text}</p>{ui.canResumeInk && <Button onClick={() => engine.call('resumeInk')}>Wróć do pisania</Button>}{note.undoes && <Button onClick={() => { engine.call('undo'); engine.call('closeNote'); }}>Cofnij</Button>}</div>}
     {errors.length > 0 && <div class="note problem"><p>{errors.at(-1)}</p><Button onClick={() => engine.forgive()}>Dobrze</Button></div>}

@@ -61,8 +61,8 @@ export function shortPath(path, most = 46) {
   return path.slice(0, room - name.length) + '…' + name;
 }
 
-export function Finished({ files, removes }) {
-  return <ul class="list">{files.map((file) => { const place = engine.kept.get(file.path); return <li class="media" key={file.id}><div><b title={file.name}>{shortPath(file.name, 40)}</b><small title={place}>{place ? `Zapisane: ${shortPath(place)}` : file.isSaved ? 'Zapisane w folderze Kadr' : 'Zapisuję w folderze Kadr…'}{file.loudness !== undefined ? ` · ${file.loudness.toFixed(1).replace('.', ',').replace('-', '−')} LUFS` : ''}</small></div>
+export function Finished({ files, removes, isShort }) {
+  return <ul class="list">{files.map((file) => { const place = engine.kept.get(file.path); return <li class="media" key={file.id}><div><b title={file.name}>{shortPath(file.name, 40)}</b><small title={place}>{place ? isShort ? shortPath(place, 32) : `Zapisane: ${shortPath(place)}` : file.isSaved ? 'Zapisane w folderze Kadr' : 'Zapisuję w folderze Kadr…'}{file.loudness !== undefined && !isShort ? ` · ${file.loudness.toFixed(1).replace('.', ',').replace('-', '−')} LUFS` : ''}</small></div>
     {window.kadr?.show && place && <Button icon="folder" onClick={() => window.kadr.show(place)}>Pokaż w folderze</Button>}
     {removes && place && <button type="button" class="small" aria-label={`Usuń z listy: ${file.name}`} title="Usuń z listy. Plik w folderze Kadr zostaje." onClick={() => engine.call('deleteFinished', { id: file.id })}><Icon name="close" size={16} /></button>}</li>; })}</ul>;
 }

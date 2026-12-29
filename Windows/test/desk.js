@@ -262,11 +262,13 @@ export async function desk(page, { call, state, until, button, shot, quiet, fine
   await until(() => engine.state.ui.showsFinished && engine.state.ui.finished[0]?.isSaved);
   await page.locator('.note', { hasText: 'Plik gotowy' }).waitFor();
   const long = 'C:\\Users\\Osoba\\Documents\\' + 'Bardzo długa nazwa folderu z nagraniami\\'.repeat(5) + 'Kadr\\film.mp4';
-  await page.evaluate((long) => { engine.kept.set(engine.state.ui.finished[0].path, long); engine.tell(['ui']); }, long);
+  // The button of the program that opens the folder takes part here too.
+  await page.evaluate((long) => { if (!window.kadr.show) Object.assign(window.kadr, { show() {}, isTest: true }); engine.kept.set(engine.state.ui.finished[0].path, long); engine.tell(['ui']); }, long);
   await page.waitForFunction((long) => document.querySelector('.note small')?.title === long, long);
-  const note = await page.locator('.note', { hasText: 'Plik gotowy' }).evaluate((one) => ({ height: one.offsetHeight, text: one.querySelector('small').textContent }));
-  assert.ok(note.height < 130 && note.text.includes('C:\\Users') && note.text.includes('film.mp4'), JSON.stringify(note));
+  const note = await page.locator('.note', { hasText: 'Plik gotowy' }).evaluate((one) => ({ height: one.offsetHeight, isWhole: one.querySelector('small').scrollWidth <= one.querySelector('small').clientWidth, text: one.querySelector('small').textContent, button: [...one.querySelectorAll('button')].some((button) => button.textContent.includes('Pokaż w folderze')) }));
+  assert.ok(note.height < 100 && note.isWhole && note.button && note.text.includes('C:\\Users') && note.text.includes('film.mp4'), JSON.stringify(note));
   await shot('62-dluga-sciezka');
+  await page.evaluate(() => { if (window.kadr.isTest) { delete window.kadr.show; delete window.kadr.isTest; } });
   await call('hideFinished');
   await fine();
 }

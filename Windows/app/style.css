@@ -207,6 +207,8 @@ pre { white-space: pre-wrap; user-select: text; font: 12px/1.4 'JetBrainsMono.tt
 
 .notes { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(clamp(190px, 37vh, 480px) + 74px); z-index: 60; display: grid; gap: 8px; width: min(420px, calc(100vw - 28px)); }
 .note { background: #303030; border: 1px solid var(--separator); border-radius: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); padding: 10px 10px 10px 14px; display: flex; gap: 10px; align-items: center; } .note > div, .note > p { flex: 1; min-width: 0; overflow-wrap: anywhere; } .note small { display: block; } .note button { background: #444; } .note .list { margin: 0; } .note .media { flex-wrap: wrap; border: 0; } .note .media > div { flex: 1 1 100%; padding: 0; } .note .media small { white-space: normal; }
+.note.ready { display: block; padding: 8px 8px 6px 14px; } .note.ready header { display: flex; justify-content: space-between; align-items: center; }
+.note.ready .media { flex-wrap: nowrap; padding: 2px 0; } .note.ready .media > div { flex: 1 1 0; } .note.ready .media small { white-space: nowrap; }
 .note.problem { background: #40211d; }
 /* With a window open the messages stand below it and cover none of its buttons. */
 .app:has(.veil) .notes { bottom: 12px; } .app:has(.veil):has(.note) .veil { padding-bottom: min(var(--notes, 118px) + 24px, 60vh); }
