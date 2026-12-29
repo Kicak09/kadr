@@ -186,7 +186,7 @@ function Effect({ item, library, change }) {
     {effect.area !== 'whole' && <Slider label="Wielkość pola" min={0.05} max={1.5} value={item.frame.scale} onChange={(value) => change(['frame', 'scale'], value)} />}
     <Button icon="play" onClick={() => engine.call('playElement')}>Podgląd</Button>
     {effect.kind !== 'magnify' && <Toggle label="Osoba zostaje bez efektu" value={effect.sparesPerson} onChange={put('sparesPerson', false)} />}
-  </Section>{effect.area !== 'whole' && <><Follow /><Place item={item} /></>}</>;
+  </Section>{effect.area !== 'whole' && <><Follow covers={effect.kind !== 'magnify' && !effect.isOutside} /><Place item={item} /></>}</>;
 }
 
 function Fonts({ label, value, library, onChange }) {

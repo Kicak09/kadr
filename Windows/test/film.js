@@ -1,5 +1,5 @@
 // Runs in the page of a test: a small film with four coloured fields, a moving square and a tone.
-import { AudioSample, AudioSampleSource, BufferTarget, Mp4OutputFormat, Output, VideoSample, VideoSampleSource } from 'mediabunny';
+import { ALL_FORMATS, AudioBufferSink, AudioSample, AudioSampleSource, BlobSource, BufferTarget, EncodedPacketSink, Input, Mp4OutputFormat, Output, VideoSample, VideoSampleSource } from 'mediabunny';
 
 globalThis.makeFilm = async ({ width = 1280, height = 720, seconds = 3, rate = 30, colors = ['#c03030', '#30a040', '#3050c0', '#c0b040'], voice } = {}) => {
   // A voice instead of the tone: a sound file as base64
@@ -64,4 +64,13 @@ globalThis.makeScene = async ({ picture, width = 1280, height = 720, seconds = 4
   const bytes = new Uint8Array(output.target.buffer);
   for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
   return { film: btoa(text), places };
+};
+
+/** What lies in a film: every packet of its picture with its time and a sum over its bytes, and how loud it is */
+globalThis.packetsOf = async (data) => {
+  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(new Blob([Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0))])) }), track = await input.getPrimaryVideoTrack(), audio = await input.getPrimaryAudioTrack(), video = [];
+  for await (const packet of new EncodedPacketSink(track).packets()) video.push([packet.type, Math.round(packet.timestamp * 1000), packet.data.length, packet.data.reduce((sum, byte) => (sum * 31 + byte) | 0, 7)].join(' '));
+  let level = 0;
+  for await (const { buffer } of new AudioBufferSink(audio).buffers()) for (const value of buffer.getChannelData(0)) level = Math.max(level, Math.abs(value));
+  return { video, codec: await track.getCodec(), soundEnd: await audio.computeDuration(), level };
 };

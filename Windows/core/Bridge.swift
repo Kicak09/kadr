@@ -392,6 +392,7 @@ final class Session {
         value["graphics"] = GraphicItem.every(in: [pack]).map { item -> [String: Any] in
             var value: [String: Any] = ["id": item.graphic.id, "key": item.id, "name": item.graphic.name, "path": path(item.graphic.file), "category": item.category.rawValue]
             (value["isPicture"], value["moves"], value["isTwin"], value["tags"]) = (item.category.isPicture, item.moves, !shown.contains(item.id), item.graphic.tags ?? [])
+            if let look = item.graphic.look { value["look"] = look }
             if let motion = item.motion { value["frames"] = motion.count }
             if let text = item.graphic.text, let sample = try? plain(text) { value["text"] = sample }
             if item.graphic.chart != nil || item.graphic.template?.chart != nil { value["isChart"] = true }

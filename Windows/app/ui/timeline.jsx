@@ -53,6 +53,7 @@ export function Timeline() {
       </div>
     </div>
     {joint && film?.clips.some((clip) => clip.id === joint.clip) && <Joint {...joint} film={film} onClose={() => setJoint(null)} />}
+    {joint?.found && <Seam {...joint} onClose={() => setJoint(null)} />}
     {menu && !ui?.isPicking && <PlaceMenu {...menu} ui={ui} onClose={() => setMenu(null)} />}
     {!ui?.isPicking && <Cameras />}
   </div>{ui?.isPicking && <PickBar count={ui.picked.length} canPasteLook={ui.canPasteLook} />}</>;
@@ -101,6 +102,16 @@ function LaneName({ lane, height }) {
       {lane.isSound && <button type="button" onClick={() => act('solo')}><Icon name="sfx" size={16} />Tylko ta ścieżka</button>}
     </div></>}
   </div>;
+}
+
+/** A red line inside of a shot: something was cut out there. Listening leaves the choice open, so that it can be made with the sound still in the ear. */
+function Seam({ found, x, onClose }) {
+  const act = (name) => engine.call(found.kind === 'pause' ? 'spokenPause' : 'cutWordsHere', { ...found, act: name });
+  return <><div class="away" onPointerDown={onClose} /><div class="menu joint seam" style={{ left: Math.min(Math.max(x - 130, HEADER + 6), innerWidth - 280) }}>
+    <h3>{found.title}</h3>
+    <button type="button" onClick={() => act('listen')}><Icon name="sound" size={16} />Posłuchaj</button>
+    <button type="button" onClick={() => { act('restore'); onClose(); }}><Icon name="undo" size={16} />Przywróć</button>
+  </div></>;
 }
 
 function Joint({ clip: id, x, film, onClose }) {
@@ -223,6 +234,14 @@ function drawBar(c, bar, lane, film, timeline, x, a, b, y, h, width, view) {
       c.restore();
       if (segment.isClipStart) label(c, item?.isMissing ? `Brak pliku: ${bar.title}` : bar.title, Math.max(left, HEADER) + 7, y + 9, right - Math.max(left, HEADER) - 12, '#fff');
       c.fillStyle = '#141414'; c.fillRect(right - 0.5, y, 1, h);
+    }
+    // Something was cut out here: a tap says what.
+    c.fillStyle = '#ff4f34';
+    for (const segment of timeline.segments) {
+      const place = x(segment.start);
+      if (segment.clip !== bar.id || segment.isClipStart || place < HEADER || place > width) continue;
+      c.fillRect(place - 0.75, y, 1.5, h);
+      c.beginPath(); c.moveTo(place - 5, y); c.lineTo(place + 5, y); c.lineTo(place, y + 7); c.fill();
     }
     return;
   }
@@ -362,6 +381,14 @@ function surface(canvas, view, { redraw, openJoint, openMenu }) {
     return timeline.segments.slice(1).find((segment) => segment.isClipStart && Math.abs(view.x(segment.start + segment.transition / 2) - px) < Math.max(11, segment.transition * view.scale / 2 - 4)) ?? null;
   }
 
+  /** The red line under the finger. Where lines stand close together a tap means the shot. */
+  function seamAt(px, py) {
+    const row = view.list.find((one) => one.lane.name === 'video'), { timeline } = engine.state;
+    if (!row || row.lane.isLocked || py < RULER + row.y - view.scroll || py > RULER + row.y - view.scroll + row.h) return null;
+    const near = timeline.segments.map((segment, index) => ({ index, x: view.x(segment.start), isSeam: index > 0 && !segment.isClipStart })).filter((one) => one.isSeam && Math.abs(one.x - px) <= 22).sort((a, b) => Math.abs(a.x - px) - Math.abs(b.x - px));
+    return near.length === 1 && Math.abs(near[0].x - px) < 11 ? near[0] : null;
+  }
+
   async function take(target, x) {
     const id = target.bar.id;
     if (target.bar.selection.kind === 'captions' || target.isLocked) return;
@@ -483,6 +510,8 @@ function surface(canvas, view, { redraw, openJoint, openMenu }) {
     if (y >= RULER && !ui.isPicking && target?.kind !== 'trimStart' && target?.kind !== 'trimEnd') {
       const joint = jointAt(x, y);
       if (joint) { openJoint({ clip: joint.clip, x }); return; }
+      const seam = seamAt(x, y);
+      if (seam) { engine.call('seam', { index: seam.index }).then((found) => found ? openJoint({ found, x: seam.x }) : target && engine.call('tapBar', { selection: target.bar.selection, time })); return; }
     }
     const row = view.list.find((one) => one.lane.name === 'captions'), top = row && RULER + row.y - view.scroll;
     if (row && !ui.isPicking && y >= Math.max(top, RULER) && y < top + row.h) {

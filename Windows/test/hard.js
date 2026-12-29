@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -98,7 +99,7 @@ const parts = {
     // While a film is written into a file of its own, and read out of one
     const big = path.join(home, 'duze.mp4');
     await fs.copyFile(source, big);
-    await grow(big, 1500e6);
+    await grow(big, 3000e6);
     assert.equal(await kadr.add([big]), 1);
     const before = (await kadr.state(() => engine.state.film.clips)).length;
     await settled(kadr);
@@ -106,7 +107,7 @@ const parts = {
     for (let turn = 0; turn < 400; turn++) { const half = (await Program.files(kadr.data('Documents/Exports'))).find(([place]) => place.endsWith('.kadrfilm')); if (half && half[1] > 50e6) break; await wait(20); }
     await kadr.kill();
     const packed = async () => (await Program.files(home)).filter(([place]) => /[^\\/]*\.kadrfilm$/.test(place) && !/Exports.[0-9A-F-]{36}\./i.test(place));
-    assert.deepEqual(await packed(), [], 'half a .kadrfilm has no name');
+    assert.deepEqual((await packed()).filter(([, size]) => size < 3000e6), [], 'half a .kadrfilm has no name');
     await kadr.start();
     await kadr.quiet();
     assert.equal((await kadr.state(() => engine.state.film.clips)).length, before);
@@ -124,7 +125,7 @@ const parts = {
     await other.kill();
     await other.start();
     assert.deepEqual(await halves(other.home), []);
-    const left = (await Program.files(other.data('Documents/Media'))).filter(([place, size]) => size > 50e6 && size < 1500e6);
+    const left = (await Program.files(other.data('Documents/Media'))).filter(([place, size]) => size > 50e6 && size < 3000e6);
     assert.deepEqual(left, [], 'half a recording has no name');
     await other.call('open', { files: await other.pick([whole]) });
     await other.quiet(240_000);
@@ -230,6 +231,116 @@ const parts = {
   },
 
   /** The graphics card goes away, the window moves to another screen, somebody uses fingers. */
+  /** What another program gets, the check of this computer, and a commentary that was cut off */
+  async others({ make, home, shot }) {
+    const kadr = make(), kept = path.join(home, 'Kadr'), made = async (ending) => { for (let turn = 0; ; turn++) { const found = (await Program.files(kept)).find(([place]) => place.endsWith(ending)); if (found) return found[0]; assert.ok(turn < 240, `no ${ending}`); await wait(250); } };
+    await kadr.start();
+    const source = path.join(home, 'Zażółć & gęś 100% #1.mp4');
+    await fs.copyFile(await film(kadr, path.join(home, 'nagranie.mp4'), { seconds: 6 }), source);
+    assert.equal(await kadr.add([source]), 1);
+
+    // A list of cuts names the recordings where they lie.
+    await kadr.call('exportText', { extension: 'fcpxml' });
+    const list = await fs.readFile(await made('.fcpxml'), 'utf8'), places = [...list.matchAll(/src="([^"]*)"/g)].map(([, address]) => address.replace(/&#(\d+);/g, (all, code) => String.fromCodePoint(code)));
+    assert.ok(places.length >= 1, list.slice(0, 900));
+    for (const address of places) { assert.match(address, process.platform === 'win32' ? /^file:\/\/\/[A-Z]:\// : /^file:\/\/\//); assert.ok((await fs.stat(fileURLToPath(address))).size > 1000, address); }
+    say(`cuts for another program: ${places.at(-1)}`);
+
+    // Another sound; the picture stays bit by bit.
+    await kadr.call('hideFinished');
+    let start = Date.now();
+    await kadr.call('swapSound');
+    await kadr.quiet();
+    assert.deepEqual(await kadr.said(), []);
+    const swapped = await made('.mov');
+    say(`another sound for 6 s of picture in ${Date.now() - start} ms`);
+    const facts = async (file) => { const bytes = await fs.readFile(file); return kadr.page.evaluate((data) => packetsOf(data), bytes.toString('base64')); };
+    const [before, after] = [await facts(source), await facts(swapped)];
+    assert.deepEqual(after.video, before.video, 'the same pictures at the same times');
+    assert.ok(Math.abs(after.soundEnd - before.soundEnd) < 0.1 && after.codec === before.codec, JSON.stringify([after.soundEnd, before.soundEnd, after.codec]));
+    assert.ok(after.level > 0.01, `the sound is silent: ${after.level}`);
+    // It is a recording like any other, upright as well.
+    assert.equal(await kadr.add([swapped]), 1);
+    await kadr.call('undo');
+    await kadr.add([sample('pion.mov')]);
+    const { start: at } = await kadr.state(() => engine.state.timeline.segments.at(-1));
+    await kadr.call('seek', { time: at + 0.1 });
+    await kadr.call('swapSound');
+    await kadr.quiet();
+    const upright = await made('pion-audio.mov');
+    await kadr.add([upright]);
+    assert.deepEqual(await kadr.state(() => { const { width, height } = engine.state.film.media[engine.state.film.clips.at(-1).mediaID]; return [width, height]; }), [180, 320]);
+    await kadr.call('undo'); await kadr.call('undo');
+
+    // A word that was cut out comes back from the red line on the timeline.
+    const words = path.join(home, 'napisy.srt'), panel = kadr.page;
+    await fs.writeFile(words, '1\n00:00:01,000 --> 00:00:03,000\nraz dwa trzy cztery\n');
+    await kadr.call('importSubtitles', { files: await kadr.pick([words]) });
+    await kadr.until(() => engine.state.timeline.cues.length > 0);
+    const id = await kadr.state(() => Object.values(engine.state.film.media).find((one) => one.transcript?.length).transcript[1].id);
+    await kadr.call('cutWords', { ids: [id], isCut: true });
+    await kadr.until(() => engine.state.timeline.segments.length === 2);
+    await kadr.quiet();
+    await kadr.call('seek', { time: 2 });
+    await wait(500);
+    const [left, row] = await kadr.state(() => { const { timeline, ui } = engine.state, box = document.querySelector('.timeline canvas').getBoundingClientRect(), name = [...document.querySelectorAll('.lane')].find((one) => /Film/.test(one.textContent)).getBoundingClientRect(); return [box.left + 118 + (box.width - 118) / 2 + (timeline.segments[1].start - engine.time) * ui.zoom, name.top + name.height / 2]; });
+    await panel.mouse.click(left, row);
+    await panel.getByRole('button', { name: 'Posłuchaj' }).waitFor({ timeout: 5000 });
+    await shot(kadr, 'wyciety-kawalek');
+    say(`at the red line: ${await panel.locator('.seam h3').innerText()}`);
+    await panel.locator('.seam').getByRole('button', { name: 'Przywróć' }).click();
+    await kadr.until(() => engine.state.timeline.segments.length === 1);
+
+    // Graphics by the style of their drawing
+    const styles = panel.getByLabel('Styl rysunku'), known = await kadr.state(() => new Set(engine.state.library.packs.flatMap((pack) => pack.graphics.map((one) => one.look).filter(Boolean))).size);
+    for (const shelf of ['Na co dzień', 'Obrazki']) {
+      await panel.getByRole('tab', { name: shelf }).click();
+      await wait(500);
+      if (!await styles.count()) { say(`${shelf}: one style of drawing`); continue; }
+      const names = await styles.locator('option').allTextContents(), look = names[1][0].toLowerCase() + names[1].slice(1), titles = () => panel.locator('.page .tile small').allTextContents(), before = (await titles()).length;
+      await styles.selectOption({ index: 1 });
+      await wait(500);
+      const drawn = await kadr.state((look) => engine.state.library.packs.flatMap((pack) => pack.graphics.filter((one) => one.look === look).map((one) => one.name)), look), now = await titles();
+      say(`${shelf}: ${names.slice(1).join(', ')}; ${before} tiles, ${now.length} of them "${names[1]}"`);
+      assert.ok(now.length && now.some((name) => drawn.includes(name)));
+      await shot(kadr, `styl-rysunku-${shelf === 'Obrazki' ? 2 : 1}`);
+      await styles.selectOption({ index: 0 });
+    }
+    assert.ok(known > 0);
+
+    // The check of this computer
+    await panel.getByRole('button', { name: /^Pomoc/ }).click();
+    await panel.getByText('Zgłoś problem').click();
+    start = Date.now();
+    await panel.getByRole('button', { name: 'Sprawdź ten komputer i zapisz plik' }).click();
+    await kadr.until(() => engine.state.desk.scan.isRunning);
+    await kadr.until(() => !engine.state.desk.scan.isRunning, null, 400_000);
+    const { results } = await kadr.state(() => engine.state.desk.scan);
+    for (const { title, state, detail } of results) say(`${state} ${title}: ${detail}`);
+    await panel.getByText('Karta graficzna', { exact: true }).scrollIntoViewIfNeeded();
+    await shot(kadr, 'sprawdzenie');
+    assert.ok(results.length >= 10);
+    assert.deepEqual(results.filter((one) => one.state === 'failed' && !/HEVC/.test(one.title)), []);
+    const report = await fs.readFile(await made('.txt'), 'utf8');
+    assert.match(report, /Eksport 1080p/);
+    assert.ok(!/gęś|nagranie\.mp4/.test(report), 'names stay out of the report');
+    say(`the check took ${((Date.now() - start) / 1000).toFixed(0)} s`);
+    assert.deepEqual(await halves(home), []);
+    await panel.keyboard.press('Escape');
+
+    // The power goes while somebody speaks.
+    await kadr.call('record');
+    await kadr.until(() => engine.state.player.isRecording, null, 20_000);
+    await wait(5000);
+    await kadr.kill();
+    await kadr.start();
+    const saved = await made('.wav');
+    const spoken = ((await fs.stat(saved)).size - 44) / 96_000;
+    say(`a commentary of 5 s was cut off, ${spoken.toFixed(1)} s are saved in ${path.basename(saved)}`);
+    assert.ok(spoken > 2.5);
+    assert.match((await kadr.said()).join(), /lektora/);
+  },
+
   async window({ make, home, shot }) {
     const kadr = make(), film720 = path.join(home, 'nagranie.mp4');
     await kadr.start();

@@ -1,5 +1,5 @@
 // Opens, decodes and encodes films and sounds with the codecs of the computer (WebCodecs); mediabunny reads and writes the files.
-import { ALL_FORMATS, AudioSample, AudioSampleSink, AudioSampleSource, Input, Mp4OutputFormat, Output, StreamTarget, UrlSource, VideoSample, VideoSampleSink, VideoSampleSource, canEncodeAudio } from 'mediabunny';
+import { ALL_FORMATS, AudioSample, AudioSampleSink, AudioSampleSource, EncodedPacketSink, EncodedVideoPacketSource, Input, MovOutputFormat, Mp4OutputFormat, Output, StreamTarget, UrlSource, VideoSample, VideoSampleSink, VideoSampleSource, canEncodeAudio } from 'mediabunny';
 import { DiskStore } from './store.js';
 
 export const RATE = 48_000;
@@ -316,7 +316,8 @@ export class Stretcher {
 // MARK: Writing
 
 export class FilmWriter {
-  static async open(file, { width, height, frameRate, bitrate, hasSound }) {
+  /** @param copied a track of a recording whose picture goes into the new file as it is, with copyPicture() */
+  static async open(file, { frameRate, bitrate, hasSound, copied = null }) {
     const writer = new FilmWriter();
     let work = Promise.resolve();
     writer.size = 0;
@@ -325,12 +326,17 @@ export class FilmWriter {
     const target = new StreamTarget(new WritableStream({
       write: ({ data, position }) => { writer.size = Math.max(writer.size, position + data.length); return (work = work.then(() => send(data, position))); },
     }), { chunked: true, chunkSize: 8 << 20 });
-    writer.output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target });
-    writer.video = new VideoSampleSource({ codec: 'avc', bitrate, keyFrameInterval: 2, latencyMode: 'quality', hardwareAcceleration: 'no-preference' });
-    writer.output.addVideoTrack(writer.video, { frameRate });
+    writer.output = new Output({ format: copied ? new MovOutputFormat({ fastStart: false }) : new Mp4OutputFormat({ fastStart: false }), target });
+    if (copied) {
+      writer.video = new EncodedVideoPacketSource(await copied.getCodec());
+      writer.output.addVideoTrack(writer.video, { rotation: await copied.getRotation() });
+    } else {
+      writer.video = new VideoSampleSource({ codec: 'avc', bitrate: Math.round(bitrate), keyFrameInterval: 2, latencyMode: 'quality', hardwareAcceleration: 'no-preference' });
+      writer.output.addVideoTrack(writer.video, { frameRate });
+    }
     if (hasSound) {
       const options = { numberOfChannels: 2, sampleRate: RATE, bitrate: 192_000 };
-      writer.soundCodec = await canEncodeAudio('aac', options) ? 'aac' : 'opus';
+      writer.soundCodec = await canEncodeAudio('aac', options) ? 'aac' : copied ? 'pcm-s16' : 'opus';
       writer.audio = new AudioSampleSource({ codec: writer.soundCodec, bitrate: 192_000 });
       writer.output.addAudioTrack(writer.audio);
     }
@@ -346,6 +352,19 @@ export class FilmWriter {
   async addSound(samples, from) {
     const sample = new AudioSample({ data: samples, format: 'f32', numberOfChannels: 2, sampleRate: RATE, timestamp: from / RATE });
     try { await this.audio.add(sample); } finally { sample.close(); }
+  }
+  /** The pictures of a recording one after another, not decoded and not touched. before(time) brings the sound up to there. */
+  async copyPicture(track, before) {
+    const sink = new EncodedPacketSink(track), decoderConfig = await track.getDecoderConfig();
+    // A few cameras begin a little before zero; the file may not.
+    const late = Math.max(0, -await track.getFirstTimestamp());
+    let isFirst = true;
+    for await (const packet of sink.packets()) {
+      await before(packet.timestamp + late, late);
+      await this.video.add(late ? packet.clone({ timestamp: packet.timestamp + late }) : packet, isFirst ? { decoderConfig } : undefined);
+      isFirst = false;
+    }
+    return late;
   }
   async finish() { await this.output.finalize(); return this.size; }
   async cancel() { await this.output.cancel().catch(() => {}); }

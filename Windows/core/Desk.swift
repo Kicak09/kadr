@@ -10,6 +10,9 @@ import Observation
     var isCounting = false
     /// What would change without a pack, by its identifier
     var consequences: [String: String] = [:]
+    /// The check of this computer while it goes on, and what it has found
+    var scan: Task<Void, Never>?
+    var results: [SelfCheck.Result] = []
 }
 
 extension Session {
@@ -43,11 +46,28 @@ extension Session {
             }
         case "blurBelow": state.blurBelow(try order.id())
 
+        // Only the sound of the recording under the playhead
+        case "swapSound": state.exportPassthrough()
+
+        // What was cut out at a red line of the timeline
+        case "seam":
+            let (index, segments) = (Int(try order.number("index")), state.edl.segments)
+            guard segments.indices.contains(index), index > 0, !segments[index].isClipStart, !state.document.isLocked(TimelineLane.video.code) else { return nil }
+            if let pause = state.pause(atJoint: segments[index].start) { return ["kind": "pause", "media": pause.mediaID.uuidString, "start": pause.span.start, "title": L.Timeline.pauseHere(TimeFormat.decimal(pause.span.duration))] as [String: Any] }
+            let gap = TimeSpan(start: segments[index - 1].sourceEnd, end: segments[index].sourceStart)
+            let words = state.document.media[segments[index].mediaID]?.transcript.filter { $0.isCut && TimeSpan(start: $0.start, end: $0.end).overlaps(gap) } ?? []
+            guard !words.isEmpty else { return nil }
+            return ["kind": "words", "media": segments[index].mediaID.uuidString, "ids": words.map(\.id.uuidString), "title": L.Timeline.wordsHere(words.map(\.text).joined(separator: " "))] as [String: Any]
+        case "cutWordsHere":
+            let (media, ids) = (try order.id("media"), Set(order.ids()))
+            if try order.text("act") == "restore" { state.setWordsCut(false, ids, in: media) } else if let first = state.document.media[media]?.transcript.first(where: { ids.contains($0.id) }) { state.listen(to: first, of: media) }
+
         // Following and steadying
         case "chooseObject":
             switch try order.text("goal") {
             case "position": state.chooseObject(for: .attach(followsSize: false))
             case "size": state.chooseObject(for: .attach(followsSize: true))
+            case "cover": state.chooseObject(for: .attach(followsSize: true, covers: true))
             default: state.chooseObject(for: .reframe)
             }
         case "cancelObject": state.tracking = nil
@@ -234,6 +254,10 @@ extension Session {
         case "journal":
             UserDefaults.standard.set((order["text"] as? String) ?? "", forKey: AppState.notesKey)
             if let file = state.writeScan([]) { hand(file) }
+        case "scan":
+            UserDefaults.standard.set((order["text"] as? String) ?? "", forKey: AppState.notesKey)
+            scan()
+        case "stopScan": findings.scan?.cancel()
         default: throw Order.Failure.unknown(name)
         }
         return nil
@@ -287,6 +311,8 @@ extension Session {
         }
         value["selected"] = selected()
         value["isWorking"] = state.isWorking
+        value["scan"] = ["isRunning": findings.scan != nil, "results": findings.results.map { ["title": $0.title, "detail": $0.detail, "state": "\($0.state)"] }] as [String: Any]
+        value["guide"] = GuideStep.allCases.map { ["name": L.Scan.step($0), "how": L.Scan.how($0), "isDone": Guide.finished.contains($0)] as [String: Any] }
         value["hiddenWords"] = document.allWords.contains { $0.isHidden == true && !$0.isCut }
         value["missingSounds"] = document.media.values.filter { $0.externalAudio.map { !FileManager.default.fileExists(atPath: AppFolders.media.appendingPathComponent($0.fileName).path) } ?? false }.map(\.id.uuidString)
         if let id = state.currentRecipe.ambientSound, let sound = state.audioLibrary.sounds.first(where: { $0.asset.id == id }) { value["styleSound"] = ["id": sound.id, "title": sound.asset.title] }

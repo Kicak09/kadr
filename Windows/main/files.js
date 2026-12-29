@@ -2,7 +2,9 @@
 // The same requests are answered by Electron (kadr://app/…) and by the small server of the tests (http://localhost/…).
 import { createReadStream } from 'node:fs';
 import * as fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 
@@ -133,6 +135,11 @@ export class Disk {
     throw new Error('Unknown place');
   }
 
+  /** For other programs: file:///C:/Users/… */
+  address(name) { return pathToFileURL(this.real(name)).href; }
+  static xml(text) { return text.replace(/[&<>"']/g, (letter) => `&#${letter.charCodeAt(0)};`); }
+  static plain(text) { return text.replace(/&(amp|lt|gt|quot|apos|#(\d+));/g, (all, name, code) => code ? String.fromCodePoint(code) : { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[name]); }
+
   /** Letters that Windows does not allow in names */
   static escape(name) { return name.replace(/[<>:"|?*%]|[. ]$/g, (letter) => '%' + letter.charCodeAt(0).toString(16).padStart(2, '0')).replace(/^(?=(con|prn|aux|nul|com\d|lpt\d)(\.|$))./i, (letter) => '%' + letter.charCodeAt(0).toString(16)); }
   static unescape(name) { return name.replace(/%([0-9a-f]{2})/g, (all, code) => String.fromCharCode(parseInt(code, 16))); }
@@ -170,7 +177,9 @@ export class Disk {
         await change;
         return new Response(null, { status: 204 });
       }
-      if (request.method === 'GET' && url.pathname === '/room') { const { bavail, bsize } = await fs.statfs(this.data); return Disk.json({ free: bavail * bsize }); }
+      if (request.method === 'GET' && url.pathname === '/room') { const { bavail, bsize } = await fs.statfs(this.data); return Disk.json({ free: bavail * bsize, system: `${os.version()} (${os.release()})`, memory: os.totalmem() }); }
+      // A list of cuts for another program: it has to name the recordings where they lie on this disk.
+      if (request.method === 'POST' && url.pathname === '/places') return new Response((await request.text()).replace(/src="file:\/\/(\/data\/[^"]*)"/g, (all, address) => `src="${Disk.xml(this.address(decodeURIComponent(Disk.plain(address))))}"`));
       if (request.method === 'POST' && url.pathname === '/keep') {
         const { file, isPicture } = await request.json();
         await this.turn;

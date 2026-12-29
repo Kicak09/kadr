@@ -449,6 +449,66 @@ const answers = {
 
   loudness: ({ duration, plan }) => alone(() => measure(plan, duration)),
 
+  realPlaces: async ({ text }) => { const answer = await fetch('/places', { method: 'POST', body: text }); if (!answer.ok) throw new Error(await answer.text()); return new Uint8Array(await answer.arrayBuffer()); },
+
+  /** Another sound for a recording; its picture is copied, not made again. */
+  remux: ({ from, file, duration, plan }) => alone(async () => {
+    isCancelled = false;
+    const { video } = await open(from), mixer = new Mixer(plan), all = Math.round(duration * RATE), size = Number((await fetch(DiskStore.url(from), { method: 'HEAD' })).headers.get('content-length')) || 0;
+    if (!video) throw new Error('W tym pliku nie ma obrazu.');
+    let writer, at = 0;
+    try {
+      const { free } = await (await fetch('/room')).json();
+      if (free < size + 2e7) throw new Error(`Na dysku nie ma już miejsca: potrzeba ${Math.ceil(size / 1e6)} MB.`);
+      core.exports.kadr_limiter_start(1);
+      writer = await FilmWriter.open(file, { hasSound: true, copied: video });
+      const until = async (time, late) => {
+        if (isCancelled) throw new Error('Przerwano.');
+        while (at < all && at / RATE + late <= time + 0.5) {
+          const samples = interleave(await mixer.mix(at, Math.min(RATE / 2, all - at)));
+          core.limit(samples);
+          await writer.addSound(samples, at + Math.round(late * RATE));
+          at += samples.length / 2;
+        }
+      };
+      await until(Infinity, await writer.copyPicture(video, until));
+      files.note(file, await writer.finish());
+      return {};
+    } catch (error) {
+      if (gpu.isLost) await new Promise(() => {});
+      await writer?.cancel();
+      files.note(file, writer?.size ?? 0);
+      throw /nie ma już miejsca/.test(error.message) ? new Error('Na dysku nie ma już miejsca, więc plik nie powstał. Zwolnij miejsce i spróbuj jeszcze raz.') : error;
+    }
+  }),
+
+  // The check of this computer, see core/Check.swift
+  async machine() {
+    const { free, system, memory } = await (await fetch('/room')).json();
+    const [hevc, hevc10] = await Promise.all(['hvc1.1.6.L153.B0', 'hvc1.2.4.L153.B0'].map((codec) => VideoDecoder.isConfigSupported({ codec, codedWidth: 3840, codedHeight: 2160 }).then(({ supported }) => !!supported, () => false)));
+    return { free, system, memory, graphics: gpu.name, hevc, hevc10 };
+  },
+  async personShare({ file, time }) {
+    const picture = await glances.at(file, time), mask = picture && await eyes.person(picture, picture.width, picture.height);
+    if (!mask) return { share: null };
+    const { data } = mask.getContext('2d').getImageData(0, 0, mask.width, mask.height);
+    let count = 0;
+    for (let index = 0; index < data.length; index += 4) if (data[index] > 127) count++;
+    return { share: count * 4 / data.length };
+  },
+  /** A moving disc and a quiet tone */
+  async sampleFilm({ file, seconds }) {
+    const canvas = new OffscreenCanvas(1280, 720), context = canvas.getContext('2d'), rate = 30, writer = await FilmWriter.open(file, { frameRate: rate, bitrate: 4e6, hasSound: true });
+    for (let index = 0; index < seconds * rate; index++) {
+      if (index % rate === 0) await writer.addSound(Float32Array.from({ length: RATE * 2 }, (_, at) => Math.sin((at >> 1) / RATE * 440 * 2 * Math.PI) * 0.1), index / rate * RATE);
+      context.fillStyle = '#2b3a4a'; context.fillRect(0, 0, 1280, 720);
+      context.fillStyle = '#d9a066'; context.beginPath(); context.arc(200 + index * 8, 360 + Math.sin(index / 9) * 120, 90, 0, 7); context.fill();
+      await writer.addFrame(canvas, index / rate, 1 / rate);
+    }
+    files.note(file, await writer.finish());
+    return {};
+  },
+
   export: (order) => alone(async () => {
     const { film, file, width, height, frameRate, duration, bitrate, target, plan } = order;
     isCancelled = false;

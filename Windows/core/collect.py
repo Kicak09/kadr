@@ -113,6 +113,7 @@ def main():
     # The same words, but for a computer
     words = "L10n.swift"
     for old, new in [
+        ("Trwa kilka minut, zależnie od iPada i filmu.", "Trwa kilka minut, zależnie od komputera i filmu."), ("Obraz (Metal)", "Karta graficzna"), ("Niedostępne na tym iPadzie", "Niedostępne na tym komputerze"),
         ("Najczęściej brakuje miejsca na iPadzie: zwolnij je w Projekty → Miejsce na iPadzie.", "Najczęściej brakuje miejsca na dysku: zwolnij je."), ("Na iPadzie brakuje miejsca. Zwolnij je w Projekty → Miejsce na iPadzie i", "Na dysku brakuje miejsca. Zwolnij je i"),
         (", a jego wcześniejsze wersje w: Projekty → Miejsce na iPadzie", ""), (" Wcześniejszą wersję otworzysz w: Projekty → Miejsce na iPadzie.", ""),
         ("Jeśli oryginał jest w iCloud, włącz Wi-Fi i spróbuj jeszcze raz.", "Kadr nie odczytał tego pliku. Sprawdź, czy otwiera się w innym programie."), ("włącz „Przesuwaj palcem w podglądzie”", "włącz „Przesuwaj ujęcie palcem lub myszą”"),
@@ -203,6 +204,21 @@ def main():
         for old, new in changes:
             assert wanted[name].count(old) == 1, f"{name}: {old}"
             wanted[name] = wanted[name].replace(old, new)
+    # An effect can also be laid upon the thing that was outlined, instead of keeping its distance: a mosaic is there to cover something.
+    for old, new in [
+        ("        case attach(followsSize: Bool)\n", "        case attach(followsSize: Bool, covers: Bool = false)\n"),
+        ("            case .attach(let followsSize):\n", "            case .attach(let followsSize, let covers):\n"),
+        ("anchor: now, base: track.value(at: now - element.start), start:", "anchor: now, base: laid?.place ?? track.value(at: now - element.start), start:"),
+        ("                let follow = ObjectPath.track(", "                let laid = covers ? self.lay(selected, on: points, box, at: now) : nil\n                let follow = ObjectPath.track("),
+        ("                self.editTransform { $0 = follow }\n", "                if let laid { self.edit { $0.overlays.update(laid.clip.id) { clip in clip = laid.clip; clip.transform = follow } } } else { self.editTransform { $0 = follow } }\n"),
+        ("L.Tracking.partly(covered) : L.Tracking.done, undoes: true)", "L.Tracking.partly(covered) : goal == .attach(followsSize: true, covers: true) ? \"Gotowe, efekt leży na obiekcie. Obejrzyj cały fragment, zanim wyślesz film.\" : L.Tracking.done, undoes: true)"),
+    ]:
+        assert wanted["AppState+Tracking.swift"].count(old) == 1, old
+        wanted["AppState+Tracking.swift"] = wanted["AppState+Tracking.swift"].replace(old, new)
+    # Another program has to find the recordings where they really are on this disk.
+    for old, new in [("                store(FCPXMLExporter.export(film,", "                let text = FCPXMLExporter.export(film,"), ("{ URL(fileURLWithPath: \"/Kadr/Media\").appendingPathComponent($0) }, as: fileExtension)", "{ AppFolders.media.appendingPathComponent($0) }\n                do { store(String(decoding: try await Host.ask(\"realPlaces\", [\"text\": text]), as: UTF8.self), as: fileExtension) } catch { message = error.localizedDescription }")]:
+        assert wanted["AppState.swift"].count(old) == 1, old
+        wanted["AppState.swift"] = wanted["AppState.swift"].replace(old, new)
     # The same for the main object of a photo
     old = "let mask = PersonSegmenter.object(in: file.url)\n"
     assert wanted["RenderStore.swift"].count(old) == 1

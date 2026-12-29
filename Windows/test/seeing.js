@@ -169,7 +169,7 @@ export async function seeing(page, { call, state, until, button, shot, quiet, fi
     await page.mouse.move(...at(x, y), { steps: 3 });
     await page.mouse.move(...at(x + w * 0.55, y + h * 0.55), { steps: 3 });
   };
-  await (await open('Przyklej do obiektu')).getByRole('button', { name: 'Podążaj za położeniem i rozmiarem' }).click();
+  await (await open('Przyklej do obiektu')).getByRole('button', { name: 'Zakryj wskazany obiekt' }).click();
   await until(() => engine.state.desk.tracking === 'attach');
   await drawAround(where(1));
   await shot('44-obrysuj');
@@ -177,6 +177,12 @@ export async function seeing(page, { call, state, until, button, shot, quiet, fi
   await until(() => !engine.state.desk.tracking);
   await quiet();
   await fine();
+  // Outlining is one step back, not two.
+  const laid = await state(() => JSON.stringify(engine.state.film.overlays[0]));
+  await call('undo');
+  assert.equal(await state(() => engine.state.film.overlays[0].transform.keys.length), 0);
+  await call('redo');
+  assert.equal(await state(() => JSON.stringify(engine.state.film.overlays[0])), laid);
   const errors = [];
   let sizes = [];
   for (const time of [0, 0.5, 1.5, 2.2, 3, 3.8]) {
@@ -187,8 +193,8 @@ export async function seeing(page, { call, state, until, button, shot, quiet, fi
     sizes.push(box.transform.scale);
   }
   const rest = await state(() => engine.state.film.overlays[0].transform.keys.length), speed = middle((await state(() => engine.wish('facts'))).follow);
-  // The first place is where the effect stood before: the distance to the thing has to stay the same.
-  const spread = Math.max(...errors.map(([x, y]) => Math.hypot(x - errors[1][0], y - errors[1][1])));
+  // It lies upon the thing itself, wherever it stood before.
+  const spread = Math.max(...errors.map(([x, y]) => Math.hypot(x, y)));
   console.log(`      following: ${speed.toFixed(0)} ms a step, ${rest} keys, at most ${spread.toFixed(2)} of the thing beside its place, size ${sizes.map((value) => value.toFixed(2))}`);
   assert.ok(rest > 8 && spread < 0.2, `the effect leaves the thing: ${errors}`);
   await call('seek', { time: 3.2 });

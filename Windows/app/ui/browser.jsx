@@ -4,7 +4,7 @@ import { engine, fileAddress, mediaPath, picture, thumbnail, useKadr } from './e
 import { actions, pick } from './host.js';
 import { Icon } from './icons.jsx';
 import { Templates } from './templates.jsx';
-import { Bitmap, Button, Naming, Picture, Segments, Sheet, Sure, Toggle, minutes } from './parts.jsx';
+import { Bitmap, Button, Choice, Naming, Picture, Segments, Sheet, Sure, Toggle, minutes } from './parts.jsx';
 
 const TABS = [{ id: 'graphics', name: 'Grafiki' }, { id: 'looks', name: 'Filtry' }, { id: 'sounds', name: 'Dźwięki' }, { id: 'media', name: 'Media' }, { id: 'packs', name: 'Paczki' }];
 /** The same words for the search with and without Polish letters */
@@ -46,12 +46,15 @@ function Graphic({ item, mode = {} }) {
   </button>;
 }
 
+/** The quiet drawings of one line, which suit nearly every film */
+const CALM = 'spokojne linie';
+
 function Graphics() {
   const { library, ui } = useKadr('library', 'ui', 'film'), { film } = engine.state;
   const [shelf, setShelf] = useState('everyday'), [category, setCategory] = useState(null);
   const pack = library?.packs.find((one) => one.id === ui?.graphicPack), shelfOf = ui?.graphicShelf;
   useEffect(() => { if (pack && shelfOf) { setShelf(shelfOf); setCategory(null); } }, [pack?.id, shelfOf]);
-  const [isMoving, setMoving] = useState(false), [picked, setPicked] = useState(null), [replaces, setReplaces] = useState(false), { desk } = useKadr('desk'), chosen = ui?.selection?.kind === 'overlay' && film?.overlays.find((one) => one.id === ui.selection.id && one.isGraphic && !one.effect && !one.chart && !one.writing);
+  const [look, setLook] = useState(null), [isMoving, setMoving] = useState(false), [picked, setPicked] = useState(null), [replaces, setReplaces] = useState(false), { desk } = useKadr('desk'), chosen = ui?.selection?.kind === 'overlay' && film?.overlays.find((one) => one.id === ui.selection.id && one.isGraphic && !one.effect && !one.chart && !one.writing);
   useEffect(() => { if (!chosen) setReplaces(false); }, [!!chosen]);
   const mode = { picked, replaced: replaces && chosen ? chosen.id : null, onPick: (key) => { const next = new Set(picked); if (!next.delete(key)) next.add(key); setPicked(next); } };
   const items = useMemo(() => {
@@ -59,13 +62,16 @@ function Graphics() {
     if (shelf === 'used') return [];
     return all.filter((item) => (pack || !item.isTwin) && (!isMoving || item.moves) && item.isPicture === (shelf === 'pictures'));
   }, [library, pack, shelf, isMoving]);
+  // Styles of drawing on this shelf, the calm one first
+  const looks = [...new Set(items.map((item) => item.look).filter(Boolean))].sort((a, b) => (b === CALM) - (a === CALM)), chosenLook = looks.includes(look) ? look : null, drawn = chosenLook ? items.filter((item) => item.look === chosenLook) : items;
   if (!library) return null;
-  const kinds = library.categories.filter((one) => items.some((item) => item.category === one.id)), shown = category ? items.filter((item) => item.category === category) : items;
+  const kinds = library.categories.filter((one) => drawn.some((item) => item.category === one.id)), shown = category && kinds.some((one) => one.id === category) ? drawn.filter((item) => item.category === category) : drawn;
   const effects = library.packs.flatMap((one) => (pack ? one === pack : true) ? one.effects.map((effect) => ({ ...effect, pack: one.id })) : []);
   return <div class="page">
     {pack && <div class="filter"><span>{pack.name}</span><button type="button" class="small" aria-label="Pokaż wszystkie paczki" onClick={() => engine.call('graphics', { pack: null })}><Icon name="close" size={14} /></button></div>}
     <Segments value={shelf} options={[{ id: 'everyday', name: 'Na co dzień' }, { id: 'pictures', name: 'Obrazki' }, { id: 'used', name: 'W filmie' }]} onChange={(id) => { setShelf(id); setCategory(null); }} />
     {kinds.length > 1 && <div class="chips"><button type="button" aria-pressed={!category} onClick={() => setCategory(null)}>Wszystkie</button>{shelf === 'everyday' && <button type="button" aria-pressed={isMoving} onClick={() => setMoving(!isMoving)}>Ruchome</button>}{kinds.map((one) => <button type="button" key={one.id} aria-pressed={category === one.id} onClick={() => setCategory(one.id)}>{one.name}</button>)}</div>}
+    {(looks.length > 1 || looks.length === 1 && items.some((item) => !item.look)) && <Choice label="Styl rysunku" value={chosenLook ?? ''} options={[{ id: '', name: 'Wszystkie' }, ...looks.map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) }))]} onChange={(id) => setLook(id || null)} />}
     {chosen && !picked && shelf !== 'used' && <Toggle label="Zamień zaznaczoną grafikę" value={replaces} onChange={setReplaces} />}
     {picked && <div class="fields"><b>Zaznaczone: {picked.size}</b><div class="pair"><Button class="danger" disabled={!picked.size} onClick={() => { engine.call('removeGraphics', { keys: [...picked] }); setPicked(null); }}>Usuń z biblioteki</Button><Button onClick={() => setPicked(null)}>Anuluj</Button></div></div>}
     {desk?.removal && <div class="fields"><p>{desk.removal}</p><Button icon="undo" onClick={() => engine.call('undoRemoval')}>Cofnij</Button></div>}

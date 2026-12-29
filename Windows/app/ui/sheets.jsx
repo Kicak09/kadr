@@ -37,6 +37,7 @@ export function Export({ onClose, isSeries }) {
   const { film, ui, timeline } = useKadr('ui', 'film', 'timeline'), [is4K, set4K] = useState(false), [quality, setQuality] = useState(16), [levelsSound, setLevels] = useState(true), [bytes, setBytes] = useState(null);
   useEffect(() => { let isCurrent = true; engine.call('exportSize', { is4K, quality }).then((value) => isCurrent && setBytes(value)); return () => { isCurrent = false; }; }, [is4K, quality, timeline]);
   const isEmpty = !timeline?.duration, start = () => { engine.call('export', { is4K, quality, levelsSound }); onClose(); };
+  const shot = timeline?.segments.findLast((one) => one.start <= engine.time + 0.001) ?? timeline?.segments[0], here = shot && film?.media[shot.media];
   const side = film ? [film.canvas.width * (is4K ? 2 : 1), film.canvas.height * (is4K ? 2 : 1)] : [0, 0];
   return <Sheet title="Eksport" isWide={!isEmpty} onClose={onClose}><div class={isEmpty ? '' : 'halves'}><div>
     <Segments value={is4K ? '4k' : 'hd'} options={[{ id: 'hd', name: '1080p' }, { id: '4k', name: '4K' }]} onChange={(id) => { set4K(id === '4k'); setQuality(id === '4k' ? 40 : 16); }} />
@@ -48,6 +49,14 @@ export function Export({ onClose, isSeries }) {
     <Button class={(isSeries ? '' : 'light ') + 'big'} data-first={!isSeries || undefined} disabled={isEmpty} onClick={start}>{isSeries ? 'Eksportuj tylko otwarty film' : 'Eksportuj film'}</Button>
     {isEmpty && <p class="quiet">Najpierw dodaj nagranie.</p>}
     {timeline?.cues.length > 0 && <Section title="Same napisy"><div class="pair"><Button onClick={() => { engine.call('exportText', { extension: 'srt' }); onClose(); }}>Napisy .srt</Button><Button onClick={() => { engine.call('exportText', { extension: 'vtt' }); onClose(); }}>Napisy .vtt</Button></div></Section>}
+    {!isEmpty && !isSeries && <Section title="Dla innych programów" isOpen={false}>
+      <Button onClick={() => { engine.call('exportText', { extension: 'fcpxml' }); onClose(); }}>Lista cięć .fcpxml</Button>
+      <p class="quiet">Do DaVinci Resolve i Final Cut. Przenosi cięcia, nakładki i głośność. Ściszanie muzyki pod głosem, wygaszenia i przesunięty dźwięk trzeba tam ustawić jeszcze raz. Nagrania zostają w Kadrze, więc nie usuwaj projektu, dopóki pracujesz na tej liście.</p>
+    </Section>}
+    {here?.kind === 'video' && !isSeries && <Section title="Sam dźwięk nagrania" isOpen={false}>
+      <Button onClick={() => { engine.call('swapSound'); onClose(); }}>Podmień dźwięk w „{here.title}”</Button>
+      <p class="quiet">Całe nagranie spod czerwonej linii, bez cięć, z poprawionym głosem. Obraz jest kopiowany bez ponownej kompresji, więc nie traci jakości, a plik MOV powstaje szybko. Warstwa Dolby Vision nie przechodzi, zostaje zwykły HDR.</p>
+    </Section>}
     {!isSeries && series && <Section title="Kilka filmów naraz" isOpen={false}><Series settings={{ is4K, quality, levelsSound }} onClose={onClose} /></Section>}
     {ui.finished.length > 0 && <Section title="Gotowe pliki"><Finished files={ui.finished} removes /></Section>}
   </div>{!isEmpty && <div><Kit kit={kit} again={again} /></div>}</div></Sheet>;
@@ -124,11 +133,16 @@ export function Crop({ target, onClose }) {
 
 /** What happened in the program, written down on this computer only; nothing is sent. */
 function Journal({ onClose }) {
-  const [text, setText] = useState('');
+  const { desk } = useKadr('desk'), [text, setText] = useState(''), { scan, guide = [] } = desk ?? {}, isRunning = !!scan?.isRunning, done = guide.filter((one) => one.isDone).length;
+  useEffect(() => () => { if (engine.state.desk?.scan?.isRunning) engine.call('stopScan'); }, []);
   return <Section title="Zgłoś problem" isOpen={false}>
-    <p class="quiet">Kadr zapisuje zacięcia, błędy i czas działania. Plik trafi do folderu Kadr; nie ma w nim nagrań ani tekstu, a nazwy projektów i plików są usunięte. Wyślesz go samodzielnie osobie, która pomaga Ci z programem.</p>
+    <p class="quiet">Kadr zapisuje zacięcia, błędy i czas działania. Plik trafi do folderu Kadr w Twoim folderze Wideo; nie ma w nim nagrań ani tekstu, a nazwy projektów i plików są usunięte. Wyślesz go samodzielnie osobie, która pomaga Ci z programem.</p>
     <textarea rows="3" aria-label="Co Ci przeszkadzało?" placeholder="Na przykład: podgląd rwał przy napisach…" value={text} onInput={(event) => setText(event.currentTarget.value)} />
-    <Button icon="file" onClick={() => { engine.call('journal', { text }); onClose(); }}>Zapisz plik z dziennikiem</Button>
+    <Button class="light" disabled={isRunning || desk?.isWorking} onClick={() => engine.call('scan', { text })}>{isRunning ? 'Sprawdzam…' : 'Sprawdź ten komputer i zapisz plik'}</Button>
+    <p class="quiet" aria-live="polite">{isRunning ? 'Zostaw to okno otwarte. Zamknięcie przerywa sprawdzanie.' : 'Trwa kilka minut. Używa pierwszych sekund otwartego filmu i niczego w nim nie zmienia.'}</p>
+    {scan?.results.length > 0 && <ul class="results">{scan.results.map((one) => <li key={one.title} class={one.state}><Icon name={one.state === 'passed' ? 'check' : one.state === 'failed' ? 'close' : 'eye'} size={16} /><span><b>{one.title}</b><small>{one.detail}</small></span></li>)}</ul>}
+    <Button icon="file" disabled={isRunning} onClick={() => { engine.call('journal', { text }); onClose(); }}>Tylko dziennik, bez sprawdzania</Button>
+    {guide.length > 0 && <details class="guide"><summary>Co wypróbować ({done} z {guide.length})</summary><ul class="results">{guide.map((one) => <li key={one.name} class={one.isDone ? 'passed' : 'skipped'}><Icon name={one.isDone ? 'check' : 'play'} size={16} /><span><b>{one.name}</b><small>{one.how}</small></span></li>)}</ul></details>}
   </Section>;
 }
 

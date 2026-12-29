@@ -121,7 +121,7 @@ Obie wersje mają ten sam rdzeń (model filmu, cięcia, napisy, grafiki, paczki,
 | HEVC i ProRes | `ExportSettings.Codec` | Niemożliwe niezawodnie: kodowanie HEVC zależy od sterownika i płatnego rozszerzenia Windows, ProRes jest częścią systemu Apple. Plik jest w H.264, który przyjmuje YouTube i Instagram |
 | Poprawiony sam dźwięk bez ruszania obrazu | `exportPassthrough` | Brak: potrzebny jest osobny zapis pliku MOV |
 | Projekt dla Final Cut i DaVinci (`.fcpxml`) | `exportText("fcpxml")` | Brak: ścieżki nagrań w tym pliku trzeba zapisać po windowsowemu |
-| Zapis w Zdjęciach | `storeInPhotos` `storeAllInPhotos` | Inaczej: każdy gotowy plik sam trafia do folderu Kadr w Dokumentach |
+| Zapis w Zdjęciach | `storeInPhotos` `storeAllInPhotos` | Inaczej: każdy gotowy film sam trafia do folderu Kadr w folderze Wideo, a klatka do folderu Kadr w Obrazach |
 
 ## Co zostaje otwarte
 

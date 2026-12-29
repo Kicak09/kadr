@@ -38,7 +38,13 @@ export function Cutout({ selection, item, change, film, library, ui }) {
 // MARK: Following and steadying
 
 /** A title, a drawing or an effect goes along with something in the film. */
-export function Follow() {
+export function Follow({ covers }) {
+  if (covers) return <Section title="Przyklej do obiektu">
+    <p class="quiet">Zatrzymaj film tam, gdzie dobrze widać twarz, tablicę albo ekran, i obrysuj to w podglądzie. Efekt przyjmie wielkość obrysu i pójdzie za nim.</p>
+    <Button class="light" onClick={() => engine.call('chooseObject', { goal: 'cover' })}>Zakryj wskazany obiekt</Button>
+    <p class="quiet">Komputer może zgubić obiekt, gdy ten szybko się obróci, zniknie za czymś albo wyjdzie z kadru. Jeśli coś ma zostać ukryte, obejrzyj cały fragment klatka po klatce przed publikacją.</p>
+    <Button onClick={() => engine.call('chooseObject', { goal: 'position' })}>Idź obok, w tej samej odległości</Button>
+  </Section>;
   return <Section title="Przyklej do obiektu" isOpen={false}>
     <p class="quiet">Zatrzymaj film tam, gdzie widać obiekt, wybierz sposób i obrysuj go w podglądzie.</p>
     <Button onClick={() => engine.call('chooseObject', { goal: 'position' })}>Podążaj za położeniem</Button>

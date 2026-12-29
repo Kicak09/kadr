@@ -84,8 +84,24 @@ enum PhotoSaver {
     }
 }
 
-// MARK: Not on this computer yet. Nothing in the window leads here.
+// MARK: Only the sound of a recording
 
+/// The picture is copied bit by bit. The sound is that of a film which holds nothing but this recording, whole and uncut: so an outside microphone, its drift and the treated voice come along by themselves.
 enum PassthroughRemuxer {
-    static func remux(item: MediaItem, voice: VoiceSettings, to url: URL) async throws { throw KadrError.cannotReadFrames }
+    static func remux(item: MediaItem, voice: VoiceSettings, to url: URL) async throws {
+        guard item.kind == .video else { throw KadrError.noVideoTrack }
+        guard item.playable == item else { throw KadrError.missingFile(L.Browser.recorderSound(item.title)) }
+        var item = item
+        (item.pauseCuts, item.transcript) = ([], [])
+        var film = ProjectDocument(name: item.title, recipe: .essay)
+        (film.media, film.voice, film.audioClips, film.titles, film.captionsVisible, film.ends) = ([item.id: item], voice, [], [], false, nil)
+        film.clips = [VideoClip(mediaID: item.id, sourceStart: 0, sourceEnd: item.duration)]
+        let build = try await CompositionBuilder.build(film, requiresMastering: true)
+        guard build.composition.tracks.contains(where: { $0.mediaType == .audio && !$0.plan.isEmpty }) else { throw KadrError.noAudioTrack }
+        try? FileManager.default.removeItem(at: url)
+        _ = try await withTaskCancellationHandler {
+            try await Host.ask("remux", ["from": AppFolders.media.appendingPathComponent(item.fileName).path, "file": url.path, "duration": build.duration, "plan": try Plan(build).object])
+        } onCancel: { Host.log("cancel-export") }
+        try Task.checkCancellation()
+    }
 }
