@@ -5,6 +5,7 @@ const version = process.argv.find((word) => word.startsWith('--kadr-version='))?
 contextBridge.exposeInMainWorld('kadr', {
   version,
   pick: (types, isMany) => ipcRenderer.invoke('pick', types, isMany),
+  isOnDisk: (file) => !!webUtils.getPathForFile(file),
   take: (files) => ipcRenderer.invoke('take', files.map((file) => webUtils.getPathForFile(file))),
   show: (place) => ipcRenderer.invoke('show', place),
   busy: (isBusy) => ipcRenderer.invoke('busy', isBusy),

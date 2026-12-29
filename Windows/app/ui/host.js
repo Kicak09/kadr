@@ -38,7 +38,12 @@ export const pick = async (kind, isMany = true) => {
   const files = await field(kind, isMany);
   return files.length ? take(files) : null;
 };
-export const take = (files) => bring(() => window.kadr?.take ? window.kadr.take(files) : Promise.all(files.map(send)));
+/** A file without a place on the disk, as one dragged out of a browser, is written down instead of being passed over. */
+export const take = (files) => bring(async () => {
+  const [onDisk, others] = [[], []];
+  for (const file of files) (window.kadr?.isOnDisk?.(file) ? onDisk : others).push(file);
+  return [...onDisk.length ? await window.kadr.take(onDisk) : [], ...await Promise.all(others.map(send))];
+});
 
 export const actions = {
   async addMedia(target = 'mainTrack') { const files = await pick('media'); if (files) engine.call('importFiles', { files, target }); },

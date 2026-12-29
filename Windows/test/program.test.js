@@ -80,7 +80,11 @@ try {
   // The dialog of the system cannot be used from here, so files are dropped on the window, as from the Explorer.
   const pick = async (paths) => {
     await page.evaluate(() => { document.getElementById('test-field')?.remove(); document.body.append(Object.assign(document.createElement('input'), { type: 'file', multiple: true, id: 'test-field' })); });
-    await page.locator('#test-field').setInputFiles(paths);
+    // By their places on the disk: Playwright would send only what is in them.
+    const tools = await page.context().newCDPSession(page), { root } = await tools.send('DOM.getDocument'), { nodeId } = await tools.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#test-field' });
+    await tools.send('DOM.setFileInputFiles', { files: paths, nodeId });
+    await tools.detach();
+    assert.ok(await page.evaluate(() => [...document.getElementById('test-field').files].every((file) => kadr.isOnDisk(file))), 'the files have places');
     await page.evaluate(() => { const data = new DataTransfer(); for (const file of document.getElementById('test-field').files) data.items.add(file); document.querySelector('.app').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data })); document.getElementById('test-field').remove(); });
   };
   // Where the window cannot give a picture of itself, the whole desktop is taken.

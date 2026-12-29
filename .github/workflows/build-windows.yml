@@ -89,6 +89,17 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund playwright-core@1.66.1
           node test/program.test.js "$env:PROGRAM" build/shots
+      - name: Pictures in the log
+        if: always()
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($file in Get-ChildItem build/shots/*.png -ErrorAction SilentlyContinue) {
+            $image = [System.Drawing.Image]::FromFile($file.FullName); $small = Join-Path $env:RUNNER_TEMP 'small.jpg'
+            $image.Save($small, [System.Drawing.Imaging.ImageFormat]::Jpeg); $image.Dispose()
+            $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes($small))
+            "IMAGE-BEGIN $($file.BaseName)"
+            for ($at = 0; $at -lt $text.Length; $at += 4000) { 'IMAGE-DATA ' + $text.Substring($at, [Math]::Min(4000, $text.Length - $at)) }
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-shots, path: Windows/build/shots, if-no-files-found: ignore }
