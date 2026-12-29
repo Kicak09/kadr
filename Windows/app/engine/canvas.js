@@ -112,8 +112,6 @@ export class Easel {
 
   measure(style, text) {
     this.ruler.font = Easel.font(style, 100);
-    // Without this Windows rounds the width of every letter, and words run into each other.
-    this.ruler.textRendering = 'geometricPrecision';
     return this.ruler.measureText(text).width;
   }
 
@@ -188,14 +186,16 @@ export class Easel {
         case 16: {
           const [font, fontLength, from, length, x, y, size, kern, slant, , , , , stroke] = words.subarray(at, at + 14);
           context.save();
-          context.font = Easel.font(text(font, fontLength), size);
-          context.textRendering = 'geometricPrecision';
-          context.letterSpacing = `${kern}px`;
+          // Always written as large as it is measured and then made smaller: at small sizes Windows rounds
+          // the width of every letter, and words would run into each other.
+          const small = size / 100;
+          context.font = Easel.font(text(font, fontLength), 100);
+          context.letterSpacing = `${kern / small}px`;
           context.textBaseline = 'alphabetic';
           context.translate(x, y);
           context.transform(1, 0, slant, 1, 0, 0);
-          context.scale(1, -1);
-          if (stroke > 0) { context.strokeStyle = color(at + 9); context.lineWidth = stroke; context.lineJoin = 'round'; context.strokeText(text(from, length), 0, 0); }
+          context.scale(small, -small);
+          if (stroke > 0) { context.strokeStyle = color(at + 9); context.lineWidth = stroke / small; context.lineJoin = 'round'; context.strokeText(text(from, length), 0, 0); }
           else { context.fillStyle = color(at + 9); context.fillText(text(from, length), 0, 0); }
           context.restore();
           at += 14;
