@@ -7,10 +7,10 @@ let kadr;
 const facts = { duration: 10, videoEnd: 10, audioEnd: 10, hasVideo: true, hasAudio: false, width: 1920, height: 1080, rotation: 0, frameRate: 30 };
 const call = (name, values = {}) => { const result = kadr.core.call(name, values); kadr.read(); return result; };
 const near = (value, wanted) => assert.ok(Math.abs(value - wanted) < 0.04, `${value} instead of ${wanted}`);
-const bring = async (name) => {
+const bring = async (name, size = 1000) => {
   const path = `/tmp/Import/${crypto.randomUUID()}/${name}`, count = kadr.read().film.clips.length;
   kadr.store.files.set(path, new Uint8Array(1000));
-  kadr.files.note(path, 1000);
+  kadr.files.note(path, size);
   call('importFiles', { files: [path], target: 'mainTrack' });
   await kadr.until((state) => state.film.clips.length === count + 1 && !state.job.import);
 };
@@ -118,4 +118,21 @@ test('the project is on the disk and opens again', async () => {
   assert.equal(kadr.state.film.name, name);
   call('leave'); kadr.files.flush();
   assert.ok([...kadr.store.files.keys()].some((path) => path.includes(current)));
+});
+test('recordings of many gigabytes: the list of films and the room on the disk', async () => {
+  const [one, two] = [3_000_000_000, 5_500_000_000];
+  await bring('duze.mp4', one); await bring('wieksze.mp4', two);
+  call('refreshProjects'); await kadr.until((state) => state.projects.list.some((film) => film.bytes >= one + two));
+  // Taken out of the film they wait for "Cofnij", and that is said.
+  for (const clip of kadr.read().film.clips.slice(-2)) { call('select', { selection: { kind: 'clip', id: clip.id } }); call('delete'); call('removeMedia', { id: clip.mediaID }); }
+  call('storage'); await kadr.until((state) => state.desk.storage && !state.desk.isCounting);
+  const { undo = 0, unused = 0 } = kadr.state.desk.storage;
+  assert.ok(undo + unused >= one + two, `${undo} and ${unused}`);
+});
+test('the own things as one file', async () => {
+  call('saveLook', { text: 'Filtr próbny' }); await kadr.until((state) => state.library.packs.some((pack) => pack.isOwn));
+  const count = kadr.state.ui.finished.length;
+  call('exportOwnPack'); await kadr.until((state) => state.ui.finished.length === count + 1);
+  const file = kadr.state.ui.finished[0].path, bytes = kadr.files.bytes(file, kadr.files.find(file), 0, Infinity);
+  assert.equal(String.fromCharCode(...bytes.slice(0, 2)), 'PK');
 });

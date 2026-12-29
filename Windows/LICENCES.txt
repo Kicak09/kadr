@@ -10,6 +10,7 @@ Program
   Mediabunny              MPL 2.0, użyty bez zmian      mediabunny.dev (kod źródłowy: github.com/Vanilagy/mediabunny)
   sherpa-onnx             Apache 2.0                    github.com/k2-fsa/sherpa-onnx (rozpoznawanie mowy)
   ONNX Runtime            MIT                           onnxruntime.ai (w sherpa-onnx)
+  ONNX Runtime Web        MIT                           github.com/microsoft/onnxruntime (osoba bez tła, twarze i postacie)
   Instalator (NSIS)       zlib/libpng                   nsis.sourceforge.io
 
 Nic z tej listy nie jest na licencji GPL. FFmpeg w Electronie jest na LGPL 2.1 i leży w osobnym pliku ffmpeg.dll.
@@ -18,6 +19,14 @@ Model mowy
   Parakeet TDT 0.6B v3    CC BY 4.0                     NVIDIA, huggingface.co/nvidia/parakeet-tdt-0.6b-v3
                           Wersja zmniejszona do liczb 8-bitowych przez autorów sherpa-onnx. Nie ma jej w instalatorze: Kadr pobiera ją dopiero na życzenie.
                           Licencja pozwala na użycie komercyjne; wymaga podania autora: creativecommons.org/licenses/by/4.0
+
+Modele do obrazu (w instalatorze, działają bez internetu)
+  Selfie Multiclass       Apache 2.0                    Google MediaPipe, ai.google.dev/edge/mediapipe (osoba i jej krawędź)
+  BlazeFace Short Range   Apache 2.0                    Google MediaPipe (twarz)
+  YOLOX nano              Apache 2.0                    Megvii, github.com/Megvii-BaseDetection/YOLOX (postać)
+  U²-Net p                Apache 2.0                    Xuebin Qin i in., github.com/xuebinqin/U-2-Net (główny obiekt na zdjęciu)
+                          Kadr używa ich zapisanych w formacie ONNX. Wszystkie licencje pozwalają na użycie komercyjne: apache.org/licenses/LICENSE-2.0
+                          Śledzenie wskazanego obiektu i stabilizacja nie używają modeli; to własny kod Kadru.
 
 Czcionki
   Wszystkie czcionki Kadru są na licencji SIL Open Font License 1.1.

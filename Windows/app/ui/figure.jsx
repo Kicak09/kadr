@@ -76,7 +76,7 @@ export function DrawingColors({ item, ui, change }) {
     {!item.tint && parts.length > 1 && parts.map((value, index) => <ColorField key={index} label={`Kolor ${index + 1}`} value={value} film={ui.filmColors.slice(0, 4)} onChange={(color) => engine.call('colorPart', { id, index, color })} />)}
     <ColorField label="Jeden kolor dla całości" value={item.tint} film={ui.filmColors.slice(0, 4)} onChange={(value) => change(['tint'], value)} onRemove={() => change(['tint'], null, false)} />
     {(item.tint || item.colors) && <Button icon="undo" onClick={() => engine.call('originalColors', { id })}>Przywróć kolory oryginału</Button>}
-    <Button onClick={() => engine.call('matchToFilm')}>{ui.matchesFilm ? 'Wróć do własnych kolorów' : 'Dopasuj kolory do filmu'}</Button>
+    <Button onClick={() => engine.call('matchToFilm')}>Dopasuj kolory do filmu</Button>
     <Button onClick={() => engine.call('matchEverything')}>Dopasuj wszystkie grafiki</Button>
     <Toggle label="Rozmyte tło pod spodem" value={item.isFrosted} onChange={(value) => change(['isFrosted'], value, false)} />
   </Section>;

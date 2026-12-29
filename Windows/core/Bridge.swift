@@ -205,6 +205,7 @@ final class Session {
         Section(name: "listening") { self.listening() }, Section(name: "projects") { try self.projects() },
         Section(name: "text") { self.text() }, Section(name: "speech") { self.speech() },
         Section(name: "reels") { self.reels() }, Section(name: "places") { self.places() }, Section(name: "figure") { try self.figure() }, Section(name: "ink") { try self.ink() },
+        Section(name: "desk") { self.deskState() }, Section(name: "cameras") { self.cameras() },
     ]
 
     /// Whatever is finished goes to the folder of the person by itself; there is no other place where they could look for it.
@@ -253,7 +254,11 @@ final class Session {
     func plain(_ value: some Encodable) throws -> Any { try JSONSerialization.jsonObject(with: JSONEncoder().encode(value), options: [.fragmentsAllowed]) }
 
     private func film() throws -> Any {
-        var film = try plain(state.document) as? [String: Any] ?? [:]
+        // The measured path of a steadied shot is long and of no use to the window.
+        var document = state.document
+        let steadied = Set(document.clips.filter { $0.stabilization.motion != nil }.map(\.id))
+        for index in document.clips.indices where steadied.contains(document.clips[index].id) { document.clips[index].stabilization.motion = nil }
+        var film = try plain(document) as? [String: Any] ?? [:]
         // Swift writes a dictionary with such keys as a list: key, value, key, value.
         let missing = Set(state.document.media.values.filter(\.isMissing).map(\.id))
         film["media"] = try Dictionary(uniqueKeysWithValues: state.document.media.map { id, item in
@@ -330,10 +335,15 @@ final class Session {
     /// Frames of everything that can be taken hold of in the picture
     private func canvas() -> Any {
         guard !state.preview.isPlaying else { return ["elements": []] }
-        return ["elements": state.canvasElements.map { element in
+        var value: [String: Any] = ["elements": state.canvasElements.map { element in
             ["selection": element.selection.object, "corners": element.corners.map { [$0.x, $0.y] }, "center": [element.center.x, element.center.y],
              "transform": ["x": element.transform.x, "y": element.transform.y, "scale": element.transform.scale, "rotation": element.transform.rotation]] as [String: Any]
         }]
+        if let track = state.selectedTransform, state.selection != .captions {
+            let time = state.transformTime
+            value["key"] = ["isHere": track.key(near: time) != nil, "count": track.keys.count, "isLinear": track.isLinear, "opacity": track.value(at: time).opacity, "time": time] as [String: Any]
+        }
+        return value
     }
 
     private func library() throws -> Any {
@@ -363,6 +373,8 @@ final class Session {
             "effects": list(FilmEffect.Kind.allCases, L.Effects.name), "areas": list(FilmEffect.Area.allCases, L.Effects.areaName), "cameraMoves": list(CameraMove.allCases, L.Transform.move),
             "backdrops": list(Backdrop.Style.allCases, L.Cutout.style), "shelves": list(SoundShelf.allCases, L.Audio.shelf), "fontKinds": list(FontCategory.allCases, L.Captions.category),
             "grounds": list(ChartSpec.Ground.allCases, L.Charts.groundName), "shapes": ChartSpec.Shape.allCases.map { ["id": "\($0)", "name": L.Charts.shape($0)] }, "plays": list(ObjectMotion.Play.allCases, L.Graphics.playName),
+            "speeds": SpeedShape.allCases.map { ["id": $0.rawValue, "name": L.Speed.shape($0), "points": $0.points.map { ["position": $0.position, "rate": $0.rate] }] as [String: Any] },
+            "springs": SpringPreset.allCases.map { preset -> [String: Any] in ["id": preset.rawValue, "name": preset.title, "path": (0...40).map { preset.solver.value(at: Double($0) / 40 * 1.6) }] },
             "paces": list(InkPace.allCases, L.Ink.pace), "papers": list(InkBoard.Paper.allCases, L.Ink.paper), "patterns": list(InkBoard.Pattern.allCases, L.Ink.pattern), "pens": list(InkPen.allCases, L.Ink.short),
         ]
     }
@@ -409,7 +421,7 @@ final class Session {
         [
             "current": state.document.id.uuidString,
             "list": state.projectList.map { film -> [String: Any] in
-                var value: [String: Any] = ["id": film.id.uuidString, "name": film.name, "modified": film.modifiedAt.timeIntervalSince1970, "duration": film.duration, "bytes": film.bytes]
+                var value: [String: Any] = ["id": film.id.uuidString, "name": film.name, "modified": film.modifiedAt.timeIntervalSince1970, "duration": film.duration, "bytes": Double(film.bytes)]
                 if let item = film.picture { value["picture"] = ["file": AppFolders.media.appendingPathComponent(item.fileName).path, "isImage": item.kind == .image, "ratio": item.width / max(1, item.height)] as [String: Any] }
                 return value
             },
@@ -423,6 +435,8 @@ final class Session {
     @Observable final class Voices { var spans: [UUID: [TimeSpan]]?; var isListening = false }
     let voices = Voices()
     let drawn = DrawnColors()
+    let findings = Findings()
+    var mixWatch: Task<Void, Never>?
     /// What was said twice, as it was shown last
     var takes: [TakeGroup] = []
     /// When the stroke that is being written has begun

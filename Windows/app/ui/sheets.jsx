@@ -5,7 +5,8 @@ import { actions } from './host.js';
 import { Icon } from './icons.jsx';
 import { Checks, Kit, useKit } from './publishing.jsx';
 import { Series } from './reels.jsx';
-import { Bitmap, Button, Section, Segments, Sheet, Slider, TextField, Toggle, minutes, size } from './parts.jsx';
+import { Fillers, Storage, Versions } from './whole.jsx';
+import { Bitmap, Button, Section, Segments, Sheet, Slider, Sure, TextField, Toggle, minutes, size } from './parts.jsx';
 
 const day = (time) => new Date(time * 1000).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
@@ -13,6 +14,7 @@ export function Projects({ onClose }) {
   const { projects, film } = useKadr('projects', 'film'), [deleting, setDeleting] = useState(null), [, update] = useState(0);
   // The open film is saved first, so that the list shows it as it is now.
   useEffect(() => { engine.call('refreshProjects'); }, []);
+  const [older, setOlder] = useState(null);
   if (!projects) return null;
   const go = async (name, values) => { await engine.call(name, values); onClose(); };
   const card = (one) => one.picture && picture(`media|${one.picture.file}|cover`, () => engine.wish('thumbnail', { file: one.picture.file, isImage: one.picture.isImage, time: 0.5, side: 240, isHeight: false }), () => update((count) => count + 1));
@@ -22,9 +24,10 @@ export function Projects({ onClose }) {
     <div class="pair"><Button class="light" icon="add" onClick={() => go('newProject')} data-first>Nowy film</Button><Button icon="folder" onClick={async () => { if (await actions.openFilm()) onClose(); }}>Otwórz plik .kadrfilm</Button></div>
     <ul class="projects">{projects.list.map((one) => { const isCurrent = one.id === projects.current, cover = card(one); return <li key={one.id} class={isCurrent ? 'now' : ''}>
       <button type="button" class="open" onClick={() => isCurrent ? onClose() : go('openProject', { id: one.id })}><span class="ground dark full">{cover ? <Bitmap bitmap={cover} /> : <Icon name="video" size={28} />}</span><b>{one.name}</b><small>{isCurrent ? 'Otwarty teraz' : day(one.modified)} · {minutes(one.duration)} · {size(one.bytes)}</small></button>
-      <div><button type="button" class="small" aria-label={`Zrób kopię: ${one.name}`} title="Zrób kopię" onClick={() => engine.call('duplicateProject', { id: one.id })}><Icon name="copy" size={16} /></button><button type="button" class="small" aria-label={`Usuń projekt: ${one.name}`} title="Usuń" onClick={() => setDeleting(one)}><Icon name="trash" size={16} /></button></div>
+      <div><button type="button" class="small" aria-expanded={older === one.id} aria-label={`Wersje z poprzednich dni: ${one.name}`} title="Wersje z poprzednich dni" onClick={() => setOlder(older === one.id ? null : one.id)}><Icon name="undo" size={16} /></button><button type="button" class="small" aria-label={`Zrób kopię: ${one.name}`} title="Zrób kopię" onClick={() => engine.call('duplicateProject', { id: one.id })}><Icon name="copy" size={16} /></button><button type="button" class="small" aria-label={`Usuń projekt: ${one.name}`} title="Usuń" onClick={() => setDeleting(one)}><Icon name="trash" size={16} /></button></div>
     </li>; })}</ul>
-    {projects.damaged.length > 0 && <p class="quiet">Nie da się odczytać projektów: {projects.damaged.length}. Ich pliki zostają na dysku, nic nie zostało usunięte.</p>}
+    {older && <div class="fields"><b>{projects.list.find((one) => one.id === older)?.name}</b><Versions id={older} isSaid onOpen={onClose} /></div>}
+    <Storage />
     {deleting && <div class="question" role="alertdialog" aria-label="Usuwanie projektu"><p>Usunąć „{deleting.name}”? Tego nie można cofnąć.</p><div class="ends"><Button onClick={() => setDeleting(null)}>Zostaw</Button><Button class="danger" onClick={() => { engine.call('deleteProject', { id: deleting.id }); setDeleting(null); }}>Usuń projekt</Button></div></div>}
   </Sheet>;
 }
@@ -46,20 +49,30 @@ export function Export({ onClose, isSeries }) {
     {isEmpty && <p class="quiet">Najpierw dodaj nagranie.</p>}
     {timeline?.cues.length > 0 && <Section title="Same napisy"><div class="pair"><Button onClick={() => { engine.call('exportText', { extension: 'srt' }); onClose(); }}>Napisy .srt</Button><Button onClick={() => { engine.call('exportText', { extension: 'vtt' }); onClose(); }}>Napisy .vtt</Button></div></Section>}
     {!isSeries && series && <Section title="Kilka filmów naraz" isOpen={false}><Series settings={{ is4K, quality, levelsSound }} onClose={onClose} /></Section>}
-    {ui.finished.length > 0 && <Section title="Gotowe pliki"><Finished files={ui.finished} /></Section>}
+    {ui.finished.length > 0 && <Section title="Gotowe pliki"><Finished files={ui.finished} removes /></Section>}
   </div>{!isEmpty && <div><Kit kit={kit} again={again} /></div>}</div></Sheet>;
 }
 
-export function Finished({ files }) {
-  return <ul class="list">{files.map((file) => { const place = engine.kept.get(file.path); return <li class="media" key={file.id}><div><b>{file.name}</b><small>{place ? `Zapisane: ${place}` : file.isSaved ? 'Zapisane w folderze Kadr' : 'Zapisuję w folderze Kadr…'}{file.loudness !== undefined ? ` · ${file.loudness.toFixed(1).replace('.', ',').replace('-', '−')} LUFS` : ''}</small></div>
-    {window.kadr?.show && place && <Button icon="folder" onClick={() => window.kadr.show(place)}>Pokaż w folderze</Button>}</li>; })}</ul>;
+/** The beginning and the end say most: the disk and the name of the file. The rest is in the title. */
+export function shortPath(path, most = 46) {
+  if (path.length <= most) return path;
+  const mark = path.includes('\\') ? '\\' : '/', name = path.slice(path.lastIndexOf(mark)), room = most - 1;
+  if (name.length >= room - 6) return path.slice(0, 6) + '…' + path.slice(-(room - 6));
+  return path.slice(0, room - name.length) + '…' + name;
+}
+
+export function Finished({ files, removes }) {
+  return <ul class="list">{files.map((file) => { const place = engine.kept.get(file.path); return <li class="media" key={file.id}><div><b title={file.name}>{shortPath(file.name, 40)}</b><small title={place}>{place ? `Zapisane: ${shortPath(place)}` : file.isSaved ? 'Zapisane w folderze Kadr' : 'Zapisuję w folderze Kadr…'}{file.loudness !== undefined ? ` · ${file.loudness.toFixed(1).replace('.', ',').replace('-', '−')} LUFS` : ''}</small></div>
+    {window.kadr?.show && place && <Button icon="folder" onClick={() => window.kadr.show(place)}>Pokaż w folderze</Button>}
+    {removes && place && <button type="button" class="small" aria-label={`Usuń z listy: ${file.name}`} title="Usuń z listy. Plik w folderze Kadr zostaje." onClick={() => engine.call('deleteFinished', { id: file.id })}><Icon name="close" size={16} /></button>}</li>; })}</ul>;
 }
 
 export function Format({ onClose }) {
   const { film, library } = useKadr('film', 'library'), seen = new Set(), names = { youtube: 'YouTube', reels: 'Rolki', portrait: 'Post', square: 'Kwadrat', classic: 'Klasyczny', cinema: 'Kino' }, current = library.aspects.find((one) => one.id === film.aspect);
   return <Sheet title="Format filmu" onClose={onClose}><div class="formats">{library.aspects.filter((one) => { const shape = one.width + 'x' + one.height; return !seen.has(shape) && seen.add(shape); }).map((one) => <button type="button" key={one.id} aria-pressed={one.width === current?.width && one.height === current?.height} onClick={() => { engine.call('format', { aspect: one.id }); onClose(); }}>
     <i style={{ width: 54 * Math.min(1, one.ratio), height: 54 / Math.max(1, one.ratio) }} /><b>{ratioName(one)}</b><small>{names[one.id] ?? one.title}</small></button>)}</div>
-    {film.aspectIsAutomatic && <p class="quiet">Teraz: automatycznie, według pierwszego nagrania.</p>}</Sheet>;
+    {film.aspectIsAutomatic && <p class="quiet">Teraz: automatycznie, według pierwszego nagrania.</p>}
+    {film.canvas.height > film.canvas.width && film.clips.some((clip) => { const media = film.media[clip.mediaID]; return media?.kind === 'video' && media.width > media.height; }) && <Button onClick={() => { engine.call('reframe'); onClose(); }}>Śledź mówcę w kadrze</Button>}</Sheet>;
 }
 export function ratioName({ width, height }) {
   const known = [[9, 16], [16, 9], [4, 5], [1, 1], [4, 3], [21, 9], [3, 4]].find(([a, b]) => Math.abs(a / b - width / height) < 0.03);
@@ -109,12 +122,23 @@ export function Crop({ target, onClose }) {
 
 // MARK: Help and updates
 
-const KEYS = [['Spacja', 'odtwórz lub zatrzymaj'], ['← →', 'klatka w lewo lub w prawo'], ['Shift + ← →', 'sekunda'], ['↑ ↓', 'poprzednie i następne cięcie'], ['S', 'podziel'], ['Q, W', 'utnij przed linią, utnij po linii'], ['Delete', 'usuń'], ['Ctrl + Z, Ctrl + Y', 'cofnij, ponów'], ['Ctrl + C, V, D', 'kopiuj, wklej, powiel'], ['M', 'znacznik'], ['+ −', 'przybliż, oddal oś czasu'], ['0', 'cały film na osi'], ['F', 'duży podgląd'], ['Ctrl + I', 'dodaj nagrania'], ['Ctrl + E', 'eksport'], ['Kółko myszy', 'przewijanie; z Ctrl przybliżanie, z Shift ścieżki'], ['Pióro', 'przesuwa film cztery razy dokładniej']];
+/** What happened in the program, written down on this computer only; nothing is sent. */
+function Journal({ onClose }) {
+  const [text, setText] = useState('');
+  return <Section title="Zgłoś problem" isOpen={false}>
+    <p class="quiet">Kadr zapisuje zacięcia, błędy i czas działania. Plik trafi do folderu Kadr; nie ma w nim nagrań ani tekstu, a nazwy projektów i plików są usunięte. Wyślesz go samodzielnie osobie, która pomaga Ci z programem.</p>
+    <textarea rows="3" aria-label="Co Ci przeszkadzało?" placeholder="Na przykład: podgląd rwał przy napisach…" value={text} onInput={(event) => setText(event.currentTarget.value)} />
+    <Button icon="file" onClick={() => { engine.call('journal', { text }); onClose(); }}>Zapisz plik z dziennikiem</Button>
+  </Section>;
+}
+
+const KEYS = [['Spacja', 'odtwórz lub zatrzymaj'], ['← →', 'klatka w lewo lub w prawo'], ['Shift + ← →', 'sekunda'], ['↑ ↓', 'poprzednie i następne cięcie'], ['S', 'podziel'], ['Q, W', 'utnij przed linią, utnij po linii'], ['Delete, X', 'usuń'], ['Ctrl + Z, Ctrl + Y', 'cofnij, ponów'], ['Ctrl + C, V, D', 'kopiuj, wklej, powiel'], ['Ctrl + Shift + V', 'wklej sam wygląd'], ['Ctrl + A', 'zaznacz wszystko'], ['Ctrl + 1 … 5', 'strony: Montaż, Tekst, Kolor, Dźwięk, Rolka'], ['J, K, L', 'cofnij o 3 sekundy, zatrzymaj, graj szybciej'], ['Prawy przycisk na osi', 'co można zrobić w tym miejscu'], ['M', 'znacznik'], ['+ −', 'przybliż, oddal oś czasu'], ['0', 'cały film na osi'], ['F', 'duży podgląd'], ['Ctrl + I', 'dodaj nagrania'], ['Ctrl + E', 'eksport'], ['Kółko myszy', 'przewijanie; z Ctrl przybliżanie, z Shift ścieżki'], ['Pióro', 'przesuwa film cztery razy dokładniej']];
 export function Help({ onClose }) {
   const [update, setUpdate] = useState({ state: 'idle' });
   const look = async () => { setUpdate({ state: 'looking' }); try { setUpdate(await window.kadr.lookForUpdate()); } catch { setUpdate({ state: 'failed' }); } };
   const install = async () => { setUpdate({ ...update, state: 'loading' }); try { await window.kadr.installUpdate(); } catch { setUpdate({ state: 'failed' }); } };
   const [licences, setLicences] = useState(null), [isSure, setSure] = useState(false), { speech } = useKadr('speech');
+  const { film } = useKadr('film');
   return <Sheet title="Kadr na Windows" onClose={onClose}>
     {window.kadr?.lookForUpdate && <Section title="Aktualizacje"><p>Zainstalowana wersja: {window.kadr.version}</p>
       {update.state === 'new' ? <><p>Jest nowa wersja: {update.version}</p><Button class="light" onClick={install}>Pobierz i zainstaluj</Button></> : <Button disabled={update.state === 'looking' || update.state === 'loading'} onClick={look}>Sprawdź aktualizacje</Button>}
@@ -122,6 +146,8 @@ export function Help({ onClose }) {
     {speech?.isReady && <Section title="Rozpoznawanie mowy"><p>Model mowy jest na tym komputerze i zajmuje 670 MB. Nagrania nigdzie nie są wysyłane.</p>
       {isSure ? <><p>Usunąć go? Nowe napisy będą wymagały internetu i ponownego pobrania {speech.megabytes} MB.</p><div class="pair"><Button class="danger" onClick={() => { setSure(false); engine.call('deleteModel'); }}>Usuń model</Button><Button onClick={() => setSure(false)}>Zostaw</Button></div></> : <Button onClick={() => setSure(true)}>Usuń model mowy</Button>}</Section>}
     <Section title="Skróty"><dl class="keys">{KEYS.map(([key, text]) => <><dt>{key}</dt><dd>{text}</dd></>)}</dl></Section>
+    {film && <Fillers film={film} />}
+    <Journal onClose={onClose} />
     <Section title="Licencje" isOpen={false}>{licences ? <pre>{licences}</pre> : <Button onClick={() => fetch('/licences.txt').then((answer) => answer.text()).then(setLicences)}>Pokaż licencje</Button>}</Section>
   </Sheet>;
 }

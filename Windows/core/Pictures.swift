@@ -86,16 +86,6 @@ enum PhotoSaver {
 
 // MARK: Not on this computer yet. Nothing in the window leads here.
 
-struct AutoReframer: Sendable {
-    func analyze(url: URL, range: TimeSpan, progress: @Sendable (Double) -> Void) async throws -> [ReframeKey] { [] }
-    static func smoothed(_ keys: [ReframeKey], deadZone: Double) -> [ReframeKey] { keys }
-}
-enum ObjectTracker {
-    static func track(_ box: CGRect, at time: Double, in url: URL, range: TimeSpan, progress: @Sendable (Double) -> Void) async throws -> [(time: Double, box: CGRect)] { [] }
-}
-enum CameraMotionAnalyzer {
-    static func analyze(_ url: URL, range: TimeSpan, progress: @Sendable (Double) -> Void) async throws -> CameraMotion { throw KadrError.cannotReadFrames }
-}
 enum PassthroughRemuxer {
     static func remux(item: MediaItem, voice: VoiceSettings, to url: URL) async throws { throw KadrError.cannotReadFrames }
 }

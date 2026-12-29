@@ -1,8 +1,8 @@
 // The timeline: the playhead stands still in the middle and the film moves under it, as on the iPad.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { engine, mediaPath, soundPath, thumbnail, useKadr, wave } from './engine.js';
 import { Icon } from './icons.jsx';
-import { Slider, seconds } from './parts.jsx';
+import { Button, Slider, seconds } from './parts.jsx';
 
 const RULER = 24, HEADER = 118, GAP = 2, HANDLE = 14;
 const COLORS = { titles: ['#66558A', '#CBBDEB'], captions: ['#5E5029', '#E6D49C'], effects: ['#3F6266', '#B5DADD'], overlays: ['#3B3B3B', '#D0D0D0'], video: ['#3B3B3B', '#D0D0D0'], voice: ['#2B4A39', '#8FD0A6'], music: ['#3E3B57', '#A9A2DA'], ambient: ['#2A4452', '#80B5CB'], narration: ['#4A4A2B', '#D6D08F'], sfx: ['#4D3A2F', '#DDAE8B'] };
@@ -21,7 +21,7 @@ export function rows(lanes, height) {
 export function Timeline() {
   const { timeline, ui, film } = useKadr('timeline', 'ui', 'film', 'player');
   const canvas = useRef(), box = useRef(), view = useRef({ scroll: 0 }).current;
-  const [joint, setJoint] = useState(null), [size, setSize] = useState([800, 260]);
+  const [joint, setJoint] = useState(null), [menu, setMenu] = useState(null), [size, setSize] = useState([800, 260]);
   const list = rows(timeline?.lanes ?? [], size[1]);
   const total = list.length ? list.at(-1).y + list.at(-1).h : 0;
   view.scroll = Math.min(view.scroll, Math.max(0, total - (size[1] - RULER)));
@@ -42,10 +42,10 @@ export function Timeline() {
   view.version = (view.version ?? 0) + 1;
   const redraw = () => { view.version++; };
 
-  useEffect(() => surface(canvas.current, view, { redraw, openJoint: setJoint }), []);
+  useEffect(() => surface(canvas.current, view, { redraw, openJoint: setJoint, openMenu: setMenu }), []);
 
-  if (!timeline) return <div class="timeline" ref={box}><canvas ref={canvas} /></div>;
-  return <div class="timeline" ref={box}>
+  if (!timeline) return <><div class="timeline" ref={box}><canvas ref={canvas} /></div></>;
+  return <><div class="timeline" ref={box}>
     <canvas ref={canvas} role="application" aria-label={`Oś czasu, film trwa ${seconds(timeline.duration)}`} tabindex="0" />
     <div class="lanes" style={{ width: HEADER, top: RULER }}>
       <div style={{ transform: `translateY(${-view.scroll}px)` }}>
@@ -53,8 +53,37 @@ export function Timeline() {
       </div>
     </div>
     {joint && film?.clips.some((clip) => clip.id === joint.clip) && <Joint {...joint} film={film} onClose={() => setJoint(null)} />}
-    {ui?.isPicking && <p class="hint">Dotknij elementów, które chcesz zaznaczyć razem.</p>}
-  </div>;
+    {menu && !ui?.isPicking && <PlaceMenu {...menu} ui={ui} onClose={() => setMenu(null)} />}
+    {!ui?.isPicking && <Cameras />}
+  </div>{ui?.isPicking && <PickBar count={ui.picked.length} canPasteLook={ui.canPasteLook} />}</>;
+}
+
+/** What several chosen elements can do together */
+function PickBar({ count, canPasteLook }) {
+  const call = (name) => () => engine.call(name);
+  return <div class="pickbar" role="toolbar" aria-label="Zaznaczone elementy"><b>{count ? `Wybrane: ${count}` : 'Dotknij elementów, które chcesz zaznaczyć razem.'}</b><span class="gap" />
+    <Button onClick={call('pickEverything')}>Wszystko</Button><Button onClick={call('pickFromHere')}>Od tego miejsca</Button>
+    {count > 0 && <><Button onClick={call('movePickedHere')}>Przenieś tu</Button><Button onClick={call('copy')}>Kopiuj</Button>{canPasteLook && <Button onClick={call('givePickedLook')}>Wklej wygląd</Button>}<Button class="danger" onClick={call('delete')}>Usuń</Button></>}
+    <Button class="light" onClick={() => engine.call("pick", { ends: true })}>Gotowe</Button></div>;
+}
+
+/** The right button of the mouse or of the pen, or a finger held on an empty place */
+function PlaceMenu({ x, y, isElement, ui, onClose }) {
+  const menu = useRef();
+  // Beside the place, and always whole inside the window
+  useLayoutEffect(() => { const { style, offsetWidth, offsetHeight, offsetParent } = menu.current, { left, top } = offsetParent?.getBoundingClientRect() ?? { left: 0, top: 0 }; style.left = Math.max(8, Math.min(x + left, innerWidth - offsetWidth - 8)) + 'px'; style.top = Math.max(8, Math.min(y + top, innerHeight - offsetHeight - 8)) + 'px'; }, [x, y]);
+  const { desk } = useKadr('desk'), markers = desk?.markers ?? 0, item = (name, order, values) => <button type="button" onClick={() => { onClose(); engine.call(order, values); }}>{name}</button>;
+  return <><div class="away" onPointerDown={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }} /><div class="menu place" ref={menu} role="menu">
+    {isElement ? <>{item('Kopiuj', 'copy')}{item('Powiel', 'duplicate')}{item('Przenieś tu', 'moveHere')}{item('Do końca ujęcia', 'stretch', { reach: 'shot' })}{item('Do końca filmu', 'stretch', { reach: 'film' })}{ui.canPasteLook && item('Wklej wygląd', 'pasteLook')}{item('Zaznacz więcej', 'pick', { ids: [ui.selection?.id].filter(Boolean) })}{item('Usuń', 'delete')}</>
+      : <>{ui.canPaste && item('Wklej tu', 'paste')}{ui.canPaste && markers > 0 && item(`Wklej na znacznikach (${markers})`, 'pasteAtMarkers')}{item('Kopiuj wszystko w tym miejscu', 'copy')}{item('Zaznacz kilka elementów', 'pick', { ids: [] })}{item('Zaznacz wszystko od tego miejsca', 'pickFromHere')}{item('Znacznik', 'marker')}</>}
+  </div></>;
+}
+
+/** Another camera from this place on */
+function Cameras() {
+  const { cameras } = useKadr('cameras');
+  if (!cameras?.list.length) return null;
+  return <div class="cameras" role="group" aria-label="Kamera od tego miejsca">{[{ name: 'Główna' }, ...cameras.list].map(({ id, name }) => <button type="button" key={id ?? 'main'} aria-pressed={(id ?? null) === (cameras.shown ?? null)} title="Pokaż tę kamerę od czerwonej linii" onClick={() => engine.call('showCamera', { id })}>{name}</button>)}</div>;
 }
 
 function LaneName({ lane, height }) {
@@ -67,6 +96,7 @@ function LaneName({ lane, height }) {
     </button>
     {isOpen && <><div class="away" onPointerDown={() => setOpen(false)} /><div class="menu">
       {canTurnOff && <button type="button" onClick={() => act('toggleLane')}><Icon name={lane.isOff ? 'eye' : lane.isSound ? 'mute' : 'close'} size={16} />{lane.isOff ? 'Włącz' : lane.isSound ? 'Wycisz' : 'Ukryj'}</button>}
+      {lane.isSound && <button type="button" onClick={() => act('solo')}><Icon name="sound" size={16} />Słuchaj tylko tej</button>}
       <button type="button" onClick={() => act('toggleLock')}><Icon name={lane.isLocked ? 'open' : 'lock'} size={16} />{lane.isLocked ? 'Odblokuj' : 'Zablokuj'}</button>
       {lane.isSound && <button type="button" onClick={() => act('solo')}><Icon name="sfx" size={16} />Tylko ta ścieżka</button>}
     </div></>}
@@ -301,7 +331,7 @@ function barBox(bar, view) {
 
 // MARK: Hand
 
-function surface(canvas, view, { redraw, openJoint }) {
+function surface(canvas, view, { redraw, openJoint, openMenu }) {
   const fingers = new Map();
   let hand = null, hold = null;
   const place = (event) => { const box = canvas.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top]; };
@@ -371,7 +401,7 @@ function surface(canvas, view, { redraw, openJoint }) {
     isMoving = false;
   }
 
-  function seek(time) { engine.call('seek', { time: Math.max(0, time) }); }
+  function seek(time) { return engine.call('seek', { time: Math.max(0, time) }); }
   let seeking = null, isSeeking = false;
   async function scrub(time) {
     seeking = Math.min(Math.max(0, time), engine.state.timeline.duration);
@@ -469,6 +499,22 @@ function surface(canvas, view, { redraw, openJoint }) {
     engine.call('tapBar', { selection: target.bar.selection, time });
   }
 
+  async function context(event) {
+    event.preventDefault();
+    const { ui, timeline } = engine.state, [x, y] = place(event);
+    if (!timeline || ui.isPicking || x < HEADER || y < RULER) return;
+    const target = hit(x, y, 'mouse'), isTouch = hand?.type === 'touch';
+    // A finger held on an element carries it.
+    if (hand && (!isTouch || hand.kind !== 'wait' || target)) return;
+    clearTimeout(hold);
+    [hand, view.hand] = [null, null];
+    fingers.clear();
+    if (target?.bar.selection.kind === 'captions') return;
+    if (target) await engine.call('select', { selection: target.bar.selection });
+    else { if (ui.selection) await engine.call('select', { selection: null }); await seek(Math.min(timeAt(x), timeline.duration)); }
+    openMenu({ x, y, isElement: !!target && target.bar.selection.kind !== 'clip' });
+  }
+
   function cursor(x, y, type) {
     if (!engine.state.timeline || !view.x) return 'default';
     const target = hit(x, y, type);
@@ -491,7 +537,7 @@ function surface(canvas, view, { redraw, openJoint }) {
   }
   const lanesFollow = () => { const inner = canvas.parentElement.querySelector('.lanes > div'); if (inner) inner.style.transform = `translateY(${-view.scroll}px)`; };
 
-  const events = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up };
+  const events = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, contextmenu: context };
   for (const [name, work] of Object.entries(events)) canvas.addEventListener(name, work);
   canvas.addEventListener('wheel', wheel, { passive: false });
   return () => { for (const [name, work] of Object.entries(events)) canvas.removeEventListener(name, work); canvas.removeEventListener('wheel', wheel); };

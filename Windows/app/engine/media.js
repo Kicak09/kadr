@@ -86,6 +86,13 @@ export class FrameReader {
   close() { this.isClosed = true; this.work = this.work.then(() => this.stop()).catch(() => {}); }
 }
 
+/** Every frame of a stretch, one after another; whoever asks closes them. */
+export async function frames(file, from, to) {
+  const { video } = await open(file);
+  if (!video) throw new Error('W tym pliku nie ma obrazu.');
+  return new VideoSampleSink(video).samples(Math.max(from, await video.getFirstTimestamp()), to);
+}
+
 /** A small upright picture of a film */
 export async function still(file, time, side, isHeight = false) {
   const { video } = await open(file);

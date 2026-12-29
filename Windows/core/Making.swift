@@ -185,7 +185,7 @@ extension Session {
             let (paper, pattern) = ((order["paper"] as? String).flatMap(InkBoard.Paper.init), (order["pattern"] as? String).flatMap(InkBoard.Pattern.init))
             state.changeBoard(try order.id()) { if let paper { $0.paper = paper }; if let pattern { $0.pattern = pattern } }
         case "playInk": if let clip = overlay(try order.id()) { state.playInk(clip) }
-        default: throw Order.Failure.unknown(name)
+        default: return try desk(name, order)
         }
         return nil
     }

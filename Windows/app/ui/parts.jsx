@@ -1,5 +1,6 @@
 // Small controls that every panel is made of
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { engine } from './engine.js';
 import { Icon } from './icons.jsx';
 
 export const seconds = (value) => value.toFixed(1).replace('.', ',') + ' s';
@@ -28,11 +29,14 @@ const two = (value) => Math.round(Math.min(1, Math.max(0, value)) * 255).toStrin
 export const hex = (color) => color ? '#' + two(color.red) + two(color.green) + two(color.blue) : '#ffffff';
 export const color = (text, alpha = 1) => ({ red: parseInt(text.slice(1, 3), 16) / 255, green: parseInt(text.slice(3, 5), 16) / 255, blue: parseInt(text.slice(5, 7), 16) / 255, alpha });
 export function ColorField({ label, value, onChange, onRemove, film = [] }) {
+  const own = engine.state.ui?.ownColors ?? [], isKept = own.some((one) => hex(one) === hex(value));
   return <div class="color">
     <span>{label}</span>
     {film.slice(0, 5).map((one) => <button type="button" class="dot" key={hex(one)} style={{ background: hex(one) }} aria-label={`${label}: ${hex(one)}`} onClick={() => onChange({ ...one, alpha: value?.alpha ?? 1 })} />)}
     {onRemove && value && <button type="button" class="small" aria-label={`${label}: bez koloru`} onClick={onRemove}><Icon name="close" size={14} /></button>}
     <input type="color" value={hex(value)} aria-label={label} class={value ? '' : 'none'} onInput={(event) => onChange(color(event.currentTarget.value, value?.alpha || 1))} />
+    {value && <button type="button" class={'small' + (isKept ? ' on' : '')} aria-pressed={isKept} aria-label={`${label}: ${isKept ? 'usuń z moich kolorów' : 'zapamiętaj ten kolor'}`} title={isKept ? 'Usuń z moich kolorów' : 'Zapamiętaj ten kolor'} onClick={() => engine.call('ownColor', { color: isKept ? own.find((one) => hex(one) === hex(value)) : { ...value, alpha: 1 } })}><Icon name="star" size={14} isFilled={isKept} /></button>}
+    {own.length > 0 && <div class="own-colors"><small>Moje</small>{own.slice(0, 8).map((one) => <button type="button" class="dot" key={hex(one)} style={{ background: hex(one) }} aria-label={`${label}: mój kolor ${hex(one)}`} onClick={() => onChange({ ...one, alpha: value?.alpha ?? 1 })} />)}</div>}
   </div>;
 }
 export function Section({ title, isOpen = true, children }) {
@@ -82,4 +86,18 @@ export function Picture({ address }) {
   const [turn, setTurn] = useState(0), timer = useRef();
   useEffect(() => () => clearTimeout(timer.current), []);
   return <img src={turn ? `${address}&turn=${turn}` : address} alt="" loading="lazy" decoding="async" draggable={false} onError={() => { if (turn < 12) timer.current = setTimeout(() => setTurn(turn + 1), 900); }} />;
+}
+
+/** A step that cannot be taken back is asked about where its button stands. */
+export function Sure({ label, question, confirm = 'Usuń', isOff, onYes }) {
+  const [isAsking, setAsking] = useState(false);
+  if (!isAsking) return <Button class="danger" disabled={isOff} onClick={() => setAsking(true)}>{label}</Button>;
+  return <div class="question" role="alertdialog" aria-label={label}><p>{question}</p><div class="ends"><Button onClick={() => setAsking(false)}>Zostaw</Button><Button class="danger" onClick={() => { setAsking(false); onYes(); }}>{confirm}</Button></div></div>;
+}
+
+/** A button that asks for a name first */
+export function Naming({ label, icon = 'star', suggestion = '', onName }) {
+  const [name, setName] = useState(null), save = () => { const text = name.trim(); setName(null); if (text) onName(text); };
+  if (name === null) return <Button icon={icon} onClick={() => setName(suggestion.slice(0, 28))}>{label}</Button>;
+  return <form class="naming" onSubmit={(event) => { event.preventDefault(); save(); }}><input type="text" aria-label="Nazwa" value={name} ref={(field) => field && document.activeElement !== field && !field.dataset.seen && (field.dataset.seen = '1', field.focus(), field.select())} onInput={(event) => setName(event.currentTarget.value)} /><Button onClick={() => setName(null)}>Anuluj</Button><button type="submit" class="light">Zapisz</button></form>;
 }

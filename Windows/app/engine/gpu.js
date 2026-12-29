@@ -10,7 +10,10 @@ export class GPU {
   static async open(source, onLoss = () => {}) {
     const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) throw new Error('Karta graficzna tego komputera nie obsługuje WebGPU. Zaktualizuj jej sterownik.');
-    const device = await adapter.requestDevice({ requiredLimits: { maxTextureDimension2D: adapter.limits.maxTextureDimension2D, maxBufferSize: Math.min(adapter.limits.maxBufferSize, 1 << 30) } });
+    // The models that look at pictures work on the same device and need more than the least every card has to offer.
+    const requiredLimits = { maxBufferSize: Math.min(adapter.limits.maxBufferSize, 1 << 30) };
+    for (const name of ['maxTextureDimension2D', 'maxStorageBufferBindingSize', 'maxComputeWorkgroupStorageSize', 'maxComputeInvocationsPerWorkgroup', 'maxComputeWorkgroupSizeX', 'maxComputeWorkgroupSizeY', 'maxComputeWorkgroupSizeZ', 'maxStorageBuffersPerShaderStage']) requiredLimits[name] = adapter.limits[name];
+    const device = await adapter.requestDevice({ requiredLimits, requiredFeatures: ['shader-f16', 'subgroups'].filter((name) => adapter.features.has(name)) });
     const gpu = new GPU();
     Object.assign(gpu, { device, name: [adapter.info?.vendor, adapter.info?.description || adapter.info?.architecture].filter(Boolean).join(' '), textures: new Map(), frames: new Map(), pool: new Map(), errors: [] });
     device.lost.then((info) => { onLoss(info.message); });

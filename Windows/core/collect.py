@@ -134,6 +134,34 @@ def main():
                      ("let part = parts[number]\n", "let part = parts[number]\n        if !part.data.isEmpty, Self.pixels(of: part.data) == nil { return nil }\n")]:
         assert wanted["RenderStore.swift"].count(old) == 1, old
         wanted["RenderStore.swift"] = wanted["RenderStore.swift"].replace(old, new)
+    # Whole numbers have 32 bits here, a checksum uses all of them.
+    old = "(Int(checksum(file.data)), 4)"
+    assert wanted["ZipArchive.swift"].count(old) == 1
+    wanted["ZipArchive.swift"] = wanted["ZipArchive.swift"].replace(old, "(Int(truncatingIfNeeded: checksum(file.data)), 4)")
+    # Recordings are larger than what a whole number holds here, one alone or all of a film together.
+    asked = "(try? FileManager.default.attributesOfItem(atPath: %s.path))?[.size] as? Int"
+    for name, changes in {
+        "ProjectStore.swift": [("    var bytes = 0\n", "    var bytes: Int64 = 0\n"), ("        var size: Int\n", "        var size: Int64\n"), ("func size(of names: Set<String>) -> Int {", "func size(of names: Set<String>) -> Int64 {"),
+                               ("private func stamp(_ file: URL) -> (size: Int, changed: Date)? {", "private func stamp(_ file: URL) -> (size: Int64, changed: Date)? {"),
+                               ("let values = try? FileManager.default.attributesOfItem(atPath: file.path), let size = values[.size] as? Int, let date = values[.modificationDate] as? Date", "let (size, date) = FileManager.default.sizeAndDate(of: file)")],
+        "AppState.swift": [("        var unused: Int?\n", "        var unused: Int64?\n"), ("        var versions = 0\n", "        var versions: Int64 = 0\n"), ("        var undo = 0\n", "        var undo: Int64 = 0\n"), ("        var exports = 0\n", "        var exports: Int64 = 0\n"),
+                           ("        var voices = 0\n", "        var voices: Int64 = 0\n"),
+                           ("static func size(of files: [URL]) -> Int { files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) } }", "static func size(of files: [URL]) -> Int64 { files.reduce(0) { $0 + (FileManager.default.sizeAndDate(of: $1)?.0 ?? 0) } }")],
+        "AppFolders.swift": [("Int64(" + asked % "source" + " ?? 0)", "FileManager.default.sizeAndDate(of: source)?.0 ?? 0")],
+        "Part-AudioFileReader.swift": [("        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])\n", "        let values = FileManager.default.sizeAndDate(of: url)\n"),
+                                  ("\\(values?.fileSize ?? 0)|\\(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)", "\\(values?.0 ?? 0)|\\(values?.1.timeIntervalSince1970 ?? 0)")],
+        "FilmArchive.swift": [("        var size: Int\n", "        var size: Int64\n"), ("let size = " + asked % "url", "let size = FileManager.default.sizeAndDate(of: url)?.0"), ("files.reduce(0) { $0 + $1.entry.size }", "files.reduce(Int64(0)) { $0 + $1.entry.size }"),
+                              ("contents.files.reduce(0) { $0 + max(0, $1.size) }", "contents.files.reduce(Int64(0)) { $0 + max(0, $1.size) }"), ("let known = " + asked % "wanted", "let known = FileManager.default.sizeAndDate(of: wanted)?.0"),
+                              ("copy(_ size: Int, from", "copy(_ size: Int64, from"), ("done: (Int) -> Void", "done: (Int64) -> Void"), ("            done(data.count)\n", "            done(Int64(data.count))\n"), ("min(rest, piece)", "Int(min(rest, Int64(piece)))"), ("            rest -= data.count\n", "            rest -= Int64(data.count)\n")],
+    }.items():
+        for old, new in changes:
+            assert wanted[name].count(old) == 1, f"{name}: {old}"
+            wanted[name] = wanted[name].replace(old, new)
+    wanted["FilmArchive.swift"] = wanted["FilmArchive.swift"].replace("        var done = 0\n", "        var done: Int64 = 0\n").replace("            var done = 0\n", "            var done: Int64 = 0\n")
+    # The same for the main object of a photo
+    old = "let mask = PersonSegmenter.object(in: file.url)\n"
+    assert wanted["RenderStore.swift"].count(old) == 1
+    wanted["RenderStore.swift"] = wanted["RenderStore.swift"].replace(old, "guard let mask = PersonSegmenter.object(in: file.url) else { return nil }\n")
     for old in target.glob("*.swift"):
         if old.name not in wanted:
             old.unlink()

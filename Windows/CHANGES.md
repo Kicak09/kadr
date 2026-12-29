@@ -2,6 +2,26 @@
 
 Pierwsza część trafia na stronę wydania. Nową dopisuje się na górze.
 
+## Osoba bez tła, śledzenie, stabilizacja i reszta narzędzi z iPada
+
+- Osoba bez tła: inne tło, rozmycie, kolor albo zdjęcie za osobą, tekst za osobą i efekt, który ją omija. Działa bez internetu, a w pliku jest to samo co w podglądzie. Z tłem na zdjęciu radzi sobie też przy przedmiotach.
+- Śledzenie: obrysuj przedmiot lub twarz, a tytuł, grafika albo rozmycie pójdzie za nim. Kadr pionowego filmu sam idzie za mówiącą osobą.
+- Stabilizacja drżącego obrazu.
+- Rolka krok po kroku: cztery miejsca na nagrania, a resztę układa wybrany styl.
+- Ujęcia: zamiana na inne nagranie, wybór fragmentu, końce co klatkę, własny przebieg prędkości, kolor taki jak w wybranym ujęciu i wykres jasności.
+- Kilka elementów naraz: zaznacz wszystko, przenieś, skopiuj, wklej na znacznikach. Prawy przycisk myszy na osi czasu pokazuje, co można zrobić w tym miejscu.
+- Tytuły: mniejsze dalsze wiersze, listy, linia do punktu w obrazie, rozmycie pod tytułem.
+- Dźwięk: głośność w wybranym miejscu, mikrofon zewnętrzny, osobne ustawienia dla kamery, rejestratora i lektora, automatyczne odgłosy, cięcia do rytmu muzyki.
+- Film: zbliżenia, sprężyny, krzywa ruchu, przejścia wszędzie naraz, wyłanianie z czerni.
+- Porównanie przed i po, druga kamera, stopklatka, skok do znaczników.
+- Paczki: użyte w filmie elementy pod ręką, zmiana nazw i usuwanie własnych, przywracanie usuniętych grafik, style i własna paczka jako plik.
+- Projekty pokazują, co zajmuje miejsce na dysku, i otwierają wersje z poprzednich dni.
+- Nagrania większe niż 2 GB: lista filmów i miejsce na dysku liczą je poprawnie.
+- Kafelki tytułów w paczkach pokazują, jak tytuł wygląda.
+- Informacja o gotowym pliku jest krótka także wtedy, gdy plik leży głęboko w folderach.
+
+Jeszcze nie ma: tłumaczenia napisów, plików HEVC i ProRes (jest H.264), projektu .fcpxml i zapisu samego poprawionego dźwięku.
+
 ## Rolki, szablony, wykresy, lektor i pióro
 
 - Eksport ma teraz wszystko do publikacji: opis ze wstępem, rozdziałami i źródłami, listę materiałów do skopiowania albo jako PDF z linkami oraz okładkę z wybranej klatki.
@@ -12,8 +32,6 @@ Pierwsza część trafia na stronę wydania. Nową dopisuje się na górze.
 - Wykresy: liczby, podpisy, kolory, rodzaj i sposób pojawiania się. Liczby można wkleić kilka naraz.
 - Lektor: nagrywasz głos do filmu, a tekst do czytania przewija się pod obrazem. Mikrofon jest włączony tylko podczas nagrywania.
 - Pisanie i rysowanie na filmie lub na tablicy, piórem z naciskiem, palcem albo myszą, także w trakcie odtwarzania.
-
-Jeszcze nie ma: podążania kadru rolki za osobą (obraz jest przycinany do środka), składania rolki krok po kroku, wycinania osoby z tła, śledzenia i stabilizacji.
 
 ## Napisy z mowy i montaż przez tekst
 

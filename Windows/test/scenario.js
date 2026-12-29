@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'esbuild';
+import { desk, large, rest } from './desk.js';
 import { making } from './making.js';
+import { seeing } from './seeing.js';
 
+const WAIT = Number(process.env.KADR_WAIT) || 120_000;
 const WORDS = '1\n00:00:00,100 --> 00:00:00,500\nZażółć gęślą\n\n2\n00:00:00,500 --> 00:00:00,900\njaźń w spokojnym kadrze.\n';
 
 /**
@@ -14,10 +17,10 @@ const WORDS = '1\n00:00:00,100 --> 00:00:00,500\nZażółć gęślą\n\n2\n00:00
 export async function scenario(page, { pick, choose = pick, kept, shots, shoot = (file) => page.screenshot({ path: file }), step = (name) => console.log('· ' + name), only }) {
   const call = (name, values = {}) => page.evaluate(([name, values]) => engine.wish('call', { name, values }), [name, values]);
   const state = (work, value) => page.evaluate(work, value);
-  const until = (work, value, timeout = 120_000) => page.waitForFunction(work, value, { timeout });
+  const until = (work, value, timeout = WAIT) => page.waitForFunction(work, value, { timeout });
   const button = (name) => page.getByRole('button', { name, exact: true });
   const shot = async (name) => { await page.waitForTimeout(500); await shoot(path.join(shots, `${name}.png`)); };
-  const quiet = async (timeout = 120_000) => { await page.waitForTimeout(250); await until(() => !engine.state.job?.job && !engine.state.job?.import && !engine.state.player?.isBuilding, null, timeout); await page.waitForTimeout(250); };
+  const quiet = async (timeout = WAIT) => { await page.waitForTimeout(250); await until(() => !engine.state.job?.job && !engine.state.job?.import && !engine.state.player?.isBuilding, null, timeout); await page.waitForTimeout(250); };
   const fine = async () => assert.deepEqual(await state(() => engine.errors), []);
   /** Colours at places given as parts of the picture */
   const pixels = (places) => page.evaluate(async (places) => { const { width, height, data } = await engine.wish('pixels', { width: 320, height: 180 }); return places.map(([x, y]) => { const at = (Math.floor(y * height) * width + Math.floor(x * width)) * 4; return [data[at], data[at + 1], data[at + 2]]; }); }, places);
@@ -34,6 +37,10 @@ export async function scenario(page, { pick, choose = pick, kept, shots, shoot =
   const maker = await build({ entryPoints: [path.join(import.meta.dirname, 'film.js')], bundle: true, write: false, format: 'iife', target: 'chrome140' });
   await page.evaluate(maker.outputFiles[0].text);
   const tools = { call, state, until, button, shot, quiet, fine, step, pick, work, kept, near, pixels, isShort: only === 'short' };
+  if (only === 'desk') return desk(page, { ...tools, pick: choose });
+  if (only === 'large') return large(page, { ...tools, pick: choose });
+  if (only === 'rest') return rest(page, { ...tools, pick: choose });
+  if (only === 'seeing' || only === 'follow' || only === 'photo') return seeing(page, { ...tools, pick: choose, only });
   if (only) return making(page, { ...tools, pick: choose });
   await step('add a film');
   await fs.writeFile(recording, Buffer.from(await page.evaluate(() => makeFilm()), 'base64'));
@@ -215,6 +222,10 @@ export async function scenario(page, { pick, choose = pick, kept, shots, shoot =
   assert.deepEqual(await state(() => engine.wish('facts').then((facts) => facts.errors)), []);
   await speech(page, tools);
   await making(page, { ...tools, pick: choose });
+  await desk(page, { ...tools, pick: choose });
+  await large(page, { ...tools, pick: choose, size: 2_300_000_000 });
+  await rest(page, { ...tools, pick: choose });
+  await seeing(page, { ...tools, pick: choose });
   return { film: path.join(kept, film), gpu: await state(() => engine.wish('facts').then((facts) => facts.gpu)) };
 }
 

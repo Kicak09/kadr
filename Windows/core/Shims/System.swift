@@ -46,6 +46,13 @@ extension FileManager {
         try contentsOfDirectory(atPath: url.path).filter { !options.contains(.skipsHiddenFiles) || !$0.hasPrefix(".") }.map { url.appendingPathComponent($0) }
     }
 
+    /// Asked of the system itself: the library counts in 32 bits here, and one recording can be larger.
+    func sizeAndDate(of file: URL) -> (Int64, Date)? {
+        var facts = stat()
+        guard stat(file.path, &facts) == 0 else { return nil }
+        return (Int64(facts.st_size), Date(timeIntervalSince1970: Double(facts.st_mtim.tv_sec) + Double(facts.st_mtim.tv_nsec) / 1e9))
+    }
+
     /// The one of the library goes by way of a second file, which it cannot do here.
     @discardableResult func createFile(atPath path: String, contents: Data?) -> Bool { (try? (contents ?? Data()).write(to: URL(fileURLWithPath: path))) != nil }
 

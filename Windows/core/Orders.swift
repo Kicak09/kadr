@@ -13,6 +13,8 @@ extension Session {
             let rate = Double(max(1, state.document.frameRate))
             state.preview.pause()
             state.preview.seek(to: ((state.preview.currentTime * rate).rounded() + (try order.number("frames"))) / rate)
+        case "back": state.preview.jumpBack()
+        case "faster": state.preview.playFaster()
         case "tempo": state.preview.tempo = state.preview.tempo.next
         case "jump": state.jumpToCut(try order.number("direction") < 0 ? -1 : 1)
         case "plan":
@@ -22,6 +24,7 @@ extension Session {
         case "filmPlan":
             guard let build = Films.all[Int(try order.number("film"))]?.build else { return nil }
             return try JSONEncoder().encode(Plan(build))
+        case "missingMasks": return missingMasks()
         case "forgetFilm":
             let film = Int(try order.number("film"))
             forget(film: Int32(film))
@@ -65,7 +68,7 @@ extension Session {
             last?.end(in: state)
             // The rows may lie closer again.
             touchTimeline()
-        case "pick": state.isPicking ? state.endPicking() : state.beginPicking(Set(order.ids()))
+        case "pick": state.isPicking || order.isOn("ends") ? state.endPicking() : state.beginPicking(Set(order.ids()))
         case "togglePick": state.togglePick(try order.id())
 
         // Film
@@ -100,7 +103,7 @@ extension Session {
         case "matchColor": state.matchColor(of: try order.id())
 
         // Elements
-        case "addTitle": state.addTitle(try order.text("text"), behindSpeaker: false)
+        case "addTitle": state.addTitle(try order.text("text"), behindSpeaker: order.isOn("behind"))
         case "addPackTitle":
             let (pack, id) = (try pack(order), try order.text("title"))
             if let title = pack.titles.first(where: { $0.id == id }) { state.addPackTitle(title) }
@@ -110,7 +113,7 @@ extension Session {
         case "addPackEffect":
             let (pack, id) = (try pack(order), try order.text("effect"))
             if let effect = pack.effects.first(where: { $0.id == id }) { state.addEffect(effect, of: pack) }
-        case "addEffect": if let kind = FilmEffect.Kind(rawValue: try order.text("kind")) { state.addEffect(kind, area: (order["area"] as? String).flatMap(FilmEffect.Area.init)) }
+        case "addEffect": if let kind = FilmEffect.Kind(rawValue: try order.text("kind")) { state.addEffect(kind, area: (order["area"] as? String).flatMap(FilmEffect.Area.init), sparesPerson: order.isOn("sparesPerson")) }
         case "chooseLook": state.choose(look: try order.value("look", as: LookParameters.self))
         case "removeShotLook": state.removeShotLook(try order.id())
         case "applyStyle":
@@ -282,10 +285,22 @@ extension Session {
             state.edit(key) { $0[keyPath: place] = value }
         }
         switch TimelineSelection(order["selection"]) {
-        case .clip(let id): try put(\.clips, id)
+        case .clip(let id):
+            // Transitions and the ends of a shot move everything behind it.
+            guard let first = path[0] as? String, ["transition", "sourceStart", "sourceEnd", "speed"].contains(first) else { try put(\.clips, id); break }
+            guard let index = state.document.clips.firstIndex(where: { $0.id == id }) else { break }
+            let clip = try Patch.apply(state.document.clips[index], path, new)
+            state.edit(key) { $0.editTimeline { document in if let index = document.clips.firstIndex(where: { $0.id == id }) { document.clips[index] = clip } } }
         case .overlay(let id): try put(\.overlays, id)
         case .title(let id): try put(\.titles, id)
-        case .audio(let id): try put(\.audioClips, id)
+        case .audio(let id):
+            // A sound somebody has touched is no longer replaced by a style.
+            let element = try state.document.audioClips.first { $0.id == id }.map { try Patch.apply($0, path, new) }
+            if var element {
+                element.isAutomatic = false
+                let changed = element
+                state.edit(key) { $0.audioClips.update(id) { $0 = changed } }
+            }
         case .captions, nil:
             switch path[0] as? String {
             case "name": try set(\.name)
@@ -320,7 +335,7 @@ extension Session {
         let film = Self.wordsOnly(clip, aspect)
         let number = Films.keep(film.build, film.snapshot)
         let box = AppState.textBox(clip.cue, clip.style, aspect) ?? CGRect(x: 0, y: 0.3, width: 1, height: 0.4)
-        return ["film": number, "time": 2.5, "ratio": aspect.ratio, "box": [box.minX, box.minY, box.width, box.height]] as [String: Any]
+        return ["film": Double(number), "time": 2.5, "ratio": aspect.ratio, "box": [Double(box.minX), Double(box.minY), Double(box.width), Double(box.height)]] as [String: Any]
     }
 
     private static func wordsOnly(_ clip: TitleClip, _ aspect: AspectPreset) -> Films.Film {

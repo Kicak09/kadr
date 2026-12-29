@@ -139,11 +139,6 @@ actor SpeechPresence {
 enum VoiceIsolator {
     static func isolate(_ source: URL, amount: Double, sampleRate: Double) async throws -> URL { throw KadrError.noAudioTrack }
 }
-final class PersonSegmenter {
-    func mask(for frame: CVPixelBuffer, track: Int32 = 0, quarterTurn: Int = 0, isAccurate: Bool = false) -> CVPixelBuffer? { nil }
-    func reset() {}
-    static func object(in url: URL) -> CVPixelBuffer? { nil }
-}
 /// The model that listens on Windows: NVIDIA Parakeet, see main/speech.js. The shared code still knows it under the name of the iPad's.
 enum WhisperModel: String, CaseIterable, Sendable, Identifiable {
     case accurate = "parakeet-tdt-0.6b-v3"

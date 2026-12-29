@@ -1,25 +1,68 @@
 // Short vertical films out of a long recording, repeated sentences, and a picture over a sentence
 import { useEffect, useState } from 'preact/hooks';
-import { engine, picture, useKadr } from './engine.js';
-import { pick } from './host.js';
+import { engine, picture, thumbnail, useKadr } from './engine.js';
+import { kindOf, pick, take } from './host.js';
 import { Icon } from './icons.jsx';
-import { Bitmap, Button, Segments, Sheet, TextField, Toggle, minutes } from './parts.jsx';
+import { Bitmap, Button, Choice, Segments, Sheet, TextField, Toggle, minutes } from './parts.jsx';
 import { SpeechButton } from './words.jsx';
 
 const LENGTHS = [{ id: 'short', name: '12–30 s' }, { id: 'medium', name: '28–60 s' }, { id: 'long', name: '55–90 s' }];
 const Tool = ({ icon, label, ...rest }) => <button type="button" class="small" aria-label={label} title={label} {...rest}><Icon name={icon} size={18} /></button>;
 
+const WAYS = [{ id: 'best', name: 'Z długiego nagrania' }, { id: 'steps', name: 'Rolka krok po kroku' }];
+/** Which of the two ways was used last; it stays when the page is left. */
+let lastWay = 'best';
 export function Reels() {
+  const [way, setWay] = useState(lastWay), ways = <Segments value={way} options={WAYS} onChange={(id) => { lastWay = id; setWay(id); }} />;
+  return way === 'steps' ? <Builder ways={ways} /> : <Best ways={ways} />;
+}
+
+// MARK: Step by step
+
+/** Four places: with a recording in one of the spoken ones the rest comes from the style. */
+function Builder({ ways }) {
+  const { film, library, desk, listening } = { ...useKadr('film', 'library', 'desk', 'listening') }, { styleSound } = desk ?? {}, isHeard = styleSound && listening?.playing === styleSound.id;
+  if (!film || !library) return null;
+  const toTimeline = async () => { if (!film.clips.length) await engine.call('buildReel'); if (engine.state.film.clips.length) engine.call('page', { page: 'edit' }); };
+  return <section class="words" aria-label="Rolka krok po kroku">
+    <div class="row-tools">{ways}<Choice label="Styl" value={desk?.style} options={library.styles} onChange={(style) => engine.call('applyStyle', { style })} />
+      {styleSound && <Button icon={isHeard ? 'pause' : 'play'} title={`Pasujący dźwięk: ${styleSound.title}`} onClick={() => engine.call(isHeard ? 'stopListening' : 'listen', { sound: styleSound.id })}>{styleSound.title}</Button>}<span class="gap" />
+      <Button onClick={() => engine.call('buildReel')}>Zbuduj podgląd</Button><Button class="light" onClick={toTimeline}>Na oś czasu</Button></div>
+    <div class="cards slots">{film.slots.map((slot) => <Slot key={slot.id} slot={slot} media={film.media[slot.mediaID]} />)}</div>
+  </section>;
+}
+
+function Slot({ slot, media }) {
+  const [, update] = useState(0), kind = slot.role === 'insert' ? 'media' : 'films', image = media && !media.isMissing && thumbnail(media, 0, 200, () => update((count) => count + 1));
+  const drop = async (event) => {
+    event.preventDefault(); event.stopPropagation();
+    const file = event.dataTransfer.files[0];
+    if (!file) return;
+    const found = kindOf(file.name);
+    if (found !== 'media') { engine.fail(`W to miejsce pasuje ${kind === 'media' ? 'film albo zdjęcie' : 'film'}.`); return; }
+    const files = await take([file]);
+    if (files) engine.call('slotFiles', { id: slot.id, files });
+  };
+  return <article class={'card slot' + (media ? ' on' : '')} aria-label={slot.title} onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); }} onDrop={drop}>
+    <header><b>{slot.title}</b><small>ok. {Math.trunc(slot.suggestedDuration)} s</small></header>
+    {media ? <div class="ground dark full" title={media.title}>{image && <Bitmap bitmap={image} />}</div> : <><p>{slot.hint}</p><p class="quiet">Zrobi się samo: {slot.automation}</p></>}
+    <Button icon="folder" onClick={async () => { const files = await pick(kind, false); if (files) engine.call('slotFiles', { id: slot.id, files }); }}>{media ? 'Zmień' : 'Dodaj'}</Button>
+  </article>;
+}
+
+// MARK: Out of a long recording
+
+function Best({ ways }) {
   const { reels, text } = useKadr('reels', 'text');
   if (!reels) return null;
   const { cards = [] } = reels, chosen = cards.filter((card) => card.isChosen).length, find = () => engine.call('findReels');
   const setLength = async (length) => { await engine.call('reelLength', { length }); if (cards.some((card) => !card.isOwn)) find(); };
-  if (reels.needsText) return <section class="words" aria-label="Rolki"><div class="nothing"><b>Rolki z długiego nagrania</b><p class="quiet">Fragmenty wybieram po tym, co mówisz. Najpierw zamień mowę na tekst, wszystko dzieje się na tym komputerze.</p><SpeechButton /></div></section>;
+  if (reels.needsText) return <section class="words" aria-label="Rolki"><div class="row-tools">{ways}</div><div class="nothing"><b>Rolki z długiego nagrania</b><p class="quiet">Fragmenty wybieram po tym, co mówisz. Najpierw zamień mowę na tekst, wszystko dzieje się na tym komputerze.</p><SpeechButton /></div></section>;
   return <section class="words" aria-label="Rolki">
     <div class="row-tools">{reels.isOrigin && reels.ready.length > 0 ? <>
       <b>Gotowe rolki: {reels.ready.length}</b><Button class="light" onClick={() => engine.call('showReel', { id: reels.ready[0].id })}>Obejrzyj</Button>
       <Button disabled={!reels.count} onClick={() => engine.open('export', { isSeries: true })}>Eksportuj ({reels.count})</Button><Button onClick={() => engine.call('hideReels')}>Wybieraj dalej</Button></>
-      : <><Segments value={reels.length} options={LENGTHS} onChange={setLength} /><Button class={cards.length ? '' : 'light'} onClick={find}>{cards.length ? 'Szukaj' : 'Znajdź najlepsze fragmenty'}</Button>
+      : <>{ways}<Segments value={reels.length} options={LENGTHS} onChange={setLength} /><Button class={cards.length ? '' : 'light'} onClick={find}>{cards.length ? 'Szukaj' : 'Znajdź najlepsze fragmenty'}</Button>
         {text?.sources.length > 1 && <select aria-label="Z którego nagrania" value={text.source} onChange={(event) => engine.call('textSource', { id: event.currentTarget.value })}>{text.sources.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}</select>}<span class="gap" />
         {cards.length > 0 && <><Toggle label="Tytuł" value={reels.withTitle} onChange={(isOn) => engine.call('reelsWithTitle', { isOn })} /><Button class="light" disabled={!chosen} onClick={() => engine.call('createReels')}>Utwórz rolki ({chosen})</Button></>}</>}
     </div>

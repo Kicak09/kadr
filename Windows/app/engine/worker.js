@@ -2,15 +2,17 @@
 import { Core } from './core.js';
 import { Easel } from './canvas.js';
 import { Files } from './files.js';
+import { Eyes } from './eyes.js';
 import { GPU } from './gpu.js';
 import { FilmWriter, FrameReader, Mixer, RATE, Stretcher, disk, forget, open, probe, sound, still } from './media.js';
 import { DiskStore } from './store.js';
+import { Glances, Grays, Trail } from './walks.js';
 
 const send = (message, transfer = []) => self.postMessage(message, transfer);
 const epoch = () => performance.timeOrigin + performance.now();
 const nextPicture = () => new Promise((done) => (self.requestAnimationFrame ?? ((work) => setTimeout(work, 16)))(done));
 
-let core, gpu, easel, files, view;
+let core, gpu, easel, eyes, files, view;
 const state = {};
 let frameCount = 0;
 
@@ -55,7 +57,7 @@ async function loadFonts() {
 // MARK: Pictures of a film
 
 class Pictures {
-  constructor(film, plan) { Object.assign(this, { film, readers: new Map(), shown: new Map() }); this.plan = plan; }
+  constructor(film, plan) { Object.assign(this, { film, readers: new Map(), shown: new Map(), people: new Map(), numbers: new Map() }); this.plan = plan; }
 
   set plan(plan) {
     this.tracks = plan ? plan.tracks.filter((track) => !track.isSound) : [];
@@ -96,7 +98,11 @@ class Pictures {
       // The film may have been changed or left while its picture was on the way; the next drawing asks again.
       try { frame = sample.toVideoFrame(); } catch (error) { if (!/closed/i.test(error.message)) throw error; this.shown.delete(track.id); continue; }
       const id = ++frameCount;
-      try { gpu.addFrame(id, frame, frame.displayWidth, frame.displayHeight); core.frame(this.film, track.id, { id, width: frame.displayWidth, height: frame.displayHeight, format: 1, colors: 0 }); } finally { frame.close(); }
+      try { gpu.addFrame(id, frame, frame.displayWidth, frame.displayHeight); core.frame(this.film, track.id, { id, width: frame.displayWidth, height: frame.displayHeight, format: 1, colors: 0 });
+        this.numbers.set(track.id, id);
+        // Where somebody was cut out a moment ago, the next picture gets its silhouette at once.
+        if (this.people.has(track.id)) await this.cutOut(id, frame, this.people.get(track.id));
+      } finally { frame.close(); }
     }
     const old = performance.now() - 4000;
     for (const [key, reader] of this.readers) if (reader.used < old && this.readers.size > this.tracks.length + 2) { reader.close(); this.readers.delete(key); }
@@ -109,10 +115,45 @@ class Pictures {
     core.clearTape();
     return tape !== null;
   }
+  /** The same with everybody cut out who has to be: the first drawing tells whose silhouette is missing. */
+  async drawSeen(time, output, width, height) {
+    for (let turn = 0; turn < 4; turn++) {
+      if (!this.draw(time, output, width, height)) return false;
+      for (const track of [...this.people.keys()]) if (!core.exports.kadr_was_asked(this.numbers.get(track) ?? 0)) this.people.delete(track);
+      if (!await this.look()) break;
+    }
+    return true;
+  }
+
+  async cutOut(id, frame, turn) {
+    let mask = null;
+    try { mask = await eyes.person(frame, frame.displayWidth, frame.displayHeight, turn); } catch (error) { report(error); }
+    const number = mask ? ++frameCount : 0;
+    if (mask) gpu.addFrame(number, mask, mask.width, mask.height);
+    core.exports.kadr_person(id, number, mask?.width ?? 0, mask?.height ?? 0);
+  }
+
+  /** Makes the masks that the last drawing has missed. -> whether it is worth drawing again */
+  async look() {
+    if (!core.exports.kadr_missing()) return false;
+    const { people, pictures } = core.call('missingMasks');
+    let isNew = false;
+    for (const [id, turn] of people) {
+      const track = [...this.numbers].find(([, number]) => number === id)?.[0], sample = this.shown.get(track);
+      if (track === undefined || !sample) continue;
+      this.people.set(track, turn);
+      let frame;
+      try { frame = sample.toVideoFrame(); } catch { this.shown.delete(track); continue; }
+      try { await this.cutOut(id, frame, turn); isNew = true; } finally { frame.close(); }
+    }
+    for (const path of pictures) { await findObject(path); isNew = true; }
+    return isNew;
+  }
+
   /** The same, but no picture may be missing. */
   async drawWhole(time, output, width, height) {
     for (let turn = 0; turn < 12; turn++) {
-      if (!this.draw(time, output, width, height)) return false;
+      if (!await this.drawSeen(time, output, width, height)) return false;
       if (!await easel.settled()) break;
     }
     return true;
@@ -122,6 +163,18 @@ class Pictures {
     for (const reader of this.readers.values()) reader.close();
     core.exports.kadr_forget_frames(this.film);
   }
+}
+
+/** Finds the main thing on a photo for the shared code. */
+async function findObject(path) {
+  let mask = null;
+  try {
+    const picture = await createImageBitmap(new Blob([files.bytes(path, files.find(path), 0, Infinity)]));
+    try { mask = await eyes.object(picture); } finally { picture.close(); }
+  } catch (error) { report(error); }
+  const number = mask ? ++frameCount : 0;
+  if (mask) gpu.addFrame(number, mask, mask.width, mask.height);
+  core.lend(new TextEncoder().encode(path), (at, size) => core.exports.kadr_object(at, size, number, mask?.width ?? 0, mask?.height ?? 0));
 }
 
 // MARK: Preview
@@ -165,20 +218,20 @@ const preview = {
         if (!this.pictures || !state.player?.hasFilm) { this.clear(); continue; }
         if (edge) { await this.showEdge(edge); continue; }
         await this.pictures.load(time);
-        this.show(time);
+        await this.show(time);
       }
     } catch (error) { report(error); } finally { this.isDrawing = false; }
     if (this.isWanted && !state.player?.isPlaying) this.work();
   },
 
-  show(time) {
+  async show(time) {
     const [width, height] = this.size;
     if (!this.output || this.output.width !== width || this.output.height !== height) {
       gpu.dropFrame(OUTPUT);
       this.output = gpu.addOutput(OUTPUT, width, height);
       [view.canvas.width, view.canvas.height] = [width, height];
     }
-    if (!this.pictures.draw(time, OUTPUT, width, height)) return;
+    if (!await this.pictures.drawSeen(time, OUTPUT, width, height) || !this.output) return;
     gpu.show(this.output, view.context, view.format);
     this.count = (this.count ?? 0) + 1;
     this.shown = time;
@@ -217,7 +270,7 @@ const preview = {
         const time = this.anchor === null ? start : Math.max(start, start + (epoch() - this.anchor) / 1000 * rate);
         await this.pictures.load(Math.min(time, duration - 1e-3), true);
         if (turn !== this.turn || !state.player.isPlaying) break;
-        this.show(Math.min(time, duration - 1e-3));
+        await this.show(Math.min(time, duration - 1e-3));
         if (this.anchor !== null) { core.exports.kadr_tick(time); changed(); }
         await nextPicture();
       }
@@ -278,6 +331,8 @@ async function speech(order, options) {
 }
 
 const heard = { count: 0, waiting: new Map() };
+const trails = new Map(), grays = new Grays(), glances = new Glances();
+let trailCount = 0, followTimes = [];
 const answers = {
   probe: ({ file }) => probe(file),
   async pictureSize({ file }) {
@@ -298,6 +353,19 @@ const answers = {
     const samples = await sound(file, from, to, 16_000, 1), isLast = samples.length < (to - from) * 16_000 - 1600;
     return { words: await speech(`hear?turn=${turn}${isLast ? '&last=1' : ''}`, { method: 'POST', body: samples }), isLast };
   },
+
+  // Analyses of a recording: where the person is, where a thing goes, how the camera moves
+  async subject({ file, time }) { const picture = await glances.at(file, time); return { subject: picture ? await eyes.subject(picture) : null }; },
+  async follow(order) { const turn = ++trailCount; trails.set(turn, new Trail(order)); return { turn }; },
+  async followed({ turn, isOver }) {
+    const trail = trails.get(turn);
+    if (!trail) return { part: 1, isDone: true, steps: [] };
+    if (isOver) { trails.delete(turn); trail.close(); return { part: 1, isDone: true, steps: [] }; }
+    const found = await trail.next();
+    if (found.isDone) { trails.delete(turn); followTimes = trail.times; }
+    return found;
+  },
+  grays: (order) => grays.read(order),
 
   async grab({ file, isImage, time, side }) {
     let canvas;
@@ -455,7 +523,7 @@ const wishes = {
       return { width, height, data: await gpu.read(texture) };
     } finally { gpu.dropFrame(output); }
   },
-  facts: () => ({ gpu: gpu.name, errors: gpu.errors, shown: preview.shown, count: preview.count, lines }),
+  facts: () => ({ gpu: gpu.name, errors: gpu.errors, shown: preview.shown, count: preview.count, lines, eyes: { provider: eyes.provider, times: eyes.times }, follow: followTimes }),
 
   async leave() { core.call('leave'); files.flush(); await files.idle(); return true; },
 };
@@ -482,7 +550,10 @@ async function picture(film, time, output, texture) {
     const tape = core.render(film, time, output, width, height);
     if (tape) gpu.play(tape);
     core.clearTape();
-    if (!tape || !await easel.settled()) break;
+    if (!tape) break;
+    let isNew = false;
+    if (core.exports.kadr_missing()) for (const path of core.call('missingMasks').pictures) { await findObject(path); isNew = true; }
+    if (!await easel.settled() && !isNew) break;
   }
   const pixels = await gpu.read(texture);
   return createImageBitmap(new ImageData(new Uint8ClampedArray(pixels.buffer), width, height));
@@ -518,6 +589,7 @@ async function start({ canvas, zone }) {
   view.context.configure({ device: gpu.device, format: view.format, alphaMode: 'opaque' });
   disk.written = (file) => files.written(file);
   easel = new Easel((path) => files.bytes(path, files.find(path), 0, Infinity), () => preview.redraw());
+  eyes = new Eyes(gpu);
   await loadFonts();
   core = await Core.start(code, files, {
     zone, soon, changed,

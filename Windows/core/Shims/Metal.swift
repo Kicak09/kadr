@@ -149,8 +149,13 @@ let kCVImageBufferColorPrimaries_ITU_R_2020: CFString = "bt2020", kCVImageBuffer
 /// A decoded frame that the window holds
 final class CVPixelBuffer: @unchecked Sendable {
     let id: Int32, width, height, format: Int, colors: [String: String]
-    init(id: Int32, width: Int, height: Int, format: Int, colors: [String: String] = [:]) { (self.id, self.width, self.height, self.format, self.colors) = (id, width, height, format, colors) }
-    deinit { if id > 0 { Tape.shared.add(.dropFrame, [id]) } }
+    init(id: Int32, width: Int, height: Int, format: Int, colors: [String: String] = [:]) { (self.id, self.width, self.height, self.format, self.colors) = (id, width, height, format, colors); if id > 0 { Self.living[id] = Living(buffer: self) } }
+    deinit { if id > 0 { Tape.shared.add(.dropFrame, [id]); Self.living[id] = nil } }
+    /// The silhouette in this frame, as soon as the window has found it
+    var person: CVPixelBuffer??
+    var isAsked = false
+    struct Living { weak var buffer: CVPixelBuffer? }
+    nonisolated(unsafe) static var living: [Int32: Living] = [:]
 }
 func CVPixelBufferGetWidth(_ b: CVPixelBuffer) -> Int { b.width }
 func CVPixelBufferGetHeight(_ b: CVPixelBuffer) -> Int { b.height }
