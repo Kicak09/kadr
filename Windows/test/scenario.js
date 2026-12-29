@@ -221,6 +221,8 @@ const SAID = 'dzisiaj pokażę jak urządzić małe biurko do pracy zacznijmy od
 async function speech(page, { call, state, until, button, shot, quiet, fine, step, pick, work }) {
   const length = () => state(() => engine.state.timeline.duration), words = () => state(() => engine.state.text.sentences.flatMap((sentence) => sentence.words));
   await step('a film with a voice');
+  // The list of projects is still open where the files were dropped on the window.
+  if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
   await call('newProject');
   await until(() => engine.state.film.clips.length === 0);
   const film = path.join(work, 'mowa.mp4'), voice = (await fs.readFile(path.join(import.meta.dirname, 'mowa.ogg'))).toString('base64');
