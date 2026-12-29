@@ -133,6 +133,8 @@ const isOurs = (event) => event.senderFrame?.url.startsWith(PAGE) && event.sende
 const handle = (name, work) => ipcMain.handle(name, (event, ...values) => { if (!isOurs(event)) throw new Error('Unknown sender'); return work(...values); });
 handle('pick', async (types, isMany) => {
   if (!Array.isArray(types) || !types.every((type) => /^[a-z0-9]{1,8}$/.test(type))) throw new Error('Unknown types');
+  // The test cannot use the dialog of the system and leaves its choice in a file.
+  if (process.env.KADR_PICK) return bring(JSON.parse(await fs.readFile(process.env.KADR_PICK, 'utf8')));
   const { filePaths } = await dialog.showOpenDialog(window, { filters: [{ name: 'Pliki dla Kadru', extensions: types }], properties: ['openFile', ...(isMany ? ['multiSelections'] : [])] });
   return bring(filePaths);
 });
@@ -143,6 +145,8 @@ handle('busy', (isBusy) => {
   if (isBusy && blocker === null) blocker = powerSaveBlocker.start('prevent-app-suspension');
   if (!isBusy && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
 });
+let isListening = false;
+handle('record', (isOn) => { isListening = isOn === true; });
 handle('ready', () => { if (!window) return; window.isWaiting = false; const files = waiting; waiting = []; offer(files); });
 ipcMain.on('left', (event, answer) => { if (isOurs(event)) { answerOfPage?.(answer); answerOfPage = null; } });
 
@@ -172,8 +176,10 @@ else {
     await fs.rm(path.join(home, 'Robocze'), { recursive: true, force: true }).catch(() => {});
     await disk.start();
     const own = session.defaultSession;
-    own.setPermissionRequestHandler((contents, permission, done) => done(false));
-    own.setPermissionCheckHandler(() => false);
+    // Nothing is allowed but the microphone, only for our own page and only while a commentary is being recorded.
+    const isVoice = (contents, permission, kinds, isMain) => isListening && permission === 'media' && isMain && !!window && contents === window.webContents && contents.getURL().startsWith(PAGE) && kinds.length > 0 && kinds.every((kind) => kind === 'audio');
+    own.setPermissionRequestHandler((contents, permission, done, details) => done(isVoice(contents, permission, details.mediaTypes ?? [], details.isMainFrame)));
+    own.setPermissionCheckHandler((contents, permission, origin, details) => isVoice(contents, permission, [details.mediaType], details.isMainFrame));
     // The window has nothing to look for outside of this computer.
     own.webRequest.onBeforeRequest((details, done) => done({ cancel: !/^(kadr|blob|data|devtools|chrome-extension):/.test(details.url) }));
     protocol.handle('kadr', (request) => new URL(request.url).host === 'app' ? disk.answer(request) : new Response(null, { status: 404 }));

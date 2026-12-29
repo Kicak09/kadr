@@ -1,5 +1,6 @@
 // The page's side of the engine: wishes go to the worker, its news come back, and the sound is played here.
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { microphone } from './voice.js';
 
 const epoch = () => performance.timeOrigin + performance.now();
 
@@ -41,6 +42,7 @@ class Engine {
     else if (data.event === 'sound') this.play(data);
     else if (data.event === 'stop') this.stop();
     else if (data.event === 'kept') { this.kept.set(data.file, data.place); this.tell(['ui']); }
+    else if (data.event === 'microphone') this.listenTo(data);
     else if (data.event === 'lost') this.again();
     else if (data.event === 'error') this.fail(data.text);
   }
@@ -61,11 +63,24 @@ class Engine {
 
   // MARK: Sound of the film
 
-  begin({ turn, rate }) {
-    this.stop();
+  wake() {
     this.sound ??= new AudioContext({ sampleRate: 48_000, latencyHint: 'interactive' });
     this.sound.resume();
+  }
+  async listenTo({ number, order }) {
+    this.wake();
+    let problem = null;
+    try { await microphone(this, order); } catch (error) { console.warn('microphone', error.name, error.message); problem = error.message || 'microphone'; }
+    this.wish('heard', { number, problem });
+  }
+
+  begin({ turn, rate, isRecording }) {
+    this.stop();
+    this.wake();
     this.gate = this.sound.createGain();
+    // The film runs silently, so that the microphone does not hear it.
+    this.isRecording = !!isRecording;
+    if (isRecording) this.gate.gain.value = 0;
     this.gate.connect(this.sound.destination);
     Object.assign(this, { turn, rate, base: null });
   }

@@ -1,5 +1,7 @@
 // Thin drawings in one style, 24 × 24
 const PATHS = {
+  pen: 'M12 3l5 9-3.500 6h-3L7 12zM12 3v9M9 21h6', pencil: 'M4 20l1-5L16 4l4 4L9 19zM13.500 6.500l4 4', highlighter: 'M9 14l-3 4h6l1-1M9 14l8-10 4 3-8 10zM3 21h18', eraser: 'M8 20 3.500 15.500 14 5l6 6-9 9zM8.500 10.500l6 6M11 20h10',
+  stop: 'M6 6h12v12H6z', up: 'M6 15l6-6 6 6', previous: 'M15 6l-6 6 6 6', next: 'M9 6l6 6-6 6',
   projects: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   format: 'M3 5h18v14H3zM3 9h18M9 9v10', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', redo: 'M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h3',
   add: 'M12 5v14M5 12h14', graphic: 'M14 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2M10 10h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-6a2 2 0 0 1-2-2z',

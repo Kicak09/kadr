@@ -77,6 +77,40 @@ test('captions from a file', async () => {
   await kadr.until((state) => state.timeline.cues.length >= 2);
   assert.match(kadr.state.timeline.cues[0].text, /Zażółć/);
 });
+test('chapters, description and the list of sources', async () => {
+  const { film } = kadr.state, [media] = Object.values(film.media);
+  call('source', { id: media.id, source: { title: 'Żółta łódź', author: 'Przykładowy autor', link: 'example.org/lodz', licence: 'CC BY 4.0', note: '' } });
+  const kit = call('publishing');
+  assert.match(kit.text, /Przykładowy autor, Żółta łódź · example\.org\/lodz · CC BY 4\.0/);
+  assert.equal(kit.sources[0].link, 'https://example.org/lodz');
+  call('sourceList');
+  await kadr.until((state) => state.ui.finished.some((file) => file.name.endsWith('.pdf')));
+  const list = [...kadr.store.files.keys()].concat([...kadr.files.find('/data/Documents/Exports')?.children?.keys() ?? []]);
+  assert.ok(list.some((name) => name.endsWith('.pdf')), list.slice(-5).join());
+});
+test('a chart takes pasted values', async () => {
+  const pack = kadr.state.library.packs.find((one) => one.graphics.some((graphic) => graphic.isChart)), graphic = pack.graphics.find((one) => one.isChart && /słup/i.test(one.name));
+  call('addGraphic', { pack: pack.id, graphic: graphic.id });
+  await kadr.until((state) => state.film.overlays.some((one) => one.chart));
+  const { id } = kadr.state.film.overlays.find((one) => one.chart), chart = () => kadr.state.film.overlays.find((one) => one.id === id).chart;
+  call('pasteChart', { id, text: 'Maj 12\nCzerwiec 18,5' });
+  assert.deepEqual(chart().values.map((one) => [one.label, one.value]), [['Maj', 12], ['Czerwiec', 18.5]]);
+  call('chartNumber', { id, field: 'value', index: 0, text: 'nic', isDone: true });
+  assert.equal(chart().values[0].value, 12);
+  call('undo'); assert.ok(chart().values.length > 2);
+  call('undo');
+});
+test('handwriting: pressure, eraser, one step back', async () => {
+  call('select', { selection: null });
+  const stroke = (y) => { call('inkDown', { time: Date.now() / 1000 - 978307200 }); call('inkStroke', { points: Array.from({ length: 12 }, (_, index) => [0.2 + index * 0.05, y, index * 0.02, index / 12]) }); };
+  call('beginInk'); stroke(0.3); stroke(0.6);
+  assert.equal(kadr.state.ink.strokes.length, 2);
+  const { points } = kadr.state.ink.strokes[0];
+  assert.ok(points.at(-1) > points[2] * 1.5);
+  call('inkErase', { points: [[0.4, 0.6]], begins: true }); assert.equal(kadr.state.ink.strokes.length, 1);
+  call('inkUndo'); assert.equal(kadr.state.ink.strokes.length, 2);
+  call('endInk', { saves: false }); await kadr.until((state) => !state.ink);
+});
 test('the project is on the disk and opens again', async () => {
   const { current } = kadr.state.projects, { name } = kadr.state.film;
   call('newProject'); await kadr.until((state) => state.film.clips.length === 0);

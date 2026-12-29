@@ -4,10 +4,14 @@ import { Browser } from './browser.jsx';
 import { engine, useKadr } from './engine.js';
 import { actions } from './host.js';
 import { Icon } from './icons.jsx';
+import { InkBar, inkKey } from './ink.jsx';
 import { Inspector } from './inspector.jsx';
+import { Recording } from './narration.jsx';
 import { Button, Segments } from './parts.jsx';
+import { Cover, Reels, StepBar, Takes } from './reels.jsx';
 import { Crop, Export, Finished, Format, Help, Projects, ratioName } from './sheets.jsx';
 import { Stage } from './stage.jsx';
+import { TemplateSheet } from './templates.jsx';
 import { Timeline } from './timeline.jsx';
 import { AgainQuestion, Words } from './words.jsx';
 
@@ -19,17 +23,18 @@ options.vnode = (node) => {
   before?.(node);
 };
 
-const PAGES = [['edit', 'Montaż'], ['text', 'Tekst'], ['color', 'Kolor'], ['sound', 'Dźwięk']];
+const PAGES = [['edit', 'Montaż'], ['text', 'Tekst'], ['color', 'Kolor'], ['sound', 'Dźwięk'], ['reel', 'Rolka']];
 
 function App() {
-  const { ui, film, projects, errors } = { ...useKadr('ui', 'film', 'projects', 'errors', 'job'), errors: engine.errors };
+  const { ui, film, projects, errors, ink, places, reels } = { ...useKadr('ui', 'film', 'projects', 'errors', 'job', 'ink', 'places', 'reels'), errors: engine.errors };
   const canvas = useRef(), [isReady, setReady] = useState(false), [problem, setProblem] = useState(null), [sheet, setSheet] = useState(null), [crop, setCrop] = useState(null), [isLarge, setLarge] = useState(false), [isOver, setOver] = useState(null), [hasText, setHasText] = useState(true);
   const latest = useRef();
-  latest.current = { sheet: sheet || crop, isLarge, setLarge, setSheet };
+  latest.current = { sheet: sheet || crop || places?.isOpen, isLarge, setLarge, setSheet };
 
   useEffect(() => {
     engine.start(canvas.current).then(() => { engine.isReady = true; setReady(true); window.kadr?.ready?.(); }, (error) => setProblem(error.message));
     engine.openCrop = async () => { const target = await engine.call('cropTarget'); if (target) setCrop(target); };
+    engine.open = (name, values) => setSheet({ name, ...values });
     const keys = (event) => shortcut(event, latest.current);
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
@@ -55,8 +60,9 @@ function App() {
     onDragLeave: (event) => { if (!event.relatedTarget) setOver(null); },
     onDrop: (event) => { event.preventDefault(); setOver(null); const files = [...event.dataTransfer.files]; if (files.length) actions.drop(files, event.target.closest?.('.browser') ? 'library' : 'mainTrack'); },
   };
-  return <div class={'app' + (isLarge ? ' large' : '')} {...drag}>
-    <header class="bar">
+  const name = sheet?.name ?? sheet, close = () => setSheet(null), isRecording = ui?.recording !== undefined, isBusyHand = !!ink || isRecording, hasPanel = ui?.page === 'text' || ui?.page === 'reel', place = reels?.ready.findIndex((one) => one.id === film?.id) ?? -1;
+  return <div class={'app' + (isLarge && !isRecording ? ' large' : '') + (ink ? ' writing' : '') + (isRecording ? ' speaking' : '')} {...(isBusyHand ? {} : drag)}>
+    <header class="bar" inert={isBusyHand}>
       <Button icon="projects" class="plain" disabled={!projects} onClick={() => setSheet('projects')}>Projekty</Button>
       <strong class="name" title={film?.name}>{film?.name}</strong>
       {film && <Button icon="format" class="format" onClick={() => setSheet('format')}>Format {ratioName(film.canvas)}</Button>}
@@ -66,19 +72,23 @@ function App() {
       <button type="button" class="plain" aria-label="Ponów" title="Ponów (Ctrl + Y)" disabled={!ui?.canRedo} onClick={() => engine.call('redo')}><Icon name="redo" /></button>
       <Button class="light" disabled={!isReady} onClick={() => setSheet('export')}>Eksport</Button>
     </header>
-    <main><Browser /><Stage canvasRef={canvas} /><Inspector /></main>
-    <Tools onLarge={() => setLarge(!isLarge)} isLarge={isLarge} />
-    <div class={'desk' + (ui?.page === 'text' && !hasText ? ' line' : '')}><Timeline />{ui?.page === 'text' && !isLarge && <>
-      {hasText && <Words />}<div class="turn"><Segments value={hasText ? 'text' : 'line'} options={[{ id: 'text', name: 'Tekst' }, { id: 'line', name: 'Oś czasu' }]} onChange={(id) => setHasText(id === 'text')} /></div></>}</div>
+    <main><div class="side" inert={isBusyHand}><Browser /></div><Stage canvasRef={canvas} /><div class="side" inert={isBusyHand}><Inspector /></div></main>
+    {ink ? <InkBar /> : <Tools isOff={isRecording} onLarge={() => setLarge(!isLarge)} isLarge={isLarge} />}
+    <div class={'desk' + (hasPanel && !hasText ? ' line' : '')} inert={!!ink}><Timeline />{isRecording ? <Recording /> : hasPanel && !isLarge && <>
+      {hasText && (ui.page === 'reel' ? <Reels /> : <Words />)}<div class="turn"><Segments value={hasText ? 'text' : 'line'} options={[{ id: 'text', name: ui.page === 'reel' ? 'Rolki' : 'Tekst' }, { id: 'line', name: 'Oś czasu' }]} onChange={(id) => setHasText(id === 'text')} /></div></>}
+      {place >= 0 && !reels.isOrigin && !isBusyHand && <StepBar place={place} ready={reels.ready} count={reels.count} />}</div>
     {isOver && <div class="drop"><b>Upuść tutaj</b></div>}
     {!isReady && !problem && <div class="start"><b>Kadr</b><span>Otwieram…</span></div>}
     {problem && <div class="start"><b>Kadr nie może się uruchomić</b><span>{problem}</span></div>}
     <Notes errors={errors} />
     <AgainQuestion />
-    {sheet === 'projects' && <Projects onClose={() => setSheet(null)} />}
-    {sheet === 'export' && <Export onClose={() => setSheet(null)} />}
-    {sheet === 'format' && <Format onClose={() => setSheet(null)} />}
-    {sheet === 'help' && <Help onClose={() => setSheet(null)} />}
+    {name === 'projects' && <Projects onClose={close} />}
+    {name === 'export' && <Export isSeries={sheet.isSeries} onClose={close} />}
+    {name === 'format' && <Format onClose={close} />}
+    {name === 'help' && <Help onClose={close} />}
+    {name === 'takes' && <Takes onClose={close} />}
+    {name === 'cover' && <Cover ids={sheet.ids} onClose={close} />}
+    {places?.isOpen && !sheet && <TemplateSheet key={film.id} />}
     {crop && <Crop target={crop} onClose={() => setCrop(null)} />}
   </div>;
 }
@@ -90,14 +100,14 @@ function turnTo(page) {
   if (page === 'sound') engine.call('browser', { tab: 'sounds' });
 }
 
-function Tools({ onLarge, isLarge }) {
+function Tools({ onLarge, isLarge, isOff }) {
   const { ui, player, film } = useKadr('ui', 'player', 'film', 'timeline'), hasFilm = player?.hasFilm, [isAdding, setAdding] = useState(false);
   const tool = (icon, name, work, isOn = true, title = name) => <button type="button" class="tool" title={title} disabled={!isOn} onClick={work}><Icon name={icon} /><span>{name}</span></button>;
   const call = (name, values) => () => engine.call(name, values), isShot = ui?.selection && ['clip', 'overlay'].includes(ui.selection.kind);
-  return <div class="tools" role="toolbar" aria-label="Narzędzia">
+  return <div class="tools" role="toolbar" aria-label="Narzędzia" inert={isOff}>
     <div class="group">
       <div class="holder">{tool('add', 'Dodaj', () => setAdding(!isAdding), !!ui)}
-        {isAdding && <><div class="away" onPointerDown={() => setAdding(false)} /><div class="menu up" onClick={() => setAdding(false)}><Button icon="video" onClick={() => actions.addMedia()}>Film na koniec, zdjęcie nad film</Button><Button icon="overlays" onClick={() => actions.addMedia('overlay')}>Nakładka w tym miejscu</Button><Button icon="music" onClick={() => actions.addSounds()}>Dźwięk z dysku</Button><Button icon="captions" onClick={() => actions.addWords()} disabled={!film?.clips.length}>Napisy z pliku SRT lub VTT</Button></div></>}</div>
+        {isAdding && <><div class="away" onPointerDown={() => setAdding(false)} /><div class="menu up" onClick={() => setAdding(false)}><Button icon="video" onClick={() => actions.addMedia()}>Film na koniec, zdjęcie nad film</Button><Button icon="overlays" onClick={() => actions.addMedia('overlay')}>Nakładka w tym miejscu</Button><Button icon="music" onClick={() => actions.addSounds()}>Dźwięk z dysku</Button><Button icon="captions" onClick={() => actions.addWords()} disabled={!film?.clips.length}>Napisy z pliku SRT lub VTT</Button><Button icon="pen" onClick={() => engine.call('beginInk')} disabled={!hasFilm}>Pisz na filmie</Button><Button icon="format" onClick={() => engine.call('beginInk', { board: true })} disabled={!hasFilm}>Pisz na tablicy</Button><Button icon="voice" onClick={() => engine.call('record')} disabled={!film?.clips.length}>Nagraj lektora</Button></div></>}</div>
       {tool('graphic', 'Grafika', call('graphics', { pack: null }), !!ui)}{tool('text', 'Tytuł', call('addTitle', { text: 'Nowy tytuł' }), !!ui)}{tool('sound', 'Dźwięk', call('browser', { tab: 'sounds' }), !!ui)}
     </div>
     <div class="group">
@@ -149,13 +159,15 @@ function Notes({ errors }) {
     {work(job?.import, 'cancelImport')}{work(job?.job, 'cancelJob')}
     {finished.length > 0 && <div class="note"><div><b>Plik gotowy</b><Finished files={finished} /></div><Button onClick={() => engine.call('hideFinished')}>Schowaj</Button></div>}
     {ui?.message && <div class="note"><p>{ui.message}</p><Button onClick={() => engine.call('closeMessage')}>Dobrze</Button></div>}
-    {note && <div class="note"><p>{note.text}</p>{note.undoes && <Button onClick={() => { engine.call('undo'); engine.call('closeNote'); }}>Cofnij</Button>}</div>}
+    {note && <div class="note"><p>{note.text}</p>{ui.canResumeInk && <Button onClick={() => engine.call('resumeInk')}>Wróć do pisania</Button>}{note.undoes && <Button onClick={() => { engine.call('undo'); engine.call('closeNote'); }}>Cofnij</Button>}</div>}
     {errors.length > 0 && <div class="note problem"><p>{errors.at(-1)}</p><Button onClick={() => engine.forgive()}>Dobrze</Button></div>}
   </div>;
 }
 
 function shortcut(event, { sheet, isLarge, setLarge, setSheet }) {
   if (sheet || !engine.state.ui || event.defaultPrevented) return;
+  if (engine.state.ink) { inkKey(event); return; }
+  if (engine.state.ui.recording !== undefined) { if ([' ', 'Enter', 'Escape'].includes(event.key)) { event.preventDefault(); if (!event.repeat) engine.call('record'); } return; }
   const { target } = event, isText = target.matches?.('textarea, select, input:not([type=range]):not([type=checkbox]):not([type=color])');
   if (isText) { if (event.key === 'Escape') target.blur(); return; }
   const isSlider = target.matches?.('input[type=range]'), key = event.key.length === 1 ? event.key.toLowerCase() : event.key;

@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('kadr', {
   take: (files) => ipcRenderer.invoke('take', files.map((file) => webUtils.getPathForFile(file))),
   show: (place) => ipcRenderer.invoke('show', place),
   busy: (isBusy) => ipcRenderer.invoke('busy', isBusy),
+  record: (isOn) => ipcRenderer.invoke('record', isOn),
   ready: () => ipcRenderer.invoke('ready'),
   lookForUpdate: () => ipcRenderer.invoke('lookForUpdate'),
   installUpdate: () => ipcRenderer.invoke('installUpdate'),

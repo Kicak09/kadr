@@ -87,7 +87,7 @@ enum PNG {
         func number(_ value: Int) -> [UInt8] { [UInt8(value >> 24 & 255), UInt8(value >> 16 & 255), UInt8(value >> 8 & 255), UInt8(value & 255)] }
         func add(_ name: String, _ body: [UInt8]) {
             let content = Array(name.utf8) + body
-            file.append(contentsOf: number(body.count) + content + number(Int(checksum(content))))
+            file.append(contentsOf: number(body.count) + content + number(Int(Int32(bitPattern: checksum(content)))))
         }
         add("IHDR", number(image.width) + number(image.height) + [8, 6, 0, 0, 0])
         var stream: [UInt8] = [0x78, 0x01]

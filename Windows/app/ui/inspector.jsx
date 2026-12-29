@@ -3,6 +3,8 @@ import { useMemo, useRef, useState } from 'preact/hooks';
 import { engine, useKadr } from './engine.js';
 import { actions } from './host.js';
 import { SpeechButton } from './words.jsx';
+import { Chart, DrawingColors, ObjectMotion, Writing } from './figure.jsx';
+import { SoundSource, SourceFields } from './publishing.jsx';
 import { Button, Choice, ColorField, Section, Segments, Slider, TextField, Toggle, clock, seconds } from './parts.jsx';
 
 const signed = (value) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(Math.round(value * 100));
@@ -111,6 +113,7 @@ function Clip({ item, film, library, change, ui }) {
     <ShotColor value={item.color} change={change} />
     <KeyColor item={item} change={change} />
     <Place item={item} />
+    {!item.needsFilm && media && <SourceFields id={item.mediaID} source={media.source} />}
   </>;
 }
 
@@ -128,6 +131,9 @@ function Overlay({ item, film, library, change, ui }) {
   const media = film.media[item.mediaID], isVideo = media?.kind === 'video', motion = item.animation ?? MOTION, isPicture = !!item.isGraphic;
   if (item.effect) return <Effect item={item} library={library} change={change} />;
   return <>
+    {item.chart && <Chart item={item} library={library} fonts={Fonts} />}
+    {item.writing && <Writing item={item} library={library} />}
+    {item.object && <ObjectMotion item={item} library={library} change={change} />}
     {!isPicture && !item.blend && <Section title="Układ">
       <Choice label="Miejsce w kadrze" value={item.layout} options={library.names.layouts} onChange={(value) => change(['layout'], value, false)} />
       {item.layout !== 'fullscreen' && <><Slider label="Zaokrąglenie" max={0.5} rest={0.05} value={item.frame.cornerRadius} onChange={(value) => change(['frame', 'cornerRadius'], value)} />
@@ -146,14 +152,11 @@ function Overlay({ item, film, library, change, ui }) {
       <Slider label="Czas wejścia i wyjścia" min={0.1} max={2} step={0.05} rest={0.5} show={seconds} value={motion.length} onChange={(value) => change(['animation'], { ...motion, length: value })} />
       <Slider label="Siła ruchu" max={2} value={motion.strength} rest={1} onChange={(value) => change(['animation'], { ...motion, strength: value })} />
     </Section>
-    {isPicture && <Section title="Kolor grafiki">
-      <ColorField label="Jeden kolor" value={item.tint} film={ui.filmColors} onChange={(value) => change(['tint'], value)} onRemove={() => change(['tint'], null, false)} />
-      <Button onClick={() => engine.call('matchToFilm')}>{ui.matchesFilm ? 'Wróć do własnych kolorów' : 'Dopasuj kolory do filmu'}</Button>
-      <Toggle label="Rozmyte tło pod spodem" value={item.isFrosted} onChange={(value) => change(['isFrosted'], value, false)} />
-    </Section>}
+    {isPicture && !item.writing?.board && <DrawingColors item={item} ui={ui} change={change} />}
     {!isPicture && <ShotColor value={item.color} change={change} />}
     {!isPicture && isVideo && <KeyColor item={item} change={change} />}
     <Place item={item} />
+    {!isPicture && !item.needsFilm && media && <SourceFields id={item.mediaID} source={media.source} insert={item.id} />}
   </>;
 }
 
@@ -209,6 +212,7 @@ function Title({ item, library, change, ui }) {
   return <>
     <Section title="Tekst"><TextField label="Tekst tytułu" isLong value={item.text} onChange={(value) => change(['text'], value)} />
       <Choice label="W trakcie" value={item.loop ?? 'none'} options={library.names.loops} onChange={(value) => change(['loop'], value === 'none' ? null : value, false)} />
+      <Toggle label="Początek rozdziału na YouTube" value={item.isChapter} onChange={(value) => change(['isChapter'], value || null, false)} />
       <Button onClick={() => engine.call('matchToFilm')}>{ui.matchesFilm ? 'Wróć do własnych kolorów' : 'Dopasuj kolory do filmu'}</Button></Section>
     <TextStyle style={item.style} base={['style']} {...{ change, library, ui }} />
     <Place item={item} />
@@ -217,12 +221,13 @@ function Title({ item, library, change, ui }) {
 
 function Sound({ item, change }) {
   const { timeline } = engine.state, bar = timeline.bars.find((one) => one.id === item.id), length = bar ? bar.end - bar.start : 10;
-  return <Section title="Dźwięk">
+  return <><Section title="Dźwięk">
     <Slider label="Głośność" max={2} rest={0.5} value={item.volume} onChange={(value) => change(['volume'], value)} />
     <Slider label="Wejście" max={Math.min(10, length)} step={0.1} rest={0} show={seconds} value={item.fadeIn} onChange={(value) => change(['fadeIn'], value)} />
     <Slider label="Wyciszenie na końcu" max={Math.min(10, length)} step={0.1} rest={0} show={seconds} value={item.fadeOut} onChange={(value) => change(['fadeOut'], value)} />
     <Toggle label="W kółko do końca" value={item.loops} onChange={(value) => change(['loops'], value, false)} />
-  </Section>;
+    {item.lane === 'narration' && <Button icon="captions" onClick={() => engine.call('captionNarration', { id: item.id })}>Generuj napisy z tego nagrania</Button>}
+  </Section><SoundSource item={item} /></>;
 }
 
 // MARK: Whole film
@@ -303,6 +308,12 @@ function Motion({ film, library }) {
 function Voice({ film, library }) {
   const change = editor(null), { voice, ducking } = film;
   return <>
+    <Section title="Lektor">
+      <p class="quiet">Nagranie zaczyna się tam, gdzie stoi czerwona linia. Film gra wtedy bez dźwięku, żeby mikrofon go nie słyszał.</p>
+      <TextField label="Tekst do czytania podczas nagrywania" placeholder="Tekst do czytania podczas nagrywania" isLong value={film.script ?? ''} onChange={(text) => engine.call('script', { text })} />
+      <Button class="light" icon="voice" disabled={!film.clips.length} onClick={() => engine.call('record')}>Nagraj lektora</Button>
+      <Button icon="file" disabled={!film.clips.length} onClick={actions.addNarration}>Dodaj nagrany plik</Button>
+    </Section>
     <Section title="Głos">
       <Slider label="Głośność nagrań" max={2} rest={1} value={voice.volume} onChange={(value) => change(['voice', 'volume'], value)} />
       <Toggle label="Popraw głos" value={voice.masteringEnabled} onChange={(value) => change(['voice', 'masteringEnabled'], value, false)} />

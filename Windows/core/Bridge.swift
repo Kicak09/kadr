@@ -204,6 +204,7 @@ final class Session {
         Section(name: "job") { self.jobs() }, Section(name: "canvas") { self.canvas() }, Section(name: "library") { try self.library() }, Section(name: "sounds") { self.sounds() },
         Section(name: "listening") { self.listening() }, Section(name: "projects") { try self.projects() },
         Section(name: "text") { self.text() }, Section(name: "speech") { self.speech() },
+        Section(name: "reels") { self.reels() }, Section(name: "places") { self.places() }, Section(name: "figure") { try self.figure() }, Section(name: "ink") { try self.ink() },
     ]
 
     /// Whatever is finished goes to the folder of the person by itself; there is no other place where they could look for it.
@@ -249,7 +250,7 @@ final class Session {
         }
     }
 
-    private func plain(_ value: some Encodable) throws -> Any { try JSONSerialization.jsonObject(with: JSONEncoder().encode(value), options: [.fragmentsAllowed]) }
+    func plain(_ value: some Encodable) throws -> Any { try JSONSerialization.jsonObject(with: JSONEncoder().encode(value), options: [.fragmentsAllowed]) }
 
     private func film() throws -> Any {
         var film = try plain(state.document) as? [String: Any] ?? [:]
@@ -290,7 +291,8 @@ final class Session {
     private func player() -> Any {
         let player = state.preview
         var value: [String: Any] = ["time": player.currentTime, "duration": player.duration, "isPlaying": player.isPlaying, "isBuilding": player.isBuilding, "starts": player.starts, "plans": player.plans,
-                                    "looks": player.looks, "rate": player.rate, "tempo": player.tempo.name, "hasFilm": player.build != nil]
+                                    "looks": player.looks, "rate": player.rate, "tempo": player.tempo.name, "hasFilm": player.build != nil,
+                                    "isRecording": player.isRecording]
         if let error = player.errorMessage { value["error"] = error }
         if let edge = player.edge, let item = state.document.media[edge.media] { value["edge"] = ["file": AppFolders.media.appendingPathComponent(item.fileName).path, "time": edge.time] as [String: Any] }
         return value
@@ -312,6 +314,8 @@ final class Session {
         if let element = state.selectedElement { value["element"] = ["kind": element.kind, "name": element.name] }
         if let message = state.message { value["message"] = message }
         if let note = state.note { value["note"] = ["text": note.text, "undoes": note.change != nil] as [String: Any] }
+        if state.note?.ink != nil { value["canResumeInk"] = true }
+        if let recorder = state.recorder { value["recording"] = recorder.start }
         if let sheet = state.sheet { value["sheet"] = sheet.rawValue }
         value["filmColors"] = (try? plain(state.filmColors)) ?? []
         value["ownColors"] = (try? plain(state.ownColors)) ?? []
@@ -358,6 +362,8 @@ final class Session {
             "animations": list(CaptionAnimationStyle.allCases, L.Captions.styleName), "layouts": list(OverlayLayout.allCases, L.Timeline.layoutName), "voices": list(VoicePreset.allCases, L.Audio.presetName),
             "effects": list(FilmEffect.Kind.allCases, L.Effects.name), "areas": list(FilmEffect.Area.allCases, L.Effects.areaName), "cameraMoves": list(CameraMove.allCases, L.Transform.move),
             "backdrops": list(Backdrop.Style.allCases, L.Cutout.style), "shelves": list(SoundShelf.allCases, L.Audio.shelf), "fontKinds": list(FontCategory.allCases, L.Captions.category),
+            "grounds": list(ChartSpec.Ground.allCases, L.Charts.groundName), "shapes": ChartSpec.Shape.allCases.map { ["id": "\($0)", "name": L.Charts.shape($0)] }, "plays": list(ObjectMotion.Play.allCases, L.Graphics.playName),
+            "paces": list(InkPace.allCases, L.Ink.pace), "papers": list(InkBoard.Paper.allCases, L.Ink.paper), "patterns": list(InkBoard.Pattern.allCases, L.Ink.pattern), "pens": list(InkPen.allCases, L.Ink.short),
         ]
     }
 
@@ -365,6 +371,7 @@ final class Session {
         func path(_ file: String) -> String { PackLibrary.effectURL(file, of: pack).path }
         var value: [String: Any] = ["id": pack.id, "name": pack.name, "about": pack.about, "isBundled": PackLibrary.bundled[pack.id] != nil, "isOwn": pack.id == AssetPack.ownID,
                                     "styles": pack.styles.map(\.id), "sounds": pack.sounds.count, "fonts": pack.fonts.map(\.name)]
+        value["templates"] = templates(of: pack)
         value["looks"] = try pack.looks.map { look -> [String: Any] in ["id": look.id, "name": look.name, "look": try plain(look.look)] }
         value["titles"] = try pack.titles.map { try plain($0) }
         value["effects"] = pack.effects.map { effect -> [String: Any] in ["id": effect.id, "name": effect.name, "picture": path(effect.picture)] }
@@ -415,6 +422,11 @@ final class Session {
     /// Where somebody speaks in the recordings; `nil` until the pauses are asked for
     @Observable final class Voices { var spans: [UUID: [TimeSpan]]?; var isListening = false }
     let voices = Voices()
+    let drawn = DrawnColors()
+    /// What was said twice, as it was shown last
+    var takes: [TakeGroup] = []
+    /// When the stroke that is being written has begun
+    var inkMoment: Double?
 
     func lookForPauses() {
         guard !voices.isListening else { return }

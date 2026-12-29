@@ -2,6 +2,19 @@
 
 Pierwsza część trafia na stronę wydania. Nową dopisuje się na górze.
 
+## Rolki, szablony, wykresy, lektor i pióro
+
+- Eksport ma teraz wszystko do publikacji: opis ze wstępem, rozdziałami i źródłami, listę materiałów do skopiowania albo jako PDF z linkami oraz okładkę z wybranej klatki.
+- Przy każdym ujęciu, wstawce i dźwięku zapiszesz tytuł, autora, link i licencję. Kadr pamięta je także w następnych filmach.
+- Nowa karta Rolka: Kadr znajduje najlepsze fragmenty długiego nagrania i robi z nich pionowe filmy 9:16. Fragment wskażesz też sam, zaznaczając słowa. Kilka rolek wyeksportujesz naraz.
+- Zdania powiedziane dwa razy: wybierasz najlepsze, reszta znika z filmu. Na dowolne zdanie położysz zdjęcie lub film.
+- Szablony całych filmów: wybierasz nagrania, wpisujesz tytuły i film jest ułożony. Własny film zapiszesz jako szablon.
+- Wykresy: liczby, podpisy, kolory, rodzaj i sposób pojawiania się. Liczby można wkleić kilka naraz.
+- Lektor: nagrywasz głos do filmu, a tekst do czytania przewija się pod obrazem. Mikrofon jest włączony tylko podczas nagrywania.
+- Pisanie i rysowanie na filmie lub na tablicy, piórem z naciskiem, palcem albo myszą, także w trakcie odtwarzania.
+
+Jeszcze nie ma: podążania kadru rolki za osobą (obraz jest przycinany do środka), składania rolki krok po kroku, wycinania osoby z tła, śledzenia i stabilizacji.
+
 ## Napisy z mowy i montaż przez tekst
 
 - Napisy z mowy po polsku. Za pierwszym razem Kadr pobiera model (488 MB, potem 670 MB na dysku). Potem wszystko dzieje się na tym komputerze, bez internetu.
@@ -10,8 +23,6 @@ Pierwsza część trafia na stronę wydania. Nową dopisuje się na górze.
 - „Yyy” i „eee” są zaznaczone w tekście i znikają jednym przyciskiem.
 - Szukanie w tekście, rozdział od wybranego zdania, zdanie na początek filmu.
 - Informacja o gotowym pliku znika, gdy otwierasz inny film.
-
-Jeszcze nie ma: wyboru najlepszego z powtórzonych ujęć, rolek, szablonów filmów, edycji wykresów, rysowania piórem, wycinania osoby z tła, śledzenia, stabilizacji, nagrywania lektora oraz opisu i źródeł do publikacji.
 
 ## Pierwsza wersja na komputer
 

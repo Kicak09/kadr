@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'esbuild';
+import { making } from './making.js';
 
 const WORDS = '1\n00:00:00,100 --> 00:00:00,500\nZażółć gęślą\n\n2\n00:00:00,500 --> 00:00:00,900\njaźń w spokojnym kadrze.\n';
 
 /**
  * @param page the window
- * @param tools { pick(paths, click) → chooses files in the dialog that the click opens, kept: folder with finished files, shots: folder for pictures, step(name) }
+ * @param tools { pick(paths, click) → chooses files in the dialog that the click opens or drops them on the window, choose(paths, click) → always the dialog, kept: folder with finished files, shots: folder for pictures, step(name) }
  */
-export async function scenario(page, { pick, kept, shots, shoot = (file) => page.screenshot({ path: file }), step = (name) => console.log('· ' + name) }) {
+export async function scenario(page, { pick, choose = pick, kept, shots, shoot = (file) => page.screenshot({ path: file }), step = (name) => console.log('· ' + name), only }) {
   const call = (name, values = {}) => page.evaluate(([name, values]) => engine.wish('call', { name, values }), [name, values]);
   const state = (work, value) => page.evaluate(work, value);
   const until = (work, value, timeout = 120_000) => page.waitForFunction(work, value, { timeout });
@@ -29,10 +30,12 @@ export async function scenario(page, { pick, kept, shots, shoot = (file) => page
   assert.equal(await state(() => engine.state.film.clips.length), 0);
   await shot('01-pusty');
 
-  await step('add a film');
   const work = await fs.mkdtemp(path.join(shots, 'pliki-')), recording = path.join(work, 'cztery pola.mp4');
   const maker = await build({ entryPoints: [path.join(import.meta.dirname, 'film.js')], bundle: true, write: false, format: 'iife', target: 'chrome140' });
   await page.evaluate(maker.outputFiles[0].text);
+  const tools = { call, state, until, button, shot, quiet, fine, step, pick, work, kept, near, pixels, isShort: only === 'short' };
+  if (only) return making(page, { ...tools, pick: choose });
+  await step('add a film');
   await fs.writeFile(recording, Buffer.from(await page.evaluate(() => makeFilm()), 'base64'));
   await pick([recording], () => button('Dodaj nagrania').click());
   await until(() => engine.state.film.clips.length === 1);
@@ -210,7 +213,8 @@ export async function scenario(page, { pick, kept, shots, shoot = (file) => page
   assert.ok(await state(() => Object.values(engine.state.film.media).every((one) => !one.isMissing)));
   await fine();
   assert.deepEqual(await state(() => engine.wish('facts').then((facts) => facts.errors)), []);
-  await speech(page, { call, state, until, button, shot, quiet, fine, step, pick, work });
+  await speech(page, tools);
+  await making(page, { ...tools, pick: choose });
   return { film: path.join(kept, film), gpu: await state(() => engine.wish('facts').then((facts) => facts.gpu)) };
 }
 

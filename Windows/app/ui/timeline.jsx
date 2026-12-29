@@ -200,7 +200,7 @@ function drawBar(c, bar, lane, film, timeline, x, a, b, y, h, width, view) {
   round(c, a, y, b - a, h); c.clip();
   c.fillStyle = fill; c.fillRect(a, y, b - a, h);
   const overlay = lane.name === 'overlays' && film.overlays.find((one) => one.id === bar.id), item = overlay && film.media[overlay.mediaID];
-  if (item && !item.isMissing && !overlay.writing) {
+  if (item && !item.isMissing && !overlay.writing && !overlay.chart) {
     const rate = overlay.speed?.rate ?? 1;
     strip(c, item, a, b, overlay.sourceStart, overlay.sourceStart + overlay.duration * rate, y, h, view);
     c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(a, y, b - a, Math.min(18, h));

@@ -3,7 +3,7 @@ import { engine } from './engine.js';
 
 const TYPES = {
   media: '.mp4,.mov,.m4v,.webm,.mkv,.jpg,.jpeg,.png,.webp,.gif,.avif,.bmp', sounds: '.mp3,.m4a,.wav,.aac,.flac,.ogg,.opus', words: '.srt,.vtt,.txt',
-  packs: '.kadrpack', film: '.kadrfilm', lut: '.cube', fonts: '.ttf,.otf',
+  films: '.mp4,.mov,.m4v,.webm,.mkv', packs: '.kadrpack', film: '.kadrfilm', lut: '.cube', fonts: '.ttf,.otf',
 };
 export const kindOf = (name) => { const end = '.' + name.split('.').pop().toLowerCase(); return Object.keys(TYPES).find((kind) => TYPES[kind].split(',').includes(end)); };
 export const typesOf = (kind) => TYPES[kind].split(',').map((end) => end.slice(1));
@@ -48,6 +48,7 @@ export const take = (files) => bring(async () => {
 export const actions = {
   async addMedia(target = 'mainTrack') { const files = await pick('media'); if (files) engine.call('importFiles', { files, target }); },
   async addSounds(lane = 'music') { const files = await pick('sounds'); if (files) engine.call('importSounds', { files, lane, adds: true }); },
+  async addNarration() { const files = await pick('sounds', false); if (files) engine.call('importNarration', { files }); },
   async addWords() { const files = await pick('words', false); if (files) engine.call('importSubtitles', { files }); },
   async addPacks() { const files = await pick('packs'); if (files) engine.call('importPacks', { files }); },
   async openFilm() { const files = await pick('film', false); if (files) { await engine.call('open', { files }); return true; } return false; },

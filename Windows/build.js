@@ -6,7 +6,7 @@ import path from 'node:path';
 const here = import.meta.dirname, out = path.join(here, 'build', 'window'), core = process.argv[2] ?? path.join(here, 'build', 'core');
 await fs.mkdir(out, { recursive: true });
 await build({
-  entryPoints: { ui: path.join(here, 'app/ui/main.jsx'), worker: path.join(here, 'app/engine/worker.js') },
+  entryPoints: { ui: path.join(here, 'app/ui/main.jsx'), worker: path.join(here, 'app/engine/worker.js'), listener: path.join(here, 'app/engine/listener.js') },
   outdir: out, bundle: true, format: 'esm', target: "chrome140", minify: true, sourcemap: 'linked', jsx: 'automatic', jsxImportSource: 'preact', legalComments: 'none',
   external: ['node:*'],
 });

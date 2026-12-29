@@ -92,7 +92,10 @@ class Pictures {
       // A closed sample cannot be read any more; its picture is on the graphics processor already.
       this.shown.set(track.id, sample);
       if (!sample) { core.frame(this.film, track.id, null); continue; }
-      const frame = sample.toVideoFrame(), id = ++frameCount;
+      let frame;
+      // The film may have been changed or left while its picture was on the way; the next drawing asks again.
+      try { frame = sample.toVideoFrame(); } catch (error) { if (!/closed/i.test(error.message)) throw error; this.shown.delete(track.id); continue; }
+      const id = ++frameCount;
       try { gpu.addFrame(id, frame, frame.displayWidth, frame.displayHeight); core.frame(this.film, track.id, { id, width: frame.displayWidth, height: frame.displayHeight, format: 1, colors: 0 }); } finally { frame.close(); }
     }
     const old = performance.now() - 4000;
@@ -207,7 +210,7 @@ const preview = {
   async play() {
     const turn = ++this.turn, start = state.player.time, { rate, duration } = state.player;
     this.anchor = null;
-    send({ event: 'play', turn, rate });
+    send({ event: 'play', turn, rate, isRecording: state.player.isRecording });
     this.feed(turn, start, rate, duration).catch(report);
     try {
       while (turn === this.turn && state.player.isPlaying) {
@@ -274,6 +277,7 @@ async function speech(order, options) {
   return answer.json();
 }
 
+const heard = { count: 0, waiting: new Map() };
 const answers = {
   probe: ({ file }) => probe(file),
   async pictureSize({ file }) {
@@ -284,6 +288,9 @@ const answers = {
     return { width, height };
   },
   async sound({ file, from, to, rate, channels }) { return new Uint8Array((await sound(file, from, to, rate, channels)).buffer); },
+
+  /** Only the page can hear; it says when the microphone is open or closed. */
+  microphone: ({ order }) => new Promise((resolve, reject) => { const number = ++heard.count; heard.waiting.set(number, { resolve, reject }); send({ event: 'microphone', number, order }); }),
 
   /** Speech is recognised in a process of its own, see main/speech.js. */
   speech: ({ order }) => speech(order, order === 'state' ? {} : { method: 'POST' }),
@@ -375,11 +382,20 @@ const answers = {
   }),
 
   async keepFile({ file, isPicture }) {
+    const known = file;
+    // The shared code writes pictures as they are; packed they are small enough to send.
+    if (isPicture) {
+      const bitmap = await createImageBitmap(new Blob([files.bytes(file, files.find(file), 0, Infinity)])), canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      canvas.getContext('2d').drawImage(bitmap, 0, 0);
+      file = `/tmp/Klatka/${crypto.randomUUID()}/${file.split('/').pop()}`;
+      const answer = await fetch(`/files?path=${encodeURIComponent(file)}&kind=put`, { method: 'POST', body: await canvas.convertToBlob({ type: 'image/png' }) });
+      if (!answer.ok) throw new Error(await answer.text());
+    }
     await files.idle();
     const answer = await fetch('/keep', { method: 'POST', body: JSON.stringify({ file, isPicture }) });
     if (!answer.ok) throw new Error(await answer.text());
     const { place } = await answer.json();
-    send({ event: 'kept', file, place });
+    send({ event: 'kept', file: known, place });
     return {};
   },
 };
@@ -391,6 +407,8 @@ const wishes = {
   call: ({ name, values }) => core.call(name, values),
   view: ({ width, height }) => preview.resize(width, height),
   anchor: ({ turn, time }) => { if (turn === preview.turn) preview.anchor = time; },
+  heard: ({ number, problem }) => { const { resolve, reject } = heard.waiting.get(number); heard.waiting.delete(number); if (problem) reject(new Error(problem)); else resolve({}); },
+  voice: ({ samples }) => { core.lend(new Uint8Array(samples), (at, size) => core.exports.kadr_voice(at, size)); },
   files: ({ list }) => { for (const { path, size } of list) files.note(path, size); },
 
   /** A small picture for the timeline or a list */

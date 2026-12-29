@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { engine, picture, useKadr } from './engine.js';
 import { actions } from './host.js';
 import { Icon } from './icons.jsx';
+import { Checks, Kit, useKit } from './publishing.jsx';
+import { Series } from './reels.jsx';
 import { Bitmap, Button, Section, Segments, Sheet, Slider, TextField, Toggle, minutes, size } from './parts.jsx';
 
 const day = (time) => new Date(time * 1000).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
@@ -27,21 +29,25 @@ export function Projects({ onClose }) {
   </Sheet>;
 }
 
-export function Export({ onClose }) {
+export function Export({ onClose, isSeries }) {
+  const [kit, again] = useKit(), { reels } = useKadr('reels'), series = reels?.films.length > 1;
   const { film, ui, timeline } = useKadr('ui', 'film', 'timeline'), [is4K, set4K] = useState(false), [quality, setQuality] = useState(16), [levelsSound, setLevels] = useState(true), [bytes, setBytes] = useState(null);
   useEffect(() => { let isCurrent = true; engine.call('exportSize', { is4K, quality }).then((value) => isCurrent && setBytes(value)); return () => { isCurrent = false; }; }, [is4K, quality, timeline]);
   const isEmpty = !timeline?.duration, start = () => { engine.call('export', { is4K, quality, levelsSound }); onClose(); };
   const side = film ? [film.canvas.width * (is4K ? 2 : 1), film.canvas.height * (is4K ? 2 : 1)] : [0, 0];
-  return <Sheet title="Eksport" onClose={onClose}>
+  return <Sheet title="Eksport" isWide={!isEmpty} onClose={onClose}><div class={isEmpty ? '' : 'halves'}><div>
     <Segments value={is4K ? '4k' : 'hd'} options={[{ id: 'hd', name: '1080p' }, { id: '4k', name: '4K' }]} onChange={(id) => { set4K(id === '4k'); setQuality(id === '4k' ? 40 : 16); }} />
     <p class="quiet">Film MP4 (H.264 i AAC), {side[0]} × {side[1]}, {film?.frameRate} kl./s{bytes ? `, około ${size(bytes)}` : ''}</p>
     <Slider label="Jakość" min={is4K ? 20 : 6} max={is4K ? 80 : 30} step={1} rest={is4K ? 40 : 16} value={quality} show={(value) => `${Math.round(value)} Mb/s`} onChange={setQuality} />
     <Toggle label="Wyrównaj dźwięk do −14 LUFS" value={levelsSound} onChange={setLevels} />
-    <Button class="light big" data-first disabled={isEmpty} onClick={start}>Eksportuj film</Button>
+    {!isSeries && <Checks kit={kit} onClose={onClose} />}
+    {isSeries && series && <Section title="Kilka filmów naraz"><Series settings={{ is4K, quality, levelsSound }} onClose={onClose} /></Section>}
+    <Button class={(isSeries ? '' : 'light ') + 'big'} data-first={!isSeries || undefined} disabled={isEmpty} onClick={start}>{isSeries ? 'Eksportuj tylko otwarty film' : 'Eksportuj film'}</Button>
     {isEmpty && <p class="quiet">Najpierw dodaj nagranie.</p>}
     {timeline?.cues.length > 0 && <Section title="Same napisy"><div class="pair"><Button onClick={() => { engine.call('exportText', { extension: 'srt' }); onClose(); }}>Napisy .srt</Button><Button onClick={() => { engine.call('exportText', { extension: 'vtt' }); onClose(); }}>Napisy .vtt</Button></div></Section>}
+    {!isSeries && series && <Section title="Kilka filmów naraz" isOpen={false}><Series settings={{ is4K, quality, levelsSound }} onClose={onClose} /></Section>}
     {ui.finished.length > 0 && <Section title="Gotowe pliki"><Finished files={ui.finished} /></Section>}
-  </Sheet>;
+  </div>{!isEmpty && <div><Kit kit={kit} again={again} /></div>}</div></Sheet>;
 }
 
 export function Finished({ files }) {

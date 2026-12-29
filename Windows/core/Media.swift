@@ -51,13 +51,14 @@ actor MediaAssetCache {
     func purge() { entries.removeAll() }
 }
 
-struct PhotosPickerItem: Sendable, Equatable {}
+/// Something chosen by the user, which on a computer is always a file
+struct PhotosPickerItem: Sendable, Equatable { var url: URL }
 
 enum MediaImporter {
     static let photoPrefix = "foto-"
     static let pictures: Set<String> = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "avif", "heic", "heif", "tif", "tiff"]
 
-    static func load(_ item: PhotosPickerItem) async throws -> MediaItem { throw KadrError.cannotReadFrames }
+    static func load(_ item: PhotosPickerItem) async throws -> MediaItem { try await load(item.url) }
 
     static func load(_ url: URL) async throws -> MediaItem {
         let copy = try AppFolders.importFile(url, to: AppFolders.media)

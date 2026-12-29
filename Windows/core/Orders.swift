@@ -222,9 +222,7 @@ extension Session {
         case "importLUT": if let url = order.urls().first { state.importLUT(url) }
         case "importFonts": state.importFonts(order.urls())
         case "export":
-            var settings = ExportSettings(codec: .h264, is4K: order.isOn("is4K"), quality: (try? order.number("quality")) ?? 16)
-            settings.levelsSound = order.isOn("levelsSound")
-            state.exportVideo(settings)
+            state.exportVideo(settings(order))
         case "exportSize":
             var settings = ExportSettings(codec: .h264, is4K: order.isOn("is4K"), quality: (try? order.number("quality")) ?? 16)
             settings.levelsSound = false
@@ -246,7 +244,7 @@ extension Session {
         case "closeNote": state.note = nil
         case "measureTitle": return try titleTile(order)
         case "lookCard": return try lookCard(order)
-        default: throw Order.Failure.unknown(name)
+        default: return try make(name, order)
         }
         return nil
     }
@@ -262,7 +260,7 @@ extension Session {
         }
     }
 
-    private func pack(_ order: Order) throws -> AssetPack {
+    func pack(_ order: Order) throws -> AssetPack {
         let id = try order.text("pack")
         guard let pack = state.packs.first(where: { $0.id == id }) else { throw Order.Failure.missing("pack") }
         return pack

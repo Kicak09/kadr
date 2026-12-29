@@ -70,6 +70,14 @@ actor LookThumbnailer {
 enum PhotoSaver {
     static func store(_ url: URL, isPicture: Bool = false) async -> String? {
         do {
+            var url = url
+            if isPicture {
+                // The person looks for a cover by the name of the film.
+                let named = url.deletingLastPathComponent().appendingPathComponent(AppFolders.fileName(await Session.shared.state.document.name) + ", klatka").appendingPathExtension("png")
+                try? FileManager.default.removeItem(at: named)
+                try FileManager.default.moveItem(at: url, to: named)
+                url = named
+            }
             _ = try await Host.ask("keepFile", ["file": url.path, "isPicture": isPicture])
             return nil
         } catch { return error.localizedDescription }
@@ -90,13 +98,4 @@ enum CameraMotionAnalyzer {
 }
 enum PassthroughRemuxer {
     static func remux(item: MediaItem, voice: VoiceSettings, to url: URL) async throws { throw KadrError.cannotReadFrames }
-}
-enum SourcesPDF { static func data(_ report: [ReportLine]) throws -> Data { throw KadrError.cannotReadFrames } }
-@MainActor
-class NarrationRecorder {
-    let start: Double
-    init(start: Double) { self.start = start }
-    func isAllowed() async -> Bool { false }
-    func begin(onInterruption: @escaping @MainActor () -> Void) throws { throw KadrError.noAudioTrack }
-    func stop() -> URL? { nil }
 }

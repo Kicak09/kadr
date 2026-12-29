@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { engine, fileAddress, mediaPath, picture, thumbnail, useKadr } from './engine.js';
 import { actions, pick } from './host.js';
 import { Icon } from './icons.jsx';
+import { Templates } from './templates.jsx';
 import { Bitmap, Button, Picture, Segments, Sheet, minutes } from './parts.jsx';
 
 const TABS = [{ id: 'graphics', name: 'Grafiki' }, { id: 'looks', name: 'Filtry' }, { id: 'sounds', name: 'Dźwięki' }, { id: 'media', name: 'Media' }, { id: 'packs', name: 'Paczki' }];
@@ -166,12 +167,13 @@ function Cut({ made }) {
 }
 
 function Packs() {
-  const { library } = useKadr('library', 'film'), [open, setOpen] = useState(null), [deleting, setDeleting] = useState(null), frame = useFrame();
+  const { library } = useKadr('library', 'film'), [part, setPart] = useState('packs'), [open, setOpen] = useState(null), [deleting, setDeleting] = useState(null), frame = useFrame();
   if (!library) return null;
   const pack = library.packs.find((one) => one.id === open);
   if (pack) return <div class="page scroll">
     <Button class="link" onClick={() => setOpen(null)}>‹ Wszystkie paczki</Button>
     <h2>{pack.name}</h2><p class="quiet">{pack.about}</p>
+    {pack.templates.length > 0 && <Button icon="video" onClick={() => { setOpen(null); setPart('templates'); }}>Szablony filmów ({pack.templates.length})</Button>}
     {pack.graphics.length > 0 && <Button icon="graphic" onClick={() => engine.call('graphics', { pack: pack.id })}>Grafiki z tej paczki ({pack.graphics.length})</Button>}
     {pack.titles.length > 0 && <><h3>Tytuły</h3><div class="tiles two">{pack.titles.map((title) => <TitleTile key={title.id} pack={pack} title={title} />)}</div></>}
     {pack.looks.length > 0 && <><h3>Filtry</h3><div class="tiles">{pack.looks.map((item) => <LookTile key={item.id} item={item} frame={frame} />)}</div></>}
@@ -180,9 +182,12 @@ function Packs() {
     {!pack.isBundled && !pack.isOwn && <Button class="danger" icon="trash" onClick={() => setDeleting(pack)}>Usuń paczkę</Button>}
     {deleting && <Sheet title={`Usunąć paczkę „${deleting.name}”?`} onClose={() => setDeleting(null)}><p>Grafiki użyte w filmach zostają w filmach.</p><div class="ends"><Button onClick={() => setDeleting(null)}>Zostaw</Button><Button class="danger" onClick={() => { engine.call('deletePack', { pack: deleting.id }); setDeleting(null); setOpen(null); }}>Usuń</Button></div></Sheet>}
   </div>;
+  const parts = <Segments value={part} options={[{ id: 'packs', name: 'Paczki' }, { id: 'templates', name: 'Szablony filmów' }]} onChange={setPart} />;
+  if (part === 'templates') return <div class="page scroll">{parts}<Templates /></div>;
   return <div class="page scroll">
+    {parts}
     <Button icon="add" onClick={actions.addPacks}>Dodaj paczkę z pliku</Button>
-    <ul class="list">{library.packs.map((one) => <li key={one.id}><button type="button" class="row" onClick={() => setOpen(one.id)}><b>{one.name}</b><small>{[one.graphics.length && `grafiki: ${one.graphics.length}`, one.titles.length && `tytuły: ${one.titles.length}`, one.looks.length && `filtry: ${one.looks.length}`, one.sounds && `dźwięki: ${one.sounds}`].filter(Boolean).join(' · ')}</small></button></li>)}</ul>
+    <ul class="list">{library.packs.map((one) => <li key={one.id}><button type="button" class="row" onClick={() => setOpen(one.id)}><b>{one.name}</b><small>{[one.graphics.length && `grafiki: ${one.graphics.length}`, one.titles.length && `tytuły: ${one.titles.length}`, one.looks.length && `filtry: ${one.looks.length}`, one.sounds && `dźwięki: ${one.sounds}`, one.templates.length && `szablony: ${one.templates.length}`].filter(Boolean).join(' · ')}</small></button></li>)}</ul>
   </div>;
 }
 

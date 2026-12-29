@@ -14,7 +14,7 @@ let child, ended, canShoot = true, tries = 0;
 
 /** The program with these switches, or null when it cannot draw with them (a runner has no graphics card) */
 async function begin(more, isLast = false) {
-  child = spawn(program, [`--remote-debugging-port=${port}`, ...more], { env: { ...process.env, KADR_TEST: '1', KADR_HOME: home, KADR_KEEP: home }, stdio: 'inherit' });
+  child = spawn(program, [`--remote-debugging-port=${port}`, '--use-fake-device-for-media-stream', ...more], { env: { ...process.env, KADR_TEST: '1', KADR_HOME: home, KADR_KEEP: home, KADR_PICK: path.join(home, 'wybrane.json') }, stdio: 'inherit' });
   ended = new Promise((done) => child.on('exit', done));
   let browser, page;
   for (let turn = 0; !browser; turn++) { try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`); } catch (error) { if (turn > 60) throw error; await new Promise((done) => setTimeout(done, 1000)); } }
@@ -87,6 +87,7 @@ try {
     assert.ok(await page.evaluate(() => [...document.getElementById('test-field').files].every((file) => kadr.isOnDisk(file))), 'the files have places');
     await page.evaluate(() => { const data = new DataTransfer(); for (const file of document.getElementById('test-field').files) data.items.add(file); document.querySelector('.app').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data })); document.getElementById('test-field').remove(); });
   };
+  const choose = async (paths, click) => { await fs.writeFile(path.join(home, 'wybrane.json'), JSON.stringify(paths)); await click(); };
   // Where the window cannot give a picture of itself, the whole desktop is taken.
   const shoot = async (file) => {
     // A window in which nothing moves may give no new frame to a picture, so it is asked again.
@@ -110,7 +111,7 @@ try {
   let before = '';
   const step = async (name) => { const text = `${((Date.now() - start) / 1000).toFixed(0).padStart(4)} s  `; console.log(`       ${before} ${await stall()}`); before = name + ':'; console.log(text + name); };
   try {
-    const result = await scenario(page, { pick, shoot, kept: path.join(home, 'Kadr'), shots, step });
+    const result = await scenario(page, { pick, choose, shoot, kept: path.join(home, 'Kadr'), shots, step });
     console.log(result);
     await fs.copyFile(result.film, path.join(shots, 'film.mp4'));
     console.log('codecs', await page.evaluate(async () => ({ avc: (await VideoEncoder.isConfigSupported({ codec: 'avc1.640033', width: 3840, height: 2160 })).supported, aac: (await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: 48_000, numberOfChannels: 2, bitrate: 192_000 })).supported, hevcDecode: (await VideoDecoder.isConfigSupported({ codec: 'hvc1.1.6.L120.B0' })).supported })));

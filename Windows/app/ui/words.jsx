@@ -218,6 +218,8 @@ function useFollower(box, text, film) {
 /** Place of the last word that has begun by then */
 function upTo(words, time) { let low = 0, high = words.length; while (low < high) { const middle = low + high >> 1; if (words[middle].s <= time) low = middle + 1; else high = middle; } return low - 1; }
 
+const reelFrom = async (ids) => { await engine.call('reelFrom', { ids }); engine.call('page', { page: 'reel' }); };
+
 const Close = ({ onClick }) => <button type="button" class="small" aria-label="Zamknij" onClick={onClick}><Icon name="close" size={18} /></button>;
 
 function Chosen({ picked, act, drop, open, isNarration }) {
@@ -229,6 +231,7 @@ function Chosen({ picked, act, drop, open, isNarration }) {
     {!isCut && <><Button onClick={() => act('hideWords', { isHidden: !isHidden })}>{isHidden ? 'Pokaż w napisach' : 'Ukryj w napisach'}</Button><Button aria-pressed={isStrong} onClick={() => act('emphasize', { isOn: !isStrong })}>{isStrong ? 'Nie wyróżniaj' : 'Wyróżnij'}</Button></>}
     <Button icon="sound" onClick={() => act('listenToWords', {}, true)}>Posłuchaj</Button>
     {picked.length === 1 && isShown(only) && <Button onClick={() => open(only.id)}>Popraw</Button>}
+    {picked.length > 1 && !isNarration && !isCut && <Button title="Rolka z wybranych słów" onClick={() => { reelFrom(picked.map((word) => word.id)); drop(); }}>Rolka</Button>}
     {picked.length === 1 && !isNarration && <Holder name="Granice słowa">{() => <><Button onClick={() => nudge(-0.05, 0)}>Zacznij 0,05 s wcześniej</Button><Button onClick={() => nudge(0.05, 0)}>Zacznij 0,05 s później</Button><Button onClick={() => nudge(0, -0.05)}>Skończ 0,05 s wcześniej</Button><Button onClick={() => nudge(0, 0.05)}>Skończ 0,05 s później</Button></>}</Holder>}
     <Close onClick={drop} />
   </>;
@@ -268,6 +271,7 @@ function Fillers({ speech, close }) {
     <Button class="light" disabled={!speech.fillers} onClick={() => { engine.call('cutFillers'); close(); }}>Wytnij wypełniacze ({speech.fillers})</Button>
     <p class="quiet">Zawsze: yyy, eee, mmm, yhm, jeśli są w tekście. Wycinaj też słowa:</p>
     {speech.phrases.map(({ text, isOn }) => <Toggle key={text} label={text} value={isOn} onChange={(isOn) => engine.call('fillerWord', { text, isOn })} />)}
+    <Button onClick={() => { close(); engine.open('takes'); }}>Zdania powiedziane dwa razy…</Button>
   </div>;
 }
 
@@ -285,6 +289,7 @@ class Sentence extends Component {
           {!isNarration && item(isCut ? 'Przywróć zdanie' : 'Wytnij zdanie z filmu', () => engine.call('cutWords', { ids, isCut: !isCut }))}{!isNarration && item('Wytnij wszystko przed nim', () => engine.call('cutWords', { ids: before(), isCut: true }))}
           {item(isHidden ? 'Pokaż zdanie w napisach' : 'Ukryj zdanie w napisach', () => engine.call('hideWords', { ids, isHidden: !isHidden }))}
           {!isNarration && item('Rozdział od tego zdania', () => engine.call('chapterFrom', { ids }))}{!isNarration && item('Daj też na początek filmu', () => engine.call('putFirst', { ids }))}
+          {!isNarration && !isCut && item('Rolka z tego zdania', () => reelFrom(ids))}{!isNarration && !isCut && item('Pokaż nakładkę na tym zdaniu', () => engine.open('cover', { ids }))}
         </div></>}</div>
       <p>{words.map((word, index) => <>{pauses?.[index]?.map((one) => <button type="button" class={'gone' + (one.isCut ? '' : ' back') + (one.start === pause ? ' chosen' : '')} title={`${one.isCut ? 'Wycięta' : 'Przywrócona'} pauza, ${clock(one.start)}`} onClick={() => setPause(one)}>{length(one.end - one.start)}</button>)}
         <span data-word={word.id} class={['cut', 'hidden', 'strong', 'doubt', 'out'].filter((name) => word[name]).concat(chosen?.has(word.id) ? 'chosen' : [], word.id === found ? 'found' : []).join(' ')}>{word.t}</span>{' '}</>)}</p>

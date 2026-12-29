@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { engine, useKadr } from './engine.js';
 import { actions } from './host.js';
+import { Glass } from './ink.jsx';
 import { Button } from './parts.jsx';
 
 const same = (a, b) => !!a && !!b && a.kind === b.kind && a.id === b.id;
@@ -18,7 +19,7 @@ const inside = (element, x, y) => {
 const straight = (angle) => { const near = Math.round(angle / 90) * 90; return Math.abs(angle - near) < 3 ? near : angle; };
 
 export function Stage({ canvasRef }) {
-  const { film, canvas, ui, player } = useKadr('film', 'canvas', 'ui', 'player');
+  const { film, canvas, ui, player, ink } = useKadr('film', 'canvas', 'ui', 'player', 'ink');
   const area = useRef(), [room, setRoom] = useState([600, 400]), [guides, setGuides] = useState([false, false]);
   useEffect(() => {
     const watcher = new ResizeObserver(([{ contentRect }]) => setRoom([contentRect.width, contentRect.height]));
@@ -32,7 +33,7 @@ export function Stage({ canvasRef }) {
   return <div class="stage" ref={area}>
     <div class="picture" style={{ width: size[0], height: size[1] }}>
       <canvas ref={canvasRef} class="film" aria-label="Podgląd filmu" />
-      {!player?.isPlaying && !isEmpty && <Hands elements={elements} selected={selected} size={size} onGuides={setGuides} />}
+      {ink ? <Glass size={size} /> : !player?.isPlaying && !isEmpty && <Hands elements={elements} selected={selected} size={size} onGuides={setGuides} />}
       {ui?.showsSafeZones && film && <div class="safe" style={{ inset: `${film.safe.top * 100}% ${film.safe.trailing * 100}% ${film.safe.bottom * 100}% ${film.safe.leading * 100}%` }} />}
       {guides[0] && <i class="guide x" />}{guides[1] && <i class="guide y" />}
     </div>
