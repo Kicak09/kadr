@@ -9,6 +9,7 @@ Pierwsza część trafia na stronę wydania. Nową dopisuje się na górze.
 - Pauzy: wycięcie wszystkich dłuższych od wybranej granicy i przywracanie pojedynczych.
 - „Yyy” i „eee” są zaznaczone w tekście i znikają jednym przyciskiem.
 - Szukanie w tekście, rozdział od wybranego zdania, zdanie na początek filmu.
+- Informacja o gotowym pliku znika, gdy otwierasz inny film.
 
 Jeszcze nie ma: wyboru najlepszego z powtórzonych ujęć, rolek, szablonów filmów, edycji wykresów, rysowania piórem, wycinania osoby z tła, śledzenia, stabilizacji, nagrywania lektora oraz opisu i źródeł do publikacji.
 

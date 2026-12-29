@@ -112,10 +112,16 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+    outputs: { previous: "${{ steps.previous.outputs.version }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: Kadr-Windows, path: out }
+      - id: previous
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download windows --pattern latest.yml --dir before || exit 0
+          echo "version=$(sed -nE 's/^version: ([0-9.]+)$/\1/p' before/latest.yml)" >> "$GITHUB_OUTPUT"
       - env: { GH_TOKEN: "${{ github.token }}", VERSION: "0.1.${{ github.run_number }}" }
         run: |
           news=$(awk '/^## /{part++; next} part==1' Windows/CHANGES.md)
@@ -127,3 +133,25 @@ jobs:
           gh release upload windows "out/Kadr-Setup-$VERSION.exe" "out/Kadr-Setup-$VERSION.exe.blockmap" Kadr-Windows.exe --clobber
           gh release upload windows out/latest.yml --clobber
           gh release edit windows --prerelease --latest=false --title "Kadr na Windows $VERSION" --notes-file notes.md
+
+  update:
+    name: The version before finds the new one and becomes it
+    needs: publish
+    if: needs.publish.outputs.previous != ''
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults: { run: { working-directory: Windows, shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - env: { PREVIOUS: "${{ needs.publish.outputs.previous }}", VERSION: "0.1.${{ github.run_number }}" }
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'before.exe'
+          curl.exe -fsSL -o $setup "https://github.com/$env:GITHUB_REPOSITORY/releases/download/windows/Kadr-Setup-$env:PREVIOUS.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Start-Process $setup -ArgumentList '/S' -Wait
+          Get-Process Kadr -ErrorAction SilentlyContinue | Stop-Process -Force
+          $program = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Kadr.exe | Select-Object -First 1
+          npm install --no-save --no-audit --no-fund --ignore-scripts --no-package-lock playwright-core@1.66.1
+          node test/update.test.js $program.FullName $env:PREVIOUS $env:VERSION

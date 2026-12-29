@@ -233,6 +233,7 @@ async function speech(page, { call, state, until, button, shot, quiet, fine, ste
   await page.getByRole('navigation').getByRole('button', { name: 'Tekst', exact: true }).click();
   const first = page.locator('.words').getByRole('button', { name: /^Napisy z mowy \(488 MB/ });
   await first.waitFor();
+  assert.equal(await page.getByText('Plik gotowy').count(), 0, 'the note about the film before is gone');
   await shot('10-mowa');
 
   await step('the model: begin, stop, go on');

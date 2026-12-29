@@ -140,6 +140,9 @@ function Notes({ errors }) {
   // Over an empty film it would cover the button for the first recording.
   const { ui, job, film } = useKadr('ui', 'job', 'film', 'copying'), note = ui?.note, finished = ui?.showsFinished && film?.clips.length ? ui.finished.slice(0, 1) : [];
   useEffect(() => { if (!note) return; const timer = setTimeout(() => engine.call('closeNote'), 6000); return () => clearTimeout(timer); }, [note?.text]);
+  // The note belongs to the film that was open; over the next one it would only cover the preview.
+  const shown = useRef(film?.id);
+  useEffect(() => { if (shown.current && film?.id !== shown.current && engine.state.ui?.showsFinished) engine.call('hideFinished'); shown.current = film?.id; }, [film?.id]);
   const work = (one, cancel) => one && <div class="note" role="status"><div><b>{one.title}</b>{one.detail && <small>{one.detail}</small>}<progress max="1" value={one.progress ?? undefined} aria-label={one.title} /></div><Button onClick={() => engine.call(cancel)}>Przerwij</Button></div>;
   return <div class="notes" aria-live="polite">
     {engine.isCopying && <div class="note" role="status"><div><b>Kopiuję pliki</b><progress aria-label="Kopiuję pliki" /></div></div>}
