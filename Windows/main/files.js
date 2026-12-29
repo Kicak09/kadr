@@ -109,9 +109,10 @@ export class Disk {
    * @param window folder with the page, its scripts and the compiled code
    * @param places { '/data': …, '/tmp': …, '/app': [folders whose files come with Kadr] }
    * @param speech listens to recordings, see speech.js
+   * @param notes a text about faults outside of the window
    * @param keep (path of a finished file, isPicture) -> where the user finds it
    */
-  constructor({ window, data, temp, fixed, keep, speech }) { Object.assign(this, { window, data, temp, fixed, keep, speech, isFolderMade: new Set(), turn: Promise.resolve() }); }
+  constructor({ window, data, temp, fixed, keep, speech, notes }) { Object.assign(this, { window, data, temp, fixed, keep, speech, notes, isFolderMade: new Set(), turn: Promise.resolve() }); }
 
   async start() {
     for (const folder of [this.data, this.temp, path.join(this.data, 'Documents'), path.join(this.data, 'Support'), path.join(this.data, 'Caches')]) await fs.mkdir(folder, { recursive: true });
@@ -178,6 +179,8 @@ export class Disk {
         return new Response(null, { status: 204 });
       }
       if (request.method === 'GET' && url.pathname === '/room') { const { bavail, bsize } = await fs.statfs(this.data); return Disk.json({ free: bavail * bsize, system: `${os.version()} (${os.release()})`, memory: os.totalmem() }); }
+      // What went wrong outside of the window, without the name of the user
+      if (request.method === 'GET' && url.pathname === '/notes') return new Response((await fs.readFile(this.notes ?? '', 'utf8').catch(() => '')).slice(-6000).replaceAll(os.homedir(), '~'));
       // A list of cuts for another program: it has to name the recordings where they lie on this disk.
       if (request.method === 'POST' && url.pathname === '/places') return new Response((await request.text()).replace(/src="file:\/\/(\/data\/[^"]*)"/g, (all, address) => `src="${Disk.xml(this.address(decodeURIComponent(Disk.plain(address))))}"`));
       if (request.method === 'POST' && url.pathname === '/keep') {

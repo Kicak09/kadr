@@ -14,25 +14,45 @@ export class Program {
   constructor(program, home, { more = [], environment = {} } = {}) { Object.assign(this, { program, home, more, environment, chosen: path.join(home, 'wybrane.json') }); }
 
   async start({ isReady = true } = {}) {
-    const port = ++ports, begin = this.born = Date.now();
+    const port = this.port = ++ports, begin = this.born = Date.now();
     await fs.mkdir(this.home, { recursive: true });
     this.child = spawn(this.program ?? path.join(here, 'node_modules/electron/dist', process.platform === 'win32' ? 'electron.exe' : 'electron'), [...this.program ? [] : LOCAL, `--remote-debugging-port=${port}`, '--use-fake-device-for-media-stream', ...this.more, ...this.program ? [] : [here]],
       { env: { ...process.env, KADR_TEST: '1', KADR_HOME: this.home, KADR_KEEP: this.home, KADR_PICK: this.chosen, ...this.environment }, stdio: process.env.KADR_LOUD ? 'inherit' : 'ignore' });
-    this.ended = new Promise((done) => this.child.on('exit', done));
+    this.ended = new Promise((done) => this.child.on('exit', (code, signal) => { this.code = signal ?? code; done(); }));
     for (let turn = 0; ; turn++) { try { this.browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`); break; } catch (error) { if (turn > 240) throw error; await wait(250); } }
     for (let turn = 0; !(this.page = this.browser.contexts()[0].pages().find((one) => one.url().startsWith('kadr://app/'))); turn++) { if (turn > 240) throw new Error('No window'); await wait(250); }
     this.lines = [];
     this.page.on('console', (message) => { if (['error', 'warning'].includes(message.type())) this.lines.push(message.text().slice(0, 500)); });
     this.page.on('pageerror', (error) => this.lines.push(error.stack));
-    if (isReady) await this.until(() => window.engine?.isReady && engine.state.library?.packs.length >= 11, null, 120_000);
+    if (isReady) await this.ready();
     this.took = Date.now() - begin;
     return this.page;
+  }
+
+  ready() { return this.until(() => window.engine?.isReady && engine.state.library?.packs.length >= 11, null, 120_000); }
+  /** After the window has crashed: takes hold of the new one. */
+  async again() {
+    for (let turn = 0; ; turn++) {
+      await this.browser.close().catch(() => {});
+      await wait(1000);
+      try {
+        this.browser = await chromium.connectOverCDP(`http://127.0.0.1:${this.port}`, { timeout: 10_000 });
+        this.page = this.browser.contexts()[0].pages().find((one) => one.url().startsWith('kadr://app/'));
+        if (this.page && await Promise.race([this.page.evaluate(() => !window.isOld), wait(3000).then(() => false)])) break;
+      } catch (error) { if (turn > 30) throw error; }
+      if (turn > 30) throw new Error('The window has not come back');
+    }
+    await this.ready();
   }
 
   call(name, values = {}) { return this.page.evaluate(([name, values]) => engine.wish('call', { name, values }), [name, values]); }
   state(work, value) { return this.page.evaluate(work, value); }
   until(work, value = null, timeout = 60_000) { return this.page.waitForFunction(work, value, { timeout }); }
-  async quiet(timeout = 120_000) { await wait(250); await this.until(() => !engine.state.job?.job && !engine.state.job?.import && !engine.state.player?.isBuilding && !engine.isCopying, null, timeout); await wait(200); }
+  async quiet(timeout = 120_000) { await wait(250); await this.settle(); await this.until(() => !engine.state.job?.job && !engine.state.job?.import && !engine.state.player?.isBuilding && !engine.isCopying, null, timeout); await wait(200); }
+  /** An order may keep the worker busy before the window hears of it: after an answer everything before it has been told. */
+  settle() { return this.page.evaluate(() => engine.wish('facts')); }
+  /** How it ended, and what the main process has written down */
+  async story() { await Promise.race([this.ended, wait(1500)]); return `code ${this.code ?? 'none, still there'}; ${(await fs.readFile(path.join(this.home, 'bledy.txt'), 'utf8').catch(() => 'nothing written down')).slice(-900)}`; }
   /** What the window has told the user since it was asked last */
   async said() { const said = await this.state(() => [...engine.errors, engine.state.ui?.message, engine.state.ui?.note?.text].filter(Boolean)); await this.state(() => { engine.forgive(); engine.call('closeMessage'); }); return said; }
   /** The files go the way of the dialog. -> places, or null */

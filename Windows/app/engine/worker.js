@@ -386,6 +386,8 @@ const voice = {
 };
 
 const answers = {
+  /** Work that will keep this thread busy lets the window show first that it has begun. */
+  pause: () => new Promise((done) => setTimeout(() => done({}), 30)),
   probe: ({ file }) => probe(file),
   async splice(order) { await files.splice(order); return {}; },
   tell: ({ text }) => { send({ event: 'error', text }); return {}; },
@@ -483,6 +485,7 @@ const answers = {
   }),
 
   // The check of this computer, see core/Check.swift
+  notes: async () => new Uint8Array(await (await fetch('/notes')).arrayBuffer()),
   async machine() {
     const { free, system, memory } = await (await fetch('/room')).json();
     const [hevc, hevc10] = await Promise.all(['hvc1.1.6.L153.B0', 'hvc1.2.4.L153.B0'].map((codec) => VideoDecoder.isConfigSupported({ codec, codedWidth: 3840, codedHeight: 2160 }).then(({ supported }) => !!supported, () => false)));

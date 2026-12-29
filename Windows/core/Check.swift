@@ -148,6 +148,12 @@ extension SelfCheck {
 }
 
 extension Session {
+    /// What went wrong outside of the window belongs into the journal as well.
+    func notes() async {
+        guard let data = try? await Host.ask("notes", [:]), !data.isEmpty else { return }
+        state.note(problem: String(decoding: data, as: UTF8.self))
+    }
+
     func scan() {
         guard findings.scan == nil, !state.isWorking else { return }
         findings.results = []
@@ -159,6 +165,7 @@ extension Session {
                 self.findings.results.append(result)
                 DiagnosticLog.shared.add("SCAN", "\(result.state) \(result.title): \(result.detail)")
             }
+            await self.notes()
             if !Task.isCancelled, let file = self.state.writeScan(self.findings.results) { self.state.add(finished: file) }
             self.findings.scan = nil
         }

@@ -10,7 +10,7 @@ Pierwsza część trafia na stronę wydania. Nową dopisuje się na górze.
 - Nagrania HEVC z iPhone’a czyta karta graficzna komputera. Jeśli nie umie, Kadr mówi, jak zaktualizować sterownik albo ustawić iPhone’a.
 - Długie filmy: godzina, 300 ujęć i 9 000 słów otwiera się i daje się montować. Wcześniej film z ponad 200 ujęciami mógł się nie otworzyć.
 - Pliki .kadrfilm większe niż 4 GB z iPada otwierają się w kilka sekund, także z nazwami, których Windows nie dopuszcza.
-- Kadr wraca sam po awarii sterownika karty graficznej, a eksport idzie dalej.
+- Kadr wraca sam po awarii sterownika karty graficznej, a eksport idzie dalej. Gdy zawiesi się całe okno, otwiera się od nowa z ostatnim zapisem, a przyczyna trafia do pliku ze „Zgłoś problem”.
 - Efekty: „Zakryj wskazany obiekt” kładzie mozaikę albo rozmycie dokładnie na tym, co obrysujesz, i idzie za tym.
 - Podgląd z osobą bez tła jest płynniejszy, a drobne plamki obok osoby zniknęły. Gotowy film liczony jest dokładnie jak dotąd.
 - Eksport → Dla innych programów: lista cięć .fcpxml do DaVinci Resolve.

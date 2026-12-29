@@ -33,6 +33,7 @@ export async function hard(program, shots, wanted, more = []) {
     try { await work(tools); say(`${name}: all right after ${((Date.now() - start) / 1000).toFixed(0)} s`); } catch (error) {
       failed.push(name);
       console.log(`  FAILED ${name}: ${error.stack}`);
+      for (const one of programs) if (one.child) console.log('  story:', await one.story());
       for (const one of programs) if (one.child?.exitCode === null && one.page) { console.log('  said:', JSON.stringify(await one.said().catch(() => null)), (one.lines ?? []).slice(-6).join('\n  ')); await tools.shot(one, `blad-${name}`); }
     }
     for (const one of programs) if (one.child && one.child.exitCode === null && one.child.signalCode === null) await one.kill().catch(() => {});
@@ -182,7 +183,8 @@ const parts = {
         await kadr.add([file]);
         const said = (await kadr.said()).join('\n'), now = await clips(), time = Date.now() - start;
         say(`${name}: ${now.length - before ? 'added' : 'refused'} in ${time} ms${said ? ` – ${said.slice(0, 260)}` : ''}`);
-        if (time > 30_000) problems.push(`${name}: ${time} ms`);
+        // The very first picture waits for the programs of the graphics card; without a card that is half a minute.
+        if (time > (file === list[0][0] ? 90_000 : 30_000)) problems.push(`${name}: ${time} ms`);
         if (message ? !message.test(said) : said) problems.push(`${name}: said "${said}"`);
         if (now.length - before !== (facts ? 1 : 0)) problems.push(`${name}: ${now.length - before} shots`);
         else if (facts) for (const [key, value] of Object.entries(facts)) if (now.at(-1)[key] !== value) problems.push(`${name}: ${key} is ${now.at(-1)[key]}`);
@@ -365,6 +367,17 @@ const parts = {
     };
     // Typed a moment ago and not saved by itself yet
     await kadr.call('seek', { time: 1 });
+    // The whole window is gone.
+    await settled(kadr);
+    const clips = await kadr.state(() => engine.state.film.clips.length);
+    await kadr.state(() => { window.isOld = true; });
+    const last = await kadr.page.context().newCDPSession(kadr.page);
+    last.send('Page.crash').catch(() => {});
+    await kadr.again();
+    assert.deepEqual(await kadr.state(() => [engine.state.film.clips.length, engine.state.film.titles.at(-1).text]), [clips, 'zostaje']);
+    await kadr.until(() => engine.errors.some((text) => /otworzyło się od nowa/.test(text)), null, 20_000);
+    say(`the window was gone: ${(await kadr.said()).join(' ')} (${(await kadr.story()).trim()})`);
+
     await crash();
     await back('graphics card lost at rest');
     await kadr.call('toggle');
@@ -593,7 +606,11 @@ const parts = {
     });
     const isReady = () => new Speech({ folder, model }).isReady();
     try {
-      for (const isTime of [(state) => state.part > 0.3, (state) => state.part > 0.7, (state) => state.step === 'check', (state) => state.step === 'unpack']) { await run(isTime); assert.equal(await isReady(), false); }
+      for (const isTime of [(state) => state.part > 0.3, (state) => state.part > 0.7, (state) => state.step === 'check', (state) => state.step === 'unpack']) {
+        const before = await run(isTime);
+        // A quick computer has unpacked it before it could be stopped: then it has to be whole.
+        if (await isReady()) { assert.equal(before.step === 'unpack' || before.isReady, true); for (const file of files) assert.deepEqual(await fs.readFile(path.join(folder, name, file)), await fs.readFile(path.join(home, name, file))); }
+      }
       const last = await run();
       assert.equal(last.problem, null);
       assert.equal(last.isReady, true);
@@ -655,9 +672,12 @@ const parts = {
       assert.match((await kadr.said()).join(), /Na dysku nie ma miejsca na ten film/);
       // Room enough at the beginning, but another program takes it meanwhile
       await fs.rm(ballast);
+      // Most of it at once, so that the rest is gone in a moment
+      await fill(ballast, 14e6);
+      const rest = path.join(disk.place, 'reszta');
       await kadr.call('export', { codec: 'h264' });
-      await kadr.until(() => engine.state.job?.job?.progress > 0.1, null, 120_000);
-      await fill(ballast, 0);
+      await kadr.until(() => engine.state.job?.job?.progress > 0.02, null, 120_000);
+      await fill(rest, 0);
       await kadr.quiet(240_000);
       const answers = await kadr.said();
       say(`export on a full disk: ${JSON.stringify(answers)}`);
@@ -666,6 +686,7 @@ const parts = {
 
       // Starting
       await kadr.close();
+      await fs.rm(rest);
       await fs.rm(ballast);
       await fill(ballast, 0);
       await kadr.start();

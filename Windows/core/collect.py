@@ -183,11 +183,11 @@ def main():
     # What has an identifier for a name in Exports, or ".part" at its end, is taken away with the next start.
     for name, changes in {
         "AppState+Together.swift": [("try FilmArchive.write(film, fonts: fonts, to: url) { report($0, film.name) }",
-                                     "let half = AppFolders.exports.appendingPathComponent(UUID().uuidString).appendingPathExtension(FilmArchive.fileExtension)\n"
+                                     "_ = try? await Host.ask(\"pause\", [:])\n                let half = AppFolders.exports.appendingPathComponent(UUID().uuidString).appendingPathExtension(FilmArchive.fileExtension)\n"
                                      "                try await FilmArchive.write(film, fonts: fonts, to: half) { report($0, film.name) }\n"
                                      "                try? FileManager.default.removeItem(at: url)\n                try FileManager.default.moveItem(at: half, to: url)"),
                                     # One thread does everything here: between two pieces the window gets its turn, and "Przerwij" is heard.
-                                    ("return try FilmArchive.read(url)", "return try await FilmArchive.read(url)")],
+                                    ("return try FilmArchive.read(url)", "_ = try? await Host.ask(\"pause\", [:])\n                return try await FilmArchive.read(url)")],
         "FilmArchive.swift": [("guard FileManager.default.createFile(atPath: place.path, contents: nil) else { throw CocoaError(.fileWriteNoPermission) }\n                made.append(place)\n                let target = try FileHandle(forWritingTo: place)\n                defer { try? target.close() }\n",
                                "let half = place.appendingPathExtension(\"part\")\n                guard FileManager.default.createFile(atPath: half.path, contents: nil) else { throw CocoaError(.fileWriteNoPermission) }\n                made += [half, place]\n                let target = try FileHandle(forWritingTo: half)\n"),
                               ("try copy(file.size, from: source, to: target) { done += $0; progress(Double(done) / total) }\n", "do { defer { try? target.close() }; try copy(file.size, from: source, to: target) { done += $0; progress(Double(done) / total) } }\n                try FileManager.default.moveItem(at: half, to: place)\n"),

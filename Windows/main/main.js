@@ -26,8 +26,11 @@ const resources = app.isPackaged ? process.resourcesPath : path.join(app.getAppP
 const library = app.isPackaged ? resources : null, source = path.join(app.getAppPath(), '..');
 const kept = new Set();
 const keptIn = (isPicture) => path.join(process.env.KADR_KEEP ?? app.getPath(isPicture ? 'pictures' : 'videos'), 'Kadr');
+/** What went wrong outside of the window. The report of a problem takes it along. */
+const notes = path.join(home, 'bledy.txt'), note = (text) => fs.appendFile(notes, `${new Date().toISOString()} ${text}\n`).catch(() => {});
 // Nobody can answer an English window about a line of code. The film goes on, and the reason is written down.
-process.on('uncaughtException', (error) => { console.error(error); fs.appendFile(path.join(home, 'bledy.txt'), `${new Date().toISOString()} ${error?.stack ?? error}\n`).catch(() => {}); });
+process.on('uncaughtException', (error) => { console.error(error); note(error?.stack ?? error); });
+app.on('child-process-gone', (event, { type, reason, exitCode, name }) => { if (reason !== 'clean-exit' && reason !== 'killed') note(`${type} ${name ?? ''} ${reason} ${exitCode}`); });
 const speech = new Speech({
   folder: path.join(home, 'Model mowy'),
   // A way out of its own, with the proxy settings of Windows. The one of the window stays closed.
@@ -38,7 +41,7 @@ const speech = new Speech({
     return { post: (message) => child.postMessage(message), onMessage: (work) => child.on('message', work), onExit: (work) => child.on('exit', work), kill: () => child.kill() };
   },
 });
-const disk = new Disk({
+const disk = new Disk({ notes,
   speech,
   window: path.join(resources, 'window'), data: path.join(home, 'Dane'), temp: path.join(home, 'Robocze'),
   fixed: library ? { Fonts: path.join(library, 'Fonts'), AudioLibrary: path.join(library, 'AudioLibrary'), '': path.join(library, 'Packs') } : { Fonts: path.join(source, 'Kadr/Resources/Fonts'), AudioLibrary: path.join(source, 'Kadr/Resources/AudioLibrary'), '': path.join(source, 'Packs') },
@@ -88,9 +91,16 @@ function open() {
   webContents.on('will-navigate', (event) => { if (!event.url.startsWith(PAGE)) event.preventDefault(); });
   webContents.on('will-attach-webview', (event) => event.preventDefault());
   webContents.on('did-finish-load', () => webContents.setVisualZoomLevelLimits(1, 1));
-  webContents.on('render-process-gone', async (event, { reason }) => {
+  // The window comes back without a question; only when that happens again and again, somebody has to know.
+  let gone = [];
+  webContents.on('render-process-gone', async (event, { reason, exitCode }) => {
     if (reason === 'clean-exit' || !window) return;
-    await dialog.showMessageBox(window, { type: 'warning', title: 'Kadr', message: 'Okno Kadru przestało działać i otworzy się od nowa.', detail: 'Film zapisuje się na bieżąco, więc nic nie ginie.', buttons: ['Dobrze'] });
+    note(`window ${reason} ${exitCode}`);
+    gone = [...gone, Date.now()].filter((time) => time > Date.now() - 180_000);
+    if (gone.length > 2) await dialog.showMessageBox(window, { type: 'warning', title: 'Kadr', message: 'Okno Kadru przestaje działać raz za razem.', detail: 'Film jest zapisany. Zamknij inne programy i uruchom ponownie komputer, a potem otwórz Kadr. Szczegóły są w pliku z Pomoc → Zgłoś problem.', buttons: ['Otwórz od nowa'] });
+    if (!window) return;
+    window.isWaiting = true;
+    webContents.once('did-finish-load', () => setTimeout(() => window?.webContents.send('trouble', 'Okno Kadru przestało działać i otworzyło się od nowa. Film jest taki jak przy ostatnim zapisie, kilka sekund wcześniej.'), 4000));
     webContents.reload();
   });
   window.on('close', (event) => { if (window.canClose) return; event.preventDefault(); leave(); });

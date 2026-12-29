@@ -253,7 +253,10 @@ extension Session {
             if let file = state.store.versions(of: try order.id()).first(where: { $0.deletingPathExtension().lastPathComponent == name }) { state.openVersion(file) }
         case "journal":
             UserDefaults.standard.set((order["text"] as? String) ?? "", forKey: AppState.notesKey)
-            if let file = state.writeScan([]) { hand(file) }
+            Task {
+                await self.notes()
+                if let file = self.state.writeScan([]) { self.hand(file) }
+            }
         case "scan":
             UserDefaults.standard.set((order["text"] as? String) ?? "", forKey: AppState.notesKey)
             scan()
