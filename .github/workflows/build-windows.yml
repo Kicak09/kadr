@@ -1,12 +1,13 @@
 name: Build Windows installer
 
-# Only by hand. It publishes nothing: the installer is kept as an artifact of the run.
+# Only by hand. With "publish" the installer goes to the release "windows"; that one is never the latest, which belongs to the iPad.
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: Version of the installer
-        default: "0.1.0"
+      publish:
+        description: Offer the installer under the permanent link when everything has passed
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -59,7 +60,7 @@ jobs:
         run: node --test test/core.test.js
       - run: node build.js
       - name: Installer
-        env: { CSC_IDENTITY_AUTO_DISCOVERY: "false", VERSION: "${{ inputs.version }}" }
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: "false", VERSION: "0.1.${{ github.run_number }}" }
         run: |
           if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw "Not a version" }
           npx electron-builder --win --publish never "-c.extraMetadata.version=$env:VERSION"
@@ -103,3 +104,26 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-shots, path: Windows/build/shots, if-no-files-found: ignore }
+
+  publish:
+    needs: installer
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Kadr-Windows, path: out }
+      - env: { GH_TOKEN: "${{ github.token }}", VERSION: "0.1.${{ github.run_number }}" }
+        run: |
+          news=$(awk '/^## /{part++; next} part==1' Windows/CHANGES.md)
+          [ -n "$news" ]
+          printf '%s\n' "## Co nowego w $VERSION" "$news" "" "Pobierz **Kadr-Windows.exe** i otwórz. Następne wersje pobierzesz w Kadrze: znak zapytania → Sprawdź aktualizacje." > notes.md
+          gh release view windows > /dev/null 2>&1 || gh release create windows --target "$GITHUB_SHA" --prerelease --latest=false --title "Kadr na Windows" --notes-file notes.md
+          cp "out/Kadr-Setup-$VERSION.exe" Kadr-Windows.exe
+          # The list comes last: from then on the installed programs see the new version.
+          gh release upload windows "out/Kadr-Setup-$VERSION.exe" "out/Kadr-Setup-$VERSION.exe.blockmap" Kadr-Windows.exe --clobber
+          gh release upload windows out/latest.yml --clobber
+          gh release edit windows --prerelease --latest=false --title "Kadr na Windows $VERSION" --notes-file notes.md

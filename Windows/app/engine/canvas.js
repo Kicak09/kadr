@@ -112,6 +112,8 @@ export class Easel {
 
   measure(style, text) {
     this.ruler.font = Easel.font(style, 100);
+    // Without this Windows rounds the width of every letter, and words run into each other.
+    this.ruler.textRendering = 'geometricPrecision';
     return this.ruler.measureText(text).width;
   }
 
@@ -187,6 +189,7 @@ export class Easel {
           const [font, fontLength, from, length, x, y, size, kern, slant, , , , , stroke] = words.subarray(at, at + 14);
           context.save();
           context.font = Easel.font(text(font, fontLength), size);
+          context.textRendering = 'geometricPrecision';
           context.letterSpacing = `${kern}px`;
           context.textBaseline = 'alphabetic';
           context.translate(x, y);
