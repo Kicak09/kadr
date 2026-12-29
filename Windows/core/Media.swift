@@ -33,9 +33,16 @@ actor MediaAssetCache {
         var facts: MediaFacts
     }
     private var entries: [URL: Entry] = [:]
+    private var calls: UInt32 = 0
 
     func entry(for url: URL) async throws -> Entry {
-        if let entry = entries[url] { return entry }
+        if let entry = entries[url] {
+            // WebAssembly has no tail calls here: what goes on after an `await` without a pause lies on top of what was before. A film with
+            // 220 shots of known files filled the stack that way, and the film could not be opened. A pause clears it.
+            calls &+= 1
+            if calls % 8 == 0 { await Task.yield() }
+            return entry
+        }
         let facts = try await Host.ask("probe", ["file": url.path], as: MediaFacts.self)
         let (w, h) = (facts.width, facts.height)
         let turn: Affine2D = switch facts.rotation {

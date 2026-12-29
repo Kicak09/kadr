@@ -22,6 +22,10 @@ export class DiskStore {
   }
   read(path, from, to) { return to > from ? this.ask('GET', address(path), { headers: { range: `bytes=${from}-${to - 1}` } }) : new Uint8Array(); }
   writeNow(path, bytes, at, isNew = false) { this.ask('POST', `${address(path)}&kind=write&at=${at}${isNew ? '&isNew=1' : ''}`, { body: bytes }); }
+  async splice({ from, at, size, to, toAt }) {
+    const answer = await fetch(`${address(from)}&kind=splice&at=${at}&size=${size}&to=${encodeURIComponent(to)}&toAt=${toAt}`, { method: 'POST' });
+    if (!answer.ok) throw new Error(await answer.text());
+  }
   static change({ kind, path, to }) { return `${address(path)}&kind=${kind}${to ? '&to=' + encodeURIComponent(to) : ''}`; }
   changeNow(step) { this.ask('POST', DiskStore.change(step), { body: step.bytes ?? null }); }
   async change(step) {

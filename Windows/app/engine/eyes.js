@@ -1,5 +1,6 @@
 // Looks at pictures with small models that lie next to the program: who stands in front, what a photo shows, where a face is. Nothing leaves this computer.
 import * as ort from 'onnxruntime-web/webgpu';
+import { withoutSpots } from './spots.js';
 
 const PERSON = 256, OBJECT = 320, FACE = 128, PEOPLE = 416, MASK = 640;
 /** Drivers that only calculate on the processor are slower than the processor itself. */
@@ -8,7 +9,7 @@ const SLOW = /swiftshader|basic render|warp|llvmpipe|microsoft/i;
 const board = (width, height) => { const canvas = new OffscreenCanvas(width, height), context = canvas.getContext('2d', { willReadFrequently: true }); context.imageSmoothingQuality = 'high'; return context; };
 
 export class Eyes {
-  constructor(gpu) { Object.assign(this, { gpu, sessions: new Map(), work: Promise.resolve(), times: [] }); }
+  constructor(gpu) { Object.assign(this, { gpu, sessions: new Map(), work: Promise.resolve(), times: [], count: 0 }); }
 
   /** The runtime does one thing at a time. */
   alone(work) { const result = this.work.then(work); this.work = result.catch(() => {}); return result; }
@@ -72,21 +73,33 @@ export class Eyes {
     const { data } = context.getImageData(0, 0, PERSON, PERSON), input = this.input ??= new Float32Array(PERSON * PERSON * 3);
     for (let from = 0, to = 0; from < data.length; from += 4) { input[to++] = data[from] / 255; input[to++] = data[from + 1] / 255; input[to++] = data[from + 2] / 255; }
     const output = (await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', input, [1, PERSON, PERSON, 3]) }))[session.outputNames[0]], result = await output.getData();
-    return result;
+    return withoutSpots(result, PERSON);
   }
 
   /**
    * The silhouette of the people in a frame, lying like the frame itself.
-   * It depends on nothing but the frame, so a film looks the same in the preview and in the finished file.
+   * It depends on nothing but the frame, so a film that stands still looks the same as in the finished file.
    * @param turn quarter turns that make the frame stand upright
+   * @param hint only while the preview plays: { near } where the person was a moment ago. One look there is half of the work. It is given back for the next frame.
    * @returns a canvas with the mask, or null when nobody is there
    */
-  person(source, width, height, turn = 0) {
+  person(source, width, height, turn = 0, hint = null) {
     return this.alone(async () => {
-      const from = performance.now(), W = turn ? height : width, H = turn ? width : height;
-      const whole = [0, 0, W, H], values = await this.see(source, width, height, turn, whole), box = Eyes.box(values);
-      if (!box) return null;
-      const [near, share] = Eyes.closer(box, W, H);
+      const from = performance.now(), W = turn ? height : width, H = turn ? width : height, whole = [0, 0, W, H];
+      let quick = null, [near, share] = [hint?.near, 0], values;
+      if (near) {
+        quick = await this.see(source, width, height, turn, near);
+        const box = Eyes.box(quick), [x, y, w, h] = near;
+        // Whoever reaches the edge of what is looked at goes on behind it: then the whole picture is worth its time.
+        if (!box || (box[0] < 0.02 && x > 0) || (box[1] < 0.02 && y > 0) || (box[2] > 0.98 && x + w < W - 1) || (box[3] > 0.98 && y + h < H - 1)) quick = null;
+      }
+      if (!quick) {
+        values = await this.see(source, width, height, turn, whole);
+        const box = Eyes.box(values);
+        if (!box) return null;
+        [near, share] = Eyes.closer(box, W, H);
+      }
+      if (hint) hint.near = quick || share === 1 ? near : null;
       const scale = Math.min(1, MASK / Math.max(width, height)), canvas = board(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
       canvas.fillStyle = '#000';
       canvas.fillRect(0, 0, canvas.canvas.width, canvas.canvas.height);
@@ -98,7 +111,7 @@ export class Eyes {
         small.putImageData(image, 0, 0);
         canvas.drawImage(small.canvas, ...place);
       };
-      put(values, whole);
+      if (quick) put(quick, near); else put(values, whole);
       if (share > 0) {
         // The closer look replaces the first one little by little, so that nothing jumps when somebody walks away.
         const closer = await this.see(source, width, height, turn, near);
@@ -111,7 +124,7 @@ export class Eyes {
       return canvas.canvas;
     });
   }
-  note(time) { this.times.push(time); if (this.times.length > 200) this.times.shift(); }
+  note(time) { this.count++; this.times.push(time); if (this.times.length > 200) this.times.shift(); }
 
   /** Where the person is, 0…1 */
   static box(values) {

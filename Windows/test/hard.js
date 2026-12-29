@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { build } from 'esbuild';
 import { Speech } from '../main/speech.js';
@@ -304,6 +304,143 @@ const parts = {
     assert.deepEqual(await kadr.said(), []);
   },
 
+  /** An hour with 300 cuts, 9,000 words and 100 graphics; KADR_MINUTES says how long it is played and searched through */
+  async long({ make, home, shot }) {
+    const kadr = make(), MINUTES = Number(process.env.KADR_MINUTES) || 10, SHOTS = 300, WORDS = 9000;
+    await kadr.start();
+    const empty = await kadr.memory();
+    // A shot of twelve seconds out of every place of a recording of ten minutes
+    const file = await film(kadr, path.join(home, 'dlugie.mp4'), { seconds: 600, rate: 10 });
+    assert.equal(await kadr.add([file]), 1);
+    const pack = await kadr.state(() => { const one = engine.state.library.packs.find((pack) => pack.graphics.length > 12); return { id: one.id, graphics: one.graphics.slice(0, 12).map(({ id }) => id) }; });
+    for (const graphic of pack.graphics) await kadr.call('addGraphic', { pack: pack.id, graphic });
+    await kadr.quiet();
+    await settled(kadr);
+    const id = await kadr.state(() => engine.state.film.id), project = kadr.data('Documents/Projects', `${id}.json`);
+    await kadr.close();
+    const large = JSON.parse(await fs.readFile(project, 'utf8')), [clip] = large.clips, media = large.media[1], figures = large.overlays;
+    large.clips = Array.from({ length: SHOTS }, (_, index) => ({ ...clip, id: randomUUID().toUpperCase(), sourceStart: index * 37 % 588, sourceEnd: index * 37 % 588 + 12, transition: index % 10 ? { kind: 'cut', duration: 0.5 } : { kind: 'filmDissolve', duration: 0.5 } }));
+    const count = WORDS / SHOTS * 50 - 10, words = ['spokojny', 'dzień', 'nad', 'wodą', 'zaczyna', 'się', 'od', 'światła'];
+    media.transcript = Array.from({ length: count }, (_, index) => ({ id: randomUUID().toUpperCase(), text: words[index % words.length], start: index * 0.4, end: index * 0.4 + 0.3, isCut: false, isEmphasized: false }));
+    large.overlays = Array.from({ length: 100 }, (_, index) => ({ ...figures[index % figures.length], id: randomUUID().toUpperCase(), start: 5 + index * 35 }));
+    await fs.writeFile(project, JSON.stringify(large));
+    for (const place of await Program.files(kadr.home)) if (/Undo/.test(place[0])) await fs.rm(place[0], { force: true });
+
+    await kadr.start({ isReady: false });
+    await kadr.until(() => engine.state.film?.clips.length === 300 && engine.state.player?.hasFilm, null, 120_000);
+    await kadr.quiet();
+    const facts = await kadr.state(() => ({ duration: engine.state.player.duration, words: engine.state.timeline.bars.filter((bar) => bar.selection.kind === 'captions').length }));
+    say(`${(facts.duration / 60).toFixed(0)} min, ${SHOTS} shots, ${large.overlays.length} graphics: open ${((Date.now() - kadr.born) / 1000).toFixed(1)} s after the start of the program`);
+    assert.ok(facts.duration > 3400);
+
+    /** Until the change stands in the window and the picture is new */
+    const time = async (work, isDone) => { const start = Date.now(); await work(); await kadr.until(isDone.work, isDone.value, 60_000); await kadr.state(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); return Date.now() - start; };
+    const cuts = [];
+    for (let index = 0; index < 8; index++) {
+      await kadr.call('seek', { time: 199 + index * 396 });
+      await wait(300);
+      const { length } = await kadr.state(() => engine.state.film.clips);
+      cuts.push(await time(() => kadr.call('split'), { work: (length) => engine.state.film.clips.length === length + 1, value: length }));
+    }
+    const undo = await time(() => kadr.call('undo'), { work: () => engine.state.film.clips.length === 307 });
+    say(`a cut is seen after ${cuts.sort((a, b) => a - b).join(', ')} ms, undoing it after ${undo} ms`);
+    const seeks = [];
+    for (let index = 0; index < 20; index++) seeks.push(await kadr.state(async (time) => { const start = performance.now(); engine.call('seek', { time }); for (;;) { const { shown } = await engine.wish('facts'); if (Math.abs((shown ?? -9) - time) < 0.02) return Math.round(performance.now() - start); await new Promise((done) => setTimeout(done, 10)); if (performance.now() - start > 20_000) return 20_000; } }, (index * 977) % 3500 + 0.5));
+    seeks.sort((a, b) => a - b);
+    say(`a jump to another place: in the middle ${seeks[10]} ms, at most ${seeks.at(-1)} ms`);
+    await shot(kadr, '74-godzina');
+
+    // Playing and searching
+    const memory = [[0, await kadr.memory()]], begin = Date.now();
+    say(`memory with an empty film ${text(empty)}, with the hour ${text(memory[0][1])}`);
+    for (let turn = 0; Date.now() - begin < MINUTES * 60_000; turn++) {
+      await kadr.call('seek', { time: (turn * 611) % 3400 });
+      await kadr.call('toggle');
+      await wait(12_000);
+      await kadr.call('pause');
+      for (let step = 0; step < 40; step++) { await kadr.call('seek', { time: ((turn * 311) % 3300) + step * 1.7 }); await wait(60); }
+      const minutes = (Date.now() - begin) / 60_000;
+      if (minutes - memory.at(-1)[0] > Math.max(0.5, MINUTES / 10)) memory.push([minutes, await kadr.memory()]);
+    }
+    for (const [minutes, now] of memory) say(`${minutes.toFixed(1).padStart(5)} min: ${text(now)}`);
+    assert.deepEqual(await kadr.said(), []);
+    // The first part fills the caches, so what counts is the way from the middle to the end.
+    const half = memory.slice(Math.floor(memory.length / 2)), all = (one) => Object.values(one).reduce((sum, value) => sum + value, 0), growth = all(half.at(-1)[1]) - all(half[0][1]);
+    say(`from the middle to the end: ${growth.toFixed(0)} MB`);
+    assert.ok(growth < 250, `the memory grows by ${growth} MB`);
+    await kadr.close();
+  },
+
+  /** A film in one file as an iPad writes it, and the way back */
+  async travel({ make, home }) {
+    const kadr = make(), MAGIC = Buffer.from('KADRFILM1\n');
+    await kadr.start();
+    assert.equal(await kadr.add([sample('mono.mp4')]), 1);
+    await kadr.call('addTitle', { text: 'Zażółć gęślą jaźń 🎬' });
+    await settled(kadr);
+    const id = await kadr.state(() => engine.state.film.id), plain = JSON.parse(await fs.readFile(kadr.data('Documents/Projects', `${id}.json`), 'utf8')), [clip] = plain.clips, item = plain.media[1];
+    // iPadOS may give letters with their marks apart, signs that Windows does not have in names, and names that differ only in the size of a letter.
+    const names = ['Żółw nad wodą.mov'.normalize('NFD'), 'Nagranie 12:30?.mov', 'IMG_0001.MOV', 'img_0001.mov', 'rodzina 👨‍👩‍👧 *.mov', 'CON.mov', 'koniec. .mov', `${'długa nazwa '.repeat(9)}.mov`, 'olbrzym.mov'];
+    const contents = await fs.readFile(sample('mono.mp4')), huge = Number(process.env.KADR_HUGE) || (process.platform === 'win32' ? 2.3e9 : 4.2e9), ids = names.map(() => randomUUID().toUpperCase());
+    // Every one is a little longer, so that none can be taken for another.
+    const sizes = names.map((_, index) => index === names.length - 1 ? huge : contents.length + 8 * (index + 1));
+    const film = { ...plain, name: 'Film: z iPada / próba', aNewerField: { of: 'the iPad' }, clips: ids.map((mediaID) => ({ ...clip, id: randomUUID().toUpperCase(), mediaID })), media: ids.flatMap((id, index) => [id, { ...item, id, fileName: names[index], title: names[index].replace(/\.mov$/i, '') }]) };
+    const head = Buffer.from(JSON.stringify({ film, files: names.map((name, index) => ({ folder: 'Media', name, size: sizes[index] })) })), length = Buffer.alloc(8), file = path.join(home, 'z iPada.kadrfilm');
+    length.writeBigUInt64LE(BigInt(head.length));
+    const handle = await fs.open(file, 'w');
+    let at = 0;
+    for (const part of [MAGIC, length, head]) { await handle.write(part, 0, part.length, at); at += part.length; }
+    for (const size of sizes) { const box = Buffer.alloc(16); box.writeUInt32BE((size - contents.length) % 2 ** 32, 0); box.write('free', 4, 'latin1'); await handle.write(contents, 0, contents.length, at); await handle.write(box, 0, 8, at + contents.length); at += size; }
+    await handle.truncate(at);
+    await handle.close();
+
+    const start = Date.now();
+    await kadr.call('open', { files: await kadr.pick([file]) });
+    for (let last = '', turn = 0; turn < 600 && await kadr.state((id) => engine.state.film.id === id, id); turn++) {
+      const now = JSON.stringify([await kadr.state(() => [engine.state.job, engine.errors, engine.state.ui.message]), await Program.files(kadr.data('Documents/Media')).then((all) => all.length)]);
+      if (process.env.KADR_LOUD && now !== last) say(`${((Date.now() - start) / 1000).toFixed(1)} ${last = now}`);
+      await wait(500);
+    }
+    await kadr.quiet(300_000);
+    say(`a film of ${(at / 1e9).toFixed(1)} GB opened in ${((Date.now() - start) / 1000).toFixed(0)} s, said ${JSON.stringify(await kadr.said())}`);
+    const opened = await kadr.state(() => ({ name: engine.state.film.name, titles: engine.state.film.titles.map((one) => one.text), media: Object.fromEntries(Object.values(engine.state.film.media).map((one) => [one.id, one])), clips: engine.state.film.clips.map((one) => one.mediaID) }));
+    assert.equal(opened.name, film.name);
+    assert.deepEqual(opened.titles, ['Zażółć gęślą jaźń 🎬']);
+    assert.deepEqual(opened.clips, ids);
+    assert.deepEqual(Object.values(opened.media).filter((one) => one.isMissing).map((one) => one.fileName), []);
+    assert.equal(new Set(Object.values(opened.media).map((one) => one.fileName.toLowerCase())).size, names.length, 'no file has taken the place of another');
+    for (const [index, id] of ids.entries()) {
+      const { size } = await kadr.state(async (name) => ({ size: Number((await fetch(`/files?path=${encodeURIComponent(`/data/Documents/Media/${name}`)}`, { method: 'HEAD' })).headers.get('content-length')) }), opened.media[id].fileName);
+      assert.equal(size, sizes[index], names[index]);
+      await kadr.call('seek', { time: index * 2 + 1 });
+      const light = await kadr.state(async () => { const { data } = await engine.wish('pixels', { width: 64, height: 36 }); return data.reduce((sum, value) => sum + value, 0) / data.length; });
+      assert.ok(light > 60, `${names[index]} is seen: ${light}`);
+    }
+    assert.deepEqual(await kadr.said(), []);
+    // The same names again find the files that are here already.
+    const before = (await Program.files(kadr.data('Documents/Media'))).length;
+    await fs.rm(file);
+
+    await kadr.call('saveAsFile');
+    await kadr.quiet(300_000);
+    let written;
+    for (let turn = 0; turn < 240 && !written; turn++) { written = (await Program.files(path.join(home, 'Kadr'))).find(([place]) => place.endsWith('.kadrfilm')); await wait(250); }
+    const back = await fs.open(written[0], 'r'), first = Buffer.alloc(18);
+    await back.read(first, 0, 18, 0);
+    assert.deepEqual(first.subarray(0, 10), MAGIC);
+    const text = Buffer.alloc(Number(first.readBigUInt64LE(10)));
+    await back.read(text, 0, text.length, 18);
+    await back.close();
+    const written_ = JSON.parse(text), total = written_.files.reduce((sum, one) => sum + one.size, 18 + text.length);
+    assert.equal(written[1], total, 'as long as its list says');
+    assert.deepEqual(written_.files.map((one) => one.size).sort((a, b) => a - b), [...sizes].sort((a, b) => a - b));
+    // What an iPad looks for: the names of the list are the names of the film, with a slash nowhere.
+    assert.deepEqual(new Set(written_.files.map((one) => one.name)), new Set(written_.film.media.filter((_, index) => index % 2).map((one) => one.fileName)));
+    say(`${path.basename(written[0])}: ${written_.files.map((one) => one.name).join(' | ')}`);
+    assert.ok(before >= names.length);
+    await kadr.close();
+  },
+
   /** The model of the speech comes, and the program is ended while it does, again and again. */
   async download({ home }) {
     const name = 'model-probny', files = ['jeden.bin', 'dwa.bin'], folder = path.join(home, 'mowa'), packed = path.join(home, 'model.tar.bz2');
@@ -434,6 +571,8 @@ async function fill(place, left) {
 
 /** Kadr that is ended twice right after the start does not open the last film a third time: so it has to have worked for a while. */
 const settled = async (one) => { for (let turn = 0; turn < 80; turn++) { const settings = JSON.parse(await fs.readFile(one.data('settings.json'), 'utf8').catch(() => '{}')); if (settings['app.unfinishedStarts'] === 0) break; await wait(250); } await wait(1500); };
+
+const text = (memory) => Object.entries(memory).map(([name, size]) => `${name} ${size.toFixed(0)} MB`).join(', ');
 
 /** Another disk with room, where a hard link cannot lead */
 async function otherDisk() {

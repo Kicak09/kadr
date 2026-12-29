@@ -87,6 +87,19 @@ export async function seeing(page, { call, state, until, button, shot, quiet, fi
   await quiet();
   await shot('42-rozmyte-tlo');
   const places = Array.from({ length: 77 }, (_, index) => [0.05 + index % 11 * 0.09, 0.08 + Math.floor(index / 11) * 0.14]), wanted = await look(places);
+  // While it plays the silhouette may be a few frames old, and as soon as it stands still it is exact.
+  await call('seek', { time: 0.1 });
+  await quiet();
+  const start = await state(() => engine.wish('facts'));
+  await call('toggle');
+  await page.waitForTimeout(3000);
+  const played = await state(() => engine.wish('facts'));
+  await call('pause');
+  await call('seek', { time: 2 });
+  await quiet();
+  const still = await look(places), off = still.map((color, index) => Math.max(...color.map((value, channel) => Math.abs(value - wanted[index][channel])))), step2 = played.eyes.count - start.eyes.count;
+  console.log(`      preview with a person cut out: ${((played.count - start.count) / 3).toFixed(1)} pictures a second, the model has looked ${step2} times in 3 s`);
+  assert.ok(Math.max(...off) <= 6, `after a pause the picture is the exact one: ${Math.max(...off)}`);
   const files = async () => (await fs.readdir(kept).catch(() => [])).filter((name) => name.endsWith('.mp4')), old = await files();
   await call('export', { is4K: false, quality: 16, levelsSound: false });
   const from = Date.now();

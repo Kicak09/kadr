@@ -65,7 +65,7 @@ async function missed(file) {
 }
 
 class Pictures {
-  constructor(film, plan) { Object.assign(this, { film, readers: new Map(), shown: new Map(), people: new Map(), numbers: new Map() }); this.plan = plan; }
+  constructor(film, plan) { Object.assign(this, { film, readers: new Map(), shown: new Map(), people: new Map(), numbers: new Map(), masks: new Map(), isHasty: false }); this.plan = plan; }
 
   set plan(plan) {
     this.tracks = plan ? plan.tracks.filter((track) => !track.isSound) : [];
@@ -92,13 +92,14 @@ class Pictures {
       const segment = segments.find((one) => time >= one.start - 1e-6 && time < one.start + one.duration - 1e-6) ?? (time >= (segments.at(-1)?.start ?? Infinity) ? segments.at(-1) : null);
       // The next shot opens its file before it is needed.
       if (isPlaying) { const next = segments.find((one) => one.start > time && one.start < time + 1.2); if (next) this.reader(track, next).at(next.sourceStart); }
-      if (!segment || time > segment.start + segment.duration + 0.05) return [track, null];
+      if (!segment || time > segment.start + segment.duration + 0.05) return [track, null, null];
       const source = Pictures.source(segment, time);
-      return [track, await this.reader(track, segment).at(source).catch((error) => { console.error(`${segment.file}: ${error.message}`); missed(segment.file); return null; })];
+      return [track, segment, await this.reader(track, segment).at(source).catch((error) => { console.error(`${segment.file}: ${error.message}`); missed(segment.file); return null; })];
     }));
-    for (const [track, sample] of found) {
+    for (const [track, segment, sample] of found) {
       const before = this.shown.get(track.id);
-      if (before === sample) continue;
+      // A silhouette that was made in a hurry is made well as soon as the film stands still.
+      if (before === sample && !(sample && !this.isHasty && this.masks.get(track.id)?.isHasty && this.people.has(track.id))) continue;
       // A closed sample cannot be read any more; its picture is on the graphics processor already.
       this.shown.set(track.id, sample);
       if (!sample) { core.frame(this.film, track.id, null); continue; }
@@ -109,7 +110,7 @@ class Pictures {
       try { gpu.addFrame(id, frame, frame.displayWidth, frame.displayHeight); core.frame(this.film, track.id, { id, width: frame.displayWidth, height: frame.displayHeight, format: 1, colors: 0 });
         this.numbers.set(track.id, id);
         // Where somebody was cut out a moment ago, the next picture gets its silhouette at once.
-        if (this.people.has(track.id)) await this.cutOut(id, frame, this.people.get(track.id));
+        if (this.people.has(track.id)) await this.cutOut(id, frame, this.people.get(track.id), track.id, segment.file, sample.timestamp);
       } finally { frame.close(); }
     }
     const old = performance.now() - 4000;
@@ -133,9 +134,17 @@ class Pictures {
     return true;
   }
 
-  async cutOut(id, frame, turn) {
+  /** While the preview plays on a slow computer the same silhouette serves a few frames, and one look at the person is enough. The finished film and a picture that stands still know nothing of this. */
+  async cutOut(id, frame, turn, track, file, time) {
     let mask = null;
-    try { mask = await eyes.person(frame, frame.displayWidth, frame.displayHeight, turn); } catch (error) { report(error); }
+    const last = this.masks.get(track), goesOn = this.isHasty && last?.file === file && time > last.time && time - last.time < 0.3;
+    if (goesOn && time < last.until) mask = last.mask; else {
+      const hint = { near: goesOn && last.turn % 10 ? last.near : null }, from = performance.now();
+      try { mask = await eyes.person(frame, frame.displayWidth, frame.displayHeight, turn, this.isHasty ? hint : null); } catch (error) { report(error); }
+      // The model may take about half of the time.
+      const pause = Math.min(0.2, Math.max(0, 2 * (performance.now() - from) / 1000 - 0.04));
+      this.masks.set(track, { mask, file, time, until: time + pause, near: hint.near, turn: goesOn ? last.turn + 1 : 1, isHasty: this.isHasty });
+    }
     const number = mask ? ++frameCount : 0;
     if (mask) gpu.addFrame(number, mask, mask.width, mask.height);
     core.exports.kadr_person(id, number, mask?.width ?? 0, mask?.height ?? 0);
@@ -152,7 +161,7 @@ class Pictures {
       this.people.set(track, turn);
       let frame;
       try { frame = sample.toVideoFrame(); } catch { this.shown.delete(track); continue; }
-      try { await this.cutOut(id, frame, turn); isNew = true; } finally { frame.close(); }
+      try { await this.cutOut(id, frame, turn, track, null, sample.timestamp); isNew = true; } finally { frame.close(); }
     }
     for (const path of pictures) { await findObject(path); isNew = true; }
     return isNew;
@@ -225,6 +234,7 @@ const preview = {
         const { edge, time } = state.player ?? {};
         if (!this.pictures || !state.player?.hasFilm) { this.clear(); continue; }
         if (edge) { await this.showEdge(edge); continue; }
+        this.pictures.isHasty = false;
         await this.pictures.load(time);
         await this.show(time);
       }
@@ -271,6 +281,7 @@ const preview = {
   async play() {
     const turn = ++this.turn, start = state.player.time, { rate, duration } = state.player;
     this.anchor = null;
+    if (this.pictures) this.pictures.isHasty = true;
     send({ event: 'play', turn, rate, isRecording: state.player.isRecording });
     this.feed(turn, start, rate, duration).catch(report);
     try {
@@ -376,6 +387,7 @@ const voice = {
 
 const answers = {
   probe: ({ file }) => probe(file),
+  async splice(order) { await files.splice(order); return {}; },
   tell: ({ text }) => { send({ event: 'error', text }); return {}; },
   async pictureSize({ file }) {
     let bitmap;
@@ -572,7 +584,7 @@ const wishes = {
       return { width, height, data: await gpu.read(texture) };
     } finally { gpu.dropFrame(output); }
   },
-  facts: () => ({ gpu: gpu.name, errors: gpu.errors, shown: preview.shown, count: preview.count, lines, eyes: { provider: eyes.provider, times: eyes.times }, follow: followTimes }),
+  facts: () => ({ gpu: gpu.name, errors: gpu.errors, shown: preview.shown, count: preview.count, lines, eyes: { provider: eyes.provider, times: eyes.times, count: eyes.count }, follow: followTimes }),
 
   /** -> whether everything lies on the disk */
   async leave() { core.call('leave'); files.again(); files.flush(); await files.idle(); return !files.unsaved.size; },

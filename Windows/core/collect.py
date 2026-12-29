@@ -128,6 +128,10 @@ def main():
     ]:
         assert wanted["AppState.swift"].count(old) == 1, old
         wanted["AppState.swift"] = wanted["AppState.swift"].replace(old, new)
+    # Known sounds are read without a pause, and those lie on the stack one upon another, see MediaAssetCache.
+    old = "        for span in voiceSpans where span.volume > 0 {\n"
+    assert wanted["CompositionBuilder.swift"].count(old) == 1
+    wanted["CompositionBuilder.swift"] = wanted["CompositionBuilder.swift"].replace(old, old + "            await Task.yield()\n")
     # A lost recording that comes back under its old name leaves the film as it was, so the window has to be told.
     old = "                document.media[id] = item\n            }\n            self.rebuildPreview()\n"
     assert wanted["AppState.swift"].count(old) == 1
@@ -187,8 +191,14 @@ def main():
                                "let half = place.appendingPathExtension(\"part\")\n                guard FileManager.default.createFile(atPath: half.path, contents: nil) else { throw CocoaError(.fileWriteNoPermission) }\n                made += [half, place]\n                let target = try FileHandle(forWritingTo: half)\n"),
                               ("try copy(file.size, from: source, to: target) { done += $0; progress(Double(done) / total) }\n", "do { defer { try? target.close() }; try copy(file.size, from: source, to: target) { done += $0; progress(Double(done) / total) } }\n                try FileManager.default.moveItem(at: half, to: place)\n"),
                               ("progress: (Double) -> Void = { _ in }) throws {", "progress: (Double) -> Void = { _ in }) async throws {"), ("progress: (Double) -> Void = { _ in }) throws -> ProjectDocument {", "progress: (Double) -> Void = { _ in }) async throws -> ProjectDocument {"),
-                              ("try copy(entry.size, from: handle", "try await copy(entry.size, from: handle"), ("try copy(file.size, from: source", "try await copy(file.size, from: source"),
-                              ("done: (Int64) -> Void) throws {", "done: (Int64) -> Void) async throws {"), ("            try Task.checkCancellation()\n            let data", "            await Task.yield()\n            try Task.checkCancellation()\n            let data")],
+                              ("try copy(entry.size, from: handle, to: target)", "try await copy(entry.size, from: (source, handle), to: (url, target))"), ("try copy(file.size, from: source, to: target)", "try await copy(file.size, from: (url, source), to: (half, target))"),
+                              ("from source: FileHandle, to target: FileHandle, done: (Int64) -> Void) throws {", "from source: (url: URL, handle: FileHandle), to target: (url: URL, handle: FileHandle), done: (Int64) -> Void) async throws {"),
+                              # The disk copies by itself; through this memory a film of ten gigabytes would take a quarter of an hour.
+                              ("            let data = try source.read(upToCount: Int(min(rest, Int64(piece)))) ?? Data()\n            guard !data.isEmpty else { throw Failure.damaged }\n            try target.write(contentsOf: data)\n            rest -= Int64(data.count)\n            done(Int64(data.count))\n",
+                               "            let (at, toAt, part) = (try source.handle.offset(), try target.handle.offset(), min(rest, 64 << 20))\n"
+                               "            guard let size = FileManager.default.sizeAndDate(of: source.url)?.0, Int64(at) + part <= size else { throw Failure.damaged }\n"
+                               "            _ = try await Host.ask(\"splice\", [\"from\": source.url.path, \"at\": Double(at), \"size\": Double(part), \"to\": target.url.path, \"toAt\": Double(toAt)])\n"
+                               "            try source.handle.seek(toOffset: at + UInt64(part))\n            try target.handle.seek(toOffset: toAt + UInt64(part))\n            rest -= part\n            done(part)\n")],
     }.items():
         for old, new in changes:
             assert wanted[name].count(old) == 1, f"{name}: {old}"

@@ -134,7 +134,7 @@ export class Disk {
   }
 
   /** Letters that Windows does not allow in names */
-  static escape(name) { return name.replace(/[<>:"|?*%]|[. ]$/g, (letter) => '%' + letter.charCodeAt(0).toString(16).padStart(2, '0')); }
+  static escape(name) { return name.replace(/[<>:"|?*%]|[. ]$/g, (letter) => '%' + letter.charCodeAt(0).toString(16).padStart(2, '0')).replace(/^(?=(con|prn|aux|nul|com\d|lpt\d)(\.|$))./i, (letter) => '%' + letter.charCodeAt(0).toString(16)); }
   static unescape(name) { return name.replace(/%([0-9a-f]{2})/g, (all, code) => String.fromCharCode(parseInt(code, 16))); }
 
   async list() {
@@ -247,6 +247,23 @@ export class Disk {
           done += bytesWritten;
         }
       } finally { await handle.close(); }
+    } else if (kind === 'splice') {
+      const source = await fs.open(real, 'r'), [size, from, to] = ['size', 'at', 'toAt'].map((name) => Number(values.get(name)));
+      try {
+        const target = await fs.open(this.real(values.get('to'), true), 'r+'), buffer = Buffer.allocUnsafe(Math.min(8 << 20, Math.max(1, size)));
+        try {
+          for (let done = 0; done < size;) {
+            const { bytesRead } = await source.read(buffer, 0, Math.min(buffer.length, size - done), from + done);
+            if (!bytesRead) throw Object.assign(new Error('The file is shorter than it should be'), { code: 'EIO' });
+            for (let written = 0; written < bytesRead;) {
+              const { bytesWritten } = await target.write(buffer, written, bytesRead - written, to + done + written);
+              if (!bytesWritten) throw Object.assign(new Error('The disk is full'), { code: 'ENOSPC' });
+              written += bytesWritten;
+            }
+            done += bytesRead;
+          }
+        } finally { await target.close(); }
+      } finally { await source.close(); }
     } else if (kind === 'folder') await fs.mkdir(real, { recursive: true });
     else if (kind === 'remove') { this.isFolderMade.clear(); await fs.rm(real, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
     else if (kind === 'move') {

@@ -14,7 +14,7 @@ export class Program {
   constructor(program, home, { more = [], environment = {} } = {}) { Object.assign(this, { program, home, more, environment, chosen: path.join(home, 'wybrane.json') }); }
 
   async start({ isReady = true } = {}) {
-    const port = ++ports, begin = Date.now();
+    const port = ++ports, begin = this.born = Date.now();
     await fs.mkdir(this.home, { recursive: true });
     this.child = spawn(this.program ?? path.join(here, 'node_modules/electron/dist', process.platform === 'win32' ? 'electron.exe' : 'electron'), [...this.program ? [] : LOCAL, `--remote-debugging-port=${port}`, '--use-fake-device-for-media-stream', ...this.more, ...this.program ? [] : [here]],
       { env: { ...process.env, KADR_TEST: '1', KADR_HOME: this.home, KADR_KEEP: this.home, KADR_PICK: this.chosen, ...this.environment }, stdio: process.env.KADR_LOUD ? 'inherit' : 'ignore' });
@@ -52,6 +52,18 @@ export class Program {
     const isClosed = await Promise.race([this.ended.then(() => true), wait(timeout).then(() => false)]);
     if (!isClosed) await this.kill(); else await this.browser.close().catch(() => {});
     return isClosed;
+  }
+
+  /** Megabytes of every process of the program, by its kind */
+  async memory() {
+    const line = await this.browser.newBrowserCDPSession(), { processInfo } = await line.send('SystemInfo.getProcessInfo'), result = {};
+    await line.detach();
+    const list = processInfo.map(({ type, id }) => [type, id]);
+    if (process.platform === 'win32') {
+      const said = spawnSync('powershell', ['-NoProfile', '-Command', `Get-Process -Id ${list.map(([, id]) => id).join(',')} -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.PrivateMemorySize64)" }`], { encoding: 'utf8' }).stdout;
+      for (const row of said.trim().split(/\r?\n/)) { const [id, size] = row.split(' ').map(Number), type = list.find((one) => one[1] === id)?.[0]; if (type) result[type] = (result[type] ?? 0) + size / 1e6; }
+    } else for (const [type, id] of list) { const text = await fs.readFile(`/proc/${id}/status`, 'utf8').catch(() => ''), size = Number(/RssAnon:\s+(\d+)/.exec(text)?.[1] ?? 0) / 1000; result[type] = (result[type] ?? 0) + size; }
+    return result;
   }
 
   data(...parts) { return path.join(this.home, 'Dane', ...parts); }

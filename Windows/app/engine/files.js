@@ -7,8 +7,18 @@ const WHOLE = 16 << 20, CACHE = 160 << 20, PIECE = 4 << 20;
 
 const now = () => Date.now();
 
+/** Names in a folder. Windows takes "Film.mov" and "film.mov" for the same file, so a new one must not get the name of another. */
+class Names extends Map {
+  constructor() { super(); this.known = new Map(); }
+  key(name) { return super.has(name) ? name : this.known.get(name.toLowerCase()) ?? name; }
+  get(name) { return super.get(this.key(name)); }
+  has(name) { return super.has(this.key(name)); }
+  set(name, value) { const key = this.key(name); this.known.set(key.toLowerCase(), key); return super.set(key, value); }
+  delete(name) { const key = this.key(name); this.known.delete(key.toLowerCase()); return super.delete(key); }
+}
+
 class Folder {
-  constructor(isFixed = false) { this.children = new Map(); this.mtime = now(); this.isFixed = isFixed; }
+  constructor(isFixed = false) { this.children = new Names(); this.mtime = now(); this.isFixed = isFixed; }
 }
 
 class File {
@@ -252,7 +262,8 @@ export class Files {
     const from = this.parent(path), target = this.parent(to), file = from.folder?.children?.get(from.name);
     if (!file || !(target.folder instanceof Folder)) return NOENT;
     if (file.isFixed || target.folder.isFixed) return ROFS;
-    if (file === target.folder.children.get(target.name)) return 0;
+    // The same name with other letters, small and large, is a new name all the same.
+    if (file === target.folder.children.get(target.name) && from.name === target.name) return 0;
     from.folder.children.delete(from.name);
     target.folder.children.set(target.name, file);
     // What never reached the disk under its first name is written under the new one.
@@ -275,6 +286,24 @@ export class Files {
       place = place.children.get(part);
     }
     place.children.set(name, new File(size));
+  }
+
+  /** Copies a stretch of one file to a place in another without taking it into memory. */
+  async splice({ from, at, size, to, toAt }) {
+    const target = this.find(to);
+    if (!(this.find(from) instanceof File) || !(target instanceof File)) throw new Error('Tego pliku nie ma już na dysku.');
+    this.settle(from, this.find(from));
+    this.settle(to, target);
+    if (!target.isLarge) {
+      const known = target.size ? this.bytes(to, target, 0, target.size).slice() : new Uint8Array();
+      Object.assign(target, { isLarge: true, isDirty: false, data: null, room: null });
+      this.flush();
+      await this.written(to);
+      this.store.writeNow(to, known, 0, true);
+    }
+    await this.written(from);
+    await this.store.splice({ from, at, size, to, toAt });
+    Object.assign(target, { size: Math.max(target.size, toAt + size), mtime: now(), ahead: null });
   }
 
   // MARK: WASI

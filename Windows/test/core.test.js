@@ -1,6 +1,8 @@
 // The shared editing code as WebAssembly, without a window: node --test test/core.test.js
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { Files, MemoryStore } from '../app/engine/files.js';
+import { withoutSpots } from '../app/engine/spots.js';
 import { hesitations } from '../main/ear.js';
 import { start } from './host.js';
 
@@ -150,4 +152,27 @@ test('a hum is a hesitation, whatever letter the model writes over it', () => {
   assert.deepEqual(texts(said('N'), false), ['zdanie', 'N', 'dalej']);
   assert.deepEqual(texts(said('on'), true), ['zdanie', 'on', 'dalej']);
   assert.deepEqual(texts(said('m', '5'), true), ['5', 'm', 'dalej']);
+});
+
+test('small spots beside a person go away, a second person stays', () => {
+  const side = 64, values = new Float32Array(side * side), box = (x, y, w, h, value) => { for (let row = y; row < y + h; row++) for (let at = x; at < x + w; at++) values[row * side + at] = value; };
+  box(10, 10, 20, 40, 0.9); // a person of 800 points
+  box(40, 12, 8, 14, 0.8); // somebody further away: 112
+  box(55, 50, 4, 4, 0.7); // a spot
+  box(50, 5, 5, 5, 0.4); // nothing for sure
+  withoutSpots(values, side);
+  near(values[20 * side + 15], 0.9);
+  near(values[15 * side + 43], 0.8);
+  assert.equal(values[52 * side + 57], 0);
+  assert.equal(values[7 * side + 52], 0);
+});
+
+test('names that differ only in the size of a letter are one file, as on Windows', () => {
+  const files = new Files(new MemoryStore());
+  files.note('/data/Film.MOV', 5);
+  assert.equal(files.find('/data/film.mov')?.size, 5);
+  assert.equal(files.rename('/data/Film.MOV', '/data/film.mov'), 0);
+  assert.deepEqual([...files.find('/data').children.keys()], ['film.mov']);
+  assert.equal(files.remove('/data/FILM.mov', false), 0);
+  assert.equal(files.find('/data/film.mov'), undefined);
 });
