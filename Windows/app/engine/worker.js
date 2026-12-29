@@ -268,6 +268,12 @@ function interleave([left, right]) {
   return result;
 }
 
+async function speech(order, options) {
+  const answer = await fetch('/speech/' + order, options);
+  if (!answer.ok) throw new Error(await answer.text());
+  return answer.json();
+}
+
 const answers = {
   probe: ({ file }) => probe(file),
   async pictureSize({ file }) {
@@ -278,6 +284,13 @@ const answers = {
     return { width, height };
   },
   async sound({ file, from, to, rate, channels }) { return new Uint8Array((await sound(file, from, to, rate, channels)).buffer); },
+
+  /** Speech is recognised in a process of its own, see main/speech.js. */
+  speech: ({ order }) => speech(order, order === 'state' ? {} : { method: 'POST' }),
+  async hear({ file, from, to, turn }) {
+    const samples = await sound(file, from, to, 16_000, 1), isLast = samples.length < (to - from) * 16_000 - 1600;
+    return { words: await speech(`hear?turn=${turn}${isLast ? '&last=1' : ''}`, { method: 'POST', body: samples }), isLast };
+  },
 
   async grab({ file, isImage, time, side }) {
     let canvas;

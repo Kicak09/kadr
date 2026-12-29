@@ -14,9 +14,10 @@ export class Disk {
   /**
    * @param window folder with the page, its scripts and the compiled code
    * @param places { '/data': …, '/tmp': …, '/app': [folders whose files come with Kadr] }
+   * @param speech listens to recordings, see speech.js
    * @param keep (path of a finished file, isPicture) -> where the user finds it
    */
-  constructor({ window, data, temp, fixed, keep }) { Object.assign(this, { window, data, temp, fixed, keep, isFolderMade: new Set(), turn: Promise.resolve() }); }
+  constructor({ window, data, temp, fixed, keep, speech }) { Object.assign(this, { window, data, temp, fixed, keep, speech, isFolderMade: new Set(), turn: Promise.resolve() }); }
 
   async start() {
     for (const folder of [this.data, this.temp, path.join(this.data, 'Documents'), path.join(this.data, 'Support'), path.join(this.data, 'Caches')]) await fs.mkdir(folder, { recursive: true });
@@ -78,6 +79,10 @@ export class Disk {
         const { file, isPicture } = await request.json();
         await this.turn;
         return Disk.json({ place: await this.keep(this.real(file), isPicture) });
+      }
+      if (url.pathname.startsWith('/speech/')) {
+        const answer = await this.speech?.answer(url, request);
+        return answer ? Disk.json(answer) : new Response(null, { status: 404 });
       }
       const page = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
       if (page.split('/').some((part) => part === '..' || part.includes('\\'))) return new Response(null, { status: 404 });

@@ -19,6 +19,7 @@ private func give(_ data: Data) -> Int32 { answer = [UInt8](data); return Int32(
     kadr_install_queue()
     return MainActor.assumeIsolated {
         Session.shared.state.installBundledPacks()
+        Task { await SpeechModel.shared.look() }
         return 1
     }
 }
@@ -202,6 +203,7 @@ final class Session {
         Section(name: "film") { try self.film() }, Section(name: "timeline") { self.timeline() }, Section(name: "player") { self.player() }, Section(name: "ui") { self.ui() },
         Section(name: "job") { self.jobs() }, Section(name: "canvas") { self.canvas() }, Section(name: "library") { try self.library() }, Section(name: "sounds") { self.sounds() },
         Section(name: "listening") { self.listening() }, Section(name: "projects") { try self.projects() },
+        Section(name: "text") { self.text() }, Section(name: "speech") { self.speech() },
     ]
 
     /// Whatever is finished goes to the folder of the person by itself; there is no other place where they could look for it.
@@ -406,5 +408,69 @@ final class Session {
             },
             "damaged": state.damagedProjects.map(\.uuidString),
         ] as [String: Any]
+    }
+
+    // MARK: What was said
+
+    /// Where somebody speaks in the recordings; `nil` until the pauses are asked for
+    @Observable final class Voices { var spans: [UUID: [TimeSpan]]?; var isListening = false }
+    let voices = Voices()
+
+    func lookForPauses() {
+        guard !voices.isListening else { return }
+        voices.isListening = true
+        Task {
+            voices.spans = (try? await state.speechOfShots()) ?? [:]
+            voices.isListening = false
+        }
+    }
+
+    /// The text of the shown recording, in short names: a film of an hour has ten thousand words.
+    private func text() -> Any {
+        let page = state.textPage
+        let narration = state.shownNarration
+        var value: [String: Any] = ["isNarration": narration != nil, "doubts": page.doubts]
+        if let id = narration?.id ?? state.transcriptItem?.id { value["source"] = id.uuidString }
+        value["sources"] = state.speechSources.map { ["id": $0.id.uuidString, "name": $0.title] }
+            + state.document.audioClips.filter { $0.lane == .narration && $0.transcript?.isEmpty == false }.map { ["id": $0.id.uuidString, "name": "\(L.Audio.narration): \($0.asset.title)"] }
+        value["sentences"] = page.sentences.map { sentence -> [String: Any] in
+            var row: [String: Any] = ["words": sentence.words.enumerated().map { index, word -> [String: Any] in
+                var value: [String: Any] = ["id": word.id.uuidString, "t": word.text, "s": word.start, "e": word.end]
+                if word.isCut { value["cut"] = true }
+                if word.isHidden == true { value["hidden"] = true }
+                if word.isEmphasized { value["strong"] = true }
+                if word.isDoubtful { value["doubt"] = true }
+                if sentence.outside.contains(index) { value["out"] = true }
+                return value
+            }]
+            if !sentence.pauses.isEmpty {
+                row["pauses"] = Dictionary(uniqueKeysWithValues: sentence.pauses.map { place, pauses in
+                    (String(place), pauses.map { ["media": $0.mediaID.uuidString, "start": $0.span.start, "end": $0.span.end, "isCut": $0.isCut] as [String: Any] })
+                })
+            }
+            return row
+        }
+        return value
+    }
+
+    /// Everything around the text: the model, the pauses that a limit would cut, and the hesitations
+    private func speech() -> Any {
+        let document = state.document
+        let words = state.transcriptItem?.transcript ?? []
+        let fillers = FillerDetector.matches(in: words, fillers: document.fillerWords)
+        var value: [String: Any] = [
+            "isReady": SpeechModel.shared.isReady, "megabytes": state.whisperModel.megabytes, "words": document.allWords.count, "isWaiting": state.captionsWaitFor == document.id,
+            "asksAgain": state.asksForNewTranscript, "sources": state.speechSources.count,
+            "threshold": document.pauses.threshold, "tempo": document.pauses == .dynamic ? "dynamic" : document.pauses == .natural ? "natural" : "own",
+            "hasPauses": document.media.values.contains { !$0.pauseCuts.isEmpty }, "isListening": voices.isListening,
+            "fillers": words.reduce(0) { $0 + (!$1.isCut && fillers.contains($1.id) ? 1 : 0) },
+            "phrases": FillerDetector.phrases.map { ["text": $0, "isOn": document.fillerWords.contains($0)] as [String: Any] },
+        ]
+        if let problem = state.transcriptProblem { value["problem"] = problem }
+        if let spans = voices.spans {
+            let effect = document.effect(of: document.pauseCuts(speech: spans, settings: document.pauses))
+            value["found"] = ["count": effect.count, "seconds": effect.seconds] as [String: Any]
+        }
+        return value
     }
 }

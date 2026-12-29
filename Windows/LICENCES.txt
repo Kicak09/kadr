@@ -8,9 +8,16 @@ Program
   ICU (w Foundation)      Unicode License v3            unicode.org
   Preact                  MIT                           preactjs.com
   Mediabunny              MPL 2.0, użyty bez zmian      mediabunny.dev (kod źródłowy: github.com/Vanilagy/mediabunny)
+  sherpa-onnx             Apache 2.0                    github.com/k2-fsa/sherpa-onnx (rozpoznawanie mowy)
+  ONNX Runtime            MIT                           onnxruntime.ai (w sherpa-onnx)
   Instalator (NSIS)       zlib/libpng                   nsis.sourceforge.io
 
 Nic z tej listy nie jest na licencji GPL. FFmpeg w Electronie jest na LGPL 2.1 i leży w osobnym pliku ffmpeg.dll.
+
+Model mowy
+  Parakeet TDT 0.6B v3    CC BY 4.0                     NVIDIA, huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+                          Wersja zmniejszona do liczb 8-bitowych przez autorów sherpa-onnx. Nie ma jej w instalatorze: Kadr pobiera ją dopiero na życzenie.
+                          Licencja pozwala na użycie komercyjne; wymaga podania autora: creativecommons.org/licenses/by/4.0
 
 Czcionki
   Wszystkie czcionki Kadru są na licencji SIL Open Font License 1.1.

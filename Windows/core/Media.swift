@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// What the window has found out about a file
 struct MediaFacts: Codable, Sendable {
@@ -142,14 +143,84 @@ final class PersonSegmenter {
     func reset() {}
     static func object(in url: URL) -> CVPixelBuffer? { nil }
 }
+/// The model that listens on Windows: NVIDIA Parakeet, see main/speech.js. The shared code still knows it under the name of the iPad's.
 enum WhisperModel: String, CaseIterable, Sendable, Identifiable {
-    case accurate = "large-v3-v20240930_626MB", turbo = "large-v3-v20240930_turbo", quick = "small_216MB"
+    case accurate = "parakeet-tdt-0.6b-v3"
     var id: String { rawValue }
-    var megabytes: Int { switch self { case .accurate: 626; case .turbo: 1600; case .quick: 216 } }
+    var megabytes: Int { 488 }
 }
+
+/// Is the model on this computer? The page shows it, so it is watched.
+@MainActor @Observable
+final class SpeechModel {
+    static let shared = SpeechModel()
+    fileprivate(set) var isReady = false { didSet { Self.known = isReady } }
+    /// The same for questions from anywhere
+    nonisolated(unsafe) fileprivate static var known = false
+
+    func look() async { if let facts = try? await WhisperKitService.facts() { isReady = facts.isReady } }
+    func delete() async throws {
+        _ = try await Host.ask("speech", ["order": "delete"])
+        await look()
+    }
+    fileprivate func set(_ isReady: Bool) { self.isReady = isReady }
+}
+
 actor WhisperKitService {
     static let shared = WhisperKitService()
-    nonisolated static func downloadedFolder(_ model: WhisperModel) -> URL? { nil }
-    func download(_ model: WhisperModel, progress: @escaping @Sendable (Double) -> Void) async throws { throw KadrError.modelDownload }
-    func transcribe(_ url: URL, model: WhisperModel, onText: @escaping @Sendable (String) -> Void) async throws -> [TranscriptWord] { throw KadrError.modelDownload }
+
+    struct Facts: Decodable, Sendable { var isReady: Bool; var step: String?; var part: Double; var problem: String? }
+    private struct Turn: Decodable { var turn: Int }
+    private struct Heard: Decodable {
+        struct Word: Decodable { var text: String; var start, end, confidence: Double; var isFiller: Bool? }
+        var words: [Word]
+        var isLast: Bool
+    }
+
+    static func facts() async throws -> Facts { try await Host.ask("speech", ["order": "state"], as: Facts.self) }
+    nonisolated static func downloadedFolder(_ model: WhisperModel) -> URL? { SpeechModel.known ? AppFolders.models : nil }
+
+    func download(_ model: WhisperModel, progress: @escaping @Sendable (Double) -> Void) async throws {
+        _ = try await Host.ask("speech", ["order": "download"])
+        do {
+            while true {
+                try await Task.sleep(for: .milliseconds(250))
+                let facts = try await Self.facts()
+                if let problem = facts.problem { throw Host.Failure(errorDescription: problem) }
+                guard facts.step != nil else {
+                    guard facts.isReady else { throw KadrError.modelDownload }
+                    break
+                }
+                progress(facts.step == "download" ? min(facts.part, 0.99) : 1)
+            }
+        } catch {
+            if error is CancellationError || Task.isCancelled { _ = try? await Host.ask("speech", ["order": "cancel"]) }
+            throw error
+        }
+        await SpeechModel.shared.set(true)
+    }
+
+    /// Piece after piece, so the text grows on the screen and "Przerwij" is heard soon.
+    func transcribe(_ url: URL, model: WhisperModel, onText: @escaping @Sendable (String) -> Void) async throws -> [TranscriptWord] {
+        guard SpeechModel.known else { throw KadrError.modelMissing }
+        let turn = try await Host.ask("speech", ["order": "begin"], as: Turn.self).turn
+        var words: [TranscriptWord] = []
+        var from = 0.0
+        while true {
+            try Task.checkCancellation()
+            let heard = try await Host.ask("hear", ["file": url.path, "from": from, "to": from + 20, "turn": turn], as: Heard.self)
+            words += heard.words.map { heard in
+                var word = TranscriptWord(text: heard.text, start: heard.start, end: heard.end, confidence: heard.confidence)
+                // A hesitation stands in the text, where it can be cut, and not in the captions.
+                if heard.isFiller == true { word.isHidden = true }
+                return word
+            }
+            onText(words.suffix(12).map(\.text).joined(separator: " "))
+            if heard.isLast { break }
+            from += 20
+        }
+        try Task.checkCancellation()
+        guard !words.isEmpty else { throw KadrError.noSpeech }
+        return SubtitleParser.normalized(words)
+    }
 }

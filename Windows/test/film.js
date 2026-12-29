@@ -1,7 +1,10 @@
 // Runs in the page of a test: a small film with four coloured fields, a moving square and a tone.
 import { AudioSample, AudioSampleSource, BufferTarget, Mp4OutputFormat, Output, VideoSample, VideoSampleSource } from 'mediabunny';
 
-globalThis.makeFilm = async ({ width = 1280, height = 720, seconds = 3, rate = 30, colors = ['#c03030', '#30a040', '#3050c0', '#c0b040'] } = {}) => {
+globalThis.makeFilm = async ({ width = 1280, height = 720, seconds = 3, rate = 30, colors = ['#c03030', '#30a040', '#3050c0', '#c0b040'], voice } = {}) => {
+  // A voice instead of the tone: a sound file as base64
+  const spoken = voice && await new OfflineAudioContext(1, 1, 48_000).decodeAudioData(Uint8Array.from(atob(voice), (letter) => letter.charCodeAt(0)).buffer);
+  if (spoken) seconds = Math.ceil(spoken.duration);
   const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() }), canvas = new OffscreenCanvas(width, height), context = canvas.getContext('2d');
   const video = new VideoSampleSource({ codec: 'avc', bitrate: 4e6 }), audio = new AudioSampleSource({ codec: 'opus', bitrate: 96e3 });
   output.addVideoTrack(video, { frameRate: rate });
@@ -15,7 +18,7 @@ globalThis.makeFilm = async ({ width = 1280, height = 720, seconds = 3, rate = 3
     await video.add(sample);
     sample.close();
   }
-  const data = Float32Array.from({ length: 48_000 * seconds }, (_, index) => Math.sin(index * 440 * 2 * Math.PI / 48_000) * 0.3), sound = new AudioSample({ data, format: 'f32', numberOfChannels: 1, sampleRate: 48_000, timestamp: 0 });
+  const data = Float32Array.from({ length: 48_000 * seconds }, (_, index) => spoken ? spoken.getChannelData(0)[index] ?? 0 : Math.sin(index * 440 * 2 * Math.PI / 48_000) * 0.3), sound = new AudioSample({ data, format: 'f32', numberOfChannels: 1, sampleRate: 48_000, timestamp: 0 });
   await audio.add(sound);
   sound.close();
   await output.finalize();

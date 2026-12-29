@@ -10,6 +10,7 @@ extraResources:
   - { from: ../Kadr/Resources/Fonts, to: Fonts }
   - { from: ../Kadr/Resources/AudioLibrary, to: AudioLibrary }
   - { from: ../Packs, to: Packs, filter: ["*.kadrpack"] }
+  - { from: node_modules/sherpa-onnx-win-x64, to: speech, filter: ["*.node", "*.dll"] }
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false

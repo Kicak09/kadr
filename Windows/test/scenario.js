@@ -210,5 +210,110 @@ export async function scenario(page, { pick, kept, shots, shoot = (file) => page
   assert.ok(await state(() => Object.values(engine.state.film.media).every((one) => !one.isMissing)));
   await fine();
   assert.deepEqual(await state(() => engine.wish('facts').then((facts) => facts.errors)), []);
+  await speech(page, { call, state, until, button, shot, quiet, fine, step, pick, work });
   return { film: path.join(kept, film), gpu: await state(() => engine.wish('facts').then((facts) => facts.gpu)) };
+}
+
+// Made with the free voice "darkman" of Piper; nobody has said it.
+const SAID = 'dzisiaj pokażę jak urządzić małe biurko do pracy zacznijmy od światła to zdanie wytnę później jakby co lampka powinna stać z boku'.split(' ');
+
+/** Captions from speech with the real model, and everything that is done with the text */
+async function speech(page, { call, state, until, button, shot, quiet, fine, step, pick, work }) {
+  const length = () => state(() => engine.state.timeline.duration), words = () => state(() => engine.state.text.sentences.flatMap((sentence) => sentence.words));
+  await step('a film with a voice');
+  await call('newProject');
+  await until(() => engine.state.film.clips.length === 0);
+  const film = path.join(work, 'mowa.mp4'), voice = (await fs.readFile(path.join(import.meta.dirname, 'mowa.ogg'))).toString('base64');
+  await fs.writeFile(film, Buffer.from(await page.evaluate((voice) => makeFilm({ voice, width: 640, height: 360 }), voice), 'base64'));
+  await pick([film], () => button('Dodaj nagrania').click());
+  await until(() => engine.state.film.clips.length === 1);
+  await quiet();
+  await page.getByRole('navigation').getByRole('button', { name: 'Tekst', exact: true }).click();
+  const first = page.locator('.words').getByRole('button', { name: /^Napisy z mowy \(pobierz/ });
+  await first.waitFor();
+  await shot('10-mowa');
+
+  await step('the model: begin, stop, go on');
+  await first.click();
+  await until(() => /[1-9]\d?%/.test(engine.state.job?.job?.detail ?? ''), null, 300_000);
+  await shot('11-model');
+  await button('Przerwij').click();
+  await quiet();
+  assert.equal(await state(() => engine.state.speech.isReady), false);
+  await step('the model: to the end');
+  let start = Date.now();
+  await first.click();
+  await until(() => engine.state.speech.isReady || engine.state.speech.problem, null, 1_200_000);
+  assert.equal(await state(() => engine.state.speech.problem ?? null), null);
+  const loaded = (Date.now() - start) / 1000;
+  await step('listening');
+  start = Date.now();
+  await quiet(300_000);
+  await fine();
+  assert.equal(await state(() => engine.state.speech.problem ?? null), null);
+  const heard = (await words()).filter((word) => !word.hidden).map((word) => word.t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')), known = SAID.filter((word) => heard.includes(word)).length;
+  console.log(`       model ready after ${loaded.toFixed(0)} s, 15 s of speech in ${((Date.now() - start) / 1000).toFixed(1)} s, ${known} of ${SAID.length} words: ${heard.join(' ')}`);
+  assert.ok(known >= SAID.length * 0.85, 'the words are understood');
+  assert.ok(await state(() => engine.state.timeline.cues.length) >= 3);
+  await call('seek', { time: 1.2 });
+  await shot('12-tekst');
+
+  await step('cutting by text');
+  const all = await length(), row = page.locator('.sentence-row').filter({ hasText: 'zdanie' });
+  await row.locator('.moment').click();
+  await shot('13-zdanie');
+  await button('Wytnij zdanie z filmu').click();
+  await until((all) => engine.state.timeline.duration < all - 1.5, all);
+  assert.ok(await row.locator('.cut').count() >= 3);
+  await call('undo');
+  await until((all) => Math.abs(engine.state.timeline.duration - all) < 0.05, all);
+  // Two words with the mouse, then the keyboard
+  const word = (text) => page.locator('.text [data-word]').filter({ hasText: text }).first();
+  await word('lampka').hover();
+  await page.mouse.down();
+  await word('powinna').hover();
+  await word('stać').hover();
+  await page.mouse.up();
+  await page.getByText('Wybrane słowa: 3').waitFor();
+  await shot('14-wybrane');
+  await page.keyboard.press('Delete');
+  await until((all) => engine.state.timeline.duration < all - 0.8, all);
+  await call('undo');
+  await word('biurko').click();
+  const field = page.getByRole('textbox', { name: 'Popraw zdanie' });
+  await field.waitFor();
+  await field.fill((await field.inputValue()).replace('biurko', 'stanowisko'));
+  await field.press('Enter');
+  await until(() => engine.state.timeline.cues.some((cue) => cue.text.includes('stanowisko')));
+  await button('Gotowe').click();
+
+  await step('pauses and hesitations');
+  await button('Pauzy').click();
+  await until(() => engine.state.speech.found?.count >= 2);
+  await shot('15-pauzy');
+  await button('Wytnij pauzy').click();
+  await quiet();
+  const short = await length();
+  assert.ok(short < all - 1.5, `${short} s instead of ${all} s`);
+  await page.locator('.text .gone').first().click();
+  await button('Przywróć').click();
+  await until((short) => engine.state.timeline.duration > short + 0.2, short);
+  await button('Oczyść').click();
+  const fillers = await state(() => engine.state.speech.fillers);
+  console.log(`       pauses: ${all.toFixed(2)} s -> ${short.toFixed(2)} s, hesitations: ${fillers}`);
+  await shot('16-oczysc');
+  assert.ok(fillers >= 1);
+  await page.locator('.words').getByRole('button', { name: /^Wytnij wypełniacze/ }).click();
+  await until(() => engine.state.speech.fillers === 0);
+  await quiet();
+  await call('seek', { time: 0 });
+  await page.locator('.timeline canvas').focus();
+  await page.keyboard.press('Space');
+  await until(() => engine.time > 1.5, null, 60_000);
+  await page.waitForFunction(() => document.querySelector('.text .now'));
+  await call('pause');
+  await shot('17-gotowe');
+  await page.getByRole('tab', { name: 'Oś czasu' }).click();
+  await shot('18-os');
+  await fine();
 }

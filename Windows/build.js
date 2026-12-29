@@ -11,7 +11,7 @@ await build({
   external: ['node:*'],
 });
 await build({
-  entryPoints: { main: path.join(here, 'main/main.js'), preload: path.join(here, 'main/preload.js') },
+  entryPoints: { main: path.join(here, 'main/main.js'), preload: path.join(here, 'main/preload.js'), ear: path.join(here, 'main/ear.js') },
   outdir: path.join(here, 'build', 'main'), outExtension: { '.js': '.cjs' }, bundle: true, platform: 'node', format: 'cjs', target: 'node22', external: ['electron'],
 });
 for (const [from, to] of [['app/index.html', 'index.html'], ['app/style.css', 'style.css'], ['app/engine/shaders.wgsl', 'shaders.wgsl'], ['LICENCES.txt', 'licences.txt']]) await fs.copyFile(path.join(here, from), path.join(out, to));

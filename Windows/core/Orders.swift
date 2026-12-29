@@ -160,6 +160,54 @@ extension Session {
         case "emphasize": state.emphasize(Set(order.ids()), order.isOn("isOn"))
         case "cutWords": if let media = state.transcriptItem?.id { state.setWordsCut(order.isOn("isCut"), Set(order.ids()), in: media) }
 
+        // Speech
+        case "transcribe": state.transcribe(again: order.isOn("again"), all: order.isOn("all"))
+        case "closeQuestion": state.asksForNewTranscript = false
+        case "deleteModel": Task { do { try await SpeechModel.shared.delete() } catch { state.message = error.localizedDescription } }
+        case "textSource":
+            let id = try order.id()
+            state.narrationTextID = state.document.audioClips.contains { $0.id == id } ? id : nil
+            if state.narrationTextID == nil { state.transcriptMediaID = id }
+        case "followText": state.followText()
+        case "hideWords": state.hideWords(Set(order.ids()), order.isOn("isHidden"))
+        case "rewriteWords":
+            let ids = Set(order.ids())
+            state.rewrite(state.textPage.words.filter { ids.contains($0.id) }, as: try order.text("text"))
+        case "replaceEverywhere": state.replaceEverywhere(try order.text("old"), with: try order.text("new"))
+        case "seekWord":
+            let id = try order.id()
+            if let word = state.textPage.words.first(where: { $0.id == id }) { state.seek(toWord: word) }
+        case "listenToWords":
+            let ids = Set(order.ids())
+            state.listen(to: state.textPage.words.filter { ids.contains($0.id) })
+        case "nudgeWord": if let media = state.transcriptItem?.id { state.nudge(try order.id(), in: media, start: try order.number("start"), end: try order.number("end")) }
+        case "chapterFrom": if let media = state.transcriptItem?.id { let ids = Set(order.ids()); state.addChapter(state.textPage.words.filter { ids.contains($0.id) }, of: media) }
+        case "putFirst": if let media = state.transcriptItem?.id { state.putFirst(Set(order.ids()), of: media) }
+        case "findPauses": lookForPauses()
+        case "pauseLimit":
+            if let tempo = order["tempo"] as? String { state.edit { $0.pauses = tempo == "natural" ? .natural : .dynamic } } else {
+                let threshold = min(max(try order.number("threshold"), 0.2), 1.5)
+                state.edit("pause-limit") { $0.pauses.threshold = threshold }
+            }
+        case "applyPauses": state.applyPauses()
+        case "restorePauses": state.restorePauses()
+        case "spokenPause":
+            let (media, start) = (try order.id("media"), try order.number("start"))
+            guard let pause = state.document.media[media]?.pauses.first(where: { abs($0.span.start - start) < 0.001 }) else { return nil }
+            switch try order.text("act") {
+            case "restore": state.restorePause(pause)
+            case "cut": state.cutPause(pause)
+            default: state.listen(to: pause)
+            }
+        case "cutFillers": state.cutFillers()
+        case "fillerWord":
+            let (text, isOn) = (try order.text("text"), order.isOn("isOn"))
+            guard FillerDetector.phrases.contains(text) else { return nil }
+            state.edit { document in
+                document.fillerWords.removeAll { $0 == text }
+                if isOn { document.fillerWords.append(text) }
+            }
+
         // Projects and files
         case "newProject": state.newProject()
         case "openProject": state.openProject(try order.id())

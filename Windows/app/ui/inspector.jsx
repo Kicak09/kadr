@@ -2,6 +2,7 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { engine, useKadr } from './engine.js';
 import { actions } from './host.js';
+import { SpeechButton } from './words.jsx';
 import { Button, Choice, ColorField, Section, Segments, Slider, TextField, Toggle, clock, seconds } from './parts.jsx';
 
 const signed = (value) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(Math.round(value * 100));
@@ -275,7 +276,8 @@ function Captions({ film, library, timeline }) {
   const now = player?.time ?? 0, current = timeline?.cues.findIndex((cue) => now >= cue.start && now < cue.end);
   return <>
     <Section title="Tekst napisów">
-      {!hasWords && <p class="quiet">Wczytaj plik z napisami albo wklej tekst, a Kadr rozłoży go na film.</p>}
+      <SpeechButton isQuiet />
+      {!hasWords && <p class="quiet">Masz już gotowy tekst? Wczytaj plik z napisami albo wklej słowa, a Kadr rozłoży je na film.</p>}
       <div class="pair"><Button icon="file" disabled={!film.clips.length} onClick={actions.addWords}>Plik SRT lub VTT</Button><Button icon="text" disabled={!film.clips.length} aria-expanded={isWriting} onClick={() => setWriting(!isWriting)}>Wklej tekst</Button></div>
       {isWriting && <><textarea rows="5" aria-label="Tekst do rozłożenia na film" value={text} onInput={(event) => setText(event.currentTarget.value)} /><Button class="light" disabled={!text.trim()} onClick={() => { engine.call('pasteText', { text }); setWriting(false); setText(''); }}>Rozłóż na film</Button></>}
       {hasWords && <Toggle label="Pokaż napisy w filmie" value={film.captionsVisible} onChange={(value) => change(['captionsVisible'], value, false)} />}

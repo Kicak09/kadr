@@ -1,14 +1,22 @@
 // The window in an ordinary Chromium: node test/window.test.js [folder for pictures]
+import { createReadStream } from 'node:fs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { scenario } from './scenario.js';
 import { serve } from './server.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const shots = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, '../build/shots'));
 await fs.mkdir(shots, { recursive: true });
-const server = await serve();
+// KADR_MODEL: the packed model on this disk, instead of the one from the internet. It comes slowly, so that it can be stopped.
+const local = process.env.KADR_MODEL && (async (address, { signal, headers }) => {
+  const from = Number(/\d+/.exec(headers.range ?? '')?.[0] ?? 0);
+  const slowly = async function* () { for await (const piece of createReadStream(process.env.KADR_MODEL, { start: from, highWaterMark: 4 << 20, signal })) { yield piece; await new Promise((done) => setTimeout(done, 40)); } };
+  return new Response(Readable.toWeb(Readable.from(slowly())), { status: from ? 206 : 200 });
+});
+const server = await serve(0, undefined, local || undefined);
 const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--autoplay-policy=no-user-gesture-required'] });
 let code = 0;
 try {

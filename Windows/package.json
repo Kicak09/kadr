@@ -17,5 +17,9 @@
     "mediabunny": "1.66.8",
     "preact": "11.3.0",
     "electron-updater": "6.8.11"
+  },
+  "optionalDependencies": {
+    "sherpa-onnx-linux-x64": "2.0.4",
+    "sherpa-onnx-win-x64": "2.0.4"
   }
 }

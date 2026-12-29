@@ -5,10 +5,11 @@ import { engine, useKadr } from './engine.js';
 import { actions } from './host.js';
 import { Icon } from './icons.jsx';
 import { Inspector } from './inspector.jsx';
-import { Button } from './parts.jsx';
+import { Button, Segments } from './parts.jsx';
 import { Crop, Export, Finished, Format, Help, Projects, ratioName } from './sheets.jsx';
 import { Stage } from './stage.jsx';
 import { Timeline } from './timeline.jsx';
+import { AgainQuestion, Words } from './words.jsx';
 
 // Plain numbers in styles are pixels.
 const before = options.vnode;
@@ -22,7 +23,7 @@ const PAGES = [['edit', 'Montaż'], ['text', 'Tekst'], ['color', 'Kolor'], ['sou
 
 function App() {
   const { ui, film, projects, errors } = { ...useKadr('ui', 'film', 'projects', 'errors', 'job'), errors: engine.errors };
-  const canvas = useRef(), [isReady, setReady] = useState(false), [problem, setProblem] = useState(null), [sheet, setSheet] = useState(null), [crop, setCrop] = useState(null), [isLarge, setLarge] = useState(false), [isOver, setOver] = useState(null);
+  const canvas = useRef(), [isReady, setReady] = useState(false), [problem, setProblem] = useState(null), [sheet, setSheet] = useState(null), [crop, setCrop] = useState(null), [isLarge, setLarge] = useState(false), [isOver, setOver] = useState(null), [hasText, setHasText] = useState(true);
   const latest = useRef();
   latest.current = { sheet: sheet || crop, isLarge, setLarge, setSheet };
 
@@ -67,11 +68,13 @@ function App() {
     </header>
     <main><Browser /><Stage canvasRef={canvas} /><Inspector /></main>
     <Tools onLarge={() => setLarge(!isLarge)} isLarge={isLarge} />
-    <Timeline />
+    <div class={'desk' + (ui?.page === 'text' && !hasText ? ' line' : '')}><Timeline />{ui?.page === 'text' && !isLarge && <>
+      {hasText && <Words />}<div class="turn"><Segments value={hasText ? 'text' : 'line'} options={[{ id: 'text', name: 'Tekst' }, { id: 'line', name: 'Oś czasu' }]} onChange={(id) => setHasText(id === 'text')} /></div></>}</div>
     {isOver && <div class="drop"><b>Upuść tutaj</b></div>}
     {!isReady && !problem && <div class="start"><b>Kadr</b><span>Otwieram…</span></div>}
     {problem && <div class="start"><b>Kadr nie może się uruchomić</b><span>{problem}</span></div>}
     <Notes errors={errors} />
+    <AgainQuestion />
     {sheet === 'projects' && <Projects onClose={() => setSheet(null)} />}
     {sheet === 'export' && <Export onClose={() => setSheet(null)} />}
     {sheet === 'format' && <Format onClose={() => setSheet(null)} />}

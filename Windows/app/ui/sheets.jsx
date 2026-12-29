@@ -108,11 +108,13 @@ export function Help({ onClose }) {
   const [update, setUpdate] = useState({ state: 'idle' });
   const look = async () => { setUpdate({ state: 'looking' }); try { setUpdate(await window.kadr.lookForUpdate()); } catch { setUpdate({ state: 'failed' }); } };
   const install = async () => { setUpdate({ ...update, state: 'loading' }); try { await window.kadr.installUpdate(); } catch { setUpdate({ state: 'failed' }); } };
-  const [licences, setLicences] = useState(null);
+  const [licences, setLicences] = useState(null), [isSure, setSure] = useState(false), { speech } = useKadr('speech');
   return <Sheet title="Kadr na Windows" onClose={onClose}>
     {window.kadr?.lookForUpdate && <Section title="Aktualizacje"><p>Zainstalowana wersja: {window.kadr.version}</p>
       {update.state === 'new' ? <><p>Jest nowa wersja: {update.version}</p><Button class="light" onClick={install}>Pobierz i zainstaluj</Button></> : <Button disabled={update.state === 'looking' || update.state === 'loading'} onClick={look}>Sprawdź aktualizacje</Button>}
       <p class="quiet" aria-live="polite">{{ looking: 'Sprawdzam…', loading: 'Pobieram. Kadr zapisze film, zamknie się i otworzy w nowej wersji.', none: 'Masz najnowszą wersję.', failed: 'Nie udało się. Potrzebny jest internet; spróbuj jeszcze raz za chwilę.' }[update.state] ?? 'Projekty zostają. Kadr łączy się z internetem tylko po naciśnięciu tego przycisku.'}</p></Section>}
+    {speech?.isReady && <Section title="Rozpoznawanie mowy"><p>Model mowy jest na tym komputerze i zajmuje 670 MB. Nagrania nigdzie nie są wysyłane.</p>
+      {isSure ? <><p>Usunąć go? Nowe napisy będą wymagały internetu i ponownego pobrania {speech.megabytes} MB.</p><div class="pair"><Button class="danger" onClick={() => { setSure(false); engine.call('deleteModel'); }}>Usuń model</Button><Button onClick={() => setSure(false)}>Zostaw</Button></div></> : <Button onClick={() => setSure(true)}>Usuń model mowy</Button>}</Section>}
     <Section title="Skróty"><dl class="keys">{KEYS.map(([key, text]) => <><dt>{key}</dt><dd>{text}</dd></>)}</dl></Section>
     <Section title="Licencje" isOpen={false}>{licences ? <pre>{licences}</pre> : <Button onClick={() => fetch('/licences.txt').then((answer) => answer.text()).then(setLicences)}>Pokaż licencje</Button>}</Section>
   </Sheet>;

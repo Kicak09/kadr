@@ -1,10 +1,11 @@
 // The program around the window: one window, its files, the dialogs and the updates.
-import { BrowserWindow, app, dialog, ipcMain, nativeTheme, powerSaveBlocker, protocol, session, shell } from 'electron';
+import { BrowserWindow, app, dialog, ipcMain, nativeTheme, powerSaveBlocker, protocol, session, shell, utilityProcess } from 'electron';
 import updater from 'electron-updater';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Disk } from './files.js';
+import { Speech } from './speech.js';
 
 const { autoUpdater } = updater;
 const PAGE = 'kadr://app/';
@@ -25,7 +26,18 @@ nativeTheme.themeSource = 'dark';
 const resources = app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'build');
 const library = app.isPackaged ? resources : null, source = path.join(app.getAppPath(), '..');
 const kept = new Set();
+const speech = new Speech({
+  folder: path.join(home, 'Model mowy'),
+  // A way out of its own, with the proxy settings of Windows. The one of the window stays closed.
+  fetch: (address, options) => session.fromPartition('speech').fetch(address, { ...options, credentials: 'omit', cache: 'no-store' }),
+  fork() {
+    const place = app.isPackaged ? path.join(resources, 'speech') : path.join(app.getAppPath(), `node_modules/sherpa-onnx-${process.platform === 'win32' ? 'win' : process.platform}-x64`);
+    const child = utilityProcess.fork(path.join(app.getAppPath(), 'build/main/ear.cjs'), [], { serviceName: 'Kadr: mowa', env: { ...process.env, KADR_EAR: place }, stdio: 'ignore' });
+    return { post: (message) => child.postMessage(message), onMessage: (work) => child.on('message', work), onExit: (work) => child.on('exit', work), kill: () => child.kill() };
+  },
+});
 const disk = new Disk({
+  speech,
   window: path.join(resources, 'window'), data: path.join(home, 'Dane'), temp: path.join(home, 'Robocze'),
   fixed: library ? { Fonts: path.join(library, 'Fonts'), AudioLibrary: path.join(library, 'AudioLibrary'), '': path.join(library, 'Packs') } : { Fonts: path.join(source, 'Kadr/Resources/Fonts'), AudioLibrary: path.join(source, 'Kadr/Resources/AudioLibrary'), '': path.join(source, 'Packs') },
   /** Finished files lie where people look for them. */
@@ -106,7 +118,7 @@ async function leave() {
   window.isLeaving = true;
   let answer = await askPage(false);
   if (answer === 'busy') {
-    const { response } = await dialog.showMessageBox(window, { type: 'question', title: 'Kadr', message: 'Eksport jeszcze trwa. Zamknąć Kadr?', detail: 'Niedokończony plik zniknie. Projekt zostaje zapisany.', buttons: ['Zostaw otwarty', 'Zamknij'], defaultId: 0, cancelId: 0 });
+    const { response } = await dialog.showMessageBox(window, { type: 'question', title: 'Kadr', message: 'Kadr jeszcze pracuje. Zamknąć go?', detail: 'To, co jest w toku, zostanie przerwane. Projekt jest zapisany.', buttons: ['Zostaw otwarty', 'Zamknij'], defaultId: 0, cancelId: 0 });
     if (!window) return true;
     if (response === 0) { window.isLeaving = false; return false; }
     answer = await askPage(true);
