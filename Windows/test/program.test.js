@@ -10,10 +10,10 @@ import { scenario } from './scenario.js';
 const { chromium } = createRequire(import.meta.url)('playwright-core');
 const [program, folder, ...switches] = process.argv.slice(2), shots = path.resolve(folder ?? 'build/shots'), home = await fs.mkdtemp(path.join(os.tmpdir(), 'kadr-program-')), port = 9333;
 await fs.mkdir(shots, { recursive: true });
-let child, ended;
+let child, ended, canShoot = true, tries = 0;
 
 /** The program with these switches, or null when it cannot draw with them (a runner has no graphics card) */
-async function begin(more) {
+async function begin(more, isLast = false) {
   child = spawn(program, [`--remote-debugging-port=${port}`, ...more], { env: { ...process.env, KADR_TEST: '1', KADR_HOME: home, KADR_KEEP: home }, stdio: 'inherit' });
   ended = new Promise((done) => child.on('exit', done));
   let browser, page;
@@ -43,6 +43,16 @@ async function begin(more) {
     device.destroy();
     return { name, color, problem: lost };
   }), new Promise((done) => setTimeout(done, 30_000, { problem: 'no answer' }))]).catch((error) => ({ problem: String(error) }));
+  // Frames have to come one after another; pictures of the window are a wish of the test only.
+  if (!answer.problem) {
+    answer.frames = await page.evaluate(() => new Promise((done) => { let count = 0; const next = () => { count++; requestAnimationFrame(next); }; requestAnimationFrame(next); setTimeout(() => done(count), 2000); }));
+    answer.visible = await page.evaluate(() => document.visibilityState);
+    const start = Date.now();
+    canShoot = await page.screenshot({ path: path.join(shots, `proba-${++tries}.png`), timeout: 10_000 }).then(() => true, () => false);
+    answer.picture = canShoot ? Date.now() - start : 'none';
+    if (answer.frames < 10) answer.problem = 'no frames';
+    else if (!canShoot && !isLast) answer.problem = 'no picture';
+  }
   console.log(more.join(' ') || 'no switches', JSON.stringify(answer));
   if (!answer.problem) return page;
   await browser.close().catch(() => {});
@@ -54,8 +64,9 @@ async function begin(more) {
 let code = 0;
 try {
   let page = null;
-  const unsafe = ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'];
-  for (const more of switches.length ? [switches] : [[], unsafe, [...unsafe, '--use-angle=d3d11-warp'], [...unsafe, '--enable-unsafe-swiftshader', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-vulkan=swiftshader', '--use-angle=swiftshader'], [...unsafe, '--enable-unsafe-swiftshader', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader']]) { page = await begin(more); if (page) break; }
+  const swift = ['--enable-unsafe-swiftshader', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader'];
+  const ways = switches.length ? [switches] : [[], ['--disable-features=CalculateNativeWinOcclusion'], ['--disable-direct-composition'], ['--disable-gpu-compositing'], ['--use-angle=d3d11-warp'], ['--in-process-gpu'], swift, []];
+  for (const [index, more] of ways.entries()) { page = await begin(more, index === ways.length - 1); if (page) break; }
   assert.ok(page, 'a way to draw');
   page.on('console', (message) => { if (['error', 'warning'].includes(message.type())) console.log('  page: ' + message.text().slice(0, 600)); });
   page.on('pageerror', (error) => console.log('  page: ' + error.stack));
@@ -72,13 +83,19 @@ try {
     await page.locator('#test-field').setInputFiles(paths);
     await page.evaluate(() => { const data = new DataTransfer(); for (const file of document.getElementById('test-field').files) data.items.add(file); document.querySelector('.app').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data })); document.getElementById('test-field').remove(); });
   };
+  // Where the window cannot give a picture of itself, the whole desktop is taken.
+  const shoot = async (file) => {
+    if (canShoot) { await page.screenshot({ path: file }); return; }
+    const script = `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $i.Save('${file}')`;
+    await new Promise((done) => spawn('powershell', ['-NoProfile', '-Command', script], { stdio: 'inherit' }).on('exit', done));
+  };
   const start = Date.now();
   try {
-    const result = await scenario(page, { pick, kept: path.join(home, 'Kadr'), shots, step: (name) => console.log(`${((Date.now() - start) / 1000).toFixed(0).padStart(4)} s  ${name}`) });
+    const result = await scenario(page, { pick, shoot, kept: path.join(home, 'Kadr'), shots, step: (name) => console.log(`${((Date.now() - start) / 1000).toFixed(0).padStart(4)} s  ${name}`) });
     console.log(result);
     await fs.copyFile(result.film, path.join(shots, 'film.mp4'));
     console.log('codecs', await page.evaluate(async () => ({ avc: (await VideoEncoder.isConfigSupported({ codec: 'avc1.640033', width: 3840, height: 2160 })).supported, aac: (await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: 48_000, numberOfChannels: 2, bitrate: 192_000 })).supported, hevcDecode: (await VideoDecoder.isConfigSupported({ codec: 'hvc1.1.6.L120.B0' })).supported })));
-  } catch (error) { await page.screenshot({ path: path.join(shots, 'blad.png') }).catch(() => {}); console.log('  state:', await page.evaluate(() => JSON.stringify({ errors: engine.errors, message: engine.state.ui?.message, job: engine.state.job, facts: null })).catch(String)); throw error; }
+  } catch (error) { await shoot(path.join(shots, 'blad.png')).catch(() => {}); console.log('  state:', await page.evaluate(() => JSON.stringify({ errors: engine.errors, message: engine.state.ui?.message, job: engine.state.job, facts: null })).catch(String)); throw error; }
 
   // The window closes by itself and leaves a saved project behind.
   await page.evaluate(() => window.close());

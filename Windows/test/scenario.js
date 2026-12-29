@@ -10,12 +10,12 @@ const WORDS = '1\n00:00:00,100 --> 00:00:00,500\nZażółć gęślą\n\n2\n00:00
  * @param page the window
  * @param tools { pick(paths, click) → chooses files in the dialog that the click opens, kept: folder with finished files, shots: folder for pictures, step(name) }
  */
-export async function scenario(page, { pick, kept, shots, step = (name) => console.log('· ' + name) }) {
+export async function scenario(page, { pick, kept, shots, shoot = (file) => page.screenshot({ path: file }), step = (name) => console.log('· ' + name) }) {
   const call = (name, values = {}) => page.evaluate(([name, values]) => engine.wish('call', { name, values }), [name, values]);
   const state = (work, value) => page.evaluate(work, value);
   const until = (work, value, timeout = 120_000) => page.waitForFunction(work, value, { timeout });
   const button = (name) => page.getByRole('button', { name, exact: true });
-  const shot = async (name) => { await page.waitForTimeout(500); await page.screenshot({ path: path.join(shots, `${name}.png`) }); };
+  const shot = async (name) => { await page.waitForTimeout(500); await shoot(path.join(shots, `${name}.png`)); };
   const quiet = async (timeout = 120_000) => { await page.waitForTimeout(250); await until(() => !engine.state.job?.job && !engine.state.job?.import && !engine.state.player?.isBuilding, null, timeout); await page.waitForTimeout(250); };
   const fine = async () => assert.deepEqual(await state(() => engine.errors), []);
   /** Colours at places given as parts of the picture */

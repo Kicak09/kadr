@@ -17,6 +17,9 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'kadr', privileges: { standard: 
 const home = process.env.KADR_HOME ?? path.join(process.env.LOCALAPPDATA ?? app.getPath('appData'), 'Kadr');
 app.setPath('userData', path.join(home, 'Program'));
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// With an old driver Kadr is slow, but it still works. Only our own page runs here.
+app.commandLine.appendSwitch('enable-unsafe-webgpu');
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
 nativeTheme.themeSource = 'dark';
 
 const resources = app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'build');
