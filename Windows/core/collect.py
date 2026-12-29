@@ -124,6 +124,10 @@ def main():
     copying = "try FileManager.default.copyItem(at: source, to: target)"
     assert copying in wanted[folders]
     wanted[folders] = wanted[folders].replace(copying, 'if source.path.hasPrefix("/tmp/Import/") { try FileManager.default.moveItem(at: source, to: target) } else { ' + copying + " }")
+    # Windows reads two more kinds of sound than the iPad.
+    sounds, known = "AudioLibraryManager.swift", '"caf", "flac"]'
+    assert wanted[sounds].count(known) == 1
+    wanted[sounds] = wanted[sounds].replace(known, '"caf", "flac", "ogg", "opus"]')
     # A picture is read while the film goes on, so "not there" can also mean "not yet": that must not be remembered.
     for old, new in [("guard let picture = MovingPicture(data), let rest = Self.pixels(of: data) else { return (Drawing(), 1) }",
                       "guard let picture = MovingPicture(data) else { return (Drawing(), 1) }\n            guard let rest = Self.pixels(of: data) else { return nil }"),

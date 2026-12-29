@@ -66,7 +66,7 @@ function App() {
       <Button icon="projects" class="plain" disabled={!projects} onClick={() => setSheet('projects')}>Projekty</Button>
       <strong class="name" title={film?.name}>{film?.name}</strong>
       {film && <Button icon="format" class="format" onClick={() => setSheet('format')}>Format {ratioName(film.canvas)}</Button>}
-      <nav class="pages">{ui && PAGES.map(([id, name]) => <button type="button" key={id} aria-current={ui.page === id ? 'page' : undefined} onClick={() => turnTo(id)}>{name}</button>)}</nav>
+      <nav class="pages">{ui && PAGES.map(([id, name]) => <button type="button" key={id} aria-current={ui.page === id ? 'page' : undefined} onClick={() => { setHasText(true); turnTo(id); }}>{name}</button>)}</nav>
       <button type="button" class="plain" aria-label="Pomoc, skróty i aktualizacje" title="Pomoc, skróty i aktualizacje" onClick={() => setSheet('help')}><Icon name="more" /></button>
       <button type="button" class="plain" aria-label="Cofnij" title="Cofnij (Ctrl + Z)" disabled={!ui?.canUndo} onClick={() => engine.call('undo')}><Icon name="undo" /></button>
       <button type="button" class="plain" aria-label="Ponów" title="Ponów (Ctrl + Y)" disabled={!ui?.canRedo} onClick={() => engine.call('redo')}><Icon name="redo" /></button>

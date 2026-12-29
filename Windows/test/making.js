@@ -341,7 +341,7 @@ export async function making(page, { call, state, until, button, shot, quiet, fi
   await quiet();
   await shot('37-pismo');
   await call('select', { selection: null });
-  await call('seek', { time: 60 });
+  await call('seek', { time: 46 });
   await quiet();
   await button('Dodaj').click();
   await button('Pisz na tablicy').click();
@@ -353,7 +353,7 @@ export async function making(page, { call, state, until, button, shot, quiet, fi
   await write(wave(0.4, () => 0.6));
   // Writing while the film runs keeps the pace of the hand.
   await page.keyboard.press('Space');
-  await until(() => engine.state.ink.isLive && engine.time > 60.6);
+  await until(() => engine.state.ink.isLive && engine.time > 46.6);
   count = await write(wave(0.7, () => 0.4));
   await page.keyboard.press('Space');
   await until((count) => engine.state.ink.strokes.length === count + 1 && !engine.state.ink.isLive, count);
