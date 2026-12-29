@@ -91,9 +91,13 @@ try {
   const shoot = async (file) => {
     // A window in which nothing moves may give no new frame to a picture, so it is asked again.
     if (canShoot) {
-      for (let turn = 1; turn <= 4; turn++) {
-        if (await page.screenshot({ path: file, timeout: 10_000 }).then(() => true, () => false)) { if (turn > 1) console.log(`       picture at the ${turn}. time, ${await stall()}`); return; }
-      }
+      // A spot in the corner, hardly seen, that changes with every frame
+      await page.evaluate(() => { const spot = Object.assign(document.createElement('i'), { id: 'test-spot' }); spot.style = 'position:fixed;left:0;top:0;width:2px;height:2px;z-index:999'; document.body.append(spot); let turn = 0; const next = () => { if (!spot.isConnected) return; spot.style.background = turn++ % 2 ? '#141414' : '#151515'; requestAnimationFrame(next); }; next(); });
+      try {
+        for (let turn = 1; turn <= 8; turn++) {
+          if (await page.screenshot({ path: file, timeout: 10_000 }).then(() => true, () => false)) { if (turn > 1) console.log(`       picture at the ${turn}. time, ${await stall()}`); return; }
+        }
+      } finally { await page.evaluate(() => document.getElementById('test-spot')?.remove()); }
       throw new Error('No picture of the window');
     }
     const script = `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $i.Save('${file}')`;
