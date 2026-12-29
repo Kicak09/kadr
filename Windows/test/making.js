@@ -90,6 +90,13 @@ export async function making(page, { call, state, until, button, shot, quiet, fi
   await button('Lista jako PDF').click();
   const [list] = await arrived('.pdf', before);
   assert.equal((await fs.readFile(path.join(kept, list))).subarray(0, 5).toString(), '%PDF-');
+  // The message about the file covers nothing of the window, however long the place of the file is.
+  await page.locator('.note').first().waitFor();
+  const edges = () => page.evaluate(() => [document.querySelector('.sheet').getBoundingClientRect().bottom, document.querySelector('.notes').getBoundingClientRect().top]);
+  await page.evaluate(() => { document.querySelector('.note small').textContent += ' C:\\Dokumenty\\Nagrania'.repeat(12); });
+  await page.waitForTimeout(300);
+  const [below, above] = await edges();
+  assert.ok(below <= above, `the message covers the window: ${below} > ${above}`);
   await button('Zapisz klatkę').click();
   await quiet();
   const image = (await fs.readdir(kept)).filter((name) => /\.(jpe?g|png)$/i.test(name) && !before.includes(name));

@@ -154,7 +154,14 @@ function Notes({ errors }) {
   const shown = useRef(film?.id);
   useEffect(() => { if (shown.current && film?.id !== shown.current && engine.state.ui?.showsFinished) engine.call('hideFinished'); shown.current = film?.id; }, [film?.id]);
   const work = (one, cancel) => one && <div class="note" role="status"><div><b>{one.title}</b>{one.detail && <small>{one.detail}</small>}<progress max="1" value={one.progress ?? undefined} aria-label={one.title} /></div><Button onClick={() => engine.call(cancel)}>Przerwij</Button></div>;
-  return <div class="notes" aria-live="polite">
+  // An open window leaves as much room as the messages take.
+  const place = useRef();
+  useEffect(() => {
+    const observer = new ResizeObserver(() => document.documentElement.style.setProperty('--notes', `${place.current?.offsetHeight ?? 0}px`));
+    observer.observe(place.current);
+    return () => observer.disconnect();
+  }, []);
+  return <div class="notes" aria-live="polite" ref={place}>
     {engine.isCopying && <div class="note" role="status"><div><b>Kopiuję pliki</b><progress aria-label="Kopiuję pliki" /></div></div>}
     {work(job?.import, 'cancelImport')}{work(job?.job, 'cancelJob')}
     {finished.length > 0 && <div class="note"><div><b>Plik gotowy</b><Finished files={finished} /></div><Button onClick={() => engine.call('hideFinished')}>Schowaj</Button></div>}
