@@ -231,7 +231,7 @@ async function speech(page, { call, state, until, button, shot, quiet, fine, ste
   await until(() => engine.state.film.clips.length === 1);
   await quiet();
   await page.getByRole('navigation').getByRole('button', { name: 'Tekst', exact: true }).click();
-  const first = page.locator('.words').getByRole('button', { name: /^Napisy z mowy \(pobierz/ });
+  const first = page.locator('.words').getByRole('button', { name: /^Napisy z mowy \(488 MB/ });
   await first.waitFor();
   await shot('10-mowa');
 

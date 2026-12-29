@@ -19,11 +19,11 @@ export function SpeechButton({ isQuiet }) {
   if (!speech) return null;
   const running = job?.job;
   return <div class="speech">
-    <Button icon="voice" class={isQuiet && speech.words ? '' : 'light'} disabled={!film?.clips.length || !!running || speech.isWaiting} onClick={() => engine.call('transcribe')}>{speech.isReady ? 'Napisy z mowy' : `Napisy z mowy (pobierz ${speech.megabytes} MB)`}</Button>
+    <Button icon="voice" class={isQuiet && speech.words ? '' : 'light'} disabled={!film?.clips.length || !!running || speech.isWaiting} onClick={() => engine.call('transcribe')}>{speech.isReady ? 'Napisy z mowy' : `Napisy z mowy (${speech.megabytes} MB)`}</Button>
     {speech.isWaiting ? <p class="quiet">Napisy powstaną, gdy wczytają się nagrania.</p>
       : running ? <p class="quiet">{running.detail || running.title}</p>
         : speech.problem ? <p class="wrong" role="alert">{speech.problem}</p>
-          : !speech.isReady ? <p class="quiet">Pierwszy raz potrzebny jest internet: Kadr pobierze model mowy, który zajmuje na dysku 670 MB. Potem wszystko dzieje się na tym komputerze, bez internetu.</p>
+          : !speech.isReady ? <p class="quiet">Pierwszy raz potrzebny jest internet: Kadr pobierze model mowy ({speech.megabytes} MB, na dysku 670 MB). Potem wszystko dzieje się na tym komputerze, bez internetu.</p>
             : speech.words > 0 && <p class="quiet">Słów w napisach: {speech.words}</p>}
   </div>;
 }
@@ -224,7 +224,7 @@ function Chosen({ picked, act, drop, open, isNarration }) {
   const isCut = picked.every((word) => word.cut), isHidden = picked.every((word) => word.hidden), isStrong = picked.every((word) => word.strong), [only] = picked;
   const nudge = (start, end) => engine.call('nudgeWord', { id: only.id, start, end });
   return <>
-    <span>Wybrane słowa: {picked.length}</span>
+    <span class={picked.length === 1 ? 'one' : undefined}>Wybrane słowa: {picked.length}</span>
     {!isNarration && <Button class="light" onClick={() => act('cutWords', { isCut: !isCut })}>{isCut ? 'Przywróć' : 'Wytnij z filmu'}</Button>}
     {!isCut && <><Button onClick={() => act('hideWords', { isHidden: !isHidden })}>{isHidden ? 'Pokaż w napisach' : 'Ukryj w napisach'}</Button><Button aria-pressed={isStrong} onClick={() => act('emphasize', { isOn: !isStrong })}>{isStrong ? 'Nie wyróżniaj' : 'Wyróżnij'}</Button></>}
     <Button icon="sound" onClick={() => act('listenToWords', {}, true)}>Posłuchaj</Button>

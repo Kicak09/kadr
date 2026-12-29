@@ -137,7 +137,8 @@ function Clock() {
 
 /** Work in progress, short messages and finished files */
 function Notes({ errors }) {
-  const { ui, job } = useKadr('ui', 'job', 'copying'), note = ui?.note, finished = ui?.showsFinished ? ui.finished.slice(0, 1) : [];
+  // Over an empty film it would cover the button for the first recording.
+  const { ui, job, film } = useKadr('ui', 'job', 'film', 'copying'), note = ui?.note, finished = ui?.showsFinished && film?.clips.length ? ui.finished.slice(0, 1) : [];
   useEffect(() => { if (!note) return; const timer = setTimeout(() => engine.call('closeNote'), 6000); return () => clearTimeout(timer); }, [note?.text]);
   const work = (one, cancel) => one && <div class="note" role="status"><div><b>{one.title}</b>{one.detail && <small>{one.detail}</small>}<progress max="1" value={one.progress ?? undefined} aria-label={one.title} /></div><Button onClick={() => engine.call(cancel)}>Przerwij</Button></div>;
   return <div class="notes" aria-live="polite">
