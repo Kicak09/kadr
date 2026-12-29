@@ -1,20 +1,19 @@
 // The program around the window: one window, its files, the dialogs and the updates.
 import { BrowserWindow, app, dialog, ipcMain, nativeTheme, powerSaveBlocker, protocol, session, shell, utilityProcess } from 'electron';
 import updater from 'electron-updater';
-import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { Disk } from './files.js';
+import { Disk, bring as bringFiles, keep, sweepKept } from './files.js';
 import { Speech } from './speech.js';
 
 const { autoUpdater } = updater;
 const PAGE = 'kadr://app/';
 /** A release of its own; it is never marked as the latest one, because that is the one for the iPad. */
 const UPDATES = 'https://github.com/kicak09/kadr/releases/download/windows/';
-/** More than this is linked instead of copied: the film is there at once and takes no room twice. */
-const LINKED = 20 << 20;
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'kadr', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+// Chromium keeps a page away from the graphics card for two minutes when the card was lost, and gives the card up after a few times. Kadr begins anew by itself.
+for (const word of ['disable-domain-blocking-for-3d-apis', 'disable-gpu-process-crash-limit']) app.commandLine.appendSwitch(word);
 const home = process.env.KADR_HOME ?? path.join(process.env.LOCALAPPDATA ?? app.getPath('appData'), 'Kadr');
 app.setPath('userData', path.join(home, 'Program'));
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -26,6 +25,9 @@ nativeTheme.themeSource = 'dark';
 const resources = app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'build');
 const library = app.isPackaged ? resources : null, source = path.join(app.getAppPath(), '..');
 const kept = new Set();
+const keptIn = (isPicture) => path.join(process.env.KADR_KEEP ?? app.getPath(isPicture ? 'pictures' : 'videos'), 'Kadr');
+// Nobody can answer an English window about a line of code. The film goes on, and the reason is written down.
+process.on('uncaughtException', (error) => { console.error(error); fs.appendFile(path.join(home, 'bledy.txt'), `${new Date().toISOString()} ${error?.stack ?? error}\n`).catch(() => {}); });
 const speech = new Speech({
   folder: path.join(home, 'Model mowy'),
   // A way out of its own, with the proxy settings of Windows. The one of the window stays closed.
@@ -42,15 +44,9 @@ const disk = new Disk({
   fixed: library ? { Fonts: path.join(library, 'Fonts'), AudioLibrary: path.join(library, 'AudioLibrary'), '': path.join(library, 'Packs') } : { Fonts: path.join(source, 'Kadr/Resources/Fonts'), AudioLibrary: path.join(source, 'Kadr/Resources/AudioLibrary'), '': path.join(source, 'Packs') },
   /** Finished files lie where people look for them. */
   async keep(file, isPicture) {
-    const folder = path.join(process.env.KADR_KEEP ?? app.getPath(isPicture ? 'pictures' : 'videos'), 'Kadr'), { name, ext } = path.parse(file);
-    await fs.mkdir(folder, { recursive: true });
-    for (let number = 1; ; number++) {
-      const place = path.join(folder, number === 1 ? name + ext : `${name} (${number})${ext}`);
-      try { await (await fs.open(place, 'wx')).close(); } catch (error) { if (error.code === 'EEXIST') continue; throw error; }
-      try { await fs.rename(file, place); } catch { await fs.copyFile(file, place); await fs.rm(file, { force: true }); }
-      kept.add(place);
-      return place;
-    }
+    const place = await keep(file, keptIn(isPicture));
+    kept.add(place);
+    return place;
   },
 });
 
@@ -58,19 +54,13 @@ let window = null, waiting = [];
 
 /** Brings files of the user into our own folder. -> their places as the shared code knows them */
 async function bring(files) {
-  const list = [], say = (isCopying) => window?.webContents.send('copying', isCopying);
+  const say = (isCopying) => window?.webContents.send('copying', isCopying);
   if (files.length) say(true);
-  try { for (const file of files) {
-    const facts = await fs.stat(file);
-    if (!facts.isFile()) continue;
-    const name = path.basename(file), place = `/tmp/Import/${randomUUID()}/${name}`, target = disk.real(place, true);
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    let isThere = false;
-    if (facts.size > LINKED) isThere = await fs.link(file, target).then(() => true, () => false);
-    if (!isThere) await fs.copyFile(file, target);
-    list.push({ path: place, size: facts.size });
-  } } finally { if (files.length) say(false); }
-  return list;
+  try {
+    const { list, problems } = await bringFiles(files, disk);
+    if (problems.length) window?.webContents.send('trouble', problems.join('\n'));
+    return list;
+  } finally { if (files.length) say(false); }
 }
 
 const FILMS = /\.(kadrfilm|kadrpack)$/i;
@@ -104,6 +94,8 @@ function open() {
     webContents.reload();
   });
   window.on('close', (event) => { if (window.canClose) return; event.preventDefault(); leave(); });
+  // Windows shuts down or the user signs out: there is time for one more save, but not for a question.
+  window.on('query-session-end', () => webContents.send('save'));
   window.on('closed', () => { window = null; });
   window.loadURL(PAGE);
 }
@@ -118,9 +110,18 @@ async function leave() {
   window.isLeaving = true;
   let answer = await askPage(false);
   if (answer === 'busy') {
-    const { response } = await dialog.showMessageBox(window, { type: 'question', title: 'Kadr', message: 'Kadr jeszcze pracuje. Zamknąć go?', detail: 'To, co jest w toku, zostanie przerwane. Projekt jest zapisany.', buttons: ['Zostaw otwarty', 'Zamknij'], defaultId: 0, cancelId: 0 });
+    const { response } = await dialog.showMessageBox(window, { type: 'question', title: 'Kadr', message: 'Kadr jeszcze pracuje. Zamknąć go?', detail: 'Projekt jest zapisany. To, co jest w toku, zostanie przerwane, a eksport zacznie się od nowa, gdy otworzysz Kadr.', buttons: ['Zostaw otwarty', 'Zamknij'], defaultId: 0, cancelId: 0 });
     if (!window) return true;
     if (response === 0) { window.isLeaving = false; return false; }
+    answer = await askPage(true);
+  }
+  // Not saved, or no answer at all: only the user may decide to lose something.
+  while (window && answer !== 'done') {
+    const isFull = answer === 'unsaved';
+    const { response } = await dialog.showMessageBox(window, { type: 'warning', title: 'Kadr', message: isFull ? 'Ostatnie zmiany nie są jeszcze na dysku.' : 'Kadr jeszcze zapisuje film.', detail: isFull ? 'Na dysku brakuje miejsca albo inny program blokuje plik. Zwolnij miejsce i spróbuj ponownie. Jeśli zamkniesz Kadr teraz, zostanie film sprzed ostatnich zmian.' : 'To trwa dłużej niż zwykle. Jeśli zamkniesz Kadr teraz, możesz stracić ostatnie zmiany.', buttons: [isFull ? 'Spróbuj ponownie' : 'Poczekaj', 'Zostaw otwarty', 'Zamknij mimo to'], defaultId: 0, cancelId: 1 });
+    if (!window) return true;
+    if (response === 1) { window.isLeaving = false; return false; }
+    if (response === 2) break;
     answer = await askPage(true);
   }
   if (window) { window.canClose = true; window.close(); }
@@ -172,9 +173,12 @@ else {
   app.on('second-instance', (event, words) => { if (!window) return; if (window.isMinimized()) window.restore(); window.focus(); offer(filesIn(words.slice(1))); });
   // An update is put in place after the window has gone.
   app.on('window-all-closed', () => { setTimeout(() => app.quit(), 0); });
+  // Otherwise Chromium fetches a dictionary from Google when it starts.
+  app.on('session-created', (one) => { one.setSpellCheckerDictionaryDownloadURL('http://127.0.0.1:9/'); one.setSpellCheckerLanguages([]); one.setSpellCheckerEnabled(false); });
   app.whenReady().then(async () => {
     await fs.rm(path.join(home, 'Robocze'), { recursive: true, force: true }).catch(() => {});
     await disk.start();
+    for (const isPicture of [false, true]) await sweepKept(keptIn(isPicture)).catch(() => {});
     const own = session.defaultSession;
     // Nothing is allowed but the microphone, only for our own page and only while a commentary is being recorded.
     const isVoice = (contents, permission, kinds, isMain) => isListening && permission === 'media' && isMain && !!window && contents === window.webContents && contents.getURL().startsWith(PAGE) && kinds.length > 0 && kinds.every((kind) => kind === 'audio');

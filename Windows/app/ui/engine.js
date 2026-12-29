@@ -45,14 +45,20 @@ class Engine {
     else if (data.event === 'microphone') this.listenTo(data);
     else if (data.event === 'lost') this.again();
     else if (data.event === 'error') this.fail(data.text);
+    // What had no room before lies on the disk now.
+    else if (data.event === 'saved') this.forgive();
   }
 
   /** After sleep or a new driver the graphics processor is gone: the film is saved and the window begins anew. */
   async again() {
-    const last = Number(sessionStorage.getItem('again') ?? 0);
-    if (Date.now() - last < 20_000) { this.fail('Karta graficzna przestała odpowiadać. Zamknij Kadr i otwórz go jeszcze raz; film jest zapisany.'); return; }
-    sessionStorage.setItem('again', Date.now());
-    await this.wish('leave').catch(() => {});
+    // A new driver takes the card away several times in a row. Five times in two minutes is a card that is broken.
+    const times = JSON.parse(sessionStorage.getItem('again') ?? '[]').filter((time) => Date.now() - time < 120_000);
+    await Promise.race([this.wish('leave').catch(() => {}), new Promise((done) => setTimeout(done, 5000))]);
+    if (times.length >= 5) { this.fail('Karta graficzna co chwilę przestaje odpowiadać. Film jest zapisany. Uruchom ponownie komputer, a jeśli to nie pomoże, zainstaluj nowszy sterownik karty.'); return; }
+    sessionStorage.setItem('again', JSON.stringify([...times, Date.now()]));
+    await new Promise((done) => setTimeout(done, times.length * 700));
+    // The window begins anew when there is a card again.
+    for (let turn = 0; turn < 40 && !await navigator.gpu?.requestAdapter().catch(() => null); turn++) await new Promise((done) => setTimeout(done, 500));
     location.reload();
   }
 

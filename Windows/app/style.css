@@ -209,7 +209,7 @@ pre { white-space: pre-wrap; user-select: text; font: 12px/1.4 'JetBrainsMono.tt
 .note { background: #303030; border: 1px solid var(--separator); border-radius: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); padding: 10px 10px 10px 14px; display: flex; gap: 10px; align-items: center; } .note > div, .note > p { flex: 1; min-width: 0; overflow-wrap: anywhere; } .note small { display: block; } .note button { background: #444; } .note .list { margin: 0; } .note .media { flex-wrap: wrap; border: 0; } .note .media > div { flex: 1 1 100%; padding: 0; } .note .media small { white-space: normal; }
 .note.ready { display: block; padding: 8px 8px 6px 14px; } .note.ready header { display: flex; justify-content: space-between; align-items: center; }
 .note.ready .media { flex-wrap: nowrap; padding: 2px 0; } .note.ready .media > div { flex: 1 1 0; } .note.ready .media small { white-space: nowrap; }
-.note.problem { background: #40211d; }
+.note.problem { background: #40211d; } .note > p { white-space: pre-line; max-height: 40vh; overflow-y: auto; }
 /* With a window open the messages stand below it and cover none of its buttons. */
 .app:has(.veil) .notes { bottom: 12px; } .app:has(.veil):has(.note) .veil { padding-bottom: min(var(--notes, 118px) + 24px, 60vh); }
 progress { width: 100%; height: 4px; appearance: none; display: block; margin-top: 8px; } progress::-webkit-progress-bar { background: #1a1a1a; border-radius: 2px; } progress::-webkit-progress-value { background: var(--accent); border-radius: 2px; }

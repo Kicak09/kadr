@@ -191,6 +191,8 @@ final class Session {
             return false
         }
     }
+    /// What lies on the disk has changed, but not the film: nobody has told the window yet.
+    func touchAll() { dirty.formUnion(sections.map(\.name)) }
     func touchTimeline() { dirty.insert("timeline") }
     func forget(film: Int32) { (pipelines[film], frames[film]) = (nil, nil) }
 

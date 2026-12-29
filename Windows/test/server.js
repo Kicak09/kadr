@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fork } from 'node:child_process';
-import { Disk } from '../main/files.js';
+import { Disk, keep } from '../main/files.js';
 import { Speech } from '../main/speech.js';
 
 /** @param loader stands for the internet, with the signature of fetch */
@@ -24,7 +24,7 @@ export async function serve(port = 0, folder, loader) {
     speech,
     window: path.join(root, 'Windows/build/window'), data: path.join(home, 'data'), temp: path.join(home, 'temp'),
     fixed: { Fonts: path.join(root, 'Kadr/Resources/Fonts'), AudioLibrary: path.join(root, 'Kadr/Resources/AudioLibrary'), '': path.join(root, 'Packs') },
-    keep: async (file) => { const place = path.join(kept, path.basename(file)); await fs.copyFile(file, place); return place; },
+    keep: (file) => keep(file, kept),
   });
   await disk.start();
   const server = http.createServer(async (request, response) => {

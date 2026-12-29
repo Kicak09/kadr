@@ -143,6 +143,9 @@ enum Host {
         if isError { continuation.resume(throwing: Failure(errorDescription: String(decoding: data, as: UTF8.self))) } else { continuation.resume(returning: data) }
     }
 
+    /// Says something to the user without stopping the work.
+    static func tell(_ text: String) { Task { _ = try? await ask("tell", ["text": text]) } }
+
     static func log(_ text: String) {
         var text = text
         text.withUTF8 { if let base = $0.baseAddress { kadr_js_log(base, Int32($0.count)) } }

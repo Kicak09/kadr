@@ -3,12 +3,104 @@
 import { createReadStream } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', wasm: 'application/wasm', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', ttf: 'font/ttf', otf: 'font/otf', mp4: 'video/mp4', m4a: 'audio/mp4', mov: 'video/quicktime' };
 
 /** Nothing comes from outside, and nothing goes there. */
 export const POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+export const FULL = 'Na dysku nie ma już miejsca.';
+/** What went wrong, in words for people */
+export function problem(error, name = null) {
+  const file = name ? `„${name}”` : 'pliku';
+  switch (error?.code) {
+    case 'ENOSPC': return name ? `Na dysku nie ma miejsca na plik ${file}. Zwolnij miejsce i spróbuj ponownie.` : FULL;
+    case 'ENOENT': return name ? `Pliku ${file} nie ma już w tym miejscu. Mógł zostać przeniesiony albo usunięty.` : 'Tego pliku nie ma już na dysku.';
+    case 'EACCES': case 'EPERM': case 'EBUSY': return `Windows nie pozwala teraz użyć ${name ? 'pliku ' + file : 'pliku'}. Zamknij program, w którym jest otwarty, i spróbuj ponownie.`;
+    case 'EROFS': return 'Na tym dysku nie można nic zapisać.';
+    case 'EIO': case 'UNKNOWN': case 'ETIMEDOUT': return `Nie udało się odczytać ${name ? 'pliku ' + file : 'pliku'}. Jeśli leży w OneDrive albo na telefonie, pobierz go najpierw na ten komputer (prawy przycisk myszy → Zawsze zachowuj na tym urządzeniu).`;
+    default: return String(error?.message ?? error);
+  }
+}
+
+const isLocked = (error) => ['EPERM', 'EACCES', 'EBUSY'].includes(error?.code);
+/** Virus scanners, search and OneDrive hold a fresh file for a moment. */
+export async function patiently(work, turns = process.platform === 'win32' ? 12 : 1) {
+  for (let turn = 1; ; turn++) { try { return await work(); } catch (error) { if (!isLocked(error) || turn >= turns) throw error; await new Promise((done) => setTimeout(done, 20 * turn)); } }
+}
+
+/** Takes away what a program that was ended in the middle has left behind. */
+async function sweep(folder, isLeft) {
+  for (const entry of await fs.readdir(folder, { withFileTypes: true }).catch(() => [])) {
+    const place = path.join(folder, entry.name);
+    if (entry.isDirectory()) await sweep(place, isLeft); else if (entry.isFile() && isLeft(entry.name)) await fs.rm(place, { force: true }).catch(() => {});
+  }
+}
+
+/** Puts a finished file where people look for it. It gets its name only when it is complete. -> its place */
+export async function keep(file, folder) {
+  let { name, ext } = path.parse(file);
+  // Windows keeps these names for itself, and the Explorer opens no file that has one.
+  if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name)) name = `Film ${name}`;
+  await fs.mkdir(folder, { recursive: true });
+  let whole = file;
+  const free = async () => { for (let number = 1; ; number++) { const place = path.join(folder, number === 1 ? name + ext : `${name} (${number})${ext}`); if (!await fs.lstat(place).catch(() => null)) return place; } };
+  try { const place = await free(); await patiently(() => fs.rename(whole, place)); return place; } catch (error) {
+    if (error.code !== 'EXDEV') throw error;
+  }
+  // Another disk: a copy beside its place first
+  whole = path.join(folder, `${randomUUID()}${HALF}`);
+  try {
+    await fs.copyFile(file, whole);
+    const handle = await fs.open(whole, 'r+');
+    try { await handle.sync(); } finally { await handle.close(); }
+    const place = await free();
+    await patiently(() => fs.rename(whole, place));
+    await fs.rm(file, { force: true }).catch(() => {});
+    return place;
+  } catch (error) { await fs.rm(whole, { force: true }).catch(() => {}); throw error; }
+}
+const HALF = '.kadr-part';
+export const sweepKept = (folder) => sweep(folder, (name) => name.endsWith(HALF));
+
+/**
+ * Brings files of the user into our own folder.
+ * @param disk where they go
+ * @param more anything above this size is linked instead of copied: the film is there at once and takes no room twice
+ * @returns their places as the shared code knows them, and what could not be brought, in words
+ */
+export async function bring(files, disk, { more = 20 << 20 } = {}) {
+  const list = [], problems = [], clouds = Object.entries(process.env).filter(([name, place]) => /^onedrive/i.test(name) && place).map(([, place]) => path.resolve(place).toLowerCase() + path.sep);
+  for (const file of files) {
+    const known = path.basename(file);
+    let folder = null;
+    try {
+      const facts = await fs.stat(file);
+      if (!facts.isFile()) continue;
+      if (!facts.size) { problems.push(`Plik „${known}” jest pusty. Skopiuj go jeszcze raz z telefonu albo aparatu.`); continue; }
+      // Room for „-2” and the like: a name may have 255 letters.
+      const { name, ext } = path.parse(known), short = [...name].slice(0, 100).join('').trimEnd() + ext;
+      const place = `/tmp/Import/${randomUUID()}/${short}`, target = disk.real(place, true);
+      folder = path.dirname(target);
+      await fs.mkdir(folder, { recursive: true });
+      // What lies in OneDrive may be only a name so far, and a second name for such a file does not work.
+      const isInCloud = facts.blocks === 0 || clouds.some((cloud) => path.resolve(file).toLowerCase().startsWith(cloud));
+      if (!(facts.size > more && !isInCloud && await fs.link(file, target).then(() => true, () => false))) {
+        const room = await fs.statfs(folder).then((disk) => disk.bavail * disk.bsize, () => Infinity);
+        if (room < facts.size) throw Object.assign(new Error('The disk is full'), { code: 'ENOSPC' });
+        await patiently(() => fs.copyFile(file, target));
+        if ((await fs.stat(target)).size !== facts.size) throw Object.assign(new Error('Not all of the file has come'), { code: 'EIO' });
+      }
+      list.push({ path: place, size: facts.size });
+    } catch (error) {
+      problems.push(problem(error, known));
+      if (folder) await fs.rm(folder, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+  return { list, problems };
+}
 
 export class Disk {
   /**
@@ -21,6 +113,9 @@ export class Disk {
 
   async start() {
     for (const folder of [this.data, this.temp, path.join(this.data, 'Documents'), path.join(this.data, 'Support'), path.join(this.data, 'Caches')]) await fs.mkdir(folder, { recursive: true });
+    // Nothing is running yet, so every half of a file is one that nobody finishes any more.
+    await sweep(this.data, (name) => name.endsWith('.part') || name.startsWith('.new-'));
+    await sweep(path.join(this.data, 'Caches'), (name) => /\.(raw|part)-/.test(name));
   }
 
   /** Real place of a name of the shared code. Names that lead out of the three folders are refused. */
@@ -75,6 +170,7 @@ export class Disk {
         await change;
         return new Response(null, { status: 204 });
       }
+      if (request.method === 'GET' && url.pathname === '/room') { const { bavail, bsize } = await fs.statfs(this.data); return Disk.json({ free: bavail * bsize }); }
       if (request.method === 'POST' && url.pathname === '/keep') {
         const { file, isPicture } = await request.json();
         await this.turn;
@@ -89,7 +185,7 @@ export class Disk {
       return await this.file(path.join(this.window, page), request);
     } catch (error) {
       if (error?.code === 'ENOENT') return new Response(null, { status: 404 });
-      return new Response(error?.code === 'ENOSPC' ? 'Na dysku nie ma już miejsca.' : String(error?.message ?? error), { status: 500 });
+      return new Response(problem(error), { status: 500 });
     }
   }
 
@@ -135,21 +231,31 @@ export class Disk {
       // Beside the old one first: a computer that is switched off leaves a complete file.
       await ready(real);
       const part = `${real}.part`;
-      await fs.writeFile(part, body);
-      await fs.rename(part, real);
+      try {
+        const handle = await fs.open(part, 'w');
+        try { await handle.writeFile(body); await handle.sync(); } finally { await handle.close(); }
+        await patiently(() => fs.rename(part, real));
+      } catch (error) { await fs.rm(part, { force: true }).catch(() => {}); throw error; }
     } else if (kind === 'write') {
       await ready(real);
       const handle = await fs.open(real, values.get('isNew') ? 'w' : 'r+').catch((error) => { if (error.code === 'ENOENT') return fs.open(real, 'w'); throw error; });
-      try { await handle.write(body, 0, body.length, Number(values.get('at'))); } finally { await handle.close(); }
+      try {
+        // A disk that is nearly full takes only a part.
+        for (let done = 0, at = Number(values.get('at')); done < body.length;) {
+          const { bytesWritten } = await handle.write(body, done, body.length - done, at + done);
+          if (!bytesWritten) throw Object.assign(new Error('The disk is full'), { code: 'ENOSPC' });
+          done += bytesWritten;
+        }
+      } finally { await handle.close(); }
     } else if (kind === 'folder') await fs.mkdir(real, { recursive: true });
-    else if (kind === 'remove') { this.isFolderMade.clear(); await fs.rm(real, { recursive: true, force: true }); }
+    else if (kind === 'remove') { this.isFolderMade.clear(); await fs.rm(real, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
     else if (kind === 'move') {
       const target = this.real(values.get('to'), true);
       await ready(target);
       this.isFolderMade.clear();
-      try { await fs.rename(real, target); } catch (error) {
+      try { await patiently(() => fs.rename(real, target)); } catch (error) {
         if (error.code !== 'EXDEV') throw error;
-        await fs.copyFile(real, target);
+        try { await fs.copyFile(real, `${target}.part`); await fs.rename(`${target}.part`, target); } catch (failure) { await fs.rm(`${target}.part`, { force: true }); throw failure; }
         await fs.rm(real, { force: true });
       }
     } else throw new Error('Unknown change');

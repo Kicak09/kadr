@@ -15,5 +15,7 @@ contextBridge.exposeInMainWorld('kadr', {
   installUpdate: () => ipcRenderer.invoke('installUpdate'),
   onLeave: (work) => ipcRenderer.on('leave', async (event, isSure) => { let answer = 'late'; try { answer = await work(isSure); } finally { ipcRenderer.send('left', answer); } }),
   onCopying: (work) => ipcRenderer.on('copying', (event, isCopying) => work(isCopying)),
+  onSave: (work) => ipcRenderer.on('save', () => work()),
+  onTrouble: (work) => ipcRenderer.on('trouble', (event, text) => work(text)),
   onOpen: (work) => ipcRenderer.on('open', (event, list) => work(list)),
 });

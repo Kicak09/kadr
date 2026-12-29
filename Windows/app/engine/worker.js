@@ -56,6 +56,14 @@ async function loadFonts() {
 
 // MARK: Pictures of a film
 
+const known = new Set();
+/** A recording cannot be read any more: says so once when its file is gone. */
+async function missed(file) {
+  if (known.has(file) || (await fetch(DiskStore.url(file), { method: 'HEAD' })).status !== 404 || known.has(file)) return;
+  known.add(file);
+  send({ event: 'error', text: `Pliku „${file.split('/').pop()}” nie ma już na dysku. W zakładce Media dotknij go i wybierz „Wskaż plik ponownie”.` });
+}
+
 class Pictures {
   constructor(film, plan) { Object.assign(this, { film, readers: new Map(), shown: new Map(), people: new Map(), numbers: new Map() }); this.plan = plan; }
 
@@ -86,7 +94,7 @@ class Pictures {
       if (isPlaying) { const next = segments.find((one) => one.start > time && one.start < time + 1.2); if (next) this.reader(track, next).at(next.sourceStart); }
       if (!segment || time > segment.start + segment.duration + 0.05) return [track, null];
       const source = Pictures.source(segment, time);
-      return [track, await this.reader(track, segment).at(source).catch((error) => { console.error(`${segment.file}: ${error.message}`); return null; })];
+      return [track, await this.reader(track, segment).at(source).catch((error) => { console.error(`${segment.file}: ${error.message}`); missed(segment.file); return null; })];
     }));
     for (const [track, sample] of found) {
       const before = this.shown.get(track.id);
@@ -333,8 +341,42 @@ async function speech(order, options) {
 const heard = { count: 0, waiting: new Map() };
 const trails = new Map(), grays = new Grays(), glances = new Glances();
 let trailCount = 0, followTimes = [];
+/** A commentary is written down while it is spoken: if Kadr is ended in the middle, everything said so far is still there. */
+const voice = {
+  place: '/data/Support/lektor.pcm', parts: [], length: 0, at: 0, work: Promise.resolve(),
+  send(address, body = null) { this.work = this.work.then(() => fetch(`/files?path=${encodeURIComponent(this.place)}&${address}`, { method: 'POST', body })).catch(() => {}); return this.work; },
+  begin() { clearTimeout(this.clock); Object.assign(this, { parts: [], length: 0, at: 0 }); },
+  add(samples) {
+    this.parts.push(samples);
+    this.length += samples.byteLength;
+    if (this.length < RATE) return;
+    this.send(`kind=write&at=${this.at}${this.at ? '' : '&isNew=1'}`, new Blob(this.parts));
+    this.at += this.length;
+    [this.parts, this.length] = [[], 0];
+  },
+  /** By then the finished recording lies in the film, and the film on the disk. */
+  end() { clearTimeout(this.clock); this.clock = setTimeout(() => this.send('kind=remove'), 15_000); },
+
+  async rescue() {
+    const size = files.find(this.place)?.size ?? 0;
+    if (size > 2 * RATE) {
+      const head = new DataView(new ArrayBuffer(44)), text = (at, word) => [...word].forEach((letter, index) => head.setUint8(at + index, letter.charCodeAt(0)));
+      text(0, 'RIFF'); head.setUint32(4, 36 + size, true); text(8, 'WAVEfmt '); head.setUint32(16, 16, true);
+      [1, 1].forEach((value, index) => head.setUint16(20 + index * 2, value, true)); head.setUint32(24, RATE, true); head.setUint32(28, RATE * 2, true); head.setUint16(32, 2, true); head.setUint16(34, 16, true); text(36, 'data'); head.setUint32(40, size, true);
+      const sound = await (await fetch(DiskStore.url(this.place))).blob(), file = `/tmp/Lektor/${crypto.randomUUID()}/Lektor odzyskany.wav`;
+      const answer = await fetch(`/files?path=${encodeURIComponent(file)}&kind=put`, { method: 'POST', body: new Blob([head.buffer, sound]) });
+      if (!answer.ok) throw new Error(await answer.text());
+      const kept = await fetch('/keep', { method: 'POST', body: JSON.stringify({ file, isPicture: false }) });
+      if (!kept.ok) throw new Error(await kept.text());
+      send({ event: 'error', text: `Kadr został zamknięty w czasie nagrywania lektora. To, co było już nagrane, czeka w pliku ${(await kept.json()).place}` });
+    }
+    if (files.find(this.place)) await this.send('kind=remove');
+  },
+};
+
 const answers = {
   probe: ({ file }) => probe(file),
+  tell: ({ text }) => { send({ event: 'error', text }); return {}; },
   async pictureSize({ file }) {
     let bitmap;
     try { bitmap = await createImageBitmap(new Blob([files.bytes(file, files.find(file), 0, Infinity)])); } catch { throw new Error('Tego obrazka nie da się otworzyć. Kadr czyta JPG, PNG, WebP, GIF, AVIF i BMP.'); }
@@ -345,7 +387,7 @@ const answers = {
   async sound({ file, from, to, rate, channels }) { return new Uint8Array((await sound(file, from, to, rate, channels)).buffer); },
 
   /** Only the page can hear; it says when the microphone is open or closed. */
-  microphone: ({ order }) => new Promise((resolve, reject) => { const number = ++heard.count; heard.waiting.set(number, { resolve, reject }); send({ event: 'microphone', number, order }); }),
+  microphone: ({ order }) => new Promise((resolve, reject) => { const number = ++heard.count; heard.waiting.set(number, { resolve, reject }); if (order === 'open') voice.begin(); else voice.end(); send({ event: 'microphone', number, order }); }),
 
   /** Speech is recognised in a process of its own, see main/speech.js. */
   speech: ({ order }) => speech(order, order === 'state' ? {} : { method: 'POST' }),
@@ -404,6 +446,9 @@ const answers = {
     const progress = (part) => { core.exports.kadr_progress(film, part); changed(); };
     let writer, shownAt = 0;
     try {
+      // Better now than after an hour of work
+      const { free } = await (await fetch('/room')).json(), wanted = duration * (bitrate + 192_000) / 8, size = (bytes) => bytes < 95e7 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toFixed(1).replace('.', ',')} GB`;
+      if (free < wanted * 0.5 + 2e6) throw new Error(`Na dysku nie ma miejsca na ten film. Zajmie do ${size(wanted)}, a wolne jest ${size(free)}. Zwolnij miejsce i eksportuj jeszcze raz.`);
       // The loudness first, because one volume belongs to the whole film
       let gain = 1, loudness = null;
       const hasSound = mixer.tracks.some((track) => track.segments.some((segment) => segment.file));
@@ -440,8 +485,12 @@ const answers = {
       const result = hasSound ? core.exports.kadr_limiter_loudness() : EMPTY;
       return { loudness: result <= EMPTY ? null : result };
     } catch (error) {
+      // The window begins anew in a moment, and the export with it. An answer would tell the shared code that it has failed.
+      if (gpu.isLost) await new Promise(() => {});
       await writer?.cancel();
-      throw error;
+      // The shared code takes away what it finds, so it has to know that there is something.
+      files.note(file, writer?.size ?? 0);
+      throw /nie ma już miejsca/.test(error.message) ? new Error('Na dysku nie ma już miejsca, więc film nie powstał. Zwolnij miejsce i eksportuj jeszcze raz.') : error;
     } finally {
       pictures.close();
       core.call('forgetFilm', { film });
@@ -476,7 +525,7 @@ const wishes = {
   view: ({ width, height }) => preview.resize(width, height),
   anchor: ({ turn, time }) => { if (turn === preview.turn) preview.anchor = time; },
   heard: ({ number, problem }) => { const { resolve, reject } = heard.waiting.get(number); heard.waiting.delete(number); if (problem) reject(new Error(problem)); else resolve({}); },
-  voice: ({ samples }) => { core.lend(new Uint8Array(samples), (at, size) => core.exports.kadr_voice(at, size)); },
+  voice: ({ samples }) => { voice.add(samples); core.lend(new Uint8Array(samples), (at, size) => core.exports.kadr_voice(at, size)); },
   files: ({ list }) => { for (const { path, size } of list) files.note(path, size); },
 
   /** A small picture for the timeline or a list */
@@ -525,7 +574,8 @@ const wishes = {
   },
   facts: () => ({ gpu: gpu.name, errors: gpu.errors, shown: preview.shown, count: preview.count, lines, eyes: { provider: eyes.provider, times: eyes.times }, follow: followTimes }),
 
-  async leave() { core.call('leave'); files.flush(); await files.idle(); return true; },
+  /** -> whether everything lies on the disk */
+  async leave() { core.call('leave'); files.again(); files.flush(); await files.idle(); return !files.unsaved.size; },
 };
 
 let cards = Promise.resolve();
@@ -583,8 +633,9 @@ const lines = [];
 async function start({ canvas, zone }) {
   const [store, code, shaders] = await Promise.all([DiskStore.open(), WebAssembly.compileStreaming(fetch('/kadr.wasm')), fetch('/shaders.wgsl').then((answer) => answer.text())]);
   files = new Files(store);
-  files.onError = (error, step) => { console.error(`${step?.kind ?? ''} ${step?.path ?? ''}: ${error.message}`); send({ event: 'error', text: error.message }); };
-  gpu = await GPU.open(shaders, (text) => send({ event: 'lost', text }));
+  files.onError = (error, step) => { console.error(`${step?.kind ?? ''} ${step?.path ?? ''}: ${error.message}`); send({ event: 'error', text: error.message + (step?.kind === 'put' ? ' Kadr trzyma zmiany w pamięci i zapisze je, gdy tylko będzie można. Do tego czasu nie zamykaj go.' : '') }); };
+  files.onSaved = () => send({ event: 'saved' });
+  gpu = await GPU.open(shaders, (text) => { gpu.isLost = true; send({ event: 'lost', text }); });
   view = { canvas, context: canvas.getContext('webgpu'), format: navigator.gpu.getPreferredCanvasFormat() };
   view.context.configure({ device: gpu.device, format: view.format, alphaMode: 'opaque' });
   disk.written = (file) => files.written(file);
@@ -602,6 +653,7 @@ async function start({ canvas, zone }) {
     ask: async (question) => { const work = answers[question.ask]; if (!work) throw new Error(`Unknown question ${question.ask}`); return work(question); },
   });
   changed();
+  voice.rescue().catch(report);
   return { gpu: gpu.name };
 }
 

@@ -44,9 +44,10 @@ function App() {
       if (!engine.isReady) return 'done';
       if (engine.state.job?.job && !isSure) return 'busy';
       if (engine.state.job?.job) await engine.call('cancelJob');
-      await engine.wish('leave');
-      return 'done';
+      return await engine.wish('leave') ? 'done' : 'unsaved';
     });
+    window.kadr?.onSave?.(() => { if (engine.isReady) engine.wish('leave'); });
+    window.kadr?.onTrouble?.((text) => engine.fail(text));
     window.kadr?.onCopying?.((isCopying) => { engine.isCopying = isCopying; engine.tell(['copying']); });
     window.kadr?.onOpen?.(async (list) => { await engine.wish('files', { list }); for (const { path } of list) await engine.call(path.toLowerCase().endsWith('.kadrpack') ? 'importPacks' : 'open', { files: [path] }); });
   }, []);

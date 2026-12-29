@@ -31,7 +31,12 @@ export class Speech {
   get place() { return path.join(this.folder, this.model.name); }
   get marker() { return path.join(this.folder, 'gotowy.txt'); }
 
-  async isReady() { return (await fs.readFile(this.marker, 'utf8').catch(() => '')) === this.model.sha256; }
+  async isReady() {
+    if ((await fs.readFile(this.marker, 'utf8').catch(() => '')) !== this.model.sha256) return false;
+    // A cleaning program may have taken a file away. Then the model has to be fetched again.
+    const sizes = await Promise.all(this.model.files.map((file) => fs.stat(path.join(this.place, file)).then(({ size }) => size, () => 0)));
+    return sizes.every((size) => size > 0);
+  }
   /** What the window asks for a few times a second */
   async state() { return { isReady: await this.isReady(), bytes: this.model.bytes, step: this.work?.step ?? null, part: this.work?.part ?? 0, problem: this.problem ?? null }; }
 
@@ -78,11 +83,18 @@ export class Speech {
       throw forPeople('Pobrany model mowy jest uszkodzony, więc Kadr go usunął. Spróbuj ponownie.');
     }
     work.step = 'unpack';
-    await fs.rm(this.place, { recursive: true, force: true });
+    // A tar of a Kadr that was ended may still be at work for a moment.
+    await fs.rm(this.place, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     await unpack(packed, this.folder, model.files.map((file) => `${model.name}/${file}`), signal);
-    for (const file of model.files) if (!(await fs.stat(path.join(this.place, file))).size) throw new Error(`${file} is empty`);
+    // The marker says that everything is there, so everything has to be on the disk before it, also when the power goes.
+    for (const file of model.files) {
+      const handle = await fs.open(path.join(this.place, file), 'r+');
+      try { if (!(await handle.stat()).size) throw new Error(`${file} is empty`); await handle.sync(); } finally { await handle.close(); }
+    }
     signal.throwIfAborted();
-    await fs.writeFile(this.marker, model.sha256);
+    await fs.rm(this.marker, { force: true });
+    await fs.writeFile(`${this.marker}.part`, model.sha256, { flush: true });
+    await fs.rename(`${this.marker}.part`, this.marker);
     await fs.rm(packed, { force: true });
   }
 
@@ -104,7 +116,8 @@ export class Speech {
         wait();
         at += piece.length;
         if (at > model.bytes) throw new Error('longer than expected');
-        await file.write(piece);
+        // Not `write`: on a full disk that writes a part of the piece and says nothing.
+        await file.appendFile(piece);
         work.part = at / model.bytes;
       }
       if (at !== model.bytes) throw new Error(`ended after ${at} bytes`);

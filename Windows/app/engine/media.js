@@ -14,7 +14,11 @@ export function open(file) {
   const entry = (async () => {
     await disk.written(file);
     const input = new Input({ formats: ALL_FORMATS, source: new UrlSource(DiskStore.url(file)) });
-    return { input, video: await input.getPrimaryVideoTrack(), audio: await input.getPrimaryAudioTrack() };
+    // A telephone writes its spatial sound beside the plain one: the first sound that can be read is taken.
+    const video = await input.getPrimaryVideoTrack();
+    let audio = await input.getPrimaryAudioTrack();
+    if (audio && !await audio.canDecode()) for (const one of await input.getAudioTracks()) if (await one.canDecode()) { audio = one; break; }
+    return { input, video, audio };
   })();
   entry.catch(() => inputs.delete(file));
   inputs.set(file, entry);
@@ -23,14 +27,37 @@ export function open(file) {
 }
 export const forget = (file) => { inputs.delete(file); blocks.forEach((value, key) => { if (key.startsWith(file + '|')) blocks.delete(key); }); };
 
+/** Looks along the boxes of an MP4 or MOV. -> whether it is one, whether its list of frames is there, and whether its end is missing */
+async function whole(file) {
+  const size = Number((await fetch(DiskStore.url(file), { method: 'HEAD' })).headers.get('content-length')) || 0, facts = { isMovie: false, hasList: false, isCut: false };
+  for (let at = 0, turn = 0; at + 8 <= size && turn < 200; turn++) {
+    const head = new DataView(await (await fetch(DiskStore.url(file), { headers: { range: `bytes=${at}-${Math.min(size, at + 16) - 1}` } })).arrayBuffer()), kind = String.fromCharCode(...new Uint8Array(head.buffer, 4, 4));
+    if (!/^[a-zA-Z0-9 ]{4}$/.test(kind) || (!turn && !['ftyp', 'moov', 'wide', 'mdat', 'free', 'skip'].includes(kind))) break;
+    facts.isMovie = true;
+    facts.hasList ||= kind === 'moov';
+    const short = head.getUint32(0), length = short === 1 && head.byteLength >= 16 ? Number(head.getBigUint64(8)) : short || size - at;
+    if (length < 8) break;
+    at += length;
+    if (at > size) facts.isCut = true;
+  }
+  return facts;
+}
+const names = { avc: 'H.264', hevc: 'HEVC', vp9: 'VP9', av1: 'AV1', vp8: 'VP8', prores: 'ProRes', ac3: 'AC-3', eac3: 'E-AC-3', aac: 'AAC' };
+const named = async (track) => { const inner = await track.getInternalCodecId(), codec = await track.getCodec(); return names[codec] ?? codec ?? (typeof inner === 'string' && /^[\x20-\x7e]+$/.test(inner) ? inner.trim() : undefined); };
+
 export async function probe(file) {
   let found;
-  try { found = await open(file); } catch { throw new Error('Tego pliku nie da się otworzyć. Kadr czyta filmy MP4, MOV, MKV i WebM oraz dźwięki MP3, M4A, WAV, FLAC i OGG.'); }
-  const { video, audio } = found, facts = { duration: 0, videoEnd: 0, audioEnd: 0, hasVideo: !!video, hasAudio: false, width: 0, height: 0, rotation: 0, frameRate: 30 };
-  if (audio && await audio.canDecode()) Object.assign(facts, { hasAudio: true, audioEnd: await audio.computeDuration() });
+  const boxes = await whole(file).catch(() => ({}));
+  try { found = await open(file); } catch {
+    throw new Error(boxes.isMovie && !boxes.hasList ? 'To nagranie jest ucięte: brakuje końca pliku ze spisem klatek. Skopiuj je jeszcze raz z telefonu albo aparatu. Jeśli tam też się nie otwiera, zapis został przerwany.'
+      : 'Tego pliku nie da się otworzyć. Kadr czyta filmy MP4, MOV, MKV i WebM oraz dźwięki MP3, M4A, WAV, FLAC i OGG.');
+  }
+  const { video, audio } = found, facts = { duration: 0, videoEnd: 0, audioEnd: 0, hasVideo: !!video, hasAudio: false, width: 0, height: 0, rotation: 0, frameRate: 30, isCut: boxes.isCut || undefined };
+  if (!video && !audio) throw new Error('W tym pliku nie ma ani obrazu, ani dźwięku.');
+  if (audio && await audio.canDecode()) Object.assign(facts, { hasAudio: true, audioEnd: await audio.computeDuration() }); else if (audio) facts.silent = await named(audio) ?? 'nieznany format';
   if (video) {
-    const [codec, space, canDecode] = await Promise.all([video.getCodec(), video.getColorSpace(), video.canDecode()]);
-    Object.assign(facts, { videoEnd: await video.computeDuration(), width: await video.getSquarePixelWidth(), height: await video.getSquarePixelHeight(), rotation: await video.getRotation(), codec: { avc: 'H.264', hevc: 'HEVC', vp9: 'VP9', av1: 'AV1', vp8: 'VP8' }[codec] ?? codec ?? await video.getCodecParameterString() ?? undefined, isUnreadable: !canDecode });
+    const [space, canDecode] = await Promise.all([video.getColorSpace(), video.canDecode()]);
+    Object.assign(facts, { videoEnd: await video.computeDuration(), width: await video.getSquarePixelWidth(), height: await video.getSquarePixelHeight(), rotation: await video.getRotation(), codec: await named(video), isUnreadable: !canDecode });
     const rate = await video.computeFrameRateMetrics().catch(() => null);
     if (rate) Object.assign(facts, { frameRate: rate.averageFrameRate || rate.bestGuessFrameRate || 30, shortestFrame: rate.maxFrameRate ? 1 / rate.maxFrameRate : undefined });
     facts.transfer = { hlg: 'hlg', 'arib-std-b67': 'hlg', pq: 'pq', smpte2084: 'pq' }[space?.transfer];

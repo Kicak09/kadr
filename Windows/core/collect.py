@@ -116,9 +116,25 @@ def main():
         ("Najczęściej brakuje miejsca na iPadzie: zwolnij je w Projekty → Miejsce na iPadzie.", "Najczęściej brakuje miejsca na dysku: zwolnij je."), ("Na iPadzie brakuje miejsca. Zwolnij je w Projekty → Miejsce na iPadzie i", "Na dysku brakuje miejsca. Zwolnij je i"),
         (", a jego wcześniejsze wersje w: Projekty → Miejsce na iPadzie", ""), (" Wcześniejszą wersję otworzysz w: Projekty → Miejsce na iPadzie.", ""),
         ("Jeśli oryginał jest w iCloud, włącz Wi-Fi i spróbuj jeszcze raz.", "Kadr nie odczytał tego pliku. Sprawdź, czy otwiera się w innym programie."), ("włącz „Przesuwaj palcem w podglądzie”", "włącz „Przesuwaj ujęcie palcem lub myszą”"),
-        ("Zdjęcie jest w aplikacji Zdjęcia.", "Klatka jest w Twoim folderze Obrazy, w folderze Kadr."), ("Włącz ją w Ustawieniach iPada → Kadr.", "Włącz ją w Ustawieniach Windows → Prywatność i zabezpieczenia → Mikrofon."), ("na tym iPadzie", "na tym komputerze"), ("na innym iPadzie", "na innym komputerze"), ("na iPadzie", "na komputerze"), ("Na iPadzie", "Na komputerze"), ("w Zdjęciach", "w folderze Kadr"), ("na iPada", "na komputer"), ("z iPada", "z komputera"),
+        ("Zdjęcie jest w aplikacji Zdjęcia.", "Klatka jest w Twoim folderze Obrazy, w folderze Kadr."), ("Włącz ją w Ustawieniach iPada → Kadr.", "Włącz ją w Ustawieniach Windows → Prywatność i zabezpieczenia → Mikrofon."), ("gdy iPad zamknął Kadr", "gdy Kadr się zamknął"), ("na tym iPadzie", "na tym komputerze"), ("na innym iPadzie", "na innym komputerze"), ("na iPadzie", "na komputerze"), ("Na iPadzie", "Na komputerze"), ("w Zdjęciach", "w folderze Kadr"), ("na iPada", "na komputer"), ("z iPada", "z komputera"),
     ]:
         wanted[words] = wanted[words].replace(old, new)
+    # Here an export ends without a word to anybody: the power goes, or the graphics card does. So it is written down when it begins, and goes on with the next start, twice at most.
+    for old, new in [
+        ("            self.exportsLeft = WaitingExport(films: films[index...].map(\\.id), settings: settings)\n", "            self.exportsLeft = WaitingExport(films: films[index...].map(\\.id), settings: settings)\n            self.keepExportsLeft()\n"),
+        ("        defer { (exportsLeft, exportFiles) = (nil, []) }\n        var isAgain", "        defer { (exportsLeft, exportFiles) = (nil, []); keepExportsLeft(); UserDefaults.standard.removeObject(forKey: \"exports.again\") }\n        var isAgain"),
+        ("        isAway = false\n        UserDefaults.standard.removeObject(forKey: WaitingExport.key)", "        isAway = false\n        keepExportsLeft()"),
+        ("        guard let waiting = try? JSONDecoder().decode(WaitingExport.self, from: data) else { return }\n", "        let turn = UserDefaults.standard.integer(forKey: \"exports.again\")\n        guard turn < 2, let waiting = try? JSONDecoder().decode(WaitingExport.self, from: data) else { UserDefaults.standard.removeObject(forKey: \"exports.again\"); return }\n        UserDefaults.standard.set(turn + 1, forKey: \"exports.again\")\n"),
+    ]:
+        assert wanted["AppState.swift"].count(old) == 1, old
+        wanted["AppState.swift"] = wanted["AppState.swift"].replace(old, new)
+    # A lost recording that comes back under its old name leaves the film as it was, so the window has to be told.
+    old = "                document.media[id] = item\n            }\n            self.rebuildPreview()\n"
+    assert wanted["AppState.swift"].count(old) == 1
+    wanted["AppState.swift"] = wanted["AppState.swift"].replace(old, old + "            Session.shared.touchAll()\n")
+    # The reasons of this computer are written for people already.
+    assert wanted[words].count("if error is KadrError { return error.localizedDescription }") == 1
+    wanted[words] = wanted[words].replace("if error is KadrError { return error.localizedDescription }", "if error is KadrError || error is Host.Failure { return error.localizedDescription }")
     # Files that the window has brought are moved and not copied: a film can be larger than what is free.
     folders = "AppFolders.swift"
     copying = "try FileManager.default.copyItem(at: source, to: target)"
@@ -158,6 +174,25 @@ def main():
             assert wanted[name].count(old) == 1, f"{name}: {old}"
             wanted[name] = wanted[name].replace(old, new)
     wanted["FilmArchive.swift"] = wanted["FilmArchive.swift"].replace("        var done = 0\n", "        var done: Int64 = 0\n").replace("            var done = 0\n", "            var done: Int64 = 0\n")
+    # A film in a file gets its name when it is complete, and a recording out of it too: Kadr may be ended in the middle.
+    # What has an identifier for a name in Exports, or ".part" at its end, is taken away with the next start.
+    for name, changes in {
+        "AppState+Together.swift": [("try FilmArchive.write(film, fonts: fonts, to: url) { report($0, film.name) }",
+                                     "let half = AppFolders.exports.appendingPathComponent(UUID().uuidString).appendingPathExtension(FilmArchive.fileExtension)\n"
+                                     "                try await FilmArchive.write(film, fonts: fonts, to: half) { report($0, film.name) }\n"
+                                     "                try? FileManager.default.removeItem(at: url)\n                try FileManager.default.moveItem(at: half, to: url)"),
+                                    # One thread does everything here: between two pieces the window gets its turn, and "Przerwij" is heard.
+                                    ("return try FilmArchive.read(url)", "return try await FilmArchive.read(url)")],
+        "FilmArchive.swift": [("guard FileManager.default.createFile(atPath: place.path, contents: nil) else { throw CocoaError(.fileWriteNoPermission) }\n                made.append(place)\n                let target = try FileHandle(forWritingTo: place)\n                defer { try? target.close() }\n",
+                               "let half = place.appendingPathExtension(\"part\")\n                guard FileManager.default.createFile(atPath: half.path, contents: nil) else { throw CocoaError(.fileWriteNoPermission) }\n                made += [half, place]\n                let target = try FileHandle(forWritingTo: half)\n"),
+                              ("try copy(file.size, from: source, to: target) { done += $0; progress(Double(done) / total) }\n", "do { defer { try? target.close() }; try copy(file.size, from: source, to: target) { done += $0; progress(Double(done) / total) } }\n                try FileManager.default.moveItem(at: half, to: place)\n"),
+                              ("progress: (Double) -> Void = { _ in }) throws {", "progress: (Double) -> Void = { _ in }) async throws {"), ("progress: (Double) -> Void = { _ in }) throws -> ProjectDocument {", "progress: (Double) -> Void = { _ in }) async throws -> ProjectDocument {"),
+                              ("try copy(entry.size, from: handle", "try await copy(entry.size, from: handle"), ("try copy(file.size, from: source", "try await copy(file.size, from: source"),
+                              ("done: (Int64) -> Void) throws {", "done: (Int64) -> Void) async throws {"), ("            try Task.checkCancellation()\n            let data", "            await Task.yield()\n            try Task.checkCancellation()\n            let data")],
+    }.items():
+        for old, new in changes:
+            assert wanted[name].count(old) == 1, f"{name}: {old}"
+            wanted[name] = wanted[name].replace(old, new)
     # The same for the main object of a photo
     old = "let mask = PersonSegmenter.object(in: file.url)\n"
     assert wanted["RenderStore.swift"].count(old) == 1

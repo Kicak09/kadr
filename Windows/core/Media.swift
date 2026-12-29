@@ -14,6 +14,10 @@ struct MediaFacts: Codable, Sendable {
     /// This computer has no decoder for the picture.
     var isUnreadable: Bool?
     var codec: String?
+    /// The sound has a format that cannot be read here.
+    var silent: String?
+    /// The end of the file is missing.
+    var isCut: Bool?
 }
 
 actor MediaAssetCache {
@@ -89,6 +93,16 @@ enum MediaImporter {
         MediaItem(kind: .image, fileName: url.lastPathComponent, title: url.deletingPathExtension().lastPathComponent, width: width, height: height)
     }
 
+    /// What to do with a recording whose picture has no decoder here. HEVC is decoded by the graphics card alone: Chromium asks its driver (D3D11/D3D12) and has
+    /// neither a decoder of its own nor a way to the HEVC extension of the Microsoft Store, so nobody must be sent there.
+    static func unreadable(_ codec: String?) -> String {
+        switch codec {
+        case "HEVC": "To nagranie jest w formacie HEVC, a ten komputer nie ma do niego dekodera. Robi to karta graficzna, więc zwykle wystarczy nowszy sterownik: Windows Update albo Lenovo Vantage, a potem uruchom Kadr ponownie. Rozszerzenie HEVC ze sklepu Microsoft tu nie pomoże. Inne wyjście: zapisz nagranie jako MP4 (H.264), a w iPhonie na przyszłość wybierz Ustawienia → Aparat → Formaty → Najbardziej zgodne."
+        case "ProRes": "To nagranie jest w formacie ProRes, którego Kadr na Windowsie nie odtworzy. Zapisz je w innym programie jako MP4 (H.264) i dodaj ponownie."
+        default: "Ten komputer nie odtworzy obrazu w formacie \(codec ?? "tego pliku"). Zapisz nagranie w innym programie jako MP4 (H.264) i dodaj ponownie."
+        }
+    }
+
     static func inspect(_ url: URL) async throws -> MediaItem {
         if pictures.contains(url.pathExtension.lowercased()) {
             if let quick = try? inspectPicture(url) { return quick }
@@ -98,7 +112,9 @@ enum MediaImporter {
         }
         let entry = try await MediaAssetCache.shared.entry(for: url)
         guard entry.video != nil else { throw KadrError.noVideoTrack }
-        if entry.facts.isUnreadable == true { throw Host.Failure(errorDescription: "Ten komputer nie umie odtworzyć nagrania „\(url.lastPathComponent)” (\(entry.facts.codec ?? "nieznany format")). Nagranie w H.264 zadziała na pewno, a do HEVC wystarczy darmowe rozszerzenie wideo ze sklepu Microsoft lub sterownik karty graficznej.") }
+        if entry.facts.isUnreadable == true { throw Host.Failure(errorDescription: Self.unreadable(entry.facts.codec)) }
+        if let codec = entry.facts.silent { Host.tell("Nagranie „\(url.lastPathComponent)” ma dźwięk w formacie \(codec), którego Kadr nie odczyta. Dodałem je bez dźwięku.") }
+        if entry.facts.isCut == true { Host.tell("Nagranie „\(url.lastPathComponent)” jest ucięte. Kadr pokaże je do miejsca, w którym się urywa. Najlepiej skopiuj je jeszcze raz.") }
         let format: SourceColorFormat = entry.facts.transfer == "hlg" ? .hlg : entry.facts.transfer == "pq" ? .pq : .sdr
         let size = entry.geometry.displayedSize
         return MediaItem(kind: .video, fileName: url.lastPathComponent, title: url.deletingPathExtension().lastPathComponent, duration: entry.duration, width: size.width, height: size.height,

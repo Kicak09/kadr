@@ -30,6 +30,9 @@ export class Files {
     this.held = 0;
     this.tick = 0;
     this.onError = () => {};
+    /** What could not be written yet, by its place. It is kept in memory and tried again until it lies on the disk. */
+    this.unsaved = new Map();
+    this.onSaved = () => {};
     for (const { path, size, mtime, isFolder, isFixed } of store.list()) {
       const parts = path.split('/').filter(Boolean), name = parts.pop();
       let place = this.root;
@@ -89,7 +92,7 @@ export class Files {
   /** Lets go of contents that lie on the disk anyway. */
   forget() {
     const all = [];
-    const walk = (folder) => { for (const child of folder.children.values()) child instanceof Folder ? walk(child) : child.data && !child.isDirty && all.push(child); };
+    const walk = (folder) => { for (const child of folder.children.values()) child instanceof Folder ? walk(child) : child.data && !child.isDirty && !child.isUnsaved && all.push(child); };
     walk(this.root);
     all.sort((a, b) => b.used - a.used);
     let sum = 0;
@@ -165,6 +168,7 @@ export class Files {
   }
 
   change(step) {
+    if (step.kind === 'put' && this.unsaved.has(step.path)) this.unsaved.set(step.path, step);
     if (step.kind === 'put') this.queue = this.queue.filter((old) => old.isRunning || old.kind !== 'put' || old.path !== step.path);
     this.queue.push(step);
     this.next();
@@ -178,7 +182,7 @@ export class Files {
     while (this.queue.length) {
       const step = this.queue[0];
       step.isRunning = true;
-      try { await this.store.change(step); } catch (error) { this.onError(error, step); }
+      try { await this.store.change(step); this.done(step); } catch (error) { this.failed(error, step); }
       if (this.queue[0] === step) this.queue.shift();
     }
     this.isWriting = false;
@@ -190,8 +194,29 @@ export class Files {
   flush() {
     const waiting = this.queue.filter((step) => !step.isRunning);
     this.queue = this.queue.filter((step) => step.isRunning);
-    for (const step of waiting) { try { this.store.changeNow(step); } catch (error) { this.onError(error, step); } }
+    for (const step of waiting) { try { this.store.changeNow(step); this.done(step); } catch (error) { this.failed(error, step); } }
   }
+
+  done(step) {
+    const place = step.kind === 'move' ? step.to : step.path;
+    if (!this.unsaved.has(place)) return;
+    this.unsaved.delete(place);
+    const file = this.find(place);
+    if (file) file.isUnsaved = false;
+    if (!this.unsaved.size) this.onSaved();
+  }
+
+  /** A full disk or a program that holds the file: the old file is whole, and the new one waits for its turn. */
+  failed(error, step) {
+    if (step.kind !== 'put') { this.onError(error, step); return; }
+    const isNew = !this.unsaved.size, file = this.find(step.path);
+    this.unsaved.set(step.path, step);
+    if (file) file.isUnsaved = true;
+    if (isNew) this.onError(error, step);
+    this.clock ??= setTimeout(() => { this.clock = null; this.again(); }, 4000);
+  }
+  /** Tries once more to write what waits. */
+  again() { for (const step of this.unsaved.values()) { step.isRunning = false; this.change(step); } }
 
   /** Resolves once this file lies on the disk the way the shared code has left it. */
   async written(path) { while (this.queue.some((step) => step.path === path || step.to === path || path.startsWith(step.path + '/') || (step.to && path.startsWith(step.to + '/')))) await this.idle(); }
@@ -217,6 +242,7 @@ export class Files {
     if (isFolder && file.children.size) return NOTEMPTY;
     folder.children.delete(name);
     file.isGone = true;
+    for (const place of this.unsaved.keys()) if (place === path || place.startsWith(path + '/')) this.unsaved.delete(place);
     if (file.data) this.held -= file.size;
     this.change({ kind: 'remove', path });
     return 0;
@@ -229,6 +255,8 @@ export class Files {
     if (file === target.folder.children.get(target.name)) return 0;
     from.folder.children.delete(from.name);
     target.folder.children.set(target.name, file);
+    // What never reached the disk under its first name is written under the new one.
+    if (this.unsaved.delete(path)) { this.change({ kind: 'put', path: to, bytes: file.data }); return 0; }
     // A new file that was only written to take the place of an old one goes there at once.
     const waiting = this.queue.findIndex((step) => !step.isRunning && step.kind === 'put' && step.path === path);
     if (waiting >= 0 && file instanceof File && file.data) {
