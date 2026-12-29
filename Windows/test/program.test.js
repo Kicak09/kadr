@@ -89,11 +89,22 @@ try {
   };
   // Where the window cannot give a picture of itself, the whole desktop is taken.
   const shoot = async (file) => {
-    if (canShoot) { await page.screenshot({ path: file }); return; }
+    // A window in which nothing moves may give no new frame to a picture, so it is asked again.
+    if (canShoot) {
+      for (let turn = 1; turn <= 4; turn++) {
+        if (await page.screenshot({ path: file, timeout: 10_000 }).then(() => true, () => false)) { if (turn > 1) console.log(`       picture at the ${turn}. time, ${await stall()}`); return; }
+      }
+      throw new Error('No picture of the window');
+    }
     const script = `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $i.Save('${file}')`;
     await new Promise((done) => spawn('powershell', ['-NoProfile', '-Command', script], { stdio: 'inherit' }).on('exit', done));
   };
+  // The longest time without a frame, since it was asked last
+  await page.evaluate(() => { window.stall = { last: performance.now(), longest: 0, count: 0 }; const next = (now) => { stall.longest = Math.max(stall.longest, now - stall.last); stall.last = now; stall.count++; requestAnimationFrame(next); }; requestAnimationFrame(next); });
+  const stall = () => page.evaluate(() => { const text = `${stall.count} frames, longest wait ${Math.round(Math.max(stall.longest, performance.now() - stall.last))} ms`; Object.assign(stall, { longest: 0, count: 0 }); return text; });
   const start = Date.now();
+  let before = '';
+  const step = async (name) => { const text = `${((Date.now() - start) / 1000).toFixed(0).padStart(4)} s  `; console.log(`       ${before} ${await stall()}`); before = name + ':'; console.log(text + name); };
   try {
     const result = await scenario(page, { pick, shoot, kept: path.join(home, 'Kadr'), shots, step: (name) => console.log(`${((Date.now() - start) / 1000).toFixed(0).padStart(4)} s  ${name}`) });
     console.log(result);
