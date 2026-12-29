@@ -166,6 +166,7 @@ extension Session {
         case "duplicateProject": state.duplicateProject(try order.id())
         case "deleteProject": state.deleteProject(try order.id())
         case "renameProject": let text = try order.text("text"); state.edit("name") { $0.name = text }
+        case "refreshProjects": if state.save() { state.reloadProjects() }
         case "saveAsFile": state.saveAsFile()
         case "open": if let url = order.urls().first { state.open(url) }
         case "importPacks": state.importPacks(order.urls())

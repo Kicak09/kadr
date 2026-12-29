@@ -9,6 +9,8 @@ const day = (time) => new Date(time * 1000).toLocaleDateString('pl-PL', { day: '
 
 export function Projects({ onClose }) {
   const { projects, film } = useKadr('projects', 'film'), [deleting, setDeleting] = useState(null), [, update] = useState(0);
+  // The open film is saved first, so that the list shows it as it is now.
+  useEffect(() => { engine.call('refreshProjects'); }, []);
   if (!projects) return null;
   const go = async (name, values) => { await engine.call(name, values); onClose(); };
   const card = (one) => one.picture && picture(`media|${one.picture.file}|cover`, () => engine.wish('thumbnail', { file: one.picture.file, isImage: one.picture.isImage, time: 0.5, side: 240, isHeight: false }), () => update((count) => count + 1));

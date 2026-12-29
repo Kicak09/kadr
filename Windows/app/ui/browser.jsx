@@ -103,7 +103,7 @@ function Sound({ sound }) {
   const { listening } = engine.state, isPlaying = listening?.playing === sound.id, isTried = listening?.trying === sound.id;
   return <li class="sound">
     <button type="button" class="round" aria-label={isPlaying ? `Zatrzymaj: ${sound.title}` : `Posłuchaj: ${sound.title}`} onClick={() => isPlaying ? engine.call('stopListening') : engine.call('listen', { sound: sound.id })}><Icon name={isPlaying ? 'pause' : 'play'} size={16} isFilled={!isPlaying} /></button>
-    <div><b>{sound.title}</b><small>{[sound.mood ?? sound.category, sound.length && minutes(sound.length), sound.author].filter(Boolean).join(' · ')}</small></div>
+    <div><b>{sound.title}</b><small>{[sound.mood ?? sound.category, sound.length, sound.author].filter(Boolean).join(' · ')}</small></div>
     <button type="button" class={'small' + (sound.isFavorite ? ' on' : '')} aria-pressed={sound.isFavorite} aria-label={`Ulubiony: ${sound.title}`} onClick={() => engine.call('favorite', { sound: sound.id })}><Icon name="star" size={16} isFilled={sound.isFavorite} /></button>
     {sound.lane === 'music' && engine.state.player?.hasFilm && <button type="button" class={'small' + (isTried ? ' on' : '')} aria-label={`Posłuchaj pod filmem: ${sound.title}`} title="Posłuchaj pod filmem" onClick={() => engine.call('tryUnderVoice', { sound: sound.id })}><Icon name="video" size={16} /></button>}
     <button type="button" class="small" aria-label={`Dodaj do filmu: ${sound.title}`} title="Dodaj do filmu" onClick={() => engine.call('addSound', { sound: sound.id })}><Icon name="add" size={18} /></button>
