@@ -14,15 +14,19 @@ import { Program, wait } from './program.js';
 const SAMPLES = path.join(import.meta.dirname, 'samples'), sample = (name) => path.join(SAMPLES, name);
 const say = (text) => console.log('       ' + text);
 
-/** @returns whether everything has passed; a part that fails does not keep the others from running */
-export async function hard(program, shots, wanted) {
+/**
+ * @param wanted names of the parts in their order, or nothing for all of them
+ * @param more switches with which this computer can draw
+ * @returns whether everything has passed; a part that fails does not keep the others from running
+ */
+export async function hard(program, shots, wanted, more = []) {
   const failed = [], begin = Date.now();
-  for (const [name, work] of Object.entries(parts)) {
-    if (wanted && !wanted.includes(name)) continue;
+  for (const name of wanted ?? Object.keys(parts)) {
+    const work = parts[name];
     const start = Date.now(), home = await fs.mkdtemp(path.join(os.tmpdir(), `kadr-${name}-`)), programs = [];
     const tools = {
       home, shots, program,
-      make: (folder = home, options = {}) => { const one = new Program(program, folder, options); programs.push(one); return one; },
+      make: (folder = home, options = {}) => { const one = new Program(program, folder, { ...options, more: [...more, ...options.more ?? []] }); programs.push(one); return one; },
       shot: async (one, name) => { await wait(400); await one.page.screenshot({ path: path.join(shots, `${name}.png`), timeout: 20_000 }).catch(() => say(`no picture ${name}`)); },
     };
     console.log(`${((start - begin) / 1000).toFixed(0).padStart(4)} s  hard: ${name}`);
@@ -166,7 +170,7 @@ const parts = {
       [sample('dzwiek-44.mp4'), null, { hasAudio: true }], [sample('dzwiek-51.mp4'), null, { hasAudio: true }], [sample('dzwiek-96.mov'), null, { hasAudio: true }], [sample('dzwiek-ac3.mp4'), /AC-3.*bez dźwięku/, { hasAudio: false }],
       [sample('zmienne-klatki.mp4'), null, {}], [sample('h264-10bit.mp4'), null, {}], [sample('hdr-hlg.webm'), null, { colorFormat: 'hlg' }],
       [sample('uciety-koniec.mp4'), /ucięte/, {}], [sample('uciety-bez-spisu.mp4'), /ucięte: brakuje końca/, null], [sample('pusty.mp4'), /pusty/, null], [sample('tekst.mp4'), /nie da się otworzyć/, null], [sample('obrazek-jako-film.mp4'), /nie da się otworzyć/, null],
-      [sample('film-jako-obrazek.jpg'), /obraz|zdjęci/i, null], [sample('prores.mov'), /ProRes/, null],
+      [sample('film-jako-obrazek.jpg'), /obraz|zdjęci/i, null], [await named('IMG_0001.HEIC'), /HEIC.*JPG/s, null], [sample('prores.mov'), /ProRes/, null],
       [sample('hevc.mov'), hasHEVC[0] ? null : hevc[0], hasHEVC[0] ? { hasAudio: true } : null], [sample('hevc-hdr.mov'), hasHEVC[1] ? null : hevc[0], hasHEVC[1] ? { colorFormat: 'hlg' } : null],
       [await named('Żółć i gęś – ścinki #1 100%.mp4'), null, {}], [await named('wakacje 🏖️👩‍👩‍👧.mp4'), null, {}], [await named(long + '.mp4'), null, {}], [await named('głęboko.mp4', deep), null, {}],
       [path.join(home, 'nie ma mnie.mp4'), /nie ma mnie|Nie ma już/, null],
@@ -479,6 +483,18 @@ const parts = {
     const half = memory.slice(Math.floor(memory.length / 2)), all = (one) => Object.values(one).reduce((sum, value) => sum + value, 0), growth = all(half.at(-1)[1]) - all(half[0][1]);
     say(`from the middle to the end: ${growth.toFixed(0)} MB`);
     assert.ok(growth < 250, `the memory grows by ${growth} MB`);
+
+    // The export of the hour, for a part of the time: how fast it goes, and whether it grows
+    await kadr.call('export', { codec: 'h264' });
+    await kadr.until(() => engine.state.job?.job?.progress > 0.0002, null, 240_000);
+    const steps = [], born = Date.now(), wanted = Math.max(1, MINUTES * 0.4) * 60_000;
+    while (Date.now() - born < wanted) { steps.push([Date.now() - born, await kadr.state(() => engine.state.job?.job?.progress ?? null), await kadr.memory()]); await wait(wanted / 12); }
+    const known = steps.filter(([, part]) => part !== null), [from, to] = [known[Math.floor(known.length / 3)], known.at(-1)], speed = (to[1] - from[1]) * facts.duration / ((to[0] - from[0]) / 1000);
+    say(`export of the hour: ${speed.toFixed(2)} × the time of the film, after ${(to[1] * facts.duration).toFixed(0)} s of it ${(all(to[2]) - all(from[2])).toFixed(0)} MB more`);
+    assert.ok(speed > 0 && all(to[2]) - all(from[2]) < 250, 'the export grows');
+    await kadr.call('cancelJob');
+    await kadr.until(() => !engine.state.job?.job, null, 30_000);
+    assert.deepEqual((await Program.files(path.join(home, 'Kadr'))).filter(([place]) => place.endsWith('.mp4')), []);
     await kadr.close();
   },
 

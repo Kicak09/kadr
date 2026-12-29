@@ -391,7 +391,7 @@ const answers = {
   tell: ({ text }) => { send({ event: 'error', text }); return {}; },
   async pictureSize({ file }) {
     let bitmap;
-    try { bitmap = await createImageBitmap(new Blob([files.bytes(file, files.find(file), 0, Infinity)])); } catch { throw new Error('Tego obrazka nie da się otworzyć. Kadr czyta JPG, PNG, WebP, GIF, AVIF i BMP.'); }
+    try { bitmap = await createImageBitmap(new Blob([files.bytes(file, files.find(file), 0, Infinity)])); } catch { throw new Error(/\.hei[cf]$/i.test(file) ? 'Zdjęć HEIC z iPhone’a Kadr na Windows nie czyta. Zapisz je jako JPG (na przykład w aplikacji Zdjęcia: Zapisz jako). Żeby następne były od razu w JPG, ustaw w iPhonie: Aparat, Formaty, Najbardziej zgodne.' : 'Tego obrazka nie da się otworzyć. Kadr czyta JPG, PNG, WebP, GIF, AVIF i BMP.'); }
     const { width, height } = bitmap;
     bitmap.close();
     return { width, height };
@@ -644,7 +644,7 @@ const wishes = {
       return { width, height, data: await gpu.read(texture) };
     } finally { gpu.dropFrame(output); }
   },
-  facts: () => ({ gpu: gpu.name, errors: gpu.errors, shown: preview.shown, count: preview.count, lines, eyes: { provider: eyes.provider, times: eyes.times, count: eyes.count }, follow: followTimes }),
+  facts: () => ({ gpu: gpu.name, wasm: core.exports.memory.buffer.byteLength, textures: gpu.textures.size, errors: gpu.errors, shown: preview.shown, count: preview.count, lines, eyes: { provider: eyes.provider, times: eyes.times, count: eyes.count }, follow: followTimes }),
 
   /** -> whether everything lies on the disk */
   async leave() { core.call('leave'); files.again(); files.flush(); await files.idle(); return !files.unsaved.size; },

@@ -10,7 +10,7 @@ import { scenario } from './scenario.js';
 const { chromium } = createRequire(import.meta.url)('playwright-core');
 const [program, folder, ...switches] = process.argv.slice(2), shots = path.resolve(folder ?? 'build/shots'), home = await fs.mkdtemp(path.join(os.tmpdir(), 'kadr-program-')), port = 9333;
 await fs.mkdir(shots, { recursive: true });
-let child, ended, canShoot = true, tries = 0;
+let drawn = [], child, ended, canShoot = true, tries = 0;
 
 /** The program with these switches, or null when it cannot draw with them (a runner has no graphics card) */
 async function begin(more, isLast = false) {
@@ -66,7 +66,7 @@ try {
   let page = null;
   const swift = ['--enable-unsafe-swiftshader', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader'];
   const ways = switches.length ? [switches] : [[], ['--disable-features=CalculateNativeWinOcclusion'], ['--disable-direct-composition'], ['--disable-gpu-compositing'], ['--use-angle=d3d11-warp'], ['--in-process-gpu'], swift, []];
-  for (const [index, more] of ways.entries()) { page = await begin(more, index === ways.length - 1); if (page) break; }
+  for (const [index, more] of ways.entries()) { page = await begin(more, index === ways.length - 1); if (page) { drawn = more; break; } }
   assert.ok(page, 'a way to draw');
   page.on('console', (message) => { if (['error', 'warning'].includes(message.type())) console.log('  page: ' + message.text().slice(0, 600)); });
   page.on('pageerror', (error) => console.log('  page: ' + error.stack));
@@ -125,4 +125,12 @@ try {
   console.log('all right');
 } catch (error) { console.error(error); code = 1; }
 if (child.exitCode === null) child.kill();
+
+// A run on GitHub that publishes nothing is an examination: then the faults that happen to people are provoked as well, see hard.js.
+const wish = await fs.readFile(process.env.GITHUB_EVENT_PATH ?? '', 'utf8').then(JSON.parse, () => null);
+if (!code && String(wish?.inputs?.publish) === 'false') {
+  process.env.KADR_MINUTES ??= '6';
+  const { hard } = await import('./hard.js');
+  if (!await hard(program, shots, ['download', 'kill', 'full', 'recordings', 'window', 'travel', 'others', 'long'], drawn)) code = 1;
+}
 process.exit(code);

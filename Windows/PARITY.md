@@ -16,7 +16,7 @@ Obie wersje mają ten sam rdzeń (model filmu, cięcia, napisy, grafiki, paczki,
 | Zbędne słowa, model mowy, licencje, skróty | `edit` → `fillers` `deleteModel` | Działa |
 | Wybór z trzech modeli mowy | `whisperModel` | Inaczej: na Windows jest jeden model (Parakeet), nie ma z czego wybierać |
 | Dziennik do zgłoszenia problemu | `writeScan` → `journal` | Działa |
-| Samosprawdzenie „Skan” z listą kroków | `SelfCheck`, `Guide` | Brak: na Windows plik zawiera sam dziennik i uwagi |
+| Samosprawdzenie „Skan” z listą kroków | `SelfCheck`, `Guide` → `scan` | Działa: te same kroki i lista „Co wypróbować”, a dodatkowo sprawdzenie, czy karta graficzna czyta HEVC. Bez kroku izolacji głosu Apple |
 | Format filmu | `setFormat` → `format` | Działa |
 
 ## Oś czasu i narzędzia (`MultiTrackTimelineView`, `TransportBar`, `DeskBars`, `ElementActions`)
@@ -33,7 +33,7 @@ Obie wersje mają ten sam rdzeń (model filmu, cięcia, napisy, grafiki, paczki,
 | Ścieżki: ukryj, wycisz, słuchaj tylko tej, zablokuj | `toggleLane` `listenOnly` `toggleLock` → `toggleLane` `solo` `toggleLock` | Działa |
 | Druga kamera | `addCamera` `showCamera` → te same | Działa |
 | Stopklatka, zapis klatki | `freezeFrame` `saveFrame` → te same | Działa |
-| Przywrócenie wyciętego kawałka z menu przy czerwonym nacięciu | `pause(atJoint:)` `restorePause` `cutPause` → `spokenPause` | Inaczej: na stronie Tekst (kliknięcie wyciętej pauzy lub słowa), nie na samej osi |
+| Przywrócenie wyciętego kawałka z menu przy czerwonym nacięciu | `pause(atJoint:)` `restorePause` `cutPause` → `seam` `spokenPause` `cutWordsHere` | Działa, także na stronie Tekst |
 | Klawisze | jak na iPadzie: spacja, J K L, strzałki, S, Q, W, X, M, Ctrl + C, V, Shift + V, A, Z, E, 1–5 | Działa |
 
 ## Podgląd (`CanvasLayer`, `BeforeAfterCompareView`, `CropSheet`)
@@ -56,7 +56,7 @@ Obie wersje mają ten sam rdzeń (model filmu, cięcia, napisy, grafiki, paczki,
 | Prędkość, przebieg prędkości | `setSpeed` `setOverlaySpeed` → `speedOf` `overlaySpeed` | Działa |
 | Kolor ujęcia, sąsiednie, wybrane, całe nagranie, ujęcie pod nakładką, wykres jasności | `matchColor` `otherShots` → `matchColor` `matchShot` `sameRecording` `matchInsert`; wykres z `pixels` | Działa |
 | Osoba bez tła, zielony ekran, tło, tekst za osobą, rozmycie za osobą | `cutout` `detectScreenColor` → `cutout` `screenColor` | Inaczej: maskę liczy MediaPipe Selfie Multiclass, na zdjęciach U²-Net p; na iPadzie Vision |
-| Przyklejenie do obiektu, kadr za osobą, stabilizacja | `chooseObject` `track` `autoReframe` `stabilize` → te same, `reframe` | Inaczej: własny filtr korelacyjny, BlazeFace i YOLOX nano; na iPadzie Vision |
+| Przyklejenie do obiektu, kadr za osobą, stabilizacja | `chooseObject` `track` `autoReframe` `stabilize` → te same, `reframe` | Inaczej: efekt może też położyć się na samym obiekcie („Zakryj wskazany obiekt”), czego iPad nie ma; własny filtr korelacyjny, BlazeFace i YOLOX nano; na iPadzie Vision |
 | Układ dla wszystkich, na wierzch, pod spód, przez cały film, tylko światło, tylko ciemne | `useLayout` `reorder` `blend` → `layoutForAll` `reorder` `fillFilm` `change` | Działa |
 | Animacja elementu i jej podgląd | `playElement` → `playElement` | Działa |
 | Efekty na chwilę: rodzaj, miejsce, siła, powiększenie, osoba bez efektu | `addEffect` `setEffect` → `addEffect` `effectArea` `change` | Działa |
@@ -103,7 +103,7 @@ Obie wersje mają ten sam rdzeń (model filmu, cięcia, napisy, grafiki, paczki,
 | Co | Funkcje iPada → rozkazy Windows | Stan |
 | --- | --- | --- |
 | Dodaj, zamień, ruchome, szukaj, usuń kilka, przywróć | `addGraphic` `replaceGraphic` `removeGraphics` `undoRemoval` `restoreGraphics` → te same | Działa |
-| Filtr grafik według stylu rysunku | `panels.graphicLook` | Brak: jest wybór paczki, kategorii i „Ruchome” |
+| Filtr grafik według stylu rysunku | `panels.graphicLook` | Działa: lista „Styl rysunku” |
 | Użyte w filmie: jeszcze raz, na znacznikach, pokaż, zapisz | `put` `find` `saveTemplate` → `putUsed` `findUsed` `saveUsed` | Działa |
 | Kolory grafik, moje kolory, dopasowanie do filmu | `colors` `toggleOwnColor` `matchSelectionToFilm` `matchEverything` → `colorPart` `originalColors` `ownColor` `matchToFilm` `matchEverything` `matchesFilm` | Działa |
 | Paczki: wczytaj, usuń ze skutkami, przywróć, moja paczka do pliku, zmień nazwę, usuń własne | `importPacks` `consequences` `deletePack` `restorePacks` `exportOwnPack` `changeOwn` → te same | Działa |
@@ -118,16 +118,12 @@ Obie wersje mają ten sam rdzeń (model filmu, cięcia, napisy, grafiki, paczki,
 | Rolki z długiego nagrania | `findHighlights` `createReels` `proposeReel` → `findReels` `createReels` `reelFrom` | Działa |
 | Rolka krok po kroku | `importFiles(to: .slot)` `buildReel` → `slotFiles` `buildReel` | Działa |
 | Eksport MP4 1080p i 4K, kilka filmów, SRT, VTT, −14 LUFS, opis, rozdziały, lista źródeł PDF | `exportVideo` `exportProjects` `exportText` → `export` `exportFilms` `exportText` | Działa |
-| HEVC i ProRes | `ExportSettings.Codec` | Niemożliwe niezawodnie: kodowanie HEVC zależy od sterownika i płatnego rozszerzenia Windows, ProRes jest częścią systemu Apple. Plik jest w H.264, który przyjmuje YouTube i Instagram |
-| Poprawiony sam dźwięk bez ruszania obrazu | `exportPassthrough` | Brak: potrzebny jest osobny zapis pliku MOV |
-| Projekt dla Final Cut i DaVinci (`.fcpxml`) | `exportText("fcpxml")` | Brak: ścieżki nagrań w tym pliku trzeba zapisać po windowsowemu |
+| HEVC i ProRes | `ExportSettings.Codec` | Niemożliwe niezawodnie: kodowanie HEVC zależy od sterownika karty graficznej, ProRes jest częścią systemu Apple. Plik jest w H.264, który przyjmuje YouTube i Instagram |
+| Poprawiony sam dźwięk bez ruszania obrazu | `exportPassthrough` → `swapSound` | Działa: obraz jest kopiowany bit po bicie do pliku MOV. Warstwa Dolby Vision nie przechodzi, zostaje HDR (HLG) pod nią |
+| Projekt dla Final Cut i DaVinci (`.fcpxml`) | `exportText("fcpxml")` → `exportText` | Działa: nagrania są podane jako `file:///C:/…` |
 | Zapis w Zdjęciach | `storeInPhotos` `storeAllInPhotos` | Inaczej: każdy gotowy film sam trafia do folderu Kadr w folderze Wideo, a klatka do folderu Kadr w Obrazach |
 
 ## Co zostaje otwarte
 
-1. Eksport poprawionego dźwięku bez kodowania obrazu.
-2. `.fcpxml` ze ścieżkami Windows.
-3. „Skan” z listą kroków i samosprawdzeniem.
-4. Filtr grafik według stylu rysunku.
-5. Menu wyciętego kawałka na samej osi czasu.
-6. Tłumaczenie napisów, HEVC, ProRes i izolacja głosu Apple: z powodów podanych wyżej.
+1. Tłumaczenie napisów, zapis w HEVC i ProRes oraz izolacja głosu Apple: z powodów podanych wyżej.
+2. Czytanie HEVC zależy od karty graficznej i jej sterownika; własnego dekodera Kadr nie ma. Nagrań ProRes i zdjęć HEIC nie czyta.

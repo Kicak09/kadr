@@ -178,11 +178,12 @@ export async function seeing(page, { call, state, until, button, shot, quiet, fi
   await quiet();
   await fine();
   // Outlining is one step back, not two.
-  const laid = await state(() => JSON.stringify(engine.state.film.overlays[0]));
+  const laid = await state(() => engine.state.film.overlays[0]);
   await call('undo');
-  assert.equal(await state(() => engine.state.film.overlays[0].transform.keys.length), 0);
+  await until(() => engine.state.film.overlays[0].transform.keys.length === 0 && engine.state.film.overlays[0].effect.proportion === 0.8, null, 5000);
   await call('redo');
-  assert.equal(await state(() => JSON.stringify(engine.state.film.overlays[0])), laid);
+  await until(() => engine.state.film.overlays[0].transform.keys.length, null, 5000);
+  assert.deepEqual(await state(() => engine.state.film.overlays[0]), laid);
   const errors = [];
   let sizes = [];
   for (const time of [0, 0.5, 1.5, 2.2, 3, 3.8]) {

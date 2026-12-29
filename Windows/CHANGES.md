@@ -2,6 +2,26 @@
 
 Pierwsza część trafia na stronę wydania. Nową dopisuje się na górze.
 
+## Bezpieczna praca i ostatnie narzędzia z iPada
+
+- Prąd, zawieszony komputer albo zamknięcie Kadru w środku pracy: po otwarciu film jest taki jak kilka sekund wcześniej. Przerwany eksport zaczyna się sam od nowa, przerwane pobieranie modelu mowy idzie dalej od tego miejsca, a nagrany do tej pory lektor czeka w folderze Wideo → Kadr.
+- Pełny dysk: Kadr mówi o tym od razu, trzyma zmiany w pamięci i zapisuje je, gdy tylko zwolni się miejsce. Poprzedni zapis zostaje cały. Przed eksportem sprawdza, czy film się zmieści.
+- Nagrania ucięte, puste, bez dźwięku, HDR, 10-bitowe, pionowe, ze zmienną liczbą klatek i z długimi albo nietypowymi nazwami: działają albo Kadr mówi po polsku, co zrobić.
+- Nagrania HEVC z iPhone’a czyta karta graficzna komputera. Jeśli nie umie, Kadr mówi, jak zaktualizować sterownik albo ustawić iPhone’a.
+- Długie filmy: godzina, 300 ujęć i 9 000 słów otwiera się i daje się montować. Wcześniej film z ponad 200 ujęciami mógł się nie otworzyć.
+- Pliki .kadrfilm większe niż 4 GB z iPada otwierają się w kilka sekund, także z nazwami, których Windows nie dopuszcza.
+- Kadr wraca sam po awarii sterownika karty graficznej, a eksport idzie dalej.
+- Efekty: „Zakryj wskazany obiekt” kładzie mozaikę albo rozmycie dokładnie na tym, co obrysujesz, i idzie za tym.
+- Podgląd z osobą bez tła jest płynniejszy, a drobne plamki obok osoby zniknęły. Gotowy film liczony jest dokładnie jak dotąd.
+- Eksport → Dla innych programów: lista cięć .fcpxml do DaVinci Resolve.
+- Eksport → Sam dźwięk nagrania: poprawiony głos w oryginalnym nagraniu, bez ponownej kompresji obrazu.
+- Czerwone nacięcie na osi czasu: kliknij, żeby posłuchać wyciętego słowa albo pauzy i ją przywrócić.
+- Grafiki można wybierać według stylu rysunku.
+- Pomoc → Zgłoś problem sprawdza ten komputer krok po kroku, od karty graficznej po eksport 4K, i zapisuje wynik do pliku.
+- Kadr nie łączy się z niczym sam: wyłączony jest także słownik pisowni, który przeglądarka w środku programu pobierała przy starcie.
+
+Jeszcze nie ma: tłumaczenia napisów i zapisu w HEVC i ProRes (jest H.264). Zdjęcia HEIC trzeba wcześniej zapisać jako JPG.
+
 ## Osoba bez tła, śledzenie, stabilizacja i reszta narzędzi z iPada
 
 - Osoba bez tła: inne tło, rozmycie, kolor albo zdjęcie za osobą, tekst za osobą i efekt, który ją omija. Działa bez internetu, a w pliku jest to samo co w podglądzie. Z tłem na zdjęciu radzi sobie też przy przedmiotach.
