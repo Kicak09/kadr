@@ -106,7 +106,7 @@ try {
   let before = '';
   const step = async (name) => { const text = `${((Date.now() - start) / 1000).toFixed(0).padStart(4)} s  `; console.log(`       ${before} ${await stall()}`); before = name + ':'; console.log(text + name); };
   try {
-    const result = await scenario(page, { pick, shoot, kept: path.join(home, 'Kadr'), shots, step: (name) => console.log(`${((Date.now() - start) / 1000).toFixed(0).padStart(4)} s  ${name}`) });
+    const result = await scenario(page, { pick, shoot, kept: path.join(home, 'Kadr'), shots, step });
     console.log(result);
     await fs.copyFile(result.film, path.join(shots, 'film.mp4'));
     console.log('codecs', await page.evaluate(async () => ({ avc: (await VideoEncoder.isConfigSupported({ codec: 'avc1.640033', width: 3840, height: 2160 })).supported, aac: (await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: 48_000, numberOfChannels: 2, bitrate: 192_000 })).supported, hevcDecode: (await VideoDecoder.isConfigSupported({ codec: 'hvc1.1.6.L120.B0' })).supported })));

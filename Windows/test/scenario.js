@@ -23,13 +23,13 @@ export async function scenario(page, { pick, kept, shots, shoot = (file) => page
   const near = (found, wanted, reach) => found.every((value, index) => Math.abs(value - wanted[index]) <= reach);
   const bar = (kind) => state((kind) => engine.state.timeline.bars.find((one) => one.selection.kind === kind), kind);
 
-  step('start');
+  await step('start');
   await until(() => window.engine?.isReady && engine.state.library?.packs.length >= 11 && engine.state.sounds?.length > 200);
   await fine();
   assert.equal(await state(() => engine.state.film.clips.length), 0);
   await shot('01-pusty');
 
-  step('add a film');
+  await step('add a film');
   const work = await fs.mkdtemp(path.join(shots, 'pliki-')), recording = path.join(work, 'cztery pola.mp4');
   const maker = await build({ entryPoints: [path.join(import.meta.dirname, 'film.js')], bundle: true, write: false, format: 'iife', target: 'chrome140' });
   await page.evaluate(maker.outputFiles[0].text);
@@ -48,7 +48,7 @@ export async function scenario(page, { pick, kept, shots, shoot = (file) => page
   const plain = await pixels(corners);
   plain.forEach((color, index) => assert.ok(near(color, colors[index], 9), `corner ${index}: ${color} instead of ${colors[index]}`));
 
-  step('cut, undo, redo with the keyboard');
+  await step('cut, undo, redo with the keyboard');
   await call('seek', { time: 1 });
   await page.locator('.timeline canvas').focus();
   await page.keyboard.press('w');
@@ -62,7 +62,7 @@ export async function scenario(page, { pick, kept, shots, shoot = (file) => page
   await until(() => engine.state.film.clips.length === 2);
   await page.keyboard.press('Escape');
 
-  step('title');
+  await step('title');
   await call('seek', { time: 0 });
   await page.getByRole('toolbar').getByRole('button', { name: 'Tytuł' }).click();
   await page.getByRole('textbox', { name: 'Tekst tytułu' }).fill('Rozdział pierwszy');
@@ -86,7 +86,7 @@ export async function scenario(page, { pick, kept, shots, shoot = (file) => page
   assert.ok(written > 300, `white letters in the picture: ${written}`);
   await shot('02-tytul');
 
-  step('trim on the timeline with the mouse');
+  await step('trim on the timeline with the mouse');
   await page.keyboard.press('Escape');
   await call('select', { selection: (await bar('title')).selection });
   await page.waitForTimeout(400);
@@ -101,7 +101,7 @@ export async function scenario(page, { pick, kept, shots, shoot = (file) => page
   await page.mouse.up();
   await until((end) => engine.state.timeline.bars.find((one) => one.selection.kind === 'title').end < end - 0.15, title.end);
 
-  step('graphic, effect of the library and sound');
+  await step('graphic, effect of the library and sound');
   await button('Grafika').click();
   await page.locator('.browser .tile .ground:not(.dark)').first().click();
   await until(() => engine.state.film.overlays.length === 1);
@@ -115,7 +115,7 @@ export async function scenario(page, { pick, kept, shots, shoot = (file) => page
   await quiet();
   await fine();
 
-  step('look and transition');
+  await step('look and transition');
   await call('select', { selection: null });
   await page.getByRole('tab', { name: 'Filtry' }).click();
   const tiles = page.locator('.browser .tile canvas');
@@ -131,7 +131,7 @@ export async function scenario(page, { pick, kept, shots, shoot = (file) => page
   await call('change', { selection: { kind: 'clip', id: await state(() => engine.state.film.clips[1].id) }, path: ['transition'], value: { kind: 'filmDissolve', duration: 0.2 } });
   await quiet();
 
-  step('captions from a file');
+  await step('captions from a file');
   const words = path.join(work, 'napisy.srt');
   await fs.writeFile(words, WORDS);
   await page.getByRole('navigation').getByRole('button', { name: 'Tekst', exact: true }).click();
@@ -140,7 +140,7 @@ export async function scenario(page, { pick, kept, shots, shoot = (file) => page
   await quiet();
   await shot('05-napisy');
 
-  step('play');
+  await step('play');
   await call('seek', { time: 0 });
   await page.locator('.timeline canvas').focus();
   await page.keyboard.press('Space');
@@ -148,7 +148,7 @@ export async function scenario(page, { pick, kept, shots, shoot = (file) => page
   await until(() => !engine.state.player.isPlaying, null, 60_000);
   await fine();
 
-  step('export');
+  await step('export');
   const listed = async () => (await fs.readdir(kept).catch(() => [])).sort(), old = new Set(await listed());
   const duration = await state(() => engine.state.timeline.duration);
   await button('Eksport').click();
@@ -175,7 +175,7 @@ export async function scenario(page, { pick, kept, shots, shoot = (file) => page
   const text = await kind('.srt');
   assert.match(await fs.readFile(path.join(kept, text), 'utf8'), /Zażółć gęślą[\s\S]*jaźń/);
 
-  step('read the film back');
+  await step('read the film back');
   await call('seek', { time: 0.75 });
   await page.waitForTimeout(600);
   const places = [[0.1, 0.1], [0.9, 0.1], [0.1, 0.92], [0.9, 0.92]], made = await pixels(places);
@@ -195,7 +195,7 @@ export async function scenario(page, { pick, kept, shots, shoot = (file) => page
   (await pixels(places)).forEach((color, index) => assert.ok(near(color, made[index], 16), `place ${index}: ${color} instead of ${made[index]}`));
   await shot('08-wczytany');
 
-  step('.kadrfilm there and back');
+  await step('.kadrfilm there and back');
   await button('Projekty').click();
   await button('Zapisz jako plik .kadrfilm').click();
   await quiet();
