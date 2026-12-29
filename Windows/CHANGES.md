@@ -18,6 +18,7 @@ Pierwsza część trafia na stronę wydania. Nową dopisuje się na górze.
 - Projekty pokazują, co zajmuje miejsce na dysku, i otwierają wersje z poprzednich dni.
 - Nagrania większe niż 2 GB: lista filmów i miejsce na dysku liczą je poprawnie.
 - Kafelki tytułów w paczkach pokazują, jak tytuł wygląda.
+- Oczyść znajduje „yyy” także wtedy, gdy rozpoznawanie mowy zapisało je jako pojedyncze litery.
 - Informacja o gotowym pliku jest krótka także wtedy, gdy plik leży głęboko w folderach.
 
 Jeszcze nie ma: tłumaczenia napisów, plików HEVC i ProRes (jest H.264), projektu .fcpxml i zapisu samego poprawionego dźwięku.

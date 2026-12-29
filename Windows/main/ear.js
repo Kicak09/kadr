@@ -77,8 +77,12 @@ function tone(samples, at) {
   return [best, pitch];
 }
 
+/** What the model writes here and there where somebody only hums ("N", "AN"); which of it depends on the processor. After a number it is a unit. */
+const isHum = (word, before) => /^([aeuyh]{0,2}[nmh]{1,3}|[ąę])[^\p{L}\p{N}]*$/iu.test(word.text) && !/\p{N}/u.test(before?.text ?? '');
+
 /** The model passes over "yyy" and "eee". An even voice in a place without a word is one of them: it is written down, but not for the captions. */
-export function hesitations(list, samples) {
+export function hesitations(all, samples) {
+  const hums = all.filter((word, index) => isHum(word, all[index - 1])), list = all.filter((word) => !hums.includes(word));
   const step = RATE / 100, energy = (at) => { let sum = 0; for (let index = at; index < Math.min(samples.length, at + step); index++) sum += samples[index] ** 2; return Math.sqrt(sum / step); };
   let voice = 0, count = 0;
   for (const { start, end } of list) for (let at = Math.round(start * RATE); at < end * RATE; at += step) { voice += energy(at); count++; }
@@ -100,7 +104,9 @@ export function hesitations(list, samples) {
     close();
   }
   for (const word of list) if (/^(e+|y+|m{2,}|yhm)[^\p{L}\p{N}]*$/iu.test(word.text) && word.end - word.start >= 0.15) { word.text = { e: 'eee', y: 'yyy', m: 'mmm' }[word.text[0].toLowerCase()]; word.isFiller = true; }
-  return [...list, ...found].sort((a, b) => a.start - b.start);
+  // Where the sound itself has no hum, the letter stays what it was.
+  const kept = hums.filter((word) => !found.some((one) => one.start < word.end + 0.1 && one.end > word.start - 0.1));
+  return [...list, ...kept, ...found].sort((a, b) => a.start - b.start);
 }
 
 function listen(samples) {

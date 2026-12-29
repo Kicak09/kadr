@@ -1,6 +1,7 @@
 // The shared editing code as WebAssembly, without a window: node --test test/core.test.js
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { hesitations } from '../main/ear.js';
 import { start } from './host.js';
 
 let kadr;
@@ -135,4 +136,18 @@ test('the own things as one file', async () => {
   call('exportOwnPack'); await kadr.until((state) => state.ui.finished.length === count + 1);
   const file = kadr.state.ui.finished[0].path, bytes = kadr.files.bytes(file, kadr.files.find(file), 0, Infinity);
   assert.equal(String.fromCharCode(...bytes.slice(0, 2)), 'PK');
+});
+test('a hum is a hesitation, whatever letter the model writes over it', () => {
+  // Two words of noise and an even voice between them, or silence
+  const sound = (hasHum) => Float32Array.from({ length: 32_000 }, (_, index) => {
+    const time = index / 16_000;
+    if (time < 0.6 || time > 1.4) return 0.2 * Math.sin(index * index * 0.37);
+    return hasHum && time > 0.8 && time < 1.2 ? 0.2 * Math.sin(2 * Math.PI * 120 * time) + 0.1 * Math.sin(2 * Math.PI * 240 * time) : 0;
+  });
+  const said = (between, before = 'zdanie') => [{ text: before, start: 0, end: 0.6 }, ...between ? [{ text: between, start: 0.85, end: 1.05 }] : [], { text: 'dalej', start: 1.4, end: 2 }];
+  const texts = (list, hasHum) => hesitations(list, sound(hasHum)).map((word) => word.text);
+  for (const letter of [null, 'N', 'AN', 'm.', 'Hm,']) assert.deepEqual(texts(said(letter), true), ['zdanie', 'yyy', 'dalej']);
+  assert.deepEqual(texts(said('N'), false), ['zdanie', 'N', 'dalej']);
+  assert.deepEqual(texts(said('on'), true), ['zdanie', 'on', 'dalej']);
+  assert.deepEqual(texts(said('m', '5'), true), ['5', 'm', 'dalej']);
 });
