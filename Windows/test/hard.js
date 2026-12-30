@@ -30,17 +30,30 @@ export async function hard(program, shots, wanted, more = []) {
       shot: async (one, name) => { await wait(400); await one.page.screenshot({ path: path.join(shots, `${name}.png`), timeout: 20_000 }).catch(() => say(`no picture ${name}`)); },
     };
     console.log(`${((start - begin) / 1000).toFixed(0).padStart(4)} s  hard: ${name}`);
+    const watch = await watched(path.join(home, 'komputer.txt'));
     try { await work(tools); say(`${name}: all right after ${((Date.now() - start) / 1000).toFixed(0)} s`); } catch (error) {
       failed.push(name);
       console.log(`  FAILED ${name}: ${error.stack}`);
+      console.log('  the computer:\n' + await watch.said());
       for (const one of programs) if (one.child) console.log('  story:', await one.story());
       for (const one of programs) if (one.child?.exitCode === null && one.page) { console.log('  said:', JSON.stringify(await one.said().catch(() => null)), (one.lines ?? []).slice(-6).join('\n  ')); await tools.shot(one, `blad-${name}`); }
     }
+    watch.stop();
     for (const one of programs) if (one.child && one.child.exitCode === null && one.child.signalCode === null) await one.kill().catch(() => {});
     await fs.rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(() => {});
   }
   console.log(failed.length ? `hard: FAILED ${failed.join(', ')}` : 'hard: all right');
   return !failed.length;
+}
+
+/** Writes down every five seconds who works on this computer and how much memory is left, past everything that may be stuck. */
+async function watched(file) {
+  if (process.platform !== 'win32') return { stop() {}, said: async () => '' };
+  const child = spawn('powershell', ['-NoProfile', '-Command', `(Get-Process -Id $PID).PriorityClass = 'High'; $old = @{}; while ($true) {
+    $all = Get-Process; $o = Get-CimInstance Win32_OperatingSystem
+    $top = $all | ForEach-Object { $was = $old[$_.Id]; $old[$_.Id] = $_.CPU; [pscustomobject]@{ Name = "$($_.ProcessName) $($_.Id)"; Work = $(if ($was -ne $null) { $_.CPU - $was } else { 0 }); Size = [int]($_.PrivateMemorySize64/1MB) } } | Sort-Object Work -Descending | Select-Object -First 5
+    Add-Content -LiteralPath '${file}' ("$(Get-Date -Format HH:mm:ss) free $([int]($o.FreePhysicalMemory/1KB)) MB, virtual $([int]($o.FreeVirtualMemory/1KB)) MB; " + (($top | ForEach-Object { "$($_.Name): $([math]::Round($_.Work, 1)) s $($_.Size) MB" }) -join ', ')); Start-Sleep 5 }`], { stdio: 'ignore' });
+  return { stop: () => child.kill(), said: async () => (await fs.readFile(file, 'utf8').catch(() => 'nothing')).trim().split(/\r?\n/).slice(-90).join('\n') };
 }
 
 /** The functions that make films, inside of the page */
@@ -90,14 +103,13 @@ const parts = {
     const films = async () => (await Program.files(path.join(home, 'Kadr'))).filter(([place]) => place.endsWith('.mp4'));
     assert.deepEqual(await films(), [], 'half a film is no film');
     await kadr.start();
-    await kadr.quiet();
-    assert.deepEqual(await halves(home), []);
-    // It begins again by itself.
-    await kadr.until(() => engine.state.job?.job, null, 20_000);
+    // It begins again by itself. A film of four seconds may be ready before anybody looks.
+    await kadr.until(() => engine.state.job?.job || engine.state.ui?.finished.length, null, 60_000);
     assert.match((await kadr.said()).join(), /Dokańczam eksport/);
     await kadr.quiet(240_000);
     for (let turn = 0; turn < 40 && !(await films()).length; turn++) await wait(250);
     assert.equal((await films()).length, 1);
+    assert.deepEqual(await halves(home), []);
     await settled(kadr);
     await kadr.call('hideFinished');
 
@@ -390,7 +402,7 @@ const parts = {
     await crash();
     await back('lost during an export');
     const films = async () => (await Program.files(path.join(home, 'Kadr'))).filter(([place]) => place.endsWith('.mp4'));
-    await kadr.until(() => engine.state.job?.job, null, 20_000);
+    await kadr.until(() => engine.state.job?.job || engine.state.ui?.finished.length, null, 20_000);
     await kadr.quiet(240_000);
     for (let turn = 0; turn < 40 && !(await films()).length; turn++) await wait(250);
     say(`the export after that: ${(await films()).length} film, said ${JSON.stringify(await kadr.said())}`);
@@ -503,6 +515,7 @@ const parts = {
     await kadr.until(() => engine.state.job?.job?.progress > 0.0002, null, 240_000);
     const steps = [], born = Date.now(), wanted = Math.max(1, MINUTES * 0.4) * 60_000;
     while (Date.now() - born < wanted) { steps.push([Date.now() - born, await kadr.state(() => engine.state.job?.job?.progress ?? null), await kadr.memory()]); await wait(wanted / 12); }
+    say(`steps of the export: ${steps.map(([time, part, now]) => `${(time / 1000).toFixed(0)} s ${part === null ? 'none' : (part * 100).toFixed(2) + '%'} ${all(now).toFixed(0)} MB`).join(', ')}`);
     const known = steps.filter(([, part]) => part !== null), [from, to] = [known[Math.floor(known.length / 3)], known.at(-1)], speed = (to[1] - from[1]) * facts.duration / ((to[0] - from[0]) / 1000);
     say(`export of the hour: ${speed.toFixed(2)} × the time of the film, after ${(to[1] * facts.duration).toFixed(0)} s of it ${(all(to[2]) - all(from[2])).toFixed(0)} MB more`);
     assert.ok(speed > 0 && all(to[2]) - all(from[2]) < 250, 'the export grows');

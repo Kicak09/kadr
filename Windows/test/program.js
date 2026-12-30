@@ -91,7 +91,7 @@ export class Program {
     return said.join('; ');
   }
   /** What the window has told the user since it was asked last */
-  async said() { const said = await this.state(() => [...engine.errors, engine.state.ui?.message, engine.state.ui?.note?.text].filter(Boolean)); await this.state(() => { engine.forgive(); engine.call('closeMessage'); }); return said; }
+  async said() { return this.state(() => { const said = [...engine.errors, engine.state.ui?.message, engine.state.ui?.note?.text].filter(Boolean); engine.forgive(); engine.call('closeMessage'); return said; }); }
   /** The files go the way of the dialog. -> places, or null */
   async pick(files) { await fs.writeFile(this.chosen, JSON.stringify(files)); return this.page.evaluate(async () => { const list = await kadr.pick(['mp4'], true); if (list.length) await engine.wish('files', { list }); return list.map((one) => one.path); }); }
   async add(files, target = 'mainTrack') { const places = await this.pick(files); if (places.length) { await this.call('importFiles', { files: places, target }); await this.quiet(); } return places.length; }

@@ -29,7 +29,9 @@ export const forget = (file) => { inputs.delete(file); blocks.forEach((value, ke
 
 /** Looks along the boxes of an MP4 or MOV. -> whether it is one, whether its list of frames is there, and whether its end is missing */
 async function whole(file) {
-  const size = Number((await fetch(DiskStore.url(file), { method: 'HEAD' })).headers.get('content-length')) || 0, facts = { isMovie: false, hasList: false, isCut: false };
+  const answer = await fetch(DiskStore.url(file), { method: 'HEAD' });
+  if (!answer.ok) throw new Error(`no answer about its size: ${answer.status}`);
+  const size = Number(answer.headers.get('content-length')) || 0, facts = { isMovie: false, hasList: false, isCut: false };
   for (let at = 0, turn = 0; at + 8 <= size && turn < 200; turn++) {
     const head = new DataView(await (await fetch(DiskStore.url(file), { headers: { range: `bytes=${at}-${Math.min(size, at + 16) - 1}` } })).arrayBuffer()), kind = String.fromCharCode(...new Uint8Array(head.buffer, 4, 4));
     if (!/^[a-zA-Z0-9 ]{4}$/.test(kind) || (!turn && !['ftyp', 'moov', 'wide', 'mdat', 'free', 'skip'].includes(kind))) break;
@@ -47,7 +49,9 @@ const named = async (track) => { const inner = await track.getInternalCodecId(),
 
 export async function probe(file) {
   let found;
-  const boxes = await whole(file).catch(() => ({}));
+  // A recording that has just been added may still be on its way to its place; looked at too early it seemed to be whole.
+  await disk.written(file);
+  const boxes = await whole(file).catch((error) => { console.warn(`${file}: ${error.message}`); return {}; });
   try { found = await open(file); } catch {
     throw new Error(boxes.isMovie && !boxes.hasList ? 'To nagranie jest ucięte: brakuje końca pliku ze spisem klatek. Skopiuj je jeszcze raz z telefonu albo aparatu. Jeśli tam też się nie otwiera, zapis został przerwany.'
       : 'Tego pliku nie da się otworzyć. Kadr czyta filmy MP4, MOV, MKV i WebM oraz dźwięki MP3, M4A, WAV, FLAC i OGG.');

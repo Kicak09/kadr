@@ -708,7 +708,7 @@ const lines = [];
 async function start({ canvas, zone }) {
   const [store, code, shaders] = await Promise.all([DiskStore.open(), WebAssembly.compileStreaming(fetch('/kadr.wasm')), fetch('/shaders.wgsl').then((answer) => answer.text())]);
   files = new Files(store);
-  files.onError = (error, step) => { console.error(`${step?.kind ?? ''} ${step?.path ?? ''}: ${error.message}`); send({ event: 'error', text: error.message + (step?.kind === 'put' ? ' Kadr trzyma zmiany w pamięci i zapisze je, gdy tylko będzie można. Do tego czasu nie zamykaj go.' : '') }); };
+  files.onError = (error, step) => { console.error(`${step?.kind ?? ''} ${step?.path ?? ''}: ${error.message}`); send({ event: 'error', isUnsaved: step?.kind === 'put', text: error.message + (step?.kind === 'put' ? ' Kadr trzyma zmiany w pamięci i zapisze je, gdy tylko będzie można. Do tego czasu nie zamykaj go.' : '') }); };
   files.onSaved = () => send({ event: 'saved' });
   gpu = await GPU.open(shaders, (text) => { gpu.isLost = true; send({ event: 'lost', text }); });
   view = { canvas, context: canvas.getContext('webgpu'), format: navigator.gpu.getPreferredCanvasFormat() };

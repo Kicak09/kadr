@@ -44,9 +44,9 @@ class Engine {
     else if (data.event === 'kept') { this.kept.set(data.file, data.place); this.tell(['ui']); }
     else if (data.event === 'microphone') this.listenTo(data);
     else if (data.event === 'lost') this.again();
-    else if (data.event === 'error') this.fail(data.text);
-    // What had no room before lies on the disk now.
-    else if (data.event === 'saved') this.forgive();
+    else if (data.event === 'error') { if (data.isUnsaved) this.unsaved = data.text; this.fail(data.text); }
+    // What had no room before lies on the disk now. Other messages stay until somebody has read them.
+    else if (data.event === 'saved') { this.errors = this.errors.filter((text) => text !== this.unsaved); this.tell(['errors']); }
   }
 
   /** After sleep or a new driver the graphics processor is gone: the film is saved and the window begins anew. */
