@@ -54,7 +54,7 @@ export async function probe(file) {
   const boxes = await whole(file).catch((error) => { console.warn(`${file}: ${error.message}`); return {}; });
   try { found = await open(file); } catch {
     throw new Error(boxes.isMovie && !boxes.hasList ? 'To nagranie jest ucięte: brakuje końca pliku ze spisem klatek. Skopiuj je jeszcze raz z telefonu albo aparatu. Jeśli tam też się nie otwiera, zapis został przerwany.'
-      : 'Tego pliku nie da się otworzyć. Kadr czyta filmy MP4, MOV, MKV i WebM oraz dźwięki MP3, M4A, WAV, FLAC i OGG.');
+      : 'Tego pliku nie da się otworzyć. Kadr czyta między innymi filmy MP4, MOV, MKV, WebM, AVI i MXF oraz dźwięki MP3, M4A, WAV, FLAC i OGG.');
   }
   const { video, audio } = found, facts = { duration: 0, videoEnd: 0, audioEnd: 0, hasVideo: !!video, hasAudio: false, width: 0, height: 0, rotation: 0, frameRate: 30, isCut: boxes.isCut || undefined };
   if (!video && !audio) throw new Error('W tym pliku nie ma ani obrazu, ani dźwięku.');

@@ -18,6 +18,9 @@ f -f lavfi -i "$picture,format=yuv420p10le" -c:v libvpx-vp9 -crf 45 -b:v 0 -pix_
 f -f lavfi -i $picture -f lavfi -i $tone -c:v libx265 -preset slow -crf 34 -pix_fmt yuv420p -x265-params log-level=error -tag:v hvc1 -c:a aac hevc.mov
 f -f lavfi -i "$picture,format=yuv420p10le" -f lavfi -i $tone -c:v libx265 -preset slow -crf 34 -pix_fmt yuv420p10le -x265-params "log-level=error:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc" -color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc -tag:v hvc1 -c:a aac hevc-hdr.mov
 f -f lavfi -i "testsrc2=size=160x90:rate=10:duration=1" -c:v prores_ks -profile:v 0 prores.mov
+f -f lavfi -i "testsrc2=size=320x180:rate=25:duration=2" -f lavfi -i $tone -c:v mpeg4 -q:v 8 -c:a libmp3lame stary-aparat.avi
+f -f lavfi -i $picture -frames:v 1 -compression_algo lzw zdjecie.tiff
+f -f lavfi -i $picture -frames:v 1 zdjecie.png; heif-enc -q 50 zdjecie.png -o zdjecie.heic; rm zdjecie.png
 f -f lavfi -i $picture -f lavfi -i $tone $small -c:a aac -movflags +faststart caly.mp4
 size=$(stat -c %s caly.mp4); head -c $((size * 6 / 10)) caly.mp4 > uciety-koniec.mp4
 size=$(stat -c %s mono.mp4); head -c $((size * 7 / 10)) mono.mp4 > uciety-bez-spisu.mp4; rm caly.mp4
