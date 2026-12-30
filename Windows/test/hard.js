@@ -102,7 +102,7 @@ const parts = {
       assert.equal(found.clips, 1);
       const lost = found.titles[0] === 'zero' || Number(found.titles[0]) < start ? time : last - Number(found.titles[0]);
       worst = Math.max(worst, lost);
-      assert.deepEqual(await halves(home), []);
+      assert.deepEqual(await halves(kadr.data('')), []);
       assert.deepEqual(await kadr.said(), []);
       // A moment of rest, as people have it, so that every round begins with a film on the disk
       await kadr.call('change', { selection, path: ['text'], value: 'zero' });
@@ -124,7 +124,7 @@ const parts = {
     await kadr.quiet(240_000);
     for (let turn = 0; turn < 40 && !(await films()).length; turn++) await wait(250);
     assert.equal((await films()).length, 1);
-    assert.deepEqual(await halves(home), []);
+    assert.deepEqual(await halves(kadr.data('')), []);
     await settled(kadr);
     await kadr.call('hideFinished');
 
@@ -143,7 +143,7 @@ const parts = {
     await kadr.start();
     await kadr.quiet();
     assert.equal((await kadr.state(() => engine.state.film.clips)).length, before);
-    assert.deepEqual(await halves(home), []);
+    assert.deepEqual(await halves(kadr.data('')), []);
     await kadr.call('saveAsFile');
     await kadr.quiet(240_000);
     for (let turn = 0; turn < 80 && !(await packed()).some(([place]) => place.includes(`${path.sep}Kadr${path.sep}`)); turn++) await wait(250);
@@ -323,15 +323,19 @@ const parts = {
     await kadr.call('seek', { time: 2 });
     await kadr.call('trimHere', { isStart: false });
     for (const codec of ['h264', 'hevc', 'master']) {
-      const known = new Set([...await made('.mp4'), ...await made('.mov')]), begin = Date.now();
+      const known = new Set([...await made('.mp4'), ...await made('.mov')]), begin = Date.now(), before = (await kadr.memory()).renderer;
       await kadr.call('export', { codec, quality: 12 });
       await kadr.quiet(480_000);
+      const grown = (await kadr.memory()).renderer - before;
       let file;
       // The finished film is carried to its folder after the work; a virus scanner may hold it for a moment.
       for (let turn = 0; turn < 100 && !file; turn++) { [file] = [...await made('.mp4'), ...await made('.mov')].filter((place) => !known.has(place)); if (!file) await wait(200); }
       assert.ok(file, `${codec}: ${await kadr.said()}`);
       const facts = await run('-i', file, '-c:v', 'rawvideo', '-c:a', 'pcm_s16le', '-f', 'null', '-'), length = /Duration: 00:00:([\d.]+)/.exec(facts)?.[1], line = (/Video: [^\n]*/.exec(facts) ?? [''])[0], heard = (/Audio: [^\n]*/.exec(facts) ?? [''])[0];
       say(`${codec}: ${Date.now() - begin} ms, ${((await fs.stat(file)).size / 1e6).toFixed(1)} MB, ${length} s, ${line.slice(0, 120)}, ${heard.slice(0, 50)}`);
+      // Sixty pictures take 500 MB: none of them may stay.
+      say(`${codec}: the window has taken ${grown.toFixed(0)} MB more`);
+      assert.ok(grown < 350, `${codec}: the window keeps ${grown} MB`);
       assert.ok(Math.abs(length - 2) < 0.15, `${codec}: ${length} s`);
       assert.match(line, { h264: /h264/, hevc: /hevc.*bt709/, master: /prores.*yuv422p10le.*bt709/ }[codec]);
       assert.match(heard, codec === 'master' ? /pcm_s24le/ : /aac|opus/);

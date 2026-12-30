@@ -9,6 +9,7 @@ Pierwsza część trafia na stronę wydania. Nową dopisuje się na górze.
 - Eksport w HEVC (mniejszy plik przy tej samej jakości) i w ProRes 422 (do dalszej obróbki w DaVinci Resolve, Premiere i Final Cut). Do publikowania nadal najlepszy jest H.264.
 - Nagrania HEVC działają także wtedy, gdy karta graficzna ich nie czyta. To samo dotyczy ProRes, AVI, MXF i dźwięku AC-3: Kadr przy dodawaniu robi własną kopię, a Twój plik zostaje bez zmian.
 - Zdjęcia HEIC z iPhone’a i TIFF dodaje się tak jak każde inne.
+- Eksport długiego filmu i nagrywanie lektora zajmują dużo mniej pamięci.
 - Pomoc → Zgłoś problem sprawdza też tłumaczenie, izolację głosu i zapis HEVC.
 
 ## Bezpieczna praca i ostatnie narzędzia z iPada

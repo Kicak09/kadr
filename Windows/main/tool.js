@@ -78,6 +78,7 @@ export class Tool {
   async open({ file, width, height, frameRate, bitrate, codec }) {
     await this.drop(this.film?.turn);
     const real = this.disk.real(file, true), picture = `${real}.obraz.part`;
+    await fs.mkdir(path.dirname(real), { recursive: true });
     const code = codec === 'prores' ? ['-c:v', 'prores_ks', '-profile:v', '2', '-vendor', 'apl0', '-pix_fmt', 'yuv422p10le']
       : ['-c:v', 'libkvazaar', '-b:v', String(Math.round(bitrate)), '-kvazaar-params', 'preset=ultrafast,period=64', '-pix_fmt', 'yuv420p', '-tag:v', 'hvc1'];
     const run = this.start(['-f', 'rawvideo', '-pix_fmt', 'rgba', '-video_size', `${width}x${height}`, '-framerate', String(frameRate), '-i', 'pipe:0',

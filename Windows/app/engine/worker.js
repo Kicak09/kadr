@@ -6,7 +6,7 @@ import { Eyes, SLOW } from './eyes.js';
 import { GPU } from './gpu.js';
 import { canEncodeVideo } from 'mediabunny';
 import { FilmWriter, FrameReader, Mixer, RATE, Stretcher, disk, forget, open, probe, sound, still } from './media.js';
-import { DiskStore } from './store.js';
+import { DiskStore, post } from './store.js';
 import { Conversion, Isolation, ToolWriter, ask, decodeHEIC } from './tool.js';
 import { Glances, Grays, Trail } from './walks.js';
 
@@ -358,7 +358,7 @@ const isolations = new Map();
 /** A commentary is written down while it is spoken: if Kadr is ended in the middle, everything said so far is still there. */
 const voice = {
   place: '/data/Support/lektor.pcm', parts: [], length: 0, at: 0, work: Promise.resolve(),
-  send(address, body = null) { this.work = this.work.then(() => fetch(`/files?path=${encodeURIComponent(this.place)}&${address}`, { method: 'POST', body })).catch(() => {}); return this.work; },
+  send(address, body = null) { this.work = this.work.then(() => post(`/files?path=${encodeURIComponent(this.place)}&${address}`, body)).catch(() => {}); return this.work; },
   begin() { clearTimeout(this.clock); Object.assign(this, { parts: [], length: 0, at: 0 }); },
   add(samples) {
     this.parts.push(samples);

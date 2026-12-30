@@ -19,7 +19,10 @@ async function load(pair) {
 }
 async function open() {
   if (worker) return;
-  worker = new Worker(path.join(folder, 'translator-worker.js'));
+  // The engine looks for its program under the path of an address: "/D:/…" and "%20" are no places on a disk, so it is told the right one.
+  worker = new Worker(`const fs = require('node:fs/promises'), path = require('node:path'), { workerData } = require('node:worker_threads'), read = fs.readFile;
+    fs.readFile = (place, ...rest) => read(/[.]wasm$/.test(String(place)) ? path.join(workerData, path.basename(String(place))) : place, ...rest);
+    require(path.join(workerData, 'translator-worker.js'));`, { eval: true, workerData: folder });
   const over = (error) => { for (const { reject } of waiting.values()) reject(error); waiting.clear(); worker = null; second = null; };
   worker.on('message', ({ id, result, error }) => { const one = waiting.get(id); waiting.delete(id); if (error) one?.reject(new Error(error.message)); else one?.resolve(result); });
   worker.on('error', over);

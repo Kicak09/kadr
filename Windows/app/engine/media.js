@@ -1,6 +1,6 @@
 // Opens, decodes and encodes films and sounds with the codecs of the computer (WebCodecs); mediabunny reads and writes the files.
 import { ALL_FORMATS, AudioSample, AudioSampleSink, AudioSampleSource, EncodedPacketSink, EncodedVideoPacketSource, Input, MovOutputFormat, Mp4OutputFormat, Output, StreamTarget, UrlSource, VideoSample, VideoSampleSink, VideoSampleSource, canEncodeAudio } from 'mediabunny';
-import { DiskStore } from './store.js';
+import { DiskStore, post } from './store.js';
 
 export const RATE = 48_000;
 
@@ -325,7 +325,7 @@ export class FilmWriter {
     const writer = new FilmWriter();
     let work = Promise.resolve();
     writer.size = 0;
-    const send = (data, at, isNew) => fetch(`${DiskStore.url(file)}&kind=write&at=${at}${isNew ? '&isNew=1' : ''}`, { method: 'POST', body: data }).then(async (answer) => { if (!answer.ok) throw new Error(await answer.text()); });
+    const send = (data, at, isNew) => post(`${DiskStore.url(file)}&kind=write&at=${at}${isNew ? '&isNew=1' : ''}`, data);
     await send(new Uint8Array(), 0, true);
     const target = new StreamTarget(new WritableStream({
       write: ({ data, position }) => { writer.size = Math.max(writer.size, position + data.length); return (work = work.then(() => send(data, position))); },

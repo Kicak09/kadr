@@ -1,11 +1,12 @@
 // What the window cannot do itself is done by programs beside it, see main/tool.js and main/helper.js: reading formats without a decoder, writing HEVC and ProRes, separating a voice, translating.
 import { RATE } from './media.js';
-import { DiskStore } from './store.js';
+import { DiskStore, post } from './store.js';
 
 export async function ask(address, body = null) {
-  const answer = await fetch(address, { method: 'POST', body: body && !(body instanceof Uint8Array) ? JSON.stringify(body) : body });
-  if (!answer.ok) throw new Error(await answer.text() || 'Ta część Kadru nie działa. Zainstaluj Kadr jeszcze raz.');
-  return answer;
+  try { return new Response(await post(address, body && !(body instanceof Uint8Array) ? JSON.stringify(body) : body)); } catch (error) {
+    // An empty refusal says nothing to people.
+    throw /: \d{3}$/.test(error.message) ? new Error('Ta część Kadru nie działa. Zainstaluj Kadr jeszcze raz.') : error;
+  }
 }
 const facts = async (address, body) => (await ask(address, body)).json();
 
