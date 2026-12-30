@@ -444,6 +444,40 @@ const parts = {
     assert.deepEqual(await kadr.said(), []);
   },
 
+  /** While a film is exported, other programs need their turn, above all on a computer without a graphics card. */
+  async share({ make, home }) {
+    const kadr = make();
+    await kadr.start();
+    assert.equal(await kadr.add([await film(kadr, path.join(home, 'nagranie.mp4'), { seconds: 120 })]), 1);
+    await settled(kadr);
+    // Another program that wants one processor for five seconds: how much of it does it get, and how long does it stand still?
+    const other = async () => {
+      const work = `let worst = 0, last = performance.now(); const end = last + 5000; while (last < end) { const now = performance.now(); worst = Math.max(worst, now - last); last = now; } console.log(JSON.stringify({ part: process.cpuUsage().user / 5e6, worst: Math.round(worst) }))`;
+      const start = Date.now(), child = spawn(process.execPath, ['-e', work], { stdio: ['ignore', 'pipe', 'ignore'] });
+      let text = '';
+      child.stdout.on('data', (piece) => { text += piece; });
+      const isOver = await Promise.race([new Promise((done) => child.on('close', () => done(true))), wait(60_000).then(() => false)]);
+      if (!isOver) child.kill();
+      return { ...isOver ? JSON.parse(text) : { part: 0, worst: 60_000 }, whole: Date.now() - start };
+    };
+    say(`alone: ${JSON.stringify(await other())}`);
+    await kadr.call('export', { codec: 'h264' });
+    await kadr.until(() => engine.state.job?.job?.progress > 0.081, null, 120_000);
+    const part = () => kadr.state(() => engine.state.job?.job?.progress ?? null), pace = async (work) => { const from = [Date.now(), await part()], result = await work(); return { ...result, speed: +((await part() - from[1]) / 0.92 * 120 / ((Date.now() - from[0]) / 1000)).toFixed(3) }; };
+    const during = await pace(other);
+    say(`during an export: ${JSON.stringify(during)}`);
+    if (process.platform === 'win32') {
+      const shell = (command) => new Promise((done) => { const child = spawn('powershell', ['-NoProfile', '-Command', `(Get-Process -Id $PID).PriorityClass = 'RealTime'; ${command}`], { stdio: ['ignore', 'pipe', 'pipe'] }); let text = ''; child.stdout.on('data', (piece) => { text += piece; }); child.stderr.on('data', (piece) => { text += piece; }); child.on('close', () => done(text.trim().replace(/\s+/g, ' '))); });
+      const { processInfo } = await (await kadr.browser.newBrowserCDPSession()).send('SystemInfo.getProcessInfo'), { id } = processInfo.find((one) => one.type === 'GPU');
+      say(await shell(`Get-Process Kadr | ForEach-Object { "$($_.Id) $($_.PriorityClass);" }; (Get-Process -Id ${id}).Threads | Sort-Object TotalProcessorTime -Descending | Select-Object -First 10 | ForEach-Object { "$($_.BasePriority)/$($_.CurrentPriority) $([int]$_.TotalProcessorTime.TotalSeconds) s;" }`));
+      if (process.env.KADR_PARTS?.includes('share')) for (const level of ['AboveNormal', 'Normal', 'BelowNormal', 'Idle']) { await shell(`(Get-Process -Id ${id}).PriorityClass = '${level}'`); say(`${level}: ${JSON.stringify(await pace(other))}`); }
+    }
+    assert.ok(during.part > 0.25 && during.worst < 3000, 'another program stands still');
+    await kadr.call('cancelJob');
+    await kadr.until(() => !engine.state.job?.job, null, 30_000);
+    await kadr.close();
+  },
+
   /** An hour with 300 cuts, 9,000 words and 100 graphics; KADR_MINUTES says how long it is played and searched through */
   async long({ make, home, shot }) {
     const kadr = make(), MINUTES = Number(process.env.KADR_MINUTES) || 10, SHOTS = 300, WORDS = 9000;
