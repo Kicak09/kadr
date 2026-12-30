@@ -2,7 +2,7 @@
 import { Core } from './core.js';
 import { Easel } from './canvas.js';
 import { Files } from './files.js';
-import { Eyes } from './eyes.js';
+import { Eyes, SLOW } from './eyes.js';
 import { GPU } from './gpu.js';
 import { FilmWriter, FrameReader, Mixer, RATE, Stretcher, disk, forget, open, probe, sound, still } from './media.js';
 import { DiskStore } from './store.js';
@@ -647,7 +647,7 @@ const wishes = {
       return { width, height, data: await gpu.read(texture) };
     } finally { gpu.dropFrame(output); }
   },
-  facts: () => ({ gpu: gpu.name, wasm: core.exports.memory.buffer.byteLength, textures: gpu.textures.size, errors: gpu.errors, shown: preview.shown, count: preview.count, lines, eyes: { provider: eyes.provider, times: eyes.times, count: eyes.count }, follow: followTimes }),
+  facts: () => ({ gpu: gpu.name, hasCard: !SLOW.test(gpu.name), wasm: core.exports.memory.buffer.byteLength, textures: gpu.textures.size, errors: gpu.errors, shown: preview.shown, count: preview.count, lines, eyes: { provider: eyes.provider, times: eyes.times, count: eyes.count }, follow: followTimes }),
 
   /** -> whether everything lies on the disk */
   async leave() { core.call('leave'); files.again(); files.flush(); await files.idle(); return !files.unsaved.size; },

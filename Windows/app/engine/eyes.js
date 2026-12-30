@@ -4,7 +4,7 @@ import { withoutSpots } from './spots.js';
 
 const PERSON = 256, OBJECT = 320, FACE = 128, PEOPLE = 416, MASK = 640;
 /** Drivers that only calculate on the processor are slower than the processor itself. */
-const SLOW = /swiftshader|basic render|warp|llvmpipe|microsoft/i;
+export const SLOW = /swiftshader|basic render|warp|llvmpipe|microsoft/i;
 
 const board = (width, height) => { const canvas = new OffscreenCanvas(width, height), context = canvas.getContext('2d', { willReadFrequently: true }); context.imageSmoothingQuality = 'high'; return context; };
 

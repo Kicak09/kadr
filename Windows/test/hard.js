@@ -470,7 +470,6 @@ const parts = {
       const shell = (command) => new Promise((done) => { const child = spawn('powershell', ['-NoProfile', '-Command', `(Get-Process -Id $PID).PriorityClass = 'RealTime'; ${command}`], { stdio: ['ignore', 'pipe', 'pipe'] }); let text = ''; child.stdout.on('data', (piece) => { text += piece; }); child.stderr.on('data', (piece) => { text += piece; }); child.on('close', () => done(text.trim().replace(/\s+/g, ' '))); });
       const { processInfo } = await (await kadr.browser.newBrowserCDPSession()).send('SystemInfo.getProcessInfo'), { id } = processInfo.find((one) => one.type === 'GPU');
       say(await shell(`Get-Process Kadr | ForEach-Object { "$($_.Id) $($_.PriorityClass);" }; (Get-Process -Id ${id}).Threads | Sort-Object TotalProcessorTime -Descending | Select-Object -First 10 | ForEach-Object { "$($_.BasePriority)/$($_.CurrentPriority) $([int]$_.TotalProcessorTime.TotalSeconds) s;" }`));
-      if (process.env.KADR_PARTS?.includes('share')) for (const level of ['AboveNormal', 'Normal', 'BelowNormal', 'Idle']) { await shell(`(Get-Process -Id ${id}).PriorityClass = '${level}'`); say(`${level}: ${JSON.stringify(await pace(other))}`); }
     }
     assert.ok(during.part > 0.25 && during.worst < 3000, 'another program stands still');
     await kadr.call('cancelJob');

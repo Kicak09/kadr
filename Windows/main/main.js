@@ -155,20 +155,21 @@ handle('show', (place) => { if (kept.has(place)) shell.showItemInFolder(place); 
 let blocker = null;
 /**
  * Chromium lets its graphics process go before all other programs. Without a graphics card that process draws with the processor alone, and during an export
- * nothing else on the computer got a turn. So it steps back while there is long work, and everything else stays quick.
+ * another program got a hundredth of its processor. At the lowest priority it gets 95 %, and the film is ready as soon; a little lower was not enough (see the
+ * test "share"). With a card the process has little to do itself, and one step back is plenty.
  */
-function stepBack(isBusy) {
+function stepBack(isBusy, hasCard) {
   if (process.platform !== 'win32') return;
-  const { PRIORITY_BELOW_NORMAL } = os.constants.priority;
+  const { PRIORITY_LOW, PRIORITY_BELOW_NORMAL } = os.constants.priority;
   for (const { type, pid } of app.getAppMetrics()) if (type === 'GPU') {
-    try { if (isBusy) { earlier.set(pid, earlier.get(pid) ?? os.getPriority(pid)); os.setPriority(pid, PRIORITY_BELOW_NORMAL); } else if (earlier.has(pid)) { os.setPriority(pid, earlier.get(pid)); earlier.delete(pid); } } catch { /* The process has just ended. */ }
+    try { if (isBusy) { earlier.set(pid, earlier.get(pid) ?? os.getPriority(pid)); os.setPriority(pid, hasCard ? PRIORITY_BELOW_NORMAL : PRIORITY_LOW); } else if (earlier.has(pid)) { os.setPriority(pid, earlier.get(pid)); earlier.delete(pid); } } catch { /* The process has just ended. */ }
   }
 }
 const earlier = new Map();
-handle('busy', (isBusy) => {
+handle('busy', (isBusy, hasCard) => {
   if (isBusy && blocker === null) blocker = powerSaveBlocker.start('prevent-app-suspension');
   if (!isBusy && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
-  stepBack(isBusy === true);
+  stepBack(isBusy === true, hasCard !== false);
 });
 let isListening = false;
 handle('record', (isOn) => { isListening = isOn === true; });
