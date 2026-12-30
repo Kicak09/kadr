@@ -12,6 +12,10 @@ on:
         description: Only these fault tests, for example long,kill (nothing is published then)
         type: string
         default: ""
+      updates:
+        description: 'Only try the way from older versions to the published one: a list such as ["0.1.20 rest","0.1.31 now"]'
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -23,6 +27,7 @@ concurrency:
 jobs:
   core:
     name: Shared Swift code as WebAssembly
+    if: inputs.updates == ''
     runs-on: ubuntu-latest
     container: swift:6.1.0-noble
     timeout-minutes: 45
@@ -160,3 +165,30 @@ jobs:
           $program = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Kadr.exe | Select-Object -First 1
           npm install --no-save --no-audit --no-fund --ignore-scripts --no-package-lock playwright-core@1.66.1
           node test/update.test.js $program.FullName $env:PREVIOUS $env:VERSION
+
+  updates:
+    name: From ${{ matrix.from }}
+    if: inputs.updates != ''
+    strategy:
+      fail-fast: false
+      matrix: { from: "${{ fromJSON(inputs.updates || '[\"\"]') }}" }
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { working-directory: Windows, shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - env: { FROM: "${{ matrix.from }}" }
+        run: |
+          $previous, $manner = $env:FROM.Split(' ')
+          $address = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/windows"
+          $setup = Join-Path $env:RUNNER_TEMP 'before.exe'
+          curl.exe -fsSL -o $setup "$address/Kadr-Setup-$previous.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $version = [regex]::Match((curl.exe -fsSL "$address/latest.yml" | Out-String), 'version: ([0-9.]+)').Groups[1].Value
+          Start-Process $setup -ArgumentList '/S' -Wait
+          Get-Process Kadr -ErrorAction SilentlyContinue | Stop-Process -Force
+          $program = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Kadr.exe | Select-Object -First 1
+          npm install --no-save --no-audit --no-fund --ignore-scripts --no-package-lock playwright-core@1.66.1
+          node test/update.test.js $program.FullName $previous $version $manner
