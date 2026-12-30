@@ -468,6 +468,7 @@ const parts = {
       await kadr.call('seek', { time: 199 + index * 396 });
       await wait(300);
       const { length } = await kadr.state(() => engine.state.film.clips);
+      say(`cut ${index + 1}: ${text(await kadr.memory())}`);
       cuts.push(await time(() => kadr.call('split'), { work: (length) => engine.state.film.clips.length === length + 1, value: length }));
     }
     const undo = await time(() => kadr.call('undo'), { work: () => engine.state.film.clips.length === 307 });

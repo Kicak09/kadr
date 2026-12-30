@@ -8,6 +8,10 @@ on:
         description: Offer the installer under the permanent link when everything has passed
         type: boolean
         default: false
+      parts:
+        description: Only these fault tests, for example long,kill (nothing is published then)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -87,6 +91,7 @@ jobs:
           "PROGRAM=$($program.FullName)" >> $env:GITHUB_ENV
           "{0:N0} MB" -f ((Get-ChildItem $program.DirectoryName -Recurse | Measure-Object Length -Sum).Sum / 1MB)
       - name: The installed program makes a film
+        env: { KADR_PARTS: "${{ inputs.parts }}" }
         run: |
           npm install --no-save --no-audit --no-fund playwright-core@1.66.1
           node test/program.test.js "$env:PROGRAM" build/shots
@@ -107,7 +112,7 @@ jobs:
 
   publish:
     needs: installer
-    if: inputs.publish
+    if: inputs.publish && inputs.parts == ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

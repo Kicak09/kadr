@@ -15,13 +15,18 @@ export class Program {
 
   async start({ isReady = true } = {}) {
     const port = this.port = ++ports, begin = this.born = Date.now();
+    Object.assign(this, { code: undefined, events: [] });
+    const seen = (text) => this.events.push(`${((Date.now() - begin) / 1000).toFixed(1)} s ${text}`);
     await fs.mkdir(this.home, { recursive: true });
     this.child = spawn(this.program ?? path.join(here, 'node_modules/electron/dist', process.platform === 'win32' ? 'electron.exe' : 'electron'), [...this.program ? [] : LOCAL, `--remote-debugging-port=${port}`, '--use-fake-device-for-media-stream', ...this.more, ...this.program ? [] : [here]],
       { env: { ...process.env, KADR_TEST: '1', KADR_HOME: this.home, KADR_KEEP: this.home, KADR_PICK: this.chosen, ...this.environment }, stdio: process.env.KADR_LOUD ? 'inherit' : 'ignore' });
-    this.ended = new Promise((done) => this.child.on('exit', (code, signal) => { this.code = signal ?? code; done(); }));
+    this.ended = new Promise((done) => this.child.on('exit', (code, signal) => { this.code = signal ?? code; seen(`the program ended: ${this.code}`); done(); }));
     for (let turn = 0; ; turn++) { try { this.browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`); break; } catch (error) { if (turn > 240) throw error; await wait(250); } }
     for (let turn = 0; !(this.page = this.browser.contexts()[0].pages().find((one) => one.url().startsWith('kadr://app/'))); turn++) { if (turn > 240) throw new Error('No window'); await wait(250); }
     this.lines = [];
+    this.browser.on('disconnected', () => seen('the connection is gone'));
+    this.page.on('close', () => seen('the page is closed'));
+    this.page.on('crash', () => seen('the page has crashed'));
     this.page.on('console', (message) => { if (['error', 'warning'].includes(message.type())) this.lines.push(message.text().slice(0, 500)); });
     this.page.on('pageerror', (error) => this.lines.push(error.stack));
     if (isReady) await this.ready();
@@ -52,7 +57,13 @@ export class Program {
   /** An order may keep the worker busy before the window hears of it: after an answer everything before it has been told. */
   settle() { return this.page.evaluate(() => engine.wish('facts')); }
   /** How it ended, and what the main process has written down */
-  async story() { await Promise.race([this.ended, wait(1500)]); return `code ${this.code ?? 'none, still there'}; ${(await fs.readFile(path.join(this.home, 'bledy.txt'), 'utf8').catch(() => 'nothing written down')).slice(-900)}`; }
+  async story() {
+    await Promise.race([this.ended, wait(5000)]);
+    const pages = await fetch(`http://127.0.0.1:${this.port}/json/list`, { signal: AbortSignal.timeout(5000) }).then((answer) => answer.json()).then((list) => list.map(({ type, url }) => `${type} ${url.slice(0, 60)}`).join(', '), (error) => `no answer: ${error.cause?.code ?? error.message}`);
+    let system = '';
+    if (process.platform === 'win32') system = '\n' + spawnSync('powershell', ['-NoProfile', '-Command', `Get-Process Kadr -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $([int]($_.PrivateMemorySize64/1MB)) MB, answers: $($_.Responding)" }; $o = Get-CimInstance Win32_OperatingSystem; "free $([int]($o.FreePhysicalMemory/1KB)) MB, virtual $([int]($o.FreeVirtualMemory/1KB)) of $([int]($o.TotalVirtualMemorySize/1KB)) MB"; Get-WinEvent -FilterHashtable @{LogName='Application','System'; Level=1,2,3; StartTime=(Get-Date).AddMinutes(-3)} -MaxEvents 8 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated) $($_.ProviderName) $($_.Message)".Substring(0, [Math]::Min(500, "$($_.TimeCreated) $($_.ProviderName) $($_.Message)".Length)) }`], { encoding: 'utf8', timeout: 60_000 }).stdout;
+    return `code ${this.code ?? 'none, still there'}; ${this.events.join('; ')}; pages: ${pages}; ${(await fs.readFile(path.join(this.home, 'bledy.txt'), 'utf8').catch(() => 'nothing written down')).slice(-900)}${system}`;
+  }
   /** What the window has told the user since it was asked last */
   async said() { const said = await this.state(() => [...engine.errors, engine.state.ui?.message, engine.state.ui?.note?.text].filter(Boolean)); await this.state(() => { engine.forgive(); engine.call('closeMessage'); }); return said; }
   /** The files go the way of the dialog. -> places, or null */

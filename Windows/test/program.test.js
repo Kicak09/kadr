@@ -68,6 +68,13 @@ try {
   const ways = switches.length ? [switches] : [[], ['--disable-features=CalculateNativeWinOcclusion'], ['--disable-direct-composition'], ['--disable-gpu-compositing'], ['--use-angle=d3d11-warp'], ['--in-process-gpu'], swift, []];
   for (const [index, more] of ways.entries()) { page = await begin(more, index === ways.length - 1); if (page) { drawn = more; break; } }
   assert.ok(page, 'a way to draw');
+  // Only some of the faults, when one of them is being looked for: KADR_PARTS=long,long
+  if (process.env.KADR_PARTS) {
+    child.kill();
+    await ended;
+    const { hard } = await import('./hard.js');
+    process.exit(await hard(program, shots, process.env.KADR_PARTS.split(','), drawn) ? 0 : 1);
+  }
   page.on('console', (message) => { if (['error', 'warning'].includes(message.type())) console.log('  page: ' + message.text().slice(0, 600)); });
   page.on('pageerror', (error) => console.log('  page: ' + error.stack));
 
