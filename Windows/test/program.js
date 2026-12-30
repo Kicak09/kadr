@@ -7,6 +7,10 @@ import path from 'node:path';
 const require = createRequire(import.meta.url), here = path.join(import.meta.dirname, '..');
 const { chromium } = (() => { try { return require('playwright-core'); } catch { return require('playwright'); } })();
 const LOCAL = ['--no-sandbox', '--ozone-platform=headless', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--enable-unsafe-swiftshader', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader'];
+// Playwright asks the browser to report every request with its body. Kadr writes its files through requests, so that would be hundreds of megabytes:
+// the line between the test and the window breaks off, while Kadr itself goes on. Nothing here needs these reports.
+const { stringify } = JSON;
+JSON.stringify = (value, ...more) => stringify(value?.method === 'Network.enable' ? { ...value, method: 'Network.disable' } : value, ...more);
 let ports = 9400;
 
 export class Program {
@@ -60,9 +64,31 @@ export class Program {
   async story() {
     await Promise.race([this.ended, wait(5000)]);
     const pages = await fetch(`http://127.0.0.1:${this.port}/json/list`, { signal: AbortSignal.timeout(5000) }).then((answer) => answer.json()).then((list) => list.map(({ type, url }) => `${type} ${url.slice(0, 60)}`).join(', '), (error) => `no answer: ${error.cause?.code ?? error.message}`);
-    let system = '';
-    if (process.platform === 'win32') system = '\n' + spawnSync('powershell', ['-NoProfile', '-Command', `Get-Process Kadr -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $([int]($_.PrivateMemorySize64/1MB)) MB, answers: $($_.Responding)" }; $o = Get-CimInstance Win32_OperatingSystem; "free $([int]($o.FreePhysicalMemory/1KB)) MB, virtual $([int]($o.FreeVirtualMemory/1KB)) of $([int]($o.TotalVirtualMemorySize/1KB)) MB"; Get-WinEvent -FilterHashtable @{LogName='Application','System'; Level=1,2,3; StartTime=(Get-Date).AddMinutes(-3)} -MaxEvents 8 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated) $($_.ProviderName) $($_.Message)".Substring(0, [Math]::Min(500, "$($_.TimeCreated) $($_.ProviderName) $($_.Message)".Length)) }`], { encoding: 'utf8', timeout: 60_000 }).stdout;
+    let system = `\n${await this.pulse().catch(String)}`;
+    if (process.platform === 'win32') system += '\n' + spawnSync('powershell', ['-NoProfile', '-Command', `Get-Process Kadr -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $([int]($_.PrivateMemorySize64/1MB)) MB, $([int]$_.CPU) s of work, answers: $($_.Responding)" }; $o = Get-CimInstance Win32_OperatingSystem; "free $([int]($o.FreePhysicalMemory/1KB)) MB, virtual $([int]($o.FreeVirtualMemory/1KB)) of $([int]($o.TotalVirtualMemorySize/1KB)) MB"; Get-WinEvent -FilterHashtable @{LogName='Application','System'; Level=1,2,3; StartTime=(Get-Date).AddMinutes(-3)} -MaxEvents 8 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated) $($_.ProviderName) $($_.Message)".Substring(0, [Math]::Min(500, "$($_.TimeCreated) $($_.ProviderName) $($_.Message)".Length)) }`], { encoding: 'utf8', timeout: 60_000 }).stdout;
     return `code ${this.code ?? 'none, still there'}; ${this.events.join('; ')}; pages: ${pages}; ${(await fs.readFile(path.join(this.home, 'bledy.txt'), 'utf8').catch(() => 'nothing written down')).slice(-900)}${system}`;
+  }
+  /** Asks the window and its worker past Playwright: does each one answer, does it draw, and where is it when it does not? */
+  async pulse() {
+    const list = await fetch(`http://127.0.0.1:${this.port}/json/list`, { signal: AbortSignal.timeout(5000) }).then((answer) => answer.json()).catch(() => []), said = [];
+    for (const { type, webSocketDebuggerUrl } of list) {
+      const line = new WebSocket(webSocketDebuggerUrl), open = new Map(), paused = [];
+      let count = 0;
+      line.onmessage = ({ data }) => { const message = JSON.parse(data); if (message.id) open.get(message.id)?.(message.result ?? message.error); else if (message.method === 'Debugger.paused') paused.push(message.params.callFrames.slice(0, 14).map(({ functionName, location }) => `${functionName || '?'}:${location.lineNumber + 1}:${location.columnNumber}`).join(' < ')); };
+      if (!await Promise.race([new Promise((done) => { line.onopen = () => done(true); line.onerror = () => done(false); }), wait(5000)])) { said.push(`${type}: no line`); continue; }
+      const ask = (method, params = {}, time = 4000) => Promise.race([new Promise((done) => { open.set(++count, done); line.send(JSON.stringify({ id: count, method, params })); }), wait(time).then(() => 'no answer')]);
+      const value = async (expression) => { const answer = await ask('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); return answer === 'no answer' ? answer : JSON.stringify(answer.result?.value ?? answer); };
+      said.push(`${type}: answers ${await value('1+1')}`);
+      if (type === 'page') {
+        said.push(`draws ${await value('new Promise((done) => requestAnimationFrame(() => done(document.visibilityState)))')}`);
+        said.push(`its engine ${await value("engine.wish('facts')")}`, `shots ${await value('engine.state.film?.clips.length')}`, `errors ${await value('JSON.stringify(engine.errors)')}`);
+      }
+      await ask('Debugger.enable');
+      for (let turn = 0; turn < 3; turn++) { await ask('Debugger.pause', {}, 1500); await wait(500); await ask('Debugger.resume', {}, 1000); }
+      said.push(`${type} stands at\n      ${paused.join('\n      ') || 'no code'}`);
+      line.close();
+    }
+    return said.join('; ');
   }
   /** What the window has told the user since it was asked last */
   async said() { const said = await this.state(() => [...engine.errors, engine.state.ui?.message, engine.state.ui?.note?.text].filter(Boolean)); await this.state(() => { engine.forgive(); engine.call('closeMessage'); }); return said; }

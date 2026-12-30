@@ -51,7 +51,7 @@ jobs:
   installer:
     needs: core
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults: { run: { working-directory: Windows, shell: pwsh } }
     steps:
       - uses: actions/checkout@v4

@@ -462,7 +462,7 @@ const parts = {
     assert.ok(facts.duration > 3400);
 
     /** Until the change stands in the window and the picture is new */
-    const time = async (work, isDone) => { const start = Date.now(); await work(); await kadr.until(isDone.work, isDone.value, 60_000); await kadr.state(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); return Date.now() - start; };
+    const time = async (work, isDone) => { const start = Date.now(); await work(); await kadr.until(isDone.work, isDone.value, 15_000); await kadr.state(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); return Date.now() - start; };
     const cuts = [];
     for (let index = 0; index < 8; index++) {
       await kadr.call('seek', { time: 199 + index * 396 });
