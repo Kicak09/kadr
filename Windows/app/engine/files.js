@@ -258,8 +258,8 @@ export class Files {
     this.again();
     const last = this.queue.findLastIndex((step) => !isOwn(step)), before = new Set(this.queue.slice(0, last + 1));
     this.flush((step) => before.has(step));
-    await Promise.race([this.idle(), new Promise((done) => setTimeout(done, 5000))]);
-    return !this.unsaved.size;
+    await Promise.race([this.idle(), new Promise((done) => setTimeout(done, 1000))]);
+    return [...this.unsaved.values()].every(isOwn);
   }
 
   idle() { return this.queue.length || this.isWriting ? new Promise((done) => { const old = this.whenIdle; this.whenIdle = () => { old?.(); done(); }; }) : Promise.resolve(); }

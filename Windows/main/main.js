@@ -127,7 +127,7 @@ function open() {
 // MARK: Leaving
 
 let answerOfPage = null;
-const askPage = (isSure) => new Promise((done) => { answerOfPage = done; window.webContents.send('leave', isSure); setTimeout(done, 8000, 'late'); });
+const askPage = (isSure) => new Promise((done) => { answerOfPage = done; window.webContents.send('leave', isSure); setTimeout(done, 15_000, 'late'); });
 /** -> whether the window may close */
 async function leave() {
   if (!window || window.isLeaving) return false;
@@ -141,6 +141,7 @@ async function leave() {
   }
   // Not saved, or no answer at all: only the user may decide to lose something.
   while (window && answer !== 'done') {
+    note(`leaving: ${answer}`);
     const isFull = answer === 'unsaved';
     const { response } = await dialog.showMessageBox(window, { type: 'warning', title: 'Kadr', message: isFull ? 'Ostatnie zmiany nie są jeszcze na dysku.' : 'Kadr jeszcze zapisuje film.', detail: isFull ? 'Na dysku brakuje miejsca albo inny program blokuje plik. Zwolnij miejsce i spróbuj ponownie. Jeśli zamkniesz Kadr teraz, zostanie film sprzed ostatnich zmian.' : 'To trwa dłużej niż zwykle. Jeśli zamkniesz Kadr teraz, możesz stracić ostatnie zmiany.', buttons: [isFull ? 'Spróbuj ponownie' : 'Poczekaj', 'Zostaw otwarty', 'Zamknij mimo to'], defaultId: 0, cancelId: 1 });
     if (!window) return true;
