@@ -9,6 +9,7 @@ Pierwsza część trafia na stronę wydania. Nową dopisuje się na górze.
 - Nagrania ucięte, puste, bez dźwięku, HDR, 10-bitowe, pionowe, ze zmienną liczbą klatek i z długimi albo nietypowymi nazwami: działają albo Kadr mówi po polsku, co zrobić.
 - Nagrania HEVC z iPhone’a czyta karta graficzna komputera. Jeśli nie umie, Kadr mówi, jak zaktualizować sterownik albo ustawić iPhone’a.
 - Długie filmy: godzina, 300 ujęć i 9 000 słów otwiera się i daje się montować. Wcześniej film z ponad 200 ujęciami mógł się nie otworzyć.
+- W czasie eksportu komputer zostaje sprawny: Kadr ustępuje miejsca innym programom, zamiast zabierać cały procesor.
 - Pliki .kadrfilm większe niż 4 GB z iPada otwierają się w kilka sekund, także z nazwami, których Windows nie dopuszcza.
 - Kadr wraca sam po awarii sterownika karty graficznej, a eksport idzie dalej. Gdy zawiesi się całe okno, otwiera się od nowa z ostatnim zapisem, a przyczyna trafia do pliku ze „Zgłoś problem”.
 - Efekty: „Zakryj wskazany obiekt” kładzie mozaikę albo rozmycie dokładnie na tym, co obrysujesz, i idzie za tym.

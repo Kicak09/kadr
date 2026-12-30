@@ -516,6 +516,7 @@ const parts = {
     const steps = [], born = Date.now(), wanted = Math.max(1, MINUTES * 0.4) * 60_000;
     while (Date.now() - born < wanted) { steps.push([Date.now() - born, await kadr.state(() => engine.state.job?.job?.progress ?? null), await kadr.memory()]); await wait(wanted / 12); }
     say(`steps of the export: ${steps.map(([time, part, now]) => `${(time / 1000).toFixed(0)} s ${part === null ? 'none' : (part * 100).toFixed(2) + '%'} ${all(now).toFixed(0)} MB`).join(', ')}`);
+    if (process.platform === 'win32') say(`priority of the processes: ${spawnSync('powershell', ['-NoProfile', '-Command', 'Get-Process Kadr | ForEach-Object { "$($_.PriorityClass) $([int]$_.CPU) s" }'], { encoding: 'utf8', timeout: 60_000 }).stdout.trim().split(/\r?\n/).join(', ')}`);
     const known = steps.filter(([, part]) => part !== null), [from, to] = [known[Math.floor(known.length / 3)], known.at(-1)], speed = (to[1] - from[1]) * facts.duration / ((to[0] - from[0]) / 1000);
     say(`export of the hour: ${speed.toFixed(2)} × the time of the film, after ${(to[1] * facts.duration).toFixed(0)} s of it ${(all(to[2]) - all(from[2])).toFixed(0)} MB more`);
     assert.ok(speed > 0 && all(to[2]) - all(from[2]) < 250, 'the export grows');

@@ -2,6 +2,7 @@
 import { BrowserWindow, app, dialog, ipcMain, nativeTheme, powerSaveBlocker, protocol, session, shell, utilityProcess } from 'electron';
 import updater from 'electron-updater';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { Disk, bring as bringFiles, keep, sweepKept } from './files.js';
 import { Speech } from './speech.js';
@@ -152,9 +153,22 @@ handle('pick', async (types, isMany) => {
 handle('take', (files) => bring(files.filter((file) => typeof file === 'string' && path.isAbsolute(file))));
 handle('show', (place) => { if (kept.has(place)) shell.showItemInFolder(place); });
 let blocker = null;
+/**
+ * Chromium lets its graphics process go before all other programs. Without a graphics card that process draws with the processor alone, and during an export
+ * nothing else on the computer got a turn. So it steps back while there is long work, and everything else stays quick.
+ */
+function stepBack(isBusy) {
+  if (process.platform !== 'win32') return;
+  const { PRIORITY_BELOW_NORMAL } = os.constants.priority;
+  for (const { type, pid } of app.getAppMetrics()) if (type === 'GPU') {
+    try { if (isBusy) { earlier.set(pid, earlier.get(pid) ?? os.getPriority(pid)); os.setPriority(pid, PRIORITY_BELOW_NORMAL); } else if (earlier.has(pid)) { os.setPriority(pid, earlier.get(pid)); earlier.delete(pid); } } catch { /* The process has just ended. */ }
+  }
+}
+const earlier = new Map();
 handle('busy', (isBusy) => {
   if (isBusy && blocker === null) blocker = powerSaveBlocker.start('prevent-app-suspension');
   if (!isBusy && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
+  stepBack(isBusy === true);
 });
 let isListening = false;
 handle('record', (isOn) => { isListening = isOn === true; });
