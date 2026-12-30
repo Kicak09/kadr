@@ -34,7 +34,7 @@ export function Projects({ onClose }) {
 
 const CODECS = [
   { id: 'h264', name: 'H.264 (działa wszędzie)', hint: 'Najlepszy wybór do publikowania.' },
-  { id: 'hevc', name: 'HEVC (lepszy obraz przy tym samym rozmiarze)', hint: 'Jeśli karta graficzna nie zapisuje HEVC, robi to procesor i eksport trwa dłużej.' },
+  { id: 'hevc', name: 'HEVC (mniejszy plik)', hint: 'Podobna jakość, plik mniejszy o około jedną trzecią. Jeśli karta graficzna nie zapisuje HEVC, robi to procesor i eksport trwa dłużej.' },
   { id: 'master', name: 'ProRes (do dalszej obróbki)', hint: 'Duży plik dla DaVinci Resolve, Premiere i Final Cut. Do publikowania wybierz H.264.' },
 ];
 const remembered = () => CODECS.find(({ id }) => id === localStorage.getItem('kadr.codec'))?.id ?? 'h264';

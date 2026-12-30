@@ -233,8 +233,10 @@ extension Session {
             guard !cues.isEmpty, !findings.isTranslating, L.Languages.all.contains(where: { $0.code == language }) else { return nil }
             findings.isTranslating = true
             Task {
-                struct Answer: Decodable { var texts: [String] }
-                do { state.saveTranslation(try await Host.ask("translate", ["texts": cues.map(\.text), "to": language], as: Answer.self).texts, of: cues, language: language) } catch { state.message = error.localizedDescription }
+                do {
+                    let made = try await WholeSentences.translate(cues, to: language)
+                    state.saveTranslation(made.lines, of: made.cues, language: language)
+                } catch { state.message = error.localizedDescription }
                 findings.isTranslating = false
             }
         case "exportText": state.exportText(try order.text("extension"))

@@ -362,9 +362,10 @@ const parts = {
     assert.equal(await kadr.state(() => engine.state.film.clips.length), 1);
     assert.equal((await Program.files(kadr.data('Documents/Media'))).length, media, 'the unfinished copy is still there');
 
-    // Subtitles
+    // Subtitles, one of them a sentence that is longer than a line
+    for (let turn = 0; turn < 3 && await kadr.state(() => engine.state.timeline.duration) < seconds - 0.5; turn++) await kadr.call('undo');
     const words = path.join(home, 'napisy.srt');
-    await fs.writeFile(words, '1\n00:00:01,000 --> 00:00:04,000\nDzisiaj pokażę wam, jak zmontować film.\n\n2\n00:00:05,000 --> 00:00:08,000\nNajpierw wycinamy wszystkie pauzy i pomyłki.\n');
+    await fs.writeFile(words, '1\n00:00:01,000 --> 00:00:04,000\nDzisiaj pokażę wam, jak zmontować film.\n\n2\n00:00:05,000 --> 00:00:08,000\nNajpierw wycinamy wszystkie pauzy i pomyłki, a kiedy zostanie już tylko to, co naprawdę ważne, dodajemy muzykę, napisy i kilka spokojnych ujęć z podróży, żeby widz mógł odpocząć.\n');
     await kadr.call('importSubtitles', { files: await kadr.pick([words]) });
     await kadr.quiet();
     for (const [language, known] of [['en', /film|movie|video/i], ['de', /Film|Video/], ['uk', /фільм|відео/i], ['es', /película|vídeo|video/i], ['fr', /film|vidéo/i], ['it', /film|video/i]]) {
@@ -376,7 +377,7 @@ const parts = {
       const text = await fs.readFile(file, 'utf8');
       say(`${language} in ${Date.now() - begin} ms: ${text.replace(/\s+/g, ' ')}`);
       assert.match(text, known);
-      assert.match(text, /00:00:0[01],\d+ --> 00:00:0\d/);
+      assert.ok(text.split(' --> ').length >= 4 && !/\n\n\n/.test(text), text);
     }
     await kadr.call('hideFinished');
     await kadr.page.getByRole('button', { name: 'Eksport', exact: false }).first().click();
