@@ -4,6 +4,7 @@ Pierwsza część trafia na stronę wydania. Nową dopisuje się na górze.
 
 ## Bezpieczna praca i ostatnie narzędzia z iPada
 
+- Pierwsze uruchomienie: to, co zrobisz od razu po otwarciu, zapisuje się przed plikami, które Kadr jeszcze rozpakowuje.
 - Prąd, zawieszony komputer albo zamknięcie Kadru w środku pracy: po otwarciu film jest taki jak kilka sekund wcześniej. Przerwany eksport zaczyna się sam od nowa, przerwane pobieranie modelu mowy idzie dalej od tego miejsca, a nagrany do tej pory lektor czeka w folderze Wideo → Kadr.
 - Pełny dysk: Kadr mówi o tym od razu, trzyma zmiany w pamięci i zapisuje je, gdy tylko zwolni się miejsce. Poprzedni zapis zostaje cały. Przed eksportem sprawdza, czy film się zmieści.
 - Nagrania ucięte, puste, bez dźwięku, HDR, 10-bitowe, pionowe, ze zmienną liczbą klatek i z długimi albo nietypowymi nazwami: działają albo Kadr mówi po polsku, co zrobić.

@@ -27,6 +27,12 @@ class File {
   }
 }
 
+/** The work of the user on the disk */
+const WORK = /^\/data\/Documents\/(Projects|Media)(\/|$)/;
+/** What Kadr unpacks and notes for itself; all of it comes again */
+const OWN = /^\/(tmp\/|data\/(Documents\/Packs\/(?!moje\/)|Support\/(\.new-)?projects\.json|Caches|settings\.json|journal\.txt))/;
+const isOwn = ({ kind, path, isUnpacked }) => isUnpacked || kind === 'folder' || (kind !== 'move' && OWN.test(path));
+
 export class Files {
   /**
    * @param store list() -> [{ path, size, mtime, isFolder }], read(path, from, to), writeNow(path, bytes, at) waiting;
@@ -180,8 +186,21 @@ export class Files {
   change(step) {
     if (step.kind === 'put' && this.unsaved.has(step.path)) this.unsaved.set(step.path, step);
     if (step.kind === 'put') this.queue = this.queue.filter((old) => old.isRunning || old.kind !== 'put' || old.path !== step.path);
-    this.queue.push(step);
+    this.queue.splice(this.place(step), 0, step);
     this.next();
+  }
+
+  /**
+   * Films and their recordings go before everything else that waits: at the first start a thousand files of the packs are on their way, and what somebody
+   * makes meanwhile must not stand behind them. Steps that have to do with the same place keep their order.
+   */
+  place(step) {
+    const ways = ({ path, to }) => to ? [path, to] : [path], isWork = (one) => ways(one).some((way) => WORK.test(way));
+    if (!isWork(step)) return this.queue.length;
+    const isNear = (one) => ways(one).some((a) => ways(step).some((b) => a === b || a.startsWith(b + '/') || b.startsWith(a + '/')));
+    let at = this.queue.length;
+    while (at > 0 && !this.queue[at - 1].isRunning && !isWork(this.queue[at - 1]) && !isNear(this.queue[at - 1])) at--;
+    return at;
   }
 
   async next() {
@@ -200,10 +219,10 @@ export class Files {
     this.whenIdle = null;
   }
 
-  /** Everything that waits is written before the next line. A step that is on its way reaches the store first. */
-  flush() {
-    const waiting = this.queue.filter((step) => !step.isRunning);
-    this.queue = this.queue.filter((step) => step.isRunning);
+  /** Everything that waits is written before the next line, or only what is wanted. A step that is on its way reaches the store first. */
+  flush(isWanted = () => true) {
+    const waiting = this.queue.filter((step) => !step.isRunning && isWanted(step));
+    this.queue = this.queue.filter((step) => !waiting.includes(step));
     for (const step of waiting) { try { this.store.changeNow(step); this.done(step); } catch (error) { this.failed(error, step); } }
   }
 
@@ -230,6 +249,18 @@ export class Files {
 
   /** Resolves once this file lies on the disk the way the shared code has left it. */
   async written(path) { while (this.queue.some((step) => step.path === path || step.to === path || path.startsWith(step.path + '/') || (step.to && path.startsWith(step.to + '/')))) await this.idle(); }
+
+  /**
+   * Before the window closes: the work of the user at once, and the rest when it comes soon. The files that come with Kadr need not hold anybody up, because
+   * what is missing of them is unpacked again at the next start.
+   */
+  async leave() {
+    this.again();
+    const last = this.queue.findLastIndex((step) => !isOwn(step)), before = new Set(this.queue.slice(0, last + 1));
+    this.flush((step) => before.has(step));
+    await Promise.race([this.idle(), new Promise((done) => setTimeout(done, 5000))]);
+    return !this.unsaved.size;
+  }
 
   idle() { return this.queue.length || this.isWriting ? new Promise((done) => { const old = this.whenIdle; this.whenIdle = () => { old?.(); done(); }; }) : Promise.resolve(); }
 
@@ -268,12 +299,13 @@ export class Files {
     target.folder.children.set(target.name, file);
     // What never reached the disk under its first name is written under the new one.
     if (this.unsaved.delete(path)) { this.change({ kind: 'put', path: to, bytes: file.data }); return 0; }
+    const isUnpacked = path.startsWith('/tmp/pack-');
     // A new file that was only written to take the place of an old one goes there at once.
     const waiting = this.queue.findIndex((step) => !step.isRunning && step.kind === 'put' && step.path === path);
     if (waiting >= 0 && file instanceof File && file.data) {
       this.queue.splice(waiting, 1);
-      this.change({ kind: 'put', path: to, bytes: file.data });
-    } else this.change({ kind: 'move', path, to });
+      this.change({ kind: 'put', path: to, bytes: file.data, isUnpacked });
+    } else this.change({ kind: 'move', path, to, isUnpacked });
     return 0;
   }
 

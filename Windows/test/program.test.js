@@ -125,7 +125,8 @@ try {
   } catch (error) { await shoot(path.join(shots, 'blad.png')).catch(() => {}); console.log('  ' + await stall().catch(String), process.platform === 'win32' ? spawnSync('powershell', ['-NoProfile', '-Command', 'Get-Process Kadr | ForEach-Object { "$($_.Id) $($_.PriorityClass) $([int]$_.CPU) s" }'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/).join(', ') : ''); console.log('  state:', await page.evaluate(() => JSON.stringify({ errors: engine.errors, message: engine.state.ui?.message, job: engine.state.job, facts: null })).catch(String)); throw error; }
 
   // The window closes by itself and leaves a saved project behind.
-  await page.evaluate(() => window.close());
+  // As with the cross of the window; window.close() of the page would not ask it to save.
+  page.context().browser().newBrowserCDPSession().then((line) => line.send('Browser.close')).catch(() => {});
   const left = await Promise.race([ended, new Promise((done) => setTimeout(done, 20_000, 'late'))]);
   assert.notEqual(left, 'late', 'the program ends');
   assert.ok((await fs.readdir(path.join(home, 'Dane/Documents/Projects'))).length >= 3);

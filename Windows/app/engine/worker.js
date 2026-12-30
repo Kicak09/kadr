@@ -653,7 +653,7 @@ const wishes = {
   facts: () => ({ gpu: gpu.name, wasm: core.exports.memory.buffer.byteLength, textures: gpu.textures.size, errors: gpu.errors, shown: preview.shown, count: preview.count, lines, eyes: { provider: eyes.provider, times: eyes.times, count: eyes.count }, follow: followTimes }),
 
   /** -> whether everything lies on the disk */
-  async leave() { core.call('leave'); files.again(); files.flush(); await files.idle(); return !files.unsaved.size; },
+  async leave() { core.call('leave'); return files.leave(); },
 };
 
 let cards = Promise.resolve();

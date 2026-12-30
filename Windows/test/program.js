@@ -105,7 +105,8 @@ export class Program {
   }
   /** As with the cross of the window. -> whether it has closed */
   async close(timeout = 30_000) {
-    await this.page.evaluate(() => window.close()).catch(() => {});
+    // window.close() of the page would take the window away without asking it to save, which no user can do.
+    this.browser.newBrowserCDPSession().then((line) => line.send('Browser.close')).catch(() => {});
     const isClosed = await Promise.race([this.ended.then(() => true), wait(timeout).then(() => false)]);
     if (!isClosed) await this.kill(); else await this.browser.close().catch(() => {});
     return isClosed;

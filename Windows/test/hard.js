@@ -65,6 +65,20 @@ const halves = async (home) => (await Program.files(home)).map(([place]) => plac
 const parts = {
   /** Kadr is ended in the middle of everything */
   async kill({ home, make }) {
+    // At the very first start a thousand files of the packs are unpacked, and somebody already works.
+    for (const [index, isClosed] of [false, true].entries()) {
+      const first = make(path.join(home, `pierwszy ${index}`)), saved = () => first.state(() => engine.state.film.titles.map((one) => one.text));
+      await first.start({ isReady: false });
+      await first.until(() => globalThis.engine?.state?.film && engine.state.ui);
+      await first.call('addTitle', { text: 'od razu' });
+      if (isClosed) { const start = Date.now(); assert.ok(await first.close()); say(`closed right after the first start: ${Date.now() - start} ms`); } else { await wait(4000); await first.kill(); }
+      const films = (await Program.files(first.data('Documents/Projects'))).filter(([place]) => place.endsWith('.json'));
+      assert.equal(films.length, 1, 'the film of the first minute is on the disk');
+      assert.match(await fs.readFile(films[0][0], 'utf8'), /od razu/);
+      await first.start();
+      if (isClosed) assert.deepEqual(await saved(), ['od razu']);
+      await first.kill();
+    }
     const kadr = make();
     await kadr.start();
     const source = await film(kadr, path.join(home, 'nagranie.mp4'), { seconds: 4 });
