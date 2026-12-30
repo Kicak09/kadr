@@ -474,6 +474,7 @@ const parts = {
     assert.ok(during.part > 0.25 && during.worst < 3000, 'another program stands still');
     await kadr.call('cancelJob');
     await kadr.until(() => !engine.state.job?.job, null, 30_000);
+    if (process.platform === 'win32') { await wait(1000); const levels = spawnSync('powershell', ['-NoProfile', '-Command', 'Get-Process Kadr | ForEach-Object { $_.PriorityClass }'], { encoding: 'utf8' }).stdout.trim().split(/\s+/); say(`afterwards: ${levels.join(', ')}`); assert.ok(!levels.includes('Idle'), 'it comes forward again'); }
     await kadr.close();
   },
 

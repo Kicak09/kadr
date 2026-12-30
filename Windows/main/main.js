@@ -90,6 +90,8 @@ function open() {
   const { webContents } = window;
   webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   webContents.on('will-navigate', (event) => { if (!event.url.startsWith(PAGE)) event.preventDefault(); });
+  // The export of the window before is over, whatever has become of it.
+  webContents.on('did-start-loading', () => stepBack(false));
   webContents.on('will-attach-webview', (event) => event.preventDefault());
   webContents.on('did-finish-load', () => webContents.setVisualZoomLevelLimits(1, 1));
   // The window comes back without a question; only when that happens again and again, somebody has to know.
@@ -158,19 +160,19 @@ let blocker = null;
  * another program got a hundredth of its processor. At the lowest priority it gets 95 %, and the film is ready as soon; a little lower was not enough (see the
  * test "share"). With a card the process has little to do itself, and one step back is plenty.
  */
-function stepBack(isBusy, hasCard) {
+function stepBack(isExporting, hasCard) {
   if (process.platform !== 'win32') return;
   const { PRIORITY_LOW, PRIORITY_BELOW_NORMAL } = os.constants.priority;
   for (const { type, pid } of app.getAppMetrics()) if (type === 'GPU') {
-    try { if (isBusy) { earlier.set(pid, earlier.get(pid) ?? os.getPriority(pid)); os.setPriority(pid, hasCard ? PRIORITY_BELOW_NORMAL : PRIORITY_LOW); } else if (earlier.has(pid)) { os.setPriority(pid, earlier.get(pid)); earlier.delete(pid); } } catch { /* The process has just ended. */ }
+    try { if (isExporting) { earlier.set(pid, earlier.get(pid) ?? os.getPriority(pid)); os.setPriority(pid, hasCard ? PRIORITY_BELOW_NORMAL : PRIORITY_LOW); } else if (earlier.has(pid)) { os.setPriority(pid, earlier.get(pid)); earlier.delete(pid); } } catch { /* The process has just ended. */ }
   }
 }
 const earlier = new Map();
-handle('busy', (isBusy, hasCard) => {
+handle('busy', (isBusy) => {
   if (isBusy && blocker === null) blocker = powerSaveBlocker.start('prevent-app-suspension');
   if (!isBusy && blocker !== null) { powerSaveBlocker.stop(blocker); blocker = null; }
-  stepBack(isBusy === true, hasCard !== false);
 });
+handle('stepBack', (isExporting, hasCard) => stepBack(isExporting === true, hasCard !== false));
 let isListening = false;
 handle('record', (isOn) => { isListening = isOn === true; });
 handle('ready', () => { if (!window) return; window.isWaiting = false; const files = waiting; waiting = []; offer(files); });

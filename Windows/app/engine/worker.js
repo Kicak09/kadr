@@ -520,6 +520,8 @@ const answers = {
     const texture = gpu.addOutput(output, width, height), pictures = new Pictures(film, plan), mixer = new Mixer(plan), count = Math.max(1, Math.round(duration * frameRate));
     const progress = (part) => { core.exports.kadr_progress(film, part); changed(); };
     let writer, shownAt = 0;
+    const stepBack = (isExporting) => send({ event: 'exporting', isExporting, hasCard: !SLOW.test(gpu.name) });
+    stepBack(true);
     try {
       // Better now than after an hour of work
       const { free } = await (await fetch('/room')).json(), wanted = duration * (bitrate + 192_000) / 8, size = (bytes) => bytes < 95e7 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toFixed(1).replace('.', ',')} GB`;
@@ -567,6 +569,7 @@ const answers = {
       files.note(file, writer?.size ?? 0);
       throw /nie ma już miejsca/.test(error.message) ? new Error('Na dysku nie ma już miejsca, więc film nie powstał. Zwolnij miejsce i eksportuj jeszcze raz.') : error;
     } finally {
+      stepBack(false);
       pictures.close();
       core.call('forgetFilm', { film });
       gpu.dropFrame(output);
@@ -647,7 +650,7 @@ const wishes = {
       return { width, height, data: await gpu.read(texture) };
     } finally { gpu.dropFrame(output); }
   },
-  facts: () => ({ gpu: gpu.name, hasCard: !SLOW.test(gpu.name), wasm: core.exports.memory.buffer.byteLength, textures: gpu.textures.size, errors: gpu.errors, shown: preview.shown, count: preview.count, lines, eyes: { provider: eyes.provider, times: eyes.times, count: eyes.count }, follow: followTimes }),
+  facts: () => ({ gpu: gpu.name, wasm: core.exports.memory.buffer.byteLength, textures: gpu.textures.size, errors: gpu.errors, shown: preview.shown, count: preview.count, lines, eyes: { provider: eyes.provider, times: eyes.times, count: eyes.count }, follow: followTimes }),
 
   /** -> whether everything lies on the disk */
   async leave() { core.call('leave'); files.again(); files.flush(); await files.idle(); return !files.unsaved.size; },

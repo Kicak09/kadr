@@ -1,6 +1,6 @@
 // The installed program: node test/program.test.js <Kadr.exe> [folder for pictures] [more switches for the program]
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -122,7 +122,7 @@ try {
     console.log(result);
     await fs.copyFile(result.film, path.join(shots, 'film.mp4'));
     console.log('codecs', await page.evaluate(async () => ({ avc: (await VideoEncoder.isConfigSupported({ codec: 'avc1.640033', width: 3840, height: 2160 })).supported, aac: (await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: 48_000, numberOfChannels: 2, bitrate: 192_000 })).supported, hevcDecode: (await VideoDecoder.isConfigSupported({ codec: 'hvc1.1.6.L120.B0' })).supported })));
-  } catch (error) { await shoot(path.join(shots, 'blad.png')).catch(() => {}); console.log('  state:', await page.evaluate(() => JSON.stringify({ errors: engine.errors, message: engine.state.ui?.message, job: engine.state.job, facts: null })).catch(String)); throw error; }
+  } catch (error) { await shoot(path.join(shots, 'blad.png')).catch(() => {}); console.log('  ' + await stall().catch(String), process.platform === 'win32' ? spawnSync('powershell', ['-NoProfile', '-Command', 'Get-Process Kadr | ForEach-Object { "$($_.Id) $($_.PriorityClass) $([int]$_.CPU) s" }'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/).join(', ') : ''); console.log('  state:', await page.evaluate(() => JSON.stringify({ errors: engine.errors, message: engine.state.ui?.message, job: engine.state.job, facts: null })).catch(String)); throw error; }
 
   // The window closes by itself and leaves a saved project behind.
   await page.evaluate(() => window.close());

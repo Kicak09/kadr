@@ -53,11 +53,7 @@ function App() {
   }, []);
   // Long work goes on when nobody touches the computer.
   const { job } = engine.state, isBusy = !!(job?.job || job?.import);
-  useEffect(() => {
-    let isOver = false;
-    engine.wish('facts').then(({ hasCard }) => { if (!isOver) window.kadr?.busy?.(isBusy, hasCard); }, () => {});
-    return () => { isOver = true; };
-  }, [isBusy]);
+  useEffect(() => { window.kadr?.busy?.(isBusy); }, [isBusy]);
   useEffect(() => { document.title = film?.name ? `${film.name} – Kadr` : 'Kadr'; }, [film?.name]);
 
   const drag = {

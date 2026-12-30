@@ -41,6 +41,7 @@ class Engine {
     } else if (data.event === 'play') this.begin(data);
     else if (data.event === 'sound') this.play(data);
     else if (data.event === 'stop') this.stop();
+    else if (data.event === 'exporting') window.kadr?.stepBack?.(data.isExporting, data.hasCard);
     else if (data.event === 'kept') { this.kept.set(data.file, data.place); this.tell(['ui']); }
     else if (data.event === 'microphone') this.listenTo(data);
     else if (data.event === 'lost') this.again();
