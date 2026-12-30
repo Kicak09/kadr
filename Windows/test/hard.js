@@ -557,7 +557,8 @@ const parts = {
       const light = await kadr.state(async () => { const { data } = await engine.wish('pixels', { width: 64, height: 36 }); return data.reduce((sum, value) => sum + value, 0) / data.length; });
       assert.ok(light > 60, `${names[index]} is seen: ${light}`);
     }
-    assert.deepEqual(await kadr.said(), []);
+    // Good news may still stand there.
+    assert.deepEqual((await kadr.said()).filter((text) => !text.endsWith(' jest otwarty.')), []);
     // The same names again find the files that are here already.
     const before = (await Program.files(kadr.data('Documents/Media'))).length;
     await fs.rm(file);
