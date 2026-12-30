@@ -85,12 +85,16 @@ export class Tool {
     this.film = { run, real, picture, codec, turn: ++this.count };
     return { turn: this.film.turn };
   }
+  /** @param pixels a stream: a whole picture in 4K takes 33 MB, and many of them would pile up in the memory of this process */
   async frame(turn, pixels) {
     const { film } = this;
     if (film?.turn !== turn) throw new Error('Przerwano.');
-    const { stdin } = film.run.child;
-    if (!stdin.write(pixels)) await Promise.race([new Promise((done) => stdin.once('drain', done)), film.run.done]);
-    if (film.run.child.exitCode !== null) await film.run.done;
+    const { child, done } = film.run, { stdin } = child;
+    for await (const piece of pixels) {
+      if (stdin.destroyed || child.exitCode !== null) break;
+      if (!stdin.write(piece)) { let go; await Promise.race([new Promise((ready) => { go = ready; stdin.once('drain', go); }), done]).finally(() => stdin.off('drain', go)); }
+    }
+    if (stdin.destroyed || child.exitCode !== null) { await done; throw new Error('Przerwano.'); }
     return {};
   }
   /** @param sound a file of numbers (32 bit, stereo, 48 000 a second) or nothing */
@@ -130,7 +134,7 @@ export class Tool {
       case 'convert': { const { file, kind, isLarge } = await request.json(); if (!Object.hasOwn(WAYS, kind)) return null; return this.convert(file, kind, { isLarge }); }
       case 'cancel': if (this.work?.turn === turn) { this.work.isStopped = true; this.stop(this.work.run); await this.work.over; } return {};
       case 'open': return this.open(await request.json());
-      case 'frame': return this.frame(turn, new Uint8Array(await request.arrayBuffer()));
+      case 'frame': return this.frame(turn, request.body);
       case 'finish': return this.finish(turn, url.searchParams.get('sound'));
       case 'drop': return this.drop(turn);
       default: return null;

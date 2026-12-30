@@ -63,6 +63,7 @@ const disk = new Disk({ notes,
 });
 
 const tool = disk.services.tool = new Tool({ program: parts.tool, disk });
+app.on('will-quit', () => tool.rest());
 
 let window = null, waiting = [];
 
@@ -101,7 +102,7 @@ function open() {
   webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   webContents.on('will-navigate', (event) => { if (!event.url.startsWith(PAGE)) event.preventDefault(); });
   // The export of the window before is over, whatever has become of it.
-  webContents.on('did-start-loading', () => stepBack(false));
+  webContents.on('did-start-loading', () => { stepBack(false); tool.rest(); });
   webContents.on('will-attach-webview', (event) => event.preventDefault());
   webContents.on('did-finish-load', () => webContents.setVisualZoomLevelLimits(1, 1));
   // The window comes back without a question; only when that happens again and again, somebody has to know.

@@ -326,7 +326,9 @@ const parts = {
       const known = new Set([...await made('.mp4'), ...await made('.mov')]), begin = Date.now();
       await kadr.call('export', { codec, quality: 12 });
       await kadr.quiet(480_000);
-      const [file] = [...await made('.mp4'), ...await made('.mov')].filter((place) => !known.has(place));
+      let file;
+      // The finished film is carried to its folder after the work; a virus scanner may hold it for a moment.
+      for (let turn = 0; turn < 100 && !file; turn++) { [file] = [...await made('.mp4'), ...await made('.mov')].filter((place) => !known.has(place)); if (!file) await wait(200); }
       assert.ok(file, `${codec}: ${await kadr.said()}`);
       const facts = await run('-i', file, '-c:v', 'rawvideo', '-c:a', 'pcm_s16le', '-f', 'null', '-'), length = /Duration: 00:00:([\d.]+)/.exec(facts)?.[1], line = (/Video: [^\n]*/.exec(facts) ?? [''])[0], heard = (/Audio: [^\n]*/.exec(facts) ?? [''])[0];
       say(`${codec}: ${Date.now() - begin} ms, ${((await fs.stat(file)).size / 1e6).toFixed(1)} MB, ${length} s, ${line.slice(0, 120)}, ${heard.slice(0, 50)}`);
