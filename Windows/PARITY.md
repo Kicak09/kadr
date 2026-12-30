@@ -16,7 +16,7 @@ Obie wersje mają ten sam rdzeń (model filmu, cięcia, napisy, grafiki, paczki,
 | Zbędne słowa, model mowy, licencje, skróty | `edit` → `fillers` `deleteModel` | Działa |
 | Wybór z trzech modeli mowy | `whisperModel` | Inaczej: na Windows jest jeden model (Parakeet), nie ma z czego wybierać |
 | Dziennik do zgłoszenia problemu | `writeScan` → `journal` | Działa |
-| Samosprawdzenie „Skan” z listą kroków | `SelfCheck`, `Guide` → `scan` | Działa: te same kroki i lista „Co wypróbować”, a dodatkowo sprawdzenie, czy karta graficzna czyta HEVC. Bez kroku izolacji głosu Apple |
+| Samosprawdzenie „Skan” z listą kroków | `SelfCheck`, `Guide` → `scan` | Działa: te same kroki i lista „Co wypróbować”, a dodatkowo sprawdzenie, czy karta graficzna czyta i zapisuje HEVC, oraz próba tłumaczenia |
 | Format filmu | `setFormat` → `format` | Działa |
 
 ## Oś czasu i narzędzia (`MultiTrackTimelineView`, `TransportBar`, `DeskBars`, `ElementActions`)
@@ -73,7 +73,7 @@ Obie wersje mają ten sam rdzeń (model filmu, cięcia, napisy, grafiki, paczki,
 | Pauzy, wypełniacze, powtórki, nakładka na zdanie, rozdział, na początek | `applyPauses` `cutFillers` `keepTakes` `cover` `addChapter` `putFirst` → `applyPauses` `cutFillers` `keepTakes` `cover` `chapterFrom` `putFirst` | Działa |
 | Styl napisów, ukryte napisy, własna czcionka | `binding` `importFonts` → `change` `showHidden` `importFonts` | Działa |
 | Liczba miejsc przed „popraw wszędzie” | `occurrences` → okno liczy samo | Działa: po poprawieniu słowa liczba jest na przycisku |
-| Tłumaczenie napisów | `saveTranslation`, Apple Translation | Niemożliwe bez internetu: Windows nie daje programom tłumacza działającego na komputerze, a własny model to ponad 300 MB na parę języków |
+| Tłumaczenie napisów na sześć języków | `saveTranslation`, Apple Translation → `translate` | Inaczej: na iPadzie tłumaczy system, na Windows silnik i modele Firefox Translations, na komputerze i od razu bez internetu. Na inne języki niż angielski idzie przez angielski |
 
 ## Dźwięk (`AudioTabView`, `SoundBrowser`)
 
@@ -81,7 +81,7 @@ Obie wersje mają ten sam rdzeń (model filmu, cięcia, napisy, grafiki, paczki,
 | --- | --- | --- |
 | Biblioteka, ulubione, własne dźwięki, słuchanie pod filmem | `listen` `tryUnderVoice` `toggleFavorite` `addSound` `delete` → te same, `favorite` `deleteSound` | Działa |
 | Głos kamery, rejestratora i lektora osobno, wszystkie suwaki | `voice.choose` `voice.set` → `voiceKindPreset` `voiceKindValue` | Działa |
-| Odseparowanie głosu od hałasu (izolacja głosu Apple) | `VoiceIsolator` | Niemożliwe: część systemu Apple. Redukcja szumu Kadru działa |
+| Odseparowanie głosu od hałasu | `VoiceIsolator` → `voiceKindValue` (`isolation`) | Inaczej: na iPadzie część systemu Apple, na Windows model DPDFNet. Ten sam suwak i to samo miejsce w obróbce głosu |
 | Dźwięk z zewnętrznego mikrofonu, ręczna korekta, brakujący plik | `importExternalAudio` `relinkSound` → `externalAudio` `externalOffset` `removeExternal` `relinkSound` | Działa |
 | Ściszanie muzyki, ściszanie rozmówcy pod lektorem, odległość muzyki od głosu | `ducking` `distanceToVoice` → `change`, `desk.beds` | Działa |
 | Głośność w wybranym miejscu | `addVolumeChange` → `volumeChange` | Działa |
@@ -118,12 +118,13 @@ Obie wersje mają ten sam rdzeń (model filmu, cięcia, napisy, grafiki, paczki,
 | Rolki z długiego nagrania | `findHighlights` `createReels` `proposeReel` → `findReels` `createReels` `reelFrom` | Działa |
 | Rolka krok po kroku | `importFiles(to: .slot)` `buildReel` → `slotFiles` `buildReel` | Działa |
 | Eksport MP4 1080p i 4K, kilka filmów, SRT, VTT, −14 LUFS, opis, rozdziały, lista źródeł PDF | `exportVideo` `exportProjects` `exportText` → `export` `exportFilms` `exportText` | Działa |
-| HEVC i ProRes | `ExportSettings.Codec` | Niemożliwe niezawodnie: kodowanie HEVC zależy od sterownika karty graficznej, ProRes jest częścią systemu Apple. Plik jest w H.264, który przyjmuje YouTube i Instagram |
+| HEVC i ProRes 422 | `ExportSettings.Codec` → `export` (`codec`) | Działa: HEVC zapisuje karta graficzna, a gdy nie umie albo jej sterownik zawiedzie, procesor (Kvazaar). ProRes zapisuje FFmpeg, z dźwiękiem 24 bity bez kompresji |
 | Poprawiony sam dźwięk bez ruszania obrazu | `exportPassthrough` → `swapSound` | Działa: obraz jest kopiowany bit po bicie do pliku MOV. Warstwa Dolby Vision nie przechodzi, zostaje HDR (HLG) pod nią |
 | Projekt dla Final Cut i DaVinci (`.fcpxml`) | `exportText("fcpxml")` → `exportText` | Działa: nagrania są podane jako `file:///C:/…` |
 | Zapis w Zdjęciach | `storeInPhotos` `storeAllInPhotos` | Inaczej: każdy gotowy film sam trafia do folderu Kadr w folderze Wideo, a klatka do folderu Kadr w Obrazach |
 
 ## Co zostaje otwarte
 
-1. Tłumaczenie napisów, zapis w HEVC i ProRes oraz izolacja głosu Apple: z powodów podanych wyżej.
-2. Czytanie HEVC zależy od karty graficznej i jej sterownika; własnego dekodera Kadr nie ma. Nagrań ProRes i zdjęć HEIC nie czyta.
+1. Nagrania, których okno nie odtworzy (HEVC bez dekodera w karcie, ProRes, AVI, MXF), Kadr przy dodawaniu zamienia na własną kopię w AV1 z 10 bitami i HDR. Trwa to chwilę, a kopia zajmuje miejsce. iPad Air M2 nie czyta AV1, więc film `.kadrfilm` z taką kopią trzeba tam połączyć z oryginalnym nagraniem. Kanał przezroczystości z ProRes 4444 nie przechodzi.
+2. Zdjęcia HEIC i TIFF stają się przy dodawaniu plikami JPEG.
+3. Jakość tłumaczenia i izolacji głosu jest inna niż na iPadzie, bo liczą ją inne modele.

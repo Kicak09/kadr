@@ -11,6 +11,9 @@ extraResources:
   - { from: ../Kadr/Resources/AudioLibrary, to: AudioLibrary }
   - { from: ../Packs, to: Packs, filter: ["*.kadrpack"] }
   - { from: node_modules/sherpa-onnx-win-x64, to: speech, filter: ["*.node", "*.dll"] }
+  - { from: build/parts/languages, to: languages }
+  - { from: build/parts/voice, to: voice }
+  - { from: build/parts/tool, to: tool }
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false

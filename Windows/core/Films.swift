@@ -110,7 +110,7 @@ enum PNG {
 
 /// The window decodes, draws and encodes; the shared code says what.
 enum VideoExporter {
-    static let canWriteMaster = false
+    static let canWriteMaster = true
 
     struct Order: Codable { var width, height, frameRate: Int; var bitrate: Double; var codec: String }
 

@@ -331,7 +331,9 @@ final class Session {
 
     private func jobs() -> Any {
         func value(_ job: RunningJob?) -> Any { job.map { ["title": $0.title, "progress": $0.progress ?? NSNull(), "detail": $0.detail] as [String: Any] } ?? NSNull() }
-        return ["job": value(state.job), "import": value(state.importJob)]
+        var coming = value(state.importJob)
+        if state.importJob != nil, let title = Preparing.shared.title { coming = ["title": "Przygotowuję nagranie", "progress": Preparing.shared.part, "detail": "„\(title)” ma format, którego ten komputer nie odtwarza płynnie. Kadr robi z niego własną kopię."] as [String: Any] }
+        return ["job": value(state.job), "import": coming]
     }
 
     /// Frames of everything that can be taken hold of in the picture

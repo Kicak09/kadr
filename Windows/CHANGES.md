@@ -2,6 +2,15 @@
 
 Pierwsza część trafia na stronę wydania. Nową dopisuje się na górze.
 
+## Tłumaczenie, izolacja głosu, HEVC, ProRes i zdjęcia z iPhone’a
+
+- Napisy w innym języku: Eksport → Same napisy → Napisy .srt w innym języku. Angielski, niemiecki, hiszpański, francuski, włoski i ukraiński, w kilka sekund, na tym komputerze i bez internetu. Przejrzyj wynik przed publikacją.
+- Izolacja głosu: nowy suwak w ustawieniach głosu. Zostawia mowę, a zdejmuje ulicę, wentylator i szum pokoju.
+- Eksport w HEVC (mniejszy plik przy tej samej jakości) i w ProRes 422 (do dalszej obróbki w DaVinci Resolve, Premiere i Final Cut). Do publikowania nadal najlepszy jest H.264.
+- Nagrania HEVC działają także wtedy, gdy karta graficzna ich nie czyta. To samo dotyczy ProRes, AVI, MXF i dźwięku AC-3: Kadr przy dodawaniu robi własną kopię, a Twój plik zostaje bez zmian.
+- Zdjęcia HEIC z iPhone’a i TIFF dodaje się tak jak każde inne.
+- Pomoc → Zgłoś problem sprawdza też tłumaczenie, izolację głosu i zapis HEVC.
+
 ## Bezpieczna praca i ostatnie narzędzia z iPada
 
 - Pierwsze uruchomienie: to, co zrobisz od razu po otwarciu, zapisuje się przed plikami, które Kadr jeszcze rozpakowuje.

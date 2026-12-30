@@ -11,7 +11,7 @@ const LOCAL = ['--no-sandbox', '--ozone-platform=headless', '--enable-features=V
 // the line between the test and the window breaks off, while Kadr itself goes on. Nothing here needs these reports.
 const { stringify } = JSON;
 JSON.stringify = (value, ...more) => stringify(value?.method === 'Network.enable' ? { ...value, method: 'Network.disable' } : value, ...more);
-let ports = 9400;
+let ports = Number(process.env.KADR_PORT ?? 9400);
 
 export class Program {
   /** @param program Kadr.exe, or null for this folder */
@@ -124,6 +124,8 @@ export class Program {
     return result;
   }
 
+  /** The small FFmpeg that comes with Kadr */
+  get tool() { return this.program ? path.join(path.dirname(this.program), 'resources/tool/ffmpeg.exe') : path.join(here, 'build/parts/tool', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'); }
   data(...parts) { return path.join(this.home, 'Dane', ...parts); }
   /** Every file below a folder, as [place, size] */
   static async files(folder) {

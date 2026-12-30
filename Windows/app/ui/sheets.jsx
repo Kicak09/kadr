@@ -6,7 +6,7 @@ import { Icon } from './icons.jsx';
 import { Checks, Kit, useKit } from './publishing.jsx';
 import { Series } from './reels.jsx';
 import { Fillers, Storage, Versions } from './whole.jsx';
-import { Bitmap, Button, Section, Segments, Sheet, Slider, Sure, TextField, Toggle, minutes, size } from './parts.jsx';
+import { Bitmap, Button, Choice, Section, Segments, Sheet, Slider, Sure, TextField, Toggle, minutes, size } from './parts.jsx';
 
 const day = (time) => new Date(time * 1000).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
@@ -32,23 +32,41 @@ export function Projects({ onClose }) {
   </Sheet>;
 }
 
+const CODECS = [
+  { id: 'h264', name: 'H.264 (działa wszędzie)', hint: 'Najlepszy wybór do publikowania.' },
+  { id: 'hevc', name: 'HEVC (lepszy obraz przy tym samym rozmiarze)', hint: 'Jeśli karta graficzna nie zapisuje HEVC, robi to procesor i eksport trwa dłużej.' },
+  { id: 'master', name: 'ProRes (do dalszej obróbki)', hint: 'Duży plik dla DaVinci Resolve, Premiere i Final Cut. Do publikowania wybierz H.264.' },
+];
+const remembered = () => CODECS.find(({ id }) => id === localStorage.getItem('kadr.codec'))?.id ?? 'h264';
+
+/** Subtitles in another language, made on this computer */
+function Languages() {
+  const { desk } = useKadr('desk'), [language, setLanguage] = useState('en');
+  return <><Choice label="Napisy .srt w innym języku" value={language} options={LANGUAGES} onChange={setLanguage} />
+    <Button disabled={desk?.isTranslating} onClick={() => engine.call('translate', { language })}>{desk?.isTranslating ? 'Tłumaczę…' : 'Przetłumacz i zapisz'}</Button>
+    <p class="quiet">Tłumaczy Kadr, na tym komputerze i bez internetu. Przejrzyj wynik przed publikacją.</p></>;
+}
+const LANGUAGES = [['en', 'Angielski'], ['de', 'Niemiecki'], ['es', 'Hiszpański'], ['fr', 'Francuski'], ['it', 'Włoski'], ['uk', 'Ukraiński']].map(([id, name]) => ({ id, name }));
+
 export function Export({ onClose, isSeries }) {
   const [kit, again] = useKit(), { reels } = useKadr('reels'), series = reels?.films.length > 1;
-  const { film, ui, timeline } = useKadr('ui', 'film', 'timeline'), [is4K, set4K] = useState(false), [quality, setQuality] = useState(16), [levelsSound, setLevels] = useState(true), [bytes, setBytes] = useState(null);
-  useEffect(() => { let isCurrent = true; engine.call('exportSize', { is4K, quality }).then((value) => isCurrent && setBytes(value)); return () => { isCurrent = false; }; }, [is4K, quality, timeline]);
-  const isEmpty = !timeline?.duration, start = () => { engine.call('export', { is4K, quality, levelsSound }); onClose(); };
+  const { film, ui, timeline } = useKadr('ui', 'film', 'timeline'), [codec, setCodec] = useState(remembered), [is4K, set4K] = useState(false), [quality, setQuality] = useState(16), [levelsSound, setLevels] = useState(true), [bytes, setBytes] = useState(null);
+  useEffect(() => { let isCurrent = true; engine.call('exportSize', { codec, is4K, quality }).then((value) => isCurrent && setBytes(value)); return () => { isCurrent = false; }; }, [codec, is4K, quality, timeline]);
+  const isEmpty = !timeline?.duration, start = () => { localStorage.setItem('kadr.codec', codec); engine.call('export', { codec, is4K, quality, levelsSound }); onClose(); };
   const shot = timeline?.segments.findLast((one) => one.start <= engine.time + 0.001) ?? timeline?.segments[0], here = shot && film?.media[shot.media];
   const side = film ? [film.canvas.width * (is4K ? 2 : 1), film.canvas.height * (is4K ? 2 : 1)] : [0, 0];
   return <Sheet title="Eksport" isWide={!isEmpty} onClose={onClose}><div class={isEmpty ? '' : 'halves'}><div>
     <Segments value={is4K ? '4k' : 'hd'} options={[{ id: 'hd', name: '1080p' }, { id: '4k', name: '4K' }]} onChange={(id) => { set4K(id === '4k'); setQuality(id === '4k' ? 40 : 16); }} />
-    <p class="quiet">Film MP4 (H.264 i AAC), {side[0]} × {side[1]}, {film?.frameRate} kl./s{bytes ? `, około ${size(bytes)}` : ''}</p>
-    <Slider label="Jakość" min={is4K ? 20 : 6} max={is4K ? 80 : 30} step={1} rest={is4K ? 40 : 16} value={quality} show={(value) => `${Math.round(value)} Mb/s`} onChange={setQuality} />
+    <Choice label="Format" value={codec} options={CODECS} onChange={setCodec} />
+    <p class="quiet">{codec === 'master' ? 'Film MOV (ProRes 422 i dźwięk bez kompresji)' : `Film MP4 (${codec === 'hevc' ? 'HEVC' : 'H.264'} i AAC)`}, {side[0]} × {side[1]}, {film?.frameRate} kl./s{bytes ? `, około ${size(bytes)}` : ''}</p>
+    <p class="quiet">{CODECS.find((one) => one.id === codec).hint}</p>
+    {codec !== 'master' && <Slider label="Jakość" min={is4K ? 20 : 6} max={is4K ? 80 : 30} step={1} rest={is4K ? 40 : 16} value={quality} show={(value) => `${Math.round(value)} Mb/s`} onChange={setQuality} />}
     <Toggle label="Wyrównaj dźwięk do −14 LUFS" value={levelsSound} onChange={setLevels} />
     {!isSeries && <Checks kit={kit} onClose={onClose} />}
-    {isSeries && series && <Section title="Kilka filmów naraz"><Series settings={{ is4K, quality, levelsSound }} onClose={onClose} /></Section>}
+    {isSeries && series && <Section title="Kilka filmów naraz"><Series settings={{ codec, is4K, quality, levelsSound }} onClose={onClose} /></Section>}
     <Button class={(isSeries ? '' : 'light ') + 'big'} data-first={!isSeries || undefined} disabled={isEmpty} onClick={start}>{isSeries ? 'Eksportuj tylko otwarty film' : 'Eksportuj film'}</Button>
     {isEmpty && <p class="quiet">Najpierw dodaj nagranie.</p>}
-    {timeline?.cues.length > 0 && <Section title="Same napisy"><div class="pair"><Button onClick={() => { engine.call('exportText', { extension: 'srt' }); onClose(); }}>Napisy .srt</Button><Button onClick={() => { engine.call('exportText', { extension: 'vtt' }); onClose(); }}>Napisy .vtt</Button></div></Section>}
+    {timeline?.cues.length > 0 && <Section title="Same napisy"><div class="pair"><Button onClick={() => { engine.call('exportText', { extension: 'srt' }); onClose(); }}>Napisy .srt</Button><Button onClick={() => { engine.call('exportText', { extension: 'vtt' }); onClose(); }}>Napisy .vtt</Button></div><Languages /></Section>}
     {!isEmpty && !isSeries && <Section title="Dla innych programów" isOpen={false}>
       <Button onClick={() => { engine.call('exportText', { extension: 'fcpxml' }); onClose(); }}>Lista cięć .fcpxml</Button>
       <p class="quiet">Do DaVinci Resolve i Final Cut. Przenosi cięcia, nakładki i głośność. Ściszanie muzyki pod głosem, wygaszenia i przesunięty dźwięk trzeba tam ustawić jeszcze raz. Nagrania zostają w Kadrze, więc nie usuwaj projektu, dopóki pracujesz na tej liście.</p>
@@ -57,7 +75,7 @@ export function Export({ onClose, isSeries }) {
       <Button onClick={() => { engine.call('swapSound'); onClose(); }}>Podmień dźwięk w „{here.title}”</Button>
       <p class="quiet">Całe nagranie spod czerwonej linii, bez cięć, z poprawionym głosem. Obraz jest kopiowany bez ponownej kompresji, więc nie traci jakości, a plik MOV powstaje szybko. Warstwa Dolby Vision nie przechodzi, zostaje zwykły HDR.</p>
     </Section>}
-    {!isSeries && series && <Section title="Kilka filmów naraz" isOpen={false}><Series settings={{ is4K, quality, levelsSound }} onClose={onClose} /></Section>}
+    {!isSeries && series && <Section title="Kilka filmów naraz" isOpen={false}><Series settings={{ codec, is4K, quality, levelsSound }} onClose={onClose} /></Section>}
     {ui.finished.length > 0 && <Section title="Gotowe pliki"><Finished files={ui.finished} removes /></Section>}
   </div>{!isEmpty && <div><Kit kit={kit} again={again} /></div>}</div></Sheet>;
 }

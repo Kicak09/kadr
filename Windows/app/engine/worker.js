@@ -4,8 +4,10 @@ import { Easel } from './canvas.js';
 import { Files } from './files.js';
 import { Eyes, SLOW } from './eyes.js';
 import { GPU } from './gpu.js';
+import { canEncodeVideo } from 'mediabunny';
 import { FilmWriter, FrameReader, Mixer, RATE, Stretcher, disk, forget, open, probe, sound, still } from './media.js';
 import { DiskStore } from './store.js';
+import { Conversion, Isolation, ToolWriter, ask, decodeHEIC } from './tool.js';
 import { Glances, Grays, Trail } from './walks.js';
 
 const send = (message, transfer = []) => self.postMessage(message, transfer);
@@ -351,7 +353,8 @@ async function speech(order, options) {
 
 const heard = { count: 0, waiting: new Map() };
 const trails = new Map(), grays = new Grays(), glances = new Glances();
-let trailCount = 0, followTimes = [];
+let trailCount = 0, followTimes = [], conversion = null;
+const isolations = new Map();
 /** A commentary is written down while it is spoken: if Kadr is ended in the middle, everything said so far is still there. */
 const voice = {
   place: '/data/Support/lektor.pcm', parts: [], length: 0, at: 0, work: Promise.resolve(),
@@ -390,10 +393,44 @@ const answers = {
   pause: () => new Promise((done) => setTimeout(() => done({}), 30)),
   probe: ({ file }) => probe(file),
   async splice(order) { await files.splice(order); return {}; },
+  /** A recording this computer cannot read becomes one it can. */
+  async convert({ file, kind, isLarge, number }) {
+    await files.written(file);
+    conversion = new Conversion();
+    try { files.note(file, await conversion.run({ file, kind, isLarge }, (part) => { core.exports.kadr_progress(number, part); changed(); })); } finally { conversion = null; }
+    forget(file);
+    return {};
+  },
+  isolate: ({ file, to, amount }) => { const turn = ++trailCount; isolations.set(turn, new Isolation({ file, to, amount })); return { turn }; },
+  async isolated({ turn, isOver }) {
+    const work = isolations.get(turn);
+    if (!work) return { isDone: true };
+    if (isOver) { isolations.delete(turn); await work.end(); return { isDone: true }; }
+    const { isDone, size } = await work.next((from, to) => sound(work.file, from, to, RATE, 1));
+    if (isDone) { isolations.delete(turn); files.note(work.to, size); }
+    return { isDone };
+  },
+  translate: async ({ texts, to }) => (await ask('/languages/translate', { texts, to })).json(),
   tell: ({ text }) => { send({ event: 'error', text }); return {}; },
+  /** Photos of an iPhone (HEIC) and TIFF become JPEG when they come in; the file keeps its name. */
   async pictureSize({ file }) {
+    const read = () => createImageBitmap(new Blob([files.bytes(file, files.find(file), 0, Infinity)]));
     let bitmap;
-    try { bitmap = await createImageBitmap(new Blob([files.bytes(file, files.find(file), 0, Infinity)])); } catch { throw new Error(/\.hei[cf]$/i.test(file) ? 'Zdjęć HEIC z iPhone’a Kadr na Windows nie czyta. Zapisz je jako JPG (na przykład w aplikacji Zdjęcia: Zapisz jako). Żeby następne były od razu w JPG, ustaw w iPhonie: Aparat, Formaty, Najbardziej zgodne.' : 'Tego obrazka nie da się otworzyć. Kadr czyta JPG, PNG, WebP, GIF, AVIF i BMP.'); }
+    try { bitmap = await read(); } catch {
+      const isPhoto = /\.hei[cf]$/i.test(file);
+      try {
+        await files.written(file);
+        if (isPhoto) {
+          const picture = await decodeHEIC(files.bytes(file, files.find(file), 0, Infinity));
+          await ask(`${DiskStore.url(file)}&kind=put`, new Uint8Array(await picture.arrayBuffer()));
+          files.note(file, picture.size);
+        } else if (/\.tiff?$/i.test(file)) files.note(file, await new Conversion().run({ file, kind: 'picture' }, () => {}));
+        bitmap = await read();
+      } catch (error) {
+        console.warn(`${file}: ${error.message}`);
+        throw new Error(isPhoto ? 'Tego zdjęcia HEIC nie udało się odczytać. Zapisz je jako JPG i dodaj ponownie.' : 'Tego obrazu nie da się otworzyć. Zapisz go jako JPG albo PNG i dodaj ponownie.');
+      }
+    }
     const { width, height } = bitmap;
     bitmap.close();
     return { width, height };
@@ -489,7 +526,8 @@ const answers = {
   async machine() {
     const { free, system, memory } = await (await fetch('/room')).json();
     const [hevc, hevc10] = await Promise.all(['hvc1.1.6.L153.B0', 'hvc1.2.4.L153.B0'].map((codec) => VideoDecoder.isConfigSupported({ codec, codedWidth: 3840, codedHeight: 2160 }).then(({ supported }) => !!supported, () => false)));
-    return { free, system, memory, graphics: gpu.name, hevc, hevc10 };
+    const [writesHEVC, tool] = await Promise.all([canEncodeVideo('hevc', { width: 1920, height: 1080, bitrate: 1.2e7 }).catch(() => false), fetch('/tool/check').then((answer) => answer.ok && answer.json(), () => null)]);
+    return { free, system, memory, graphics: gpu.name, hevc, hevc10, writesHEVC, hasTool: !!tool?.isReady };
   },
   async personShare({ file, time }) {
     const picture = await glances.at(file, time), mask = picture && await eyes.person(picture, picture.width, picture.height);
@@ -513,7 +551,7 @@ const answers = {
   },
 
   export: (order) => alone(async () => {
-    const { film, file, width, height, frameRate, duration, bitrate, target, plan } = order;
+    const { film, file, width, height, frameRate, duration, bitrate, target, plan, codec } = order, isMaster = codec === 'master';
     isCancelled = false;
     const canvas = new OffscreenCanvas(width, height), context = canvas.getContext('webgpu'), format = 'rgba8unorm', output = nextOutput--;
     context.configure({ device: gpu.device, format, alphaMode: 'opaque' });
@@ -524,7 +562,7 @@ const answers = {
     stepBack(true);
     try {
       // Better now than after an hour of work
-      const { free } = await (await fetch('/room')).json(), wanted = duration * (bitrate + 192_000) / 8, size = (bytes) => bytes < 95e7 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toFixed(1).replace('.', ',')} GB`;
+      const { free } = await (await fetch('/room')).json(), wanted = duration * (bitrate + (isMaster ? 2_304_000 : 256_000)) / 8, size = (bytes) => bytes < 95e7 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toFixed(1).replace('.', ',')} GB`;
       if (free < wanted * 0.5 + 2e6) throw new Error(`Na dysku nie ma miejsca na ten film. Zajmie do ${size(wanted)}, a wolne jest ${size(free)}. Zwolnij miejsce i eksportuj jeszcze raz.`);
       // The loudness first, because one volume belongs to the whole film
       let gain = 1, loudness = null;
@@ -533,8 +571,13 @@ const answers = {
         loudness = (await measure(plan, duration, (part) => progress(part * 0.08))).loudness;
         if (loudness !== null) gain = 10 ** (Math.min(15, Math.max(-15, target - loudness)) / 20);
       }
-      core.exports.kadr_limiter_start(gain);
-      writer = await FilmWriter.open(file, { width, height, frameRate, bitrate, hasSound });
+      // Graphics cards write HEVC quickly. Without such a card, or when its driver gives up, a program beside the window does it.
+      let hasCard = codec === 'hevc' && await canEncodeVideo('hevc', { width, height, bitrate: Math.round(bitrate) }).catch(() => false);
+      const begin = async () => {
+        core.exports.kadr_limiter_start(gain);
+        writer = codec === 'h264' || hasCard ? await FilmWriter.open(file, { frameRate, bitrate, hasSound, codec: hasCard ? 'hevc' : 'avc' }) : await ToolWriter.open(file, { width, height, frameRate, bitrate, hasSound, codec: isMaster ? 'prores' : 'hevc' });
+      };
+      await begin();
       let soundAt = 0;
       const all = Math.round(duration * RATE), piece = RATE / 2;
       for (let index = 0; index < count; index++) {
@@ -548,8 +591,17 @@ const answers = {
         }
         await pictures.load(time, true);
         await pictures.drawWhole(time, output, width, height);
-        gpu.show(texture, context, format);
-        await writer.addFrame(canvas, time, 1 / frameRate);
+        if (writer.takesPixels) await writer.addPixels(await gpu.read(texture)); else {
+          gpu.show(texture, context, format);
+          try { await writer.addFrame(canvas, time, 1 / frameRate); } catch (error) {
+            if (!hasCard || gpu.isLost || isCancelled) throw error;
+            console.warn(`HEVC of the graphics card: ${error.message}`);
+            await writer.cancel();
+            [hasCard, soundAt, index] = [false, 0, -1];
+            await begin();
+            continue;
+          }
+        }
         if (performance.now() - shownAt > 120) { shownAt = performance.now(); progress(0.08 + 0.92 * index / count); }
       }
       while (hasSound && soundAt < all) {
@@ -722,7 +774,7 @@ async function start({ canvas, zone }) {
   await loadFonts();
   core = await Core.start(code, files, {
     zone, soon, changed,
-    log: (line) => { if (line === 'cancel-export') { isCancelled = true; return; } lines.push(line); if (lines.length > 200) lines.shift(); console.log(line); },
+    log: (line) => { if (line === 'cancel-export') { isCancelled = true; return; } if (line === 'cancel-convert') { conversion?.stop(); return; } lines.push(line); if (lines.length > 200) lines.shift(); console.log(line); },
     draw: (...values) => easel.draw(...values),
     measure: (font, text) => easel.measure(font, text),
     picture: (...values) => easel.picture(...values),

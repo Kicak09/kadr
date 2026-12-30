@@ -139,6 +139,6 @@ const wish = await fs.readFile(process.env.GITHUB_EVENT_PATH ?? '', 'utf8').then
 if (!code && String(wish?.inputs?.publish) === 'false') {
   process.env.KADR_MINUTES ??= '6';
   const { hard } = await import('./hard.js');
-  if (!await hard(program, shots, ['download', 'kill', 'full', 'recordings', 'window', 'travel', 'others', 'share', 'long', 'long'], drawn)) code = 1;
+  if (!await hard(program, shots, ['download', 'kill', 'full', 'recordings', 'formats', 'window', 'travel', 'others', 'share', 'long', 'long'], drawn)) code = 1;
 }
 process.exit(code);

@@ -193,7 +193,7 @@ extension Session {
     private func overlay(_ id: UUID) -> OverlayClip? { state.document.overlays.first { $0.id == id } }
 
     func settings(_ order: Order) -> ExportSettings {
-        var settings = ExportSettings(codec: .h264, is4K: order.isOn("is4K"), quality: (try? order.number("quality")) ?? 16)
+        var settings = ExportSettings(codec: (try? order.text("codec")).flatMap(ExportSettings.Codec.init) ?? .h264, is4K: order.isOn("is4K"), quality: (try? order.number("quality")) ?? 16)
         settings.levelsSound = order.isOn("levelsSound")
         return settings
     }

@@ -8,6 +8,8 @@ import Observation
 @Observable final class Findings {
     var storage: AppState.StorageUse?
     var isCounting = false
+    /// Subtitles are being put into another language.
+    var isTranslating = false
     /// What would change without a pack, by its identifier
     var consequences: [String: String] = [:]
     /// The check of this computer while it goes on, and what it has found
@@ -280,7 +282,7 @@ extension Session {
 
     private static func voiceKind(_ name: String) -> VoiceKind? { VoiceKind.allCases.first { "\($0)" == name } }
     private static let voiceParts: [String: WritableKeyPath<MasteringSettings, Double>] = [
-        "noiseReduction": \.noiseReduction, "deEss": \.deEss, "compressorRatio": \.compressorRatio, "presenceDB": \.presenceDB, "highPassHz": \.highPassHz,
+        "isolation": \.isolation.amount, "noiseReduction": \.noiseReduction, "deEss": \.deEss, "compressorRatio": \.compressorRatio, "presenceDB": \.presenceDB, "highPassHz": \.highPassHz,
     ]
 
     // MARK: State
@@ -290,7 +292,7 @@ extension Session {
         let document = state.document
         var value: [String: Any] = [
             "style": state.currentRecipe.id, "markers": state.pastePlaces.count, "removed": state.removedCount, "missingPacks": state.missingPacks.count, "showsOriginal": state.renderOptions.showsOriginal,
-            "strongBeats": UserDefaults.standard.bool(forKey: AppState.strongBeatsKey), "isCleaning": state.isCleaning, "consequences": findings.consequences, "isCounting": findings.isCounting,
+            "strongBeats": UserDefaults.standard.bool(forKey: AppState.strongBeatsKey), "isCleaning": state.isCleaning, "consequences": findings.consequences, "isTranslating": findings.isTranslating, "isCounting": findings.isCounting,
             "places": state.places.map { ["id": $0.id.uuidString, "name": $0.name, "time": $0.time] as [String: Any] },
             "voices": VoiceKind.allCases.filter { kind in
                 switch kind {

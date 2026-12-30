@@ -24,7 +24,7 @@ extension AppState {
 /// Tries every part of the program on this computer and says in plain words what works. Nothing leaves it.
 extension SelfCheck {
     private struct Failure: Error { var text: String }
-    private struct Machine: Decodable { var system: String; var memory, free: Double; var graphics: String; var hevc, hevc10: Bool }
+    private struct Machine: Decodable { var system: String; var memory, free: Double; var graphics: String; var hevc, hevc10, writesHEVC, hasTool: Bool }
     private struct Share: Decodable { var share: Double? }
     private static let sampleName = "kadr-check.mp4"
 
@@ -55,8 +55,20 @@ extension SelfCheck {
             switch (machine.hevc, machine.hevc10) {
             case (true, true): return "Karta graficzna je czyta, także HDR"
             case (true, false): return "Karta graficzna czyta zwykłe, a HDR nie. Nagrywaj bez HDR albo zaktualizuj sterownik karty"
-            default: throw Failure(text: "Karta graficzna albo jej sterownik ich nie czyta. Zaktualizuj sterownik w Windows Update albo Lenovo Vantage. Nagrania H.264 działają zawsze")
+            default: return "Karta graficzna ich nie czyta, więc Kadr przygotuje własną kopię każdego nagrania. Szybciej będzie z nowszym sterownikiem (Windows Update albo Lenovo Vantage)"
             }
+        }
+        await step("Zapis HEVC i ProRes") {
+            guard let machine else { return nil }
+            guard machine.hasTool else { throw Failure(text: "Brakuje części Kadru, która je zapisuje. Zainstaluj Kadr jeszcze raz") }
+            return machine.writesHEVC ? "HEVC zapisuje karta graficzna, ProRes procesor" : "Oba zapisuje procesor, więc eksport trwa dłużej"
+        }
+        await step("Tłumaczenie napisów") {
+            struct Answer: Decodable { var texts: [String] }
+            let started = Date()
+            let text = try await Host.ask("translate", ["texts": ["Dzisiaj pokażę wam, jak zmontować film."], "to": "en"], as: Answer.self).texts.first ?? ""
+            guard text.lowercased().contains("today") else { throw Failure(text: text) }
+            return "\(text) (\(String(format: "%.1f", Date().timeIntervalSince(started))) s)"
         }
         await step(L.Check.fonts) {
             let fonts = FontLibraryManager.shared.entries
@@ -99,6 +111,14 @@ extension SelfCheck {
             guard !isSample else { return nil }
             let share = try await Host.ask("personShare", ["file": source.path, "time": clip.sourceStart + 0.3], as: Share.self).share
             return share.map { L.Check.personShare(Int(($0 * 100).rounded())) } ?? "Działa, na pierwszej klatce nikogo nie widać"
+        }
+        await step(L.Audio.isolation) {
+            guard item.hasAudio, item.duration <= 180 else { return nil }
+            let started = Date()
+            let made = try await VoiceIsolator.isolate(source, amount: 1, sampleRate: 48_000)
+            defer { try? FileManager.default.removeItem(at: made) }
+            guard try await abs(MediaAssetCache.shared.entry(for: made).audioEnd - MediaAssetCache.shared.entry(for: source).audioEnd) < 0.1 else { throw Failure(text: L.Check.notAvailable) }
+            return "\(String(format: "%.0f", item.duration)) s nagrania w \(String(format: "%.1f", Date().timeIntervalSince(started))) s"
         }
         await step(L.Settings.transcription) {
             guard !isSample, item.hasAudio, item.duration <= 180, WhisperKitService.downloadedFolder(speechModel) != nil else { return nil }

@@ -108,11 +108,11 @@ export class Disk {
   /**
    * @param window folder with the page, its scripts and the compiled code
    * @param places { '/data': …, '/tmp': …, '/app': [folders whose files come with Kadr] }
-   * @param speech listens to recordings, see speech.js
+   * @param speech listens to recordings, see speech.js; `voice` cleans them, `languages` translates, `tool` reads and writes what the window cannot
    * @param notes a text about faults outside of the window
    * @param keep (path of a finished file, isPicture) -> where the user finds it
    */
-  constructor({ window, data, temp, fixed, keep, speech, notes }) { Object.assign(this, { window, data, temp, fixed, keep, speech, notes, isFolderMade: new Set(), turn: Promise.resolve() }); }
+  constructor({ window, data, temp, fixed, keep, speech, voice, languages, tool, notes }) { Object.assign(this, { window, data, temp, fixed, keep, notes, services: { speech, voice, languages, tool }, isFolderMade: new Set(), turn: Promise.resolve() }); }
 
   async start() {
     for (const folder of [this.data, this.temp, path.join(this.data, 'Documents'), path.join(this.data, 'Support'), path.join(this.data, 'Caches')]) await fs.mkdir(folder, { recursive: true });
@@ -188,9 +188,11 @@ export class Disk {
         await this.turn;
         return Disk.json({ place: await this.keep(this.real(file), isPicture) });
       }
-      if (url.pathname.startsWith('/speech/')) {
-        const answer = await this.speech?.answer(url, request);
-        return answer ? Disk.json(answer) : new Response(null, { status: 404 });
+      const service = this.services[url.pathname.split('/')[1]];
+      if (service) {
+        await this.turn;
+        const answer = await service.answer(url, request);
+        return answer instanceof Uint8Array ? new Response(answer, { headers: { 'cache-control': 'no-store' } }) : answer ? Disk.json(answer) : new Response(null, { status: 404 });
       }
       const page = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
       if (page.split('/').some((part) => part === '..' || part.includes('\\'))) return new Response(null, { status: 404 });

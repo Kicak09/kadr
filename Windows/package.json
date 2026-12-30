@@ -15,6 +15,7 @@
     "electron-builder": "26.18.0",
     "electron-updater": "6.8.11",
     "esbuild": "0.28.2",
+    "libheif-js": "1.23.7",
     "mediabunny": "1.66.8",
     "onnxruntime-web": "1.31.1",
     "preact": "11.3.0"

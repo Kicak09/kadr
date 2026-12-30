@@ -60,10 +60,18 @@ actor MediaAssetCache {
     }
 
     func purge() { entries.removeAll() }
+    func forget(_ url: URL) { entries[url] = nil }
 }
 
 /// Something chosen by the user, which on a computer is always a file
 struct PhotosPickerItem: Sendable, Equatable { var url: URL }
+
+/// The recording that is being made readable at the moment, for the line about the work
+@Observable final class Preparing: @unchecked Sendable {
+    static let shared = Preparing()
+    var title: String?
+    var part = 0.0
+}
 
 enum MediaImporter {
     static let photoPrefix = "foto-"
@@ -100,13 +108,34 @@ enum MediaImporter {
         MediaItem(kind: .image, fileName: url.lastPathComponent, title: url.deletingPathExtension().lastPathComponent, width: width, height: height)
     }
 
-    /// What to do with a recording whose picture has no decoder here. HEVC is decoded by the graphics card alone: Chromium asks its driver (D3D11/D3D12) and has
-    /// neither a decoder of its own nor a way to the HEVC extension of the Microsoft Store, so nobody must be sent there.
-    static func unreadable(_ codec: String?) -> String {
-        switch codec {
-        case "HEVC": "To nagranie jest w formacie HEVC, a ten komputer nie ma do niego dekodera. Robi to karta graficzna, więc zwykle wystarczy nowszy sterownik: Windows Update albo Lenovo Vantage, a potem uruchom Kadr ponownie. Rozszerzenie HEVC ze sklepu Microsoft tu nie pomoże. Inne wyjście: zapisz nagranie jako MP4 (H.264), a w iPhonie na przyszłość wybierz Ustawienia → Aparat → Formaty → Najbardziej zgodne."
-        case "ProRes": "To nagranie jest w formacie ProRes, którego Kadr na Windowsie nie odtworzy. Zapisz je w innym programie jako MP4 (H.264) i dodaj ponownie."
-        default: "Ten komputer nie odtworzy obrazu w formacie \(codec ?? "tego pliku"). Zapisz nagranie w innym programie jako MP4 (H.264) i dodaj ponownie."
+    nonisolated(unsafe) private static var number = -1
+
+    /// HEVC without a decoder in the graphics card, ProRes, AVI, MXF and sound in AC-3 become something every computer reads. Only our own copy changes.
+    private static func readable(_ url: URL) async throws -> MediaAssetCache.Entry {
+        var problem: (any Error)?, found: MediaAssetCache.Entry?
+        do { found = try await MediaAssetCache.shared.entry(for: url) } catch { problem = error }
+        if let found, found.video == nil || (found.facts.isUnreadable != true && found.facts.silent == nil) { return found }
+        try Task.checkCancellation()
+        let isSoundOnly = found != nil && found?.facts.isUnreadable != true
+        number -= 1
+        let mine = number
+        let work = Preparing.shared
+        (work.title, work.part) = (url.deletingPathExtension().lastPathComponent, 0)
+        Host.progress[mine] = { work.part = $0 }
+        defer { work.title = nil; Host.progress[mine] = nil }
+        do {
+            _ = try await withTaskCancellationHandler {
+                try await Host.ask("convert", ["file": url.path, "kind": isSoundOnly ? "sound" : "film", "isLarge": (found?.facts.width ?? 0) * (found?.facts.height ?? 0) > 3_000_000, "number": mine])
+            } onCancel: { Host.log("cancel-convert") }
+            await MediaAssetCache.shared.forget(url)
+            var made = try await MediaAssetCache.shared.entry(for: url)
+            made.facts.isCut = found?.facts.isCut
+            return made
+        } catch {
+            try Task.checkCancellation()
+            // A film without its sound is better than none.
+            if isSoundOnly, let found { return found }
+            throw problem ?? error
         }
     }
 
@@ -117,9 +146,9 @@ enum MediaImporter {
             let size = try await Host.ask("pictureSize", ["file": url.path], as: Size.self)
             return picture(url, size.width, size.height)
         }
-        let entry = try await MediaAssetCache.shared.entry(for: url)
+        let entry = try await readable(url)
         guard entry.video != nil else { throw KadrError.noVideoTrack }
-        if entry.facts.isUnreadable == true { throw Host.Failure(errorDescription: Self.unreadable(entry.facts.codec)) }
+        if entry.facts.isUnreadable == true { throw Host.Failure(errorDescription: "Ten komputer nie odtworzy obrazu w formacie \(entry.facts.codec ?? "tego pliku"). Zapisz nagranie w innym programie jako MP4 (H.264) i dodaj ponownie.") }
         if let codec = entry.facts.silent { Host.tell("Nagranie „\(url.lastPathComponent)” ma dźwięk w formacie \(codec), którego Kadr nie odczyta. Dodałem je bez dźwięku.") }
         if entry.facts.isCut == true { Host.tell("Nagranie „\(url.lastPathComponent)” jest ucięte. Kadr pokaże je do miejsca, w którym się urywa. Najlepiej skopiuj je jeszcze raz.") }
         let format: SourceColorFormat = entry.facts.transfer == "hlg" ? .hlg : entry.facts.transfer == "pq" ? .pq : .sdr
@@ -153,14 +182,34 @@ final class AVAudioSession {
     func setActive(_ value: Bool) throws {}
 }
 
+// MARK: The voice alone
+
+/// Takes away traffic, fans and the echo of a room with a model of its own (DPDFNet), see main/cleaner.js. Every moment stays at its place.
+enum VoiceIsolator {
+    /// - Returns: temporary file, to be deleted by the caller
+    static func isolate(_ source: URL, amount: Double, sampleRate: Double) async throws -> URL {
+        struct Turn: Decodable { var turn: Int }
+        struct Step: Decodable { var isDone: Bool }
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("isolate-out-\(UUID().uuidString).wav")
+        let turn = try await Host.ask("isolate", ["file": source.path, "to": output.path, "amount": amount], as: Turn.self).turn
+        do {
+            while true {
+                try Task.checkCancellation()
+                if try await Host.ask("isolated", ["turn": turn], as: Step.self).isDone { return output }
+            }
+        } catch {
+            _ = try? await Host.ask("isolated", ["turn": turn, "isOver": true])
+            try? FileManager.default.removeItem(at: output)
+            throw error
+        }
+    }
+}
+
 // MARK: Not on this computer yet. Nothing in the window leads here.
 
 actor SpeechPresence {
     static let shared = SpeechPresence()
     func isSpoken(_ url: URL, duration: Double) async -> Bool? { nil }
-}
-enum VoiceIsolator {
-    static func isolate(_ source: URL, amount: Double, sampleRate: Double) async throws -> URL { throw KadrError.noAudioTrack }
 }
 /// The model that listens on Windows: NVIDIA Parakeet, see main/speech.js. The shared code still knows it under the name of the iPad's.
 enum WhisperModel: String, CaseIterable, Sendable, Identifiable {

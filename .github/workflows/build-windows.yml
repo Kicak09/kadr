@@ -53,8 +53,36 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: kadr-wasm, path: Windows/build/core/kadr.wasm, retention-days: 7, if-no-files-found: error }
 
+  parts:
+    name: FFmpeg without GPL, models for translation and voices
+    if: inputs.updates == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - id: known
+        uses: actions/cache@v4
+        with:
+          path: |
+            Windows/build/parts
+            sources.tar
+          key: parts-${{ hashFiles('Windows/tools/*.sh') }}
+      - name: Build
+        if: steps.known.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64 nasm cmake pkg-config > /dev/null
+          bash Windows/tools/ffmpeg.sh win "$RUNNER_TEMP/ffmpeg"
+          mkdir -p Windows/build/parts/tool
+          cp -r "$RUNNER_TEMP/ffmpeg/win/ffmpeg.exe" "$RUNNER_TEMP/ffmpeg/win/licencje" Windows/build/parts/tool/
+          bash Windows/tools/parts.sh Windows/build/parts
+          tar -cf sources.tar -C "$RUNNER_TEMP/ffmpeg/sources" ffmpeg.tar kvazaar.tar svt-av1.tar -C "$PWD/Windows/tools" ffmpeg.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: parts, path: Windows/build/parts, retention-days: 7, if-no-files-found: error, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: sources, path: sources.tar, retention-days: 7, if-no-files-found: error, compression-level: 0 }
+
   installer:
-    needs: core
+    needs: [core, parts]
     runs-on: windows-latest
     timeout-minutes: 90
     defaults: { run: { working-directory: Windows, shell: pwsh } }
@@ -64,6 +92,8 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: Windows/package-lock.json }
       - uses: actions/download-artifact@v4
         with: { name: kadr-wasm, path: Windows/build/core }
+      - uses: actions/download-artifact@v4
+        with: { name: parts, path: Windows/build/parts }
       - run: npm ci --no-audit --no-fund
       - name: Tests of the shared code
         run: node --test test/core.test.js
@@ -127,6 +157,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: Kadr-Windows, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: sources, path: . }
       - id: previous
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
@@ -142,6 +174,9 @@ jobs:
           # The list comes last: from then on the installed programs see the new version.
           gh release upload windows "out/Kadr-Setup-$VERSION.exe" "out/Kadr-Setup-$VERSION.exe.blockmap" Kadr-Windows.exe --clobber
           gh release upload windows out/latest.yml --clobber
+          # The LGPL asks for the sources of FFmpeg beside the program.
+          mv sources.tar Kadr-Windows-FFmpeg-zrodla.tar
+          gh release upload windows Kadr-Windows-FFmpeg-zrodla.tar --clobber
           gh release edit windows --prerelease --latest=false --title "Kadr na Windows $VERSION" --notes-file notes.md
 
   update:

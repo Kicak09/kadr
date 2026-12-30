@@ -11,14 +11,32 @@ Program
   sherpa-onnx             Apache 2.0                    github.com/k2-fsa/sherpa-onnx (rozpoznawanie mowy)
   ONNX Runtime            MIT                           onnxruntime.ai (w sherpa-onnx)
   ONNX Runtime Web        MIT                           github.com/microsoft/onnxruntime (osoba bez tła, twarze i postacie)
+  FFmpeg 8.0.1            LGPL 2.1                      ffmpeg.org (osobny program tool/ffmpeg.exe: nagrania bez dekodera, zapis HEVC i ProRes)
+                          Zbudowany bez części na GPL. Skrypt budowania i adresy kodu źródłowego: github.com/Kicak09/kadr, plik Windows/tools/ffmpeg.sh.
+                          Same źródła leżą obok instalatora: Kadr-Windows-FFmpeg-zrodla.tar. Teksty licencji są w folderze tool/licencje.
+                          Plik można podmienić na własną wersję.
+    Kvazaar 2.3.2         BSD 3-Clause                  github.com/ultravideo/kvazaar (zapis HEVC, w środku FFmpeg)
+    SVT-AV1 2.3.0         BSD 3-Clause Clear, AOM Patent License 1.0   gitlab.com/AOMediaCodec/SVT-AV1 (w środku FFmpeg)
+  libheif i libde265      LGPL 3.0                      github.com/strukturag/libheif (zdjęcia HEIC; osobny plik window/ml/libheif.mjs, bez zmian, z pakietu libheif-js 1.23.7)
+  Bergamot Translator     MPL 2.0, użyty bez zmian      github.com/browsermt/bergamot-translator (tłumaczenie napisów)
   Instalator (NSIS)       zlib/libpng                   nsis.sourceforge.io
 
-Nic z tej listy nie jest na licencji GPL. FFmpeg w Electronie jest na LGPL 2.1 i leży w osobnym pliku ffmpeg.dll.
+Nic z tej listy nie jest na licencji GPL. Drugi FFmpeg, ten w Electronie, jest na LGPL 2.1 i leży w osobnym pliku ffmpeg.dll.
 
 Model mowy
   Parakeet TDT 0.6B v3    CC BY 4.0                     NVIDIA, huggingface.co/nvidia/parakeet-tdt-0.6b-v3
                           Wersja zmniejszona do liczb 8-bitowych przez autorów sherpa-onnx. Nie ma jej w instalatorze: Kadr pobiera ją dopiero na życzenie.
                           Licencja pozwala na użycie komercyjne; wymaga podania autora: creativecommons.org/licenses/by/4.0
+
+Modele tłumaczenia (w instalatorze, działają bez internetu)
+  Firefox Translations    MPL 2.0                       Mozilla, github.com/mozilla/translations (polski → angielski → niemiecki, hiszpański, francuski, włoski, ukraiński)
+
+Model głosu (w instalatorze, działa bez internetu)
+  DPDFNet 48 kHz          Apache 2.0                    Ceva, github.com/ceva-ip/DPDFNet (izolacja głosu; plik ONNX od autorów sherpa-onnx)
+
+Patenty
+  HEVC, H.264, AAC i ProRes mogą być chronione patentami, niezależnie od licencji programów. Zwykłe robienie i publikowanie filmów jest czym innym niż rozprowadzanie
+  samego Kadru: kto chciałby Kadr sprzedawać, powinien to sprawdzić osobno.
 
 Modele do obrazu (w instalatorze, działają bez internetu)
   Selfie Multiclass       Apache 2.0                    Google MediaPipe, ai.google.dev/edge/mediapipe (osoba i jej krawędź)

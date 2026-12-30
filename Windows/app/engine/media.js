@@ -321,7 +321,7 @@ export class Stretcher {
 
 export class FilmWriter {
   /** @param copied a track of a recording whose picture goes into the new file as it is, with copyPicture() */
-  static async open(file, { frameRate, bitrate, hasSound, copied = null }) {
+  static async open(file, { frameRate, bitrate, hasSound, codec = 'avc', copied = null }) {
     const writer = new FilmWriter();
     let work = Promise.resolve();
     writer.size = 0;
@@ -335,7 +335,7 @@ export class FilmWriter {
       writer.video = new EncodedVideoPacketSource(await copied.getCodec());
       writer.output.addVideoTrack(writer.video, { rotation: await copied.getRotation() });
     } else {
-      writer.video = new VideoSampleSource({ codec: 'avc', bitrate: Math.round(bitrate), keyFrameInterval: 2, latencyMode: 'quality', hardwareAcceleration: 'no-preference' });
+      writer.video = new VideoSampleSource({ codec, bitrate: Math.round(bitrate), keyFrameInterval: 2, latencyMode: 'quality', hardwareAcceleration: 'no-preference' });
       writer.output.addVideoTrack(writer.video, { frameRate });
     }
     if (hasSound) {

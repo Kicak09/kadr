@@ -83,7 +83,7 @@ export function Voices({ library }) {
   return <>
     {kinds.length > 1 && <Segments value={kind.id} options={kinds} onChange={setShown} />}
     <Choice label="Nagrane czym" value={kind.preset} options={library.names.voices} onChange={(preset) => engine.call('voiceKindPreset', { kind: kind.id, preset })} />
-    {slider('noiseReduction', 'Redukcja szumu', 0, 1, percent)}{slider('deEss', 'Mniej syczenia', 0, 1, percent)}{slider('compressorRatio', 'Kompresja', 1, 6, (value) => value.toFixed(1).replace('.', ',') + ':1')}
+    {kind.preset !== 'vocalGuitar' && slider('isolation', 'Izolacja głosu', 0, 1, percent, 0)}{slider('noiseReduction', 'Redukcja szumu', 0, 1, percent)}{slider('deEss', 'Mniej syczenia', 0, 1, percent)}{slider('compressorRatio', 'Kompresja', 1, 6, (value) => value.toFixed(1).replace('.', ',') + ':1')}
     {slider('presenceDB', 'Wyrazistość', -3, 6, decibels, 0)}{slider('highPassHz', 'Odcięcie dudnienia', 20, 160, (value) => Math.round(value) + ' Hz')}
   </>;
 }

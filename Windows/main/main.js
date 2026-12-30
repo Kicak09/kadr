@@ -5,7 +5,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Disk, bring as bringFiles, keep, sweepKept } from './files.js';
+import { Languages, Voices } from './helper.js';
 import { Speech } from './speech.js';
+import { Tool } from './tool.js';
 
 const { autoUpdater } = updater;
 const PAGE = 'kadr://app/';
@@ -32,18 +34,24 @@ const notes = path.join(home, 'bledy.txt'), note = (text) => fs.appendFile(notes
 // Nobody can answer an English window about a line of code. The film goes on, and the reason is written down.
 process.on('uncaughtException', (error) => { console.error(error); note(error?.stack ?? error); });
 app.on('child-process-gone', (event, { type, reason, exitCode, name }) => { if (reason !== 'clean-exit' && reason !== 'killed') note(`${type} ${name ?? ''} ${reason} ${exitCode}`); });
+const inPackage = (inside, outside) => app.isPackaged ? path.join(resources, inside) : path.join(app.getAppPath(), outside);
+const parts = { ear: inPackage('speech', `node_modules/sherpa-onnx-${process.platform === 'win32' ? 'win' : process.platform}-x64`), languages: inPackage('languages', 'build/parts/languages'), cleaner: path.join(inPackage('voice', 'build/parts/voice'), 'dpdfnet2_48khz_hr.onnx'),
+  tool: path.join(inPackage('tool', 'build/parts/tool'), process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg') };
+/** Heavy work has processes of its own. */
+const helper = (script, serviceName, places) => () => {
+  const child = utilityProcess.fork(path.join(app.getAppPath(), `build/main/${script}.cjs`), [], { serviceName, env: { ...process.env, ...places }, stdio: 'ignore' });
+  return { post: (message) => child.postMessage(message), onMessage: (work) => child.on('message', work), onExit: (work) => child.on('exit', work), kill: () => child.kill() };
+};
 const speech = new Speech({
   folder: path.join(home, 'Model mowy'),
   // A way out of its own, with the proxy settings of Windows. The one of the window stays closed.
   fetch: (address, options) => session.fromPartition('speech').fetch(address, { ...options, credentials: 'omit', cache: 'no-store' }),
-  fork() {
-    const place = app.isPackaged ? path.join(resources, 'speech') : path.join(app.getAppPath(), `node_modules/sherpa-onnx-${process.platform === 'win32' ? 'win' : process.platform}-x64`);
-    const child = utilityProcess.fork(path.join(app.getAppPath(), 'build/main/ear.cjs'), [], { serviceName: 'Kadr: mowa', env: { ...process.env, KADR_EAR: place }, stdio: 'ignore' });
-    return { post: (message) => child.postMessage(message), onMessage: (work) => child.on('message', work), onExit: (work) => child.on('exit', work), kill: () => child.kill() };
-  },
+  fork: helper('ear', 'Kadr: mowa', { KADR_EAR: parts.ear }),
 });
+const voice = new Voices(helper('cleaner', 'Kadr: głos', { KADR_EAR: parts.ear, KADR_CLEANER: parts.cleaner }));
+const languages = new Languages(helper('interpreter', 'Kadr: języki', { KADR_LANGUAGES: parts.languages }));
 const disk = new Disk({ notes,
-  speech,
+  speech, voice, languages,
   window: path.join(resources, 'window'), data: path.join(home, 'Dane'), temp: path.join(home, 'Robocze'),
   fixed: library ? { Fonts: path.join(library, 'Fonts'), AudioLibrary: path.join(library, 'AudioLibrary'), '': path.join(library, 'Packs') } : { Fonts: path.join(source, 'Kadr/Resources/Fonts'), AudioLibrary: path.join(source, 'Kadr/Resources/AudioLibrary'), '': path.join(source, 'Packs') },
   /** Finished files lie where people look for them. */
@@ -53,6 +61,8 @@ const disk = new Disk({ notes,
     return place;
   },
 });
+
+const tool = disk.services.tool = new Tool({ program: parts.tool, disk });
 
 let window = null, waiting = [];
 

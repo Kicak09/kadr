@@ -227,9 +227,16 @@ extension Session {
         case "export":
             state.exportVideo(settings(order))
         case "exportSize":
-            var settings = ExportSettings(codec: .h264, is4K: order.isOn("is4K"), quality: (try? order.number("quality")) ?? 16)
-            settings.levelsSound = false
-            return Double(settings.size(of: state.document))
+            return Double(settings(order).size(of: state.document))
+        case "translate":
+            let (cues, language) = (state.sentences, try order.text("language"))
+            guard !cues.isEmpty, !findings.isTranslating, L.Languages.all.contains(where: { $0.code == language }) else { return nil }
+            findings.isTranslating = true
+            Task {
+                struct Answer: Decodable { var texts: [String] }
+                do { state.saveTranslation(try await Host.ask("translate", ["texts": cues.map(\.text), "to": language], as: Answer.self).texts, of: cues, language: language) } catch { state.message = error.localizedDescription }
+                findings.isTranslating = false
+            }
         case "exportText": state.exportText(try order.text("extension"))
         case "deleteFinished": state.deleteFinished(try order.id())
         case "hideFinished": state.showsFinished = false

@@ -173,8 +173,8 @@ export class GPU {
     encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: row }, [width, height]);
     device.queue.submit([encoder.finish()]);
     await buffer.mapAsync(1);
-    const data = new Uint8Array(buffer.getMappedRange()), result = new Uint8Array(width * height * 4);
-    for (let y = 0; y < height; y++) result.set(data.subarray(y * row, y * row + width * 4), y * width * 4);
+    const data = new Uint8Array(buffer.getMappedRange()), result = row === width * 4 ? data.slice(0, row * height) : new Uint8Array(width * height * 4);
+    if (row !== width * 4) for (let y = 0; y < height; y++) result.set(data.subarray(y * row, y * row + width * 4), y * width * 4);
     buffer.destroy();
     return result;
   }

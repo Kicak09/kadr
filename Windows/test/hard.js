@@ -4,9 +4,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
+import { promisify } from 'node:util';
 import { build } from 'esbuild';
 import { Speech } from '../main/speech.js';
 import { Program, wait } from './program.js';
@@ -190,15 +191,14 @@ const parts = {
     const long = 'nagranie z bardzo długą nazwą '.repeat(7).trim(), deep = path.join(home, ...Array.from({ length: 6 }, (_, index) => `folder ${index} ${'głęboki '.repeat(5).trim()}`));
     await fs.mkdir(deep, { recursive: true });
     const named = async (name, folder = home) => { const place = path.join(folder, name); await fs.copyFile(sample('mono.mp4'), place); return place; };
-    const hevc = [/HEVC.*sterownik/s];
     /** [file, what it is, message or null, facts of the recording] */
     const list = [
       [sample('bez-dzwieku.mp4'), null, { hasAudio: false }], [sample('mono.mp4'), null, { hasAudio: true, width: 320, height: 180 }], [sample('pion.mov'), null, { width: 180, height: 320 }],
-      [sample('dzwiek-44.mp4'), null, { hasAudio: true }], [sample('dzwiek-51.mp4'), null, { hasAudio: true }], [sample('dzwiek-96.mov'), null, { hasAudio: true }], [sample('dzwiek-ac3.mp4'), /AC-3.*bez dźwięku/, { hasAudio: false }],
+      [sample('dzwiek-44.mp4'), null, { hasAudio: true }], [sample('dzwiek-51.mp4'), null, { hasAudio: true }], [sample('dzwiek-96.mov'), null, { hasAudio: true }], [sample('dzwiek-ac3.mp4'), null, { hasAudio: true, width: 320 }],
       [sample('zmienne-klatki.mp4'), null, {}], [sample('h264-10bit.mp4'), null, {}], [sample('hdr-hlg.webm'), null, { colorFormat: 'hlg' }],
       [sample('uciety-koniec.mp4'), /ucięte/, {}], [sample('uciety-bez-spisu.mp4'), /ucięte: brakuje końca/, null], [sample('pusty.mp4'), /pusty/, null], [sample('tekst.mp4'), /nie da się otworzyć/, null], [sample('obrazek-jako-film.mp4'), /nie da się otworzyć/, null],
-      [sample('film-jako-obrazek.jpg'), /obraz|zdjęci/i, null], [await named('IMG_0001.HEIC'), /HEIC.*JPG/s, null], [sample('prores.mov'), /ProRes/, null],
-      [sample('hevc.mov'), hasHEVC[0] ? null : hevc[0], hasHEVC[0] ? { hasAudio: true } : null], [sample('hevc-hdr.mov'), hasHEVC[1] ? null : hevc[0], hasHEVC[1] ? { colorFormat: 'hlg' } : null],
+      [sample('film-jako-obrazek.jpg'), /obraz|zdjęci/i, null], [await named('IMG_0001.HEIC'), /HEIC.*JPG/s, null], [sample('prores.mov'), null, { width: 160, height: 90 }], [sample('stary-aparat.avi'), null, { hasAudio: true, width: 320 }],
+      [sample('hevc.mov'), null, { hasAudio: true, width: 320 }], [sample('hevc-hdr.mov'), null, { colorFormat: 'hlg', width: 320 }],
       [await named('Żółć i gęś – ścinki #1 100%.mp4'), null, {}], [await named('wakacje 🏖️👩‍👩‍👧.mp4'), null, {}], [await named(long + '.mp4'), null, {}], [await named('głęboko.mp4', deep), null, {}],
       [path.join(home, 'nie ma mnie.mp4'), /nie ma mnie|Nie ma już/, null],
     ];
@@ -216,6 +216,14 @@ const parts = {
         else if (facts) for (const [key, value] of Object.entries(facts)) if (now.at(-1)[key] !== value) problems.push(`${name}: ${key} is ${now.at(-1)[key]}`);
       } catch (error) { problems.push(`${name}: ${error.message}`); }
     }
+    // Photos lie over the film.
+    for (const name of ['zdjecie.heic', 'zdjecie.tiff']) {
+      const before = await kadr.state(() => engine.state.film.overlays.length);
+      await kadr.add([sample(name)]);
+      const [count, photo] = await kadr.state(() => { const { film } = engine.state, last = film.overlays.at(-1); return [film.overlays.length, last && film.media[last.mediaID]]; }), said = (await kadr.said()).join();
+      say(`${name}: ${JSON.stringify(photo)} ${said}`);
+      if (count !== before + 1 || photo.width !== 320 || photo.height !== 180 || said) problems.push(`${name}: ${count - before} photos, ${said}`);
+    }
     // Every one is looked at in three places; nothing may be black, and nothing may stop.
     const shots = await kadr.state(() => engine.state.timeline.segments.map(({ start, end }) => ({ start, duration: end - start })));
     const names = (await clips()).map((one) => one.title);
@@ -227,7 +235,7 @@ const parts = {
     await shot(kadr, '71-nagrania');
     // A recording for bright screens has to look natural on an ordinary one: grey stays grey, and the bright parts are neither white nor dark.
     const colours = async (name) => { const { start } = shots[names.indexOf(name)]; await kadr.call('seek', { time: start + 0.5 }); return kadr.state(async () => { const { width, height, data } = await engine.wish('pixels', { width: 320, height: 180 }); return [0.08, 0.25, 0.42, 0.58, 0.75, 0.92].map((x) => { const at = (Math.floor(0.45 * height) * width + Math.floor(x * width)) * 4; return [...data.slice(at, at + 3)]; }); }); };
-    say(`colours of the same picture: SDR ${JSON.stringify(await colours('mono'))}, 10 bit ${JSON.stringify(await colours('h264-10bit'))}, HLG ${JSON.stringify(await colours('hdr-hlg'))}`);
+    say(`colours of the same picture: SDR ${JSON.stringify(await colours('mono'))}, 10 bit ${JSON.stringify(await colours('h264-10bit'))}, HLG ${JSON.stringify(await colours('hdr-hlg'))}, HEVC ${JSON.stringify(await colours('hevc'))}, HEVC HLG ${JSON.stringify(await colours('hevc-hdr'))}, ProRes ${JSON.stringify(await colours('prores'))}`);
     // Four times as fast, so that the export does not take long
     for (const id of await kadr.state(() => engine.state.film.clips.map((one) => one.id))) await kadr.call('speed', { id, rate: 4 });
     await kadr.call('export', { codec: 'h264' });
@@ -263,6 +271,122 @@ const parts = {
   },
 
   /** The graphics card goes away, the window moves to another screen, somebody uses fingers. */
+/** What the window cannot do alone: HEVC and ProRes files, a voice without its noise, subtitles in another language, and a long recording that has to be prepared */
+  async formats({ make, home, shot }) {
+    const kadr = make(), kept = path.join(home, 'Kadr'), tool = kadr.tool, run = async (...options) => { const { stderr } = await promisify(execFile)(tool, ['-hide_banner', '-nostdin', ...options], { maxBuffer: 1 << 26 }).catch((error) => error); return String(stderr); };
+    const made = async (ending) => (await Program.files(kept)).map(([place]) => place).filter((place) => place.endsWith(ending));
+    await kadr.start();
+    // Speech with traffic around it
+    const quiet = path.join(import.meta.dirname, 'mowa.ogg'), source = path.join(home, 'ulica.mov');
+    assert.equal(await run('-y', '-i', quiet, '-t', '12', '-f', 'f32le', '-ar', '48000', '-ac', '1', '-c:a', 'pcm_f32le', path.join(home, 'mowa.f32')).then((said) => /rror/.test(said)), false);
+    const voice = new Float32Array(new Uint8Array(await fs.readFile(path.join(home, 'mowa.f32'))).buffer), street = voice.slice();
+    let low = 0;
+    for (let index = 0, seed = 1; index < street.length; index++) { seed = seed * 16807 % 2147483647; const noise = seed / 2147483647 - 0.5; low = low * 0.97 + noise * 0.03; street[index] += low * 0.9 + noise * 0.02; }
+    await fs.writeFile(path.join(home, 'ulica.f32'), new Uint8Array(street.buffer));
+    const seconds = Math.floor(voice.length / 48000), side = [640, 360], frame = Buffer.alloc(side[0] * side[1] * 4), pictures = await fs.open(path.join(home, 'obraz.rgba'), 'w');
+    for (let index = 0; index < seconds * 10; index++) { for (let at = 0; at < frame.length; at += 4) { const x = at / 4 % side[0], y = Math.floor(at / 4 / side[0]); frame[at] = (x + index * 4) & 255; frame[at + 1] = (y + index) & 255; frame[at + 2] = 90; frame[at + 3] = 255; } await pictures.write(frame); }
+    await pictures.close();
+    const recorded = await run('-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-video_size', side.join('x'), '-framerate', '10', '-i', path.join(home, 'obraz.rgba'), '-f', 'f32le', '-ar', '48000', '-ac', '1', '-i', path.join(home, 'ulica.f32'), '-c:v', 'prores_ks', '-pix_fmt', 'yuv422p10le', '-c:a', 'pcm_s16le', '-shortest', source);
+    const before = (await fs.stat(source)).size, sum = async () => createHash('sha256').update(await fs.readFile(source)).digest('hex'), original = await sum();
+    let shown = null;
+    const adding = kadr.add([source]), looking = (async () => { for (let turn = 0; turn < 200 && !shown; turn++) { shown = await kadr.state(() => engine.state.job?.import?.title === 'Przygotowuję nagranie' ? engine.state.job.import : null); await wait(60); } })();
+    const start = Date.now();
+    assert.equal(await adding, 1, recorded);
+    await looking;
+    say(`ProRes of ${seconds} s and ${(before / 1e6).toFixed(0)} MB prepared in ${Date.now() - start} ms, shown as ${JSON.stringify(shown)}`);
+    assert.ok(shown, 'the work was not shown');
+    assert.equal(await sum(), original, 'the recording of the user has changed');
+    await shot(kadr, '75-prores');
+
+    // The noise in the pauses of the finished voice, with and without isolation
+    const loudness = async (file) => {
+      await run('-y', '-i', file, '-vn', '-f', 'f32le', '-ar', '48000', '-ac', '1', '-c:a', 'pcm_f32le', path.join(home, 'wynik.f32'));
+      const samples = new Float32Array(new Uint8Array(await fs.readFile(path.join(home, 'wynik.f32'))).buffer), STEP = 4800, parts = [];
+      for (let at = 0; at + STEP <= Math.min(voice.length, samples.length); at += STEP) { let own = 0, all = 0; for (let index = at; index < at + STEP; index++) { own += voice[index] ** 2; all += samples[index] ** 2; } parts.push([own, all]); }
+      parts.sort((one, other) => one[0] - other[0]);
+      const level = (list) => 10 * Math.log10(list.reduce((total, [, all]) => total + all, 0) / list.length / STEP + 1e-12), few = Math.max(3, Math.floor(parts.length / 10));
+      return { pauses: level(parts.slice(0, few)), speech: level(parts.slice(-few * 3)) };
+    };
+    const results = {};
+    const voices = async () => Object.fromEntries(await Program.files(kadr.data('Caches')));
+    for (const amount of [0, 1]) {
+      const known = await voices(), begin = Date.now();
+      await kadr.call('voiceKindValue', { kind: 'camera', part: 'isolation', value: amount || 0.001 });
+      let file, size = -1;
+      for (let turn = 0; turn < 900; turn++) { await wait(200); const [place, now] = Object.entries(await voices()).find(([place]) => !known[place] && /[0-9a-f_.]+\.caf$/i.test(place) && !/part|raw|stretch/.test(place)) ?? []; if (place && now === size) { file = place; break; } size = now ?? -1; }
+      assert.ok(file, 'no finished voice');
+      results[amount] = await loudness(file);
+      say(`isolation ${amount}: ${path.basename(file)} after ${Date.now() - begin} ms, ${JSON.stringify(results[amount])}`);
+    }
+    assert.ok(results[1].speech - results[1].pauses > results[0].speech - results[0].pauses + 12, 'the noise is still there');
+    // Two seconds are enough for the pictures; without a graphics card every one of them takes long.
+    await kadr.call('seek', { time: 2 });
+    await kadr.call('trimHere', { isStart: false });
+    for (const codec of ['h264', 'hevc', 'master']) {
+      const known = new Set([...await made('.mp4'), ...await made('.mov')]), begin = Date.now();
+      await kadr.call('export', { codec, quality: 12 });
+      await kadr.quiet(480_000);
+      const [file] = [...await made('.mp4'), ...await made('.mov')].filter((place) => !known.has(place));
+      assert.ok(file, `${codec}: ${await kadr.said()}`);
+      const facts = await run('-i', file, '-c:v', 'rawvideo', '-c:a', 'pcm_s16le', '-f', 'null', '-'), length = /Duration: 00:00:([\d.]+)/.exec(facts)?.[1], line = (/Video: [^\n]*/.exec(facts) ?? [''])[0], heard = (/Audio: [^\n]*/.exec(facts) ?? [''])[0];
+      say(`${codec}: ${Date.now() - begin} ms, ${((await fs.stat(file)).size / 1e6).toFixed(1)} MB, ${length} s, ${line.slice(0, 120)}, ${heard.slice(0, 50)}`);
+      assert.ok(Math.abs(length - 2) < 0.15, `${codec}: ${length} s`);
+      assert.match(line, { h264: /h264/, hevc: /hevc.*bt709/, master: /prores.*yuv422p10le.*bt709/ }[codec]);
+      assert.match(heard, codec === 'master' ? /pcm_s24le/ : /aac|opus/);
+      assert.ok(!/rror|nvalid/.test(facts), facts.slice(-600));
+      // The same moment of all three has the same colours.
+      await run('-y', '-ss', '1', '-i', file, '-frames:v', '1', '-pix_fmt', 'rgba', '-f', 'rawvideo', path.join(home, `${codec}.rgba`));
+    }
+    // Means of 16 × 9 fields; a player rounds the edges between colours in its own way.
+    const middle = (data) => { const sums = new Float64Array(576); for (let at = 0; at < data.length; at += 4) { const x = at / 4 % 1920, y = Math.floor(at / 7680), field = (Math.floor(y / 120) * 16 + Math.floor(x / 120)) * 4; for (let part = 0; part < 3; part++) sums[field + part] += data[at + part] / 14_400; } return sums; };
+    const pixels = Object.fromEntries(await Promise.all(['h264', 'hevc', 'master'].map(async (codec) => [codec, middle(await fs.readFile(path.join(home, `${codec}.rgba`)))])));
+    for (const codec of ['hevc', 'master']) { const far = Math.max(...pixels.h264.map((value, index) => Math.abs(value - pixels[codec][index]))); say(`${codec}: colours differ from H.264 by at most ${far.toFixed(1)}`); assert.ok(pixels.h264.some((value) => value > 40) && far < 8, `${codec}: colours are ${far} off`); }
+
+    // An export of every kind that is stopped leaves nothing behind.
+    for (const codec of ['hevc', 'master']) {
+      const count = (await Program.files(kept)).length;
+      await kadr.call('export', { codec, is4K: true });
+      await wait(2500);
+      await kadr.call('cancelJob');
+      await kadr.quiet();
+      assert.equal((await Program.files(kept)).length, count);
+    }
+    // A recording that is given up while it is being prepared
+    const large = path.join(home, 'duze.mov');
+    await run('-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-video_size', side.join('x'), '-framerate', '10', '-i', path.join(home, 'obraz.rgba'), '-vf', 'scale=3840:2160', '-c:v', 'prores_ks', '-pix_fmt', 'yuv422p10le', '-frames:v', '60', large);
+    const media = (await Program.files(kadr.data('Documents/Media'))).length, stopping = kadr.add([large]);
+    await kadr.until(() => engine.state.job?.import?.title === 'Przygotowuję nagranie');
+    await kadr.call('cancelImport');
+    await stopping;
+    await kadr.quiet();
+    assert.equal(await kadr.state(() => engine.state.film.clips.length), 1);
+    assert.equal((await Program.files(kadr.data('Documents/Media'))).length, media, 'the unfinished copy is still there');
+
+    // Subtitles
+    const words = path.join(home, 'napisy.srt');
+    await fs.writeFile(words, '1\n00:00:01,000 --> 00:00:04,000\nDzisiaj pokażę wam, jak zmontować film.\n\n2\n00:00:05,000 --> 00:00:08,000\nNajpierw wycinamy wszystkie pauzy i pomyłki.\n');
+    await kadr.call('importSubtitles', { files: await kadr.pick([words]) });
+    await kadr.quiet();
+    for (const [language, known] of [['en', /film|movie|video/i], ['de', /Film|Video/], ['uk', /фільм|відео/i], ['es', /película|vídeo|video/i], ['fr', /film|vidéo/i], ['it', /film|video/i]]) {
+      const begin = Date.now();
+      await kadr.call('translate', { language });
+      let file;
+      for (let turn = 0; turn < 300 && !file; turn++) { [file] = await made(`.${language}.srt`); if (!file) await wait(100); }
+      assert.ok(file, `${language}: ${await kadr.said()}`);
+      const text = await fs.readFile(file, 'utf8');
+      say(`${language} in ${Date.now() - begin} ms: ${text.replace(/\s+/g, ' ')}`);
+      assert.match(text, known);
+      assert.match(text, /00:00:0[01],\d+ --> 00:00:0\d/);
+    }
+    await kadr.call('hideFinished');
+    await kadr.page.getByRole('button', { name: 'Eksport', exact: false }).first().click();
+    await shot(kadr, '76-eksport');
+    await kadr.page.keyboard.press('Escape');
+    assert.deepEqual(await kadr.said(), []);
+    assert.ok(await kadr.close());
+    assert.deepEqual(await halves(home), []);
+  },
+
   /** What another program gets, the check of this computer, and a commentary that was cut off */
   async others({ make, home, shot }) {
     const kadr = make(), kept = path.join(home, 'Kadr'), made = async (ending) => { for (let turn = 0; ; turn++) { const found = (await Program.files(kept)).find(([place]) => place.endsWith(ending)); if (found) return found[0]; assert.ok(turn < 240, `no ${ending}`); await wait(250); } };
