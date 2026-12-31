@@ -8,6 +8,7 @@ Pierwsza część trafia na stronę wydania. Nową dopisuje się na górze.
 - Panel przeciągnięty do brzegu ekranu się chowa. Zostaje po nim wąski pasek, który go przywraca.
 - Nowy przycisk „Okna” na górnym pasku włącza i wyłącza panele. „Biblioteka na całą wysokość” stawia grafiki, filtry i dźwięki także obok osi czasu.
 - „Przywróć układ podstawowy” jednym kliknięciem wraca do zwykłego układu. Dwa kliknięcia na krawędzi przywracają zwykły rozmiar jednego panelu.
+- Grafiki widać od razu po otwarciu biblioteki: efekty zajmują teraz jeden rząd, który przewija się w bok.
 - Kategorie i filtry przewijają się razem z listą, więc grafiki i dźwięki mają więcej miejsca. Szeroki panel pokazuje więcej kart obok siebie.
 - Kadr pamięta układ po ponownym uruchomieniu.
 - Klawisze B, I oraz T pokazują lub chowają bibliotekę, ustawienia i oś czasu.

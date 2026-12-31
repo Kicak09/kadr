@@ -74,8 +74,13 @@ export async function layout(page, { call, state, until, button, shot, fine, ste
   await button('Przywróć układ podstawowy').click();
   await page.waitForTimeout(200);
   for (const [part, name] of [['library', '.browser'], ['settings', '.inspector'], ['desk', '.desk'], ['stage', '.stage']]) for (const side of ['x', 'y', 'width', 'height']) near((await box(name))[side], before[part][side], `${part} ${side}`);
-  // Small tiles need no words above them: the first one can be reached without looking for it.
+  // The drawings are seen at once, without scrolling and without moving anything.
   await call('graphics', { pack: null });
+  await page.locator('.browser').getByRole('tab', { name: 'Na co dzień' }).click();
+  await page.waitForTimeout(200);
+  const first = await state(() => document.querySelector('.browser .tiles:not(.aside) .tile').getBoundingClientRect().top), bottom = await state(() => document.querySelector('.browser').getBoundingClientRect().bottom);
+  assert.ok(bottom - first >= 40, `only ${Math.round(bottom - first)} points of the drawings are seen`);
+  // The choices move away with the list: the first one can be reached without looking for it.
   await page.locator('.browser .scroll').first().evaluate((list) => { list.scrollTop = 200; });
   const list = await box('.browser .scroll'), library = await box('.browser');
   assert.ok(list.height > library.height * 0.55, `the list has ${list.height} of ${library.height}`);

@@ -70,6 +70,7 @@ function Graphics() {
   if (!library) return null;
   const kinds = library.categories.filter((one) => drawn.some((item) => item.category === one.id)), shown = category && kinds.some((one) => one.id === category) ? drawn.filter((item) => item.category === category) : drawn;
   const effects = library.packs.flatMap((one) => (pack ? one === pack : true) ? one.effects.map((effect) => ({ ...effect, pack: one.id })) : []);
+  const hasLooks = looks.length > 1 || looks.length === 1 && items.some((item) => !item.look);
   return <div class="page">
     {pack && <div class="filter"><span>{pack.name}</span><button type="button" class="small" aria-label="Pokaż wszystkie paczki" onClick={() => engine.call('graphics', { pack: null })}><Icon name="close" size={14} /></button></div>}
     <Segments value={shelf} options={[{ id: 'everyday', name: 'Na co dzień' }, { id: 'pictures', name: 'Obrazki' }, { id: 'used', name: 'W filmie' }]} onChange={(id) => { setShelf(id); setCategory(null); }} />
@@ -78,11 +79,11 @@ function Graphics() {
     {desk?.removal && <div class="fields"><p>{desk.removal}</p><Button icon="undo" onClick={() => engine.call('undoRemoval')}>Cofnij</Button></div>}
     {shelf === 'used' ? <Used /> : <div class="scroll" ref={list}>
       {kinds.length > 1 && <div class="chips"><button type="button" aria-pressed={!category} onClick={() => setCategory(null)}>Wszystkie</button>{shelf === 'everyday' && <button type="button" aria-pressed={isMoving} onClick={() => setMoving(!isMoving)}>Ruchome</button>}{kinds.map((one) => <button type="button" key={one.id} aria-pressed={category === one.id} onClick={() => setCategory(one.id)}>{one.name}</button>)}</div>}
-      {(looks.length > 1 || looks.length === 1 && items.some((item) => !item.look)) && <Choice label="Styl rysunku" value={chosenLook ?? ''} options={[{ id: '', name: 'Wszystkie' }, ...looks.map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) }))]} onChange={(id) => setLook(id || null)} />}
-      {shelf === 'everyday' && !category && !picked && !mode.replaced && <><h3>Efekty na film</h3><div class="options">{library.names.effects.map((one) => <button type="button" key={one.id} onClick={() => engine.call('addEffect', { kind: one.id })}>{one.name}</button>)}
+      {shelf === 'everyday' && !category && !picked && !mode.replaced && <><div class="chips plain" role="group" aria-label="Efekty na film"><b>Efekty</b>{library.names.effects.map((one) => <button type="button" key={one.id} onClick={() => engine.call('addEffect', { kind: one.id })}>{one.name}</button>)}
         <button type="button" onClick={() => engine.call('addEffect', { kind: 'blur', sparesPerson: true })}>Rozmyj tło za osobą</button><button type="button" onClick={() => engine.call('freezeFrame')}>Stopklatka</button></div>
-        {effects.length > 0 && <div class="tiles wide">{effects.map((effect) => <button type="button" class="tile" key={effect.pack + effect.id} title={effect.name} onClick={() => engine.call('addPackEffect', { pack: effect.pack, effect: effect.id })}><span class="ground dark"><Picture address={fileAddress(effect.picture)} /></span><small>{effect.name}</small></button>)}</div>}</>}
-      {shown.length ? <><h3>{category ? kinds.find((one) => one.id === category)?.name : 'Grafiki'}</h3><Tiles items={shown}>{(item) => <Graphic key={item.key} item={item} mode={mode} />}</Tiles></> : <p class="quiet">Nic tu nie ma.</p>}
+        {effects.length > 0 && <div class="tiles wide aside">{effects.map((effect) => <button type="button" class="tile" key={effect.pack + effect.id} title={effect.name} onClick={() => engine.call('addPackEffect', { pack: effect.pack, effect: effect.id })}><span class="ground dark"><Picture address={fileAddress(effect.picture)} /></span><small>{effect.name}</small></button>)}</div>}</>}
+      {hasLooks && <Choice label="Styl rysunku" value={chosenLook ?? ''} options={[{ id: '', name: 'Wszystkie' }, ...looks.map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) }))]} onChange={(id) => setLook(id || null)} />}
+      {shown.length ? <>{!hasLooks && <h3>{category ? kinds.find((one) => one.id === category)?.name : 'Grafiki'}</h3>}<Tiles items={shown}>{(item) => <Graphic key={item.key} item={item} mode={mode} />}</Tiles></> : <p class="quiet">Nic tu nie ma.</p>}
       {!picked && shown.length > 0 && <Button icon="check" onClick={() => setPicked(new Set())}>Zaznacz kilka do usunięcia</Button>}
       {desk?.removed > 0 && <Button icon="undo" onClick={() => engine.call('restoreGraphics')}>Przywróć usunięte grafiki ({desk.removed})</Button>}
     </div>}
