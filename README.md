@@ -80,6 +80,7 @@ Paczka (`.kadrpack`) dodaje naraz szablony filmów, napisy, animowane grafiki, f
 - **Animacja przedmiotu:** bateria się rozładowuje albo ładuje, przełącznik przełącza, kłódka zamyka. Można ją wyłączyć, odwrócić, zapętlić, zwolnić i zatrzymać w wybranym miejscu.
 - **Wejście, ruch i wyjście** całej grafiki ustawia się osobno i też można je wyłączyć.
 - **Kolory z filmu:** „Dopasuj do filmu” przenosi rysunek w kolory obrazu, a cienie, biel i kolor skóry zostają. Każdy kolor grafiki można też zmienić osobno. „Dopasuj wszystkie grafiki do filmu” robi to jednym dotknięciem.
+- **Okna** ustawiasz po swojemu: przeciągasz krawędzie paneli, chowasz je, stawiasz bibliotekę na całą wysokość i jednym przyciskiem wracasz do układu podstawowego.
 - **Szukanie** nad lewym panelem obejmuje szablony, napisy, grafiki, filtry, efekty i dźwięki.
 
 ## Budowa kodu

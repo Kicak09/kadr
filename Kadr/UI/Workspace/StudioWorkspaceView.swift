@@ -55,58 +55,124 @@ struct StudioWorkspaceView: View {
         }
     }
 
-    /// Picture, timeline, and below them both panels side by side.
+    private var layout: DeskLayout { state.layout }
+    /// The words and the timeline have heights of their own.
+    private var bottomPath: WritableKeyPath<DeskLayout, Double?> { state.bottomMode == .transcript ? \.words : \.timeline }
+
+    /// Library, picture and settings side by side, and the timeline below them
     private func wide(_ size: CGSize, _ isTyping: Bool) -> some View {
         let isWide = size.width >= 1000
-        let bar = TransportBar.plan(size.width, state)
         // A tall film leaves room beside it: the panels take it.
-        let panels = PanelWidths.fitting(width: size.width, height: size.height, ratio: state.document.aspect.ratio, hasLibrary: isWide)
+        let usual = PanelWidths.fitting(width: size.width, height: size.height, ratio: state.document.aspect.ratio, hasLibrary: isWide)
+        var layout = layout
+        // The one panel of a narrow window
+        if !isWide, state.showsBrowser { layout.hidden.remove(.settings) }
+        let panels = layout.widths(size.width, usual: usual, hasLibrary: isWide)
+        let hasLibrary = isWide && !state.isPreviewLarge
+        let isTall = hasLibrary && layout.isTall && layout.shows(.library)
+        let bar = TransportBar.plan(isTall ? size.width - panels.left - 1 : size.width, state)
         // Before the first recording there is nothing to set.
         let isEmpty = state.document.clips.isEmpty
+        let hasRight = !state.isPreviewLarge && (!isEmpty || (!isWide && state.showsBrowser))
+        let hasBottom = !state.isPreviewLarge && (!isEmpty || state.showsTimeline)
+        let bottom = bottomHeight(size, isTyping, bars: 48 + bar.height)
         return VStack(spacing: 0) {
             if state.ink == nil { TopBar(isWide: isWide) }
             HStack(spacing: 0) {
-                if isWide, !state.isPreviewLarge {
-                    BrowserPanelView().frame(width: panels.left)
-                    StudioTheme.separator.frame(width: 1)
-                }
-                PreviewArea()
-                if !state.isPreviewLarge, !isEmpty || (!isWide && state.showsBrowser) {
-                    StudioTheme.separator.frame(width: 1)
-                    Group {
-                        if isWide || !state.showsBrowser { InspectorPanelView() } else { BrowserPanelView() }
+                if isTall { library(panels.left) }
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        if hasLibrary, !isTall { library(panels.left) }
+                        PreviewArea()
+                            .overlay(alignment: .leading) {
+                                if hasLibrary { PanelBorder(part: .library, path: \.library, size: panels.left, least: DeskLayout.least.library, edge: .leading).offset(x: -6) }
+                            }
+                            .overlay(alignment: .trailing) {
+                                if hasRight { PanelBorder(part: .settings, path: \.settings, size: panels.right, least: DeskLayout.least.settings, edge: .trailing).offset(x: 6) }
+                            }
+                            .overlay(alignment: .bottom) { if hasBottom, !isTyping { bottomBorder(bottom) } }
+                            .zIndex(1)
+                        if hasRight {
+                            StudioTheme.separator.frame(width: 1)
+                            Group {
+                                if !layout.shows(.settings) { PanelStrip(part: .settings, edge: .trailing) } else if isWide || !state.showsBrowser { InspectorPanelView() } else { BrowserPanelView().environment(\.panelWidth, panels.right) }
+                            }
+                            .frame(width: panels.right)
+                        }
                     }
-                    .frame(width: panels.right)
+                    .animation(StudioTheme.spring, value: state.document.aspect)
+                    .zIndex(1)
+                    if let ink = state.ink { InkBar(session: ink) } else { TransportBar(plan: bar) }
+                    if hasBottom { bottomPanel(bottom) }
                 }
             }
-            .animation(StudioTheme.spring, value: state.document.aspect)
-            if let ink = state.ink { InkBar(session: ink) } else { TransportBar(plan: bar) }
-            if !state.isPreviewLarge, !isEmpty || state.showsTimeline { BottomPanel().frame(height: bottomHeight(size, isTyping)).clipped() }
         }
         .padding(.bottom, isTyping ? keyboard : 0)
     }
 
-    private func bottomHeight(_ size: CGSize, _ isTyping: Bool) -> CGFloat {
-        if isTyping { return state.writesBelow ? max(160, size.height - keyboard - 108) : 0 }
-        return state.bottomMode == .transcript ? max(size.height * 0.5, 300) : PanelWidths.timelineHeight(size.height)
+    @ViewBuilder private func library(_ width: Double) -> some View {
+        Group {
+            if layout.shows(.library) { BrowserPanelView().environment(\.panelWidth, width) } else { PanelStrip(part: .library, edge: .leading) }
+        }
+        .frame(width: width)
+        StudioTheme.separator.frame(width: 1)
     }
 
+    @ViewBuilder private func bottomPanel(_ height: Double) -> some View {
+        if layout.shows(.timeline) { BottomPanel().frame(height: height).clipped() } else { PanelStrip(part: .timeline, edge: .bottom).frame(height: height).clipped() }
+    }
+
+    /// Lies in the empty edge around the picture, so it takes nothing from it.
+    /// It stays when the panel goes away: the finger that took it there may come back.
+    private func bottomBorder(_ height: Double, path: WritableKeyPath<DeskLayout, Double?>? = nil) -> some View {
+        PanelBorder(part: .timeline, path: path ?? bottomPath, size: height, least: DeskLayout.least.timeline, edge: .bottom).frame(height: DeskLayout.grip)
+    }
+
+    private func bottomHeight(_ size: CGSize, _ isTyping: Bool, bars: Double) -> Double {
+        if isTyping { return state.writesBelow ? max(160, size.height - keyboard - 108) : 0 }
+        return layout.height(size.height, own: layout[keyPath: bottomPath], usual: state.bottomMode == .transcript ? max(size.height * 0.5, 300) : PanelWidths.timelineHeight(size.height), bars: bars)
+    }
+
+    /// Picture, timeline, and below them both panels side by side
     private func upright(_ size: CGSize, _ isTyping: Bool) -> some View {
-        VStack(spacing: 0) {
+        let plan = TransportBar.plan(size.width, state)
+        let isEmpty = state.document.clips.isEmpty
+        let hasBottom = !isEmpty || state.showsTimeline
+        let usual = size.height * (state.bottomMode == .transcript ? 0.32 : 0.25)
+        let panels = layout.panels(size.height, bars: 48 + plan.height + DeskLayout.grip + (hasBottom ? layout.shows(.timeline) ? DeskLayout.least.timeline : DeskLayout.strip : 0))
+        let bottom = isTyping && !state.writesBelow ? 0 : layout.height(size.height, own: layout.uprightTimeline, usual: usual, bars: 48 + plan.height + DeskLayout.grip + panels)
+        let hasPanels = layout.shows(.library) || layout.shows(.settings)
+        let share = min(max(layout.share ?? 0.5, 0.25), 0.75)
+        let left = isEmpty ? size.width : !layout.shows(.library) ? DeskLayout.strip : !layout.shows(.settings) ? size.width - DeskLayout.strip - 1 : (size.width * share).rounded()
+        return VStack(spacing: 0) {
             if state.ink == nil { TopBar(isWide: false, isUpright: true) }
             PreviewArea()
-            if let ink = state.ink { InkBar(session: ink) } else { TransportBar(plan: TransportBar.plan(size.width, state)) }
+                .overlay(alignment: .bottom) { if !state.isPreviewLarge, hasBottom, !isTyping { bottomBorder(bottom, path: \.uprightTimeline) } }
+            if let ink = state.ink { InkBar(session: ink) } else { TransportBar(plan: plan) }
             if !state.isPreviewLarge {
-                if !state.document.clips.isEmpty || state.showsTimeline { BottomPanel().frame(height: isTyping && !state.writesBelow ? 0 : size.height * (state.bottomMode == .transcript ? 0.32 : 0.25)).clipped() }
-                StudioTheme.separator.frame(height: 1)
+                if hasBottom { bottomPanel(bottom) }
+                if hasPanels, !isTyping {
+                    PanelBorder(part: .library, path: \.uprightPanels, size: panels, least: 140, edge: .bottom, hides: false)
+                        .frame(height: DeskLayout.grip).background(StudioTheme.bar)
+                } else { StudioTheme.separator.frame(height: 1) }
                 HStack(spacing: 0) {
-                    BrowserPanelView()
-                    if !state.document.clips.isEmpty {
-                        StudioTheme.separator.frame(width: 1)
-                        InspectorPanelView()
+                    if !hasPanels {
+                        PanelStrip(part: .library, edge: .bottom)
+                        PanelStrip(part: .settings, edge: .bottom)
+                    } else {
+                        Group {
+                            if layout.shows(.library) { BrowserPanelView().environment(\.panelWidth, left) } else { PanelStrip(part: .library, edge: .leading) }
+                        }
+                        .frame(width: left)
+                        if !isEmpty {
+                            StudioTheme.separator.frame(width: 1)
+                                .overlay { if layout.shows(.settings) { PanelBorder(part: .library, path: \.share, size: left, least: size.width * 0.25, edge: .leading, whole: size.width).frame(width: 20) } }
+                                .zIndex(1)
+                            if layout.shows(.settings) { InspectorPanelView() } else { PanelStrip(part: .settings, edge: .trailing) }
+                        }
                     }
                 }
-                .frame(height: isTyping && state.writesBelow ? 0 : size.height * 0.31).clipped()
+                .frame(height: isTyping && state.writesBelow ? 0 : panels).clipped()
             }
         }
         .padding(.bottom, isTyping ? keyboard : 0)
@@ -324,6 +390,9 @@ private struct KeyboardShortcuts: View {
             Button("") { state.pickEverything() }.keyboardShortcut("a", modifiers: .command)
             Button("") { state.endPicking() }.keyboardShortcut(.escape, modifiers: [])
             Button("") { state.addMarker() }.keyboardShortcut("m", modifiers: [])
+            ForEach(Array(zip(DeskLayout.Part.allCases, ["b", "i", "t"] as [Character])), id: \.0) { part, key in
+                Button("") { withAnimation(StudioTheme.spring) { state.arrange { $0.turn(part) } } }.keyboardShortcut(KeyEquivalent(key), modifiers: [])
+            }
             Button("") { state.undo() }.keyboardShortcut("z", modifiers: .command)
             Button("") { state.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])
             Button("") { state.jumpToCut(-1) }.keyboardShortcut(.upArrow, modifiers: [])

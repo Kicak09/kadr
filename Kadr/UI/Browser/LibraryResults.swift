@@ -136,7 +136,7 @@ private struct AppFunction {
             { state in
                 // Without a film its settings are not on the screen.
                 guard !state.document.clips.isEmpty else { state.message = L.Errors.emptyTimeline; return }
-                state.page = page; state.selection = nil; state.inspectorTab = tab; state.wantedSection = section
+                state.page = page; state.selection = nil; state.inspectorTab = tab; state.wantedSection = section; state.reveal(.settings)
             }
         }
         return [

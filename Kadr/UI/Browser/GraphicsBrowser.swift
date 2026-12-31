@@ -29,10 +29,10 @@ struct GraphicsBrowser: View {
         let calm = state.panels.graphicShelf == .pictures && state.panels.graphicLook == nil ? items.filter { $0.graphic.look == Self.calmLook } : []
         ScrollViewReader { reader in
             VStack(spacing: 0) {
-                CategoryRow(present: present, chosen: Binding(get: { chosen }, set: { state.panels.graphicCategory = $0 }), filters: filters)
                 ScrollView {
+                    // The groups move away with the cards: in a low panel the drawings need every point.
+                    CategoryRow(present: present, chosen: Binding(get: { chosen }, set: { state.panels.graphicCategory = $0 }), filters: filters).id(Self.top)
                     LazyVStack(alignment: .leading, spacing: 8) {
-                        Color.clear.frame(height: 0).id(Self.top)
                         if items.isEmpty {
                             Text(L.Graphics.none).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary).padding(.vertical, 20)
                         }
@@ -214,12 +214,14 @@ struct CategoryRow: View {
 /// Small square pictures with their names
 struct GraphicGrid: View {
     let items: [GraphicItem]
-    var columns = 3
+    /// `nil` = as many as the panel has room for
+    var columns: Int?
     /// After one was added
     var done: () -> Void = {}
+    @Environment(\.panelWidth) private var panelWidth
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 8) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns ?? DeskLayout.columns(panelWidth, card: 105, least: 3)), spacing: 8) {
             ForEach(items) { GraphicCard(item: $0, done: done) }
         }
     }

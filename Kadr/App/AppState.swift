@@ -122,6 +122,8 @@ final class AppState {
     var picked: Set<UUID> = []
     /// Only the picture, without the panels
     var isPreviewLarge = false
+    /// Sizes of the panels, and which of them are put away
+    var layout = DeskLayout.saved()
     /// Set while somebody writes on the film.
     var ink: InkSession? { didSet { if oldValue !== ink { refreshPreview() } } }
     /// Set while the user draws a box around an object in the preview.
@@ -130,6 +132,8 @@ final class AppState {
         didSet {
             // A page opens panels, so they must be there to be seen.
             isPreviewLarge = false
+            // The words and the steps of a reel stand in the place of the timeline.
+            if page != oldValue, page == .text || page == .reel { reveal(.timeline) }
             guard page != oldValue else { return }
             if oldValue == .edit { editTab = browserTab }
             arrangePanels()
@@ -151,7 +155,7 @@ final class AppState {
     var note: StudioNote?
     @ObservationIgnored var noteTask: Task<Void, Never>?
     /// Name of the settings somebody searched for
-    var wantedSection: String?
+    var wantedSection: String? { didSet { if let wantedSection, wantedSection != L.Effects.title { reveal(.settings) } } }
     /// Element whose first field gets the keyboard: it was tapped twice in the picture.
     var wantedField: UUID?
     @ObservationIgnored var lastTap: (date: Date, element: TimelineSelection)?
@@ -425,7 +429,17 @@ final class AppState {
         browserTab = tab
         showsBrowser = true
         isPreviewLarge = false
+        reveal(.library)
     }
+
+    /// Changes the arrangement of the panels and keeps it for the next start.
+    func arrange(_ change: (inout DeskLayout) -> Void) {
+        change(&layout)
+        layout.save()
+    }
+
+    /// Somebody asked for something in this panel, so it must be there to be seen.
+    func reveal(_ part: DeskLayout.Part) { if !layout.shows(part) { arrange { $0.hidden.remove(part) } } }
 
     /// - Parameter pack: only those of one pack
     func openGraphics(of pack: String? = nil) {

@@ -56,6 +56,9 @@ function Graphics() {
   useEffect(() => { if (pack && shelfOf) { setShelf(shelfOf); setCategory(null); } }, [pack?.id, shelfOf]);
   const [look, setLook] = useState(null), [isMoving, setMoving] = useState(false), [picked, setPicked] = useState(null), [replaces, setReplaces] = useState(false), { desk } = useKadr('desk'), chosen = ui?.selection?.kind === 'overlay' && film?.overlays.find((one) => one.id === ui.selection.id && one.isGraphic && !one.effect && !one.chart && !one.writing);
   useEffect(() => { if (!chosen) setReplaces(false); }, [!!chosen]);
+  // Another choice begins at its top.
+  const list = useRef();
+  useEffect(() => { if (list.current) list.current.scrollTop = 0; }, [category, look, shelf, isMoving, pack?.id]);
   const mode = { picked, replaced: replaces && chosen ? chosen.id : null, onPick: (key) => { const next = new Set(picked); if (!next.delete(key)) next.add(key); setPicked(next); } };
   const items = useMemo(() => {
     const all = allGraphics(pack ? [pack] : library?.packs ?? []);
@@ -70,12 +73,12 @@ function Graphics() {
   return <div class="page">
     {pack && <div class="filter"><span>{pack.name}</span><button type="button" class="small" aria-label="Pokaż wszystkie paczki" onClick={() => engine.call('graphics', { pack: null })}><Icon name="close" size={14} /></button></div>}
     <Segments value={shelf} options={[{ id: 'everyday', name: 'Na co dzień' }, { id: 'pictures', name: 'Obrazki' }, { id: 'used', name: 'W filmie' }]} onChange={(id) => { setShelf(id); setCategory(null); }} />
-    {kinds.length > 1 && <div class="chips"><button type="button" aria-pressed={!category} onClick={() => setCategory(null)}>Wszystkie</button>{shelf === 'everyday' && <button type="button" aria-pressed={isMoving} onClick={() => setMoving(!isMoving)}>Ruchome</button>}{kinds.map((one) => <button type="button" key={one.id} aria-pressed={category === one.id} onClick={() => setCategory(one.id)}>{one.name}</button>)}</div>}
-    {(looks.length > 1 || looks.length === 1 && items.some((item) => !item.look)) && <Choice label="Styl rysunku" value={chosenLook ?? ''} options={[{ id: '', name: 'Wszystkie' }, ...looks.map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) }))]} onChange={(id) => setLook(id || null)} />}
     {chosen && !picked && shelf !== 'used' && <Toggle label="Zamień zaznaczoną grafikę" value={replaces} onChange={setReplaces} />}
     {picked && <div class="fields"><b>Zaznaczone: {picked.size}</b><div class="pair"><Button class="danger" disabled={!picked.size} onClick={() => { engine.call('removeGraphics', { keys: [...picked] }); setPicked(null); }}>Usuń z biblioteki</Button><Button onClick={() => setPicked(null)}>Anuluj</Button></div></div>}
     {desk?.removal && <div class="fields"><p>{desk.removal}</p><Button icon="undo" onClick={() => engine.call('undoRemoval')}>Cofnij</Button></div>}
-    {shelf === 'used' ? <Used /> : <div class="scroll">
+    {shelf === 'used' ? <Used /> : <div class="scroll" ref={list}>
+      {kinds.length > 1 && <div class="chips"><button type="button" aria-pressed={!category} onClick={() => setCategory(null)}>Wszystkie</button>{shelf === 'everyday' && <button type="button" aria-pressed={isMoving} onClick={() => setMoving(!isMoving)}>Ruchome</button>}{kinds.map((one) => <button type="button" key={one.id} aria-pressed={category === one.id} onClick={() => setCategory(one.id)}>{one.name}</button>)}</div>}
+      {(looks.length > 1 || looks.length === 1 && items.some((item) => !item.look)) && <Choice label="Styl rysunku" value={chosenLook ?? ''} options={[{ id: '', name: 'Wszystkie' }, ...looks.map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) }))]} onChange={(id) => setLook(id || null)} />}
       {shelf === 'everyday' && !category && !picked && !mode.replaced && <><h3>Efekty na film</h3><div class="options">{library.names.effects.map((one) => <button type="button" key={one.id} onClick={() => engine.call('addEffect', { kind: one.id })}>{one.name}</button>)}
         <button type="button" onClick={() => engine.call('addEffect', { kind: 'blur', sparesPerson: true })}>Rozmyj tło za osobą</button><button type="button" onClick={() => engine.call('freezeFrame')}>Stopklatka</button></div>
         {effects.length > 0 && <div class="tiles wide">{effects.map((effect) => <button type="button" class="tile" key={effect.pack + effect.id} title={effect.name} onClick={() => engine.call('addPackEffect', { pack: effect.pack, effect: effect.id })}><span class="ground dark"><Picture address={fileAddress(effect.picture)} /></span><small>{effect.name}</small></button>)}</div>}</>}
@@ -159,14 +162,16 @@ function Sound({ sound }) {
   </li>;
 }
 function Sounds() {
-  const { sounds, library } = useKadr('sounds', 'listening', 'library', 'ui'), [shelf, setShelf] = useState('music'), [kind, setKind] = useState(null);
+  const { sounds, library } = useKadr('sounds', 'listening', 'library', 'ui'), [shelf, setShelf] = useState('music'), [kind, setKind] = useState(null), list = useRef();
+  useEffect(() => { if (list.current) list.current.scrollTop = 0; }, [shelf, kind]);
   if (!sounds || !library) return null;
   const own = shelf === 'favorites' ? sounds.filter((one) => one.isFavorite) : sounds.filter((one) => one.shelf === shelf), kinds = [...new Set(own.map((one) => one.mood ?? one.category))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pl')), shown = kind ? own.filter((one) => (one.mood ?? one.category) === kind) : own;
   const shelves = [...library.names.shelves.filter((one) => sounds.some((sound) => sound.shelf === one.id)), { id: 'favorites', name: 'Ulubione' }];
   return <div class="page">
     <div class="chips shelves">{shelves.map((one) => <button type="button" key={one.id} aria-pressed={shelf === one.id} onClick={() => { setShelf(one.id); setKind(null); }}>{one.name}</button>)}</div>
-    {kinds.length > 1 && <div class="chips"><button type="button" aria-pressed={!kind} onClick={() => setKind(null)}>Wszystkie</button>{kinds.map((one) => <button type="button" key={one} aria-pressed={kind === one} onClick={() => setKind(one)}>{one}</button>)}</div>}
-    <div class="scroll"><ul class="list">{shown.map((sound) => <Sound key={sound.id} sound={sound} />)}</ul>{!shown.length && <p class="quiet">{shelf === 'favorites' ? 'Oznacz dźwięk gwiazdką, a znajdziesz go tutaj.' : 'Nic tu nie ma.'}</p>}
+    <div class="scroll" ref={list}>
+      {kinds.length > 1 && <div class="chips"><button type="button" aria-pressed={!kind} onClick={() => setKind(null)}>Wszystkie</button>{kinds.map((one) => <button type="button" key={one} aria-pressed={kind === one} onClick={() => setKind(one)}>{one}</button>)}</div>}
+      <ul class="list">{shown.map((sound) => <Sound key={sound.id} sound={sound} />)}</ul>{!shown.length && <p class="quiet">{shelf === 'favorites' ? 'Oznacz dźwięk gwiazdką, a znajdziesz go tutaj.' : 'Nic tu nie ma.'}</p>}
       <Button icon="file" onClick={() => actions.addSounds(['ambient', 'places'].includes(shelf) ? 'ambient' : ['sfx', 'narration'].includes(shelf) ? shelf : 'music')}>Dodaj dźwięk z dysku</Button></div>
   </div>;
 }

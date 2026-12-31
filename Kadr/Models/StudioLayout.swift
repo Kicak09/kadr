@@ -38,6 +38,71 @@ struct PanelWidths: Sendable, Equatable {
     }
 }
 
+/// The windows of the studio as somebody has arranged them. `nil` = the size that suits this film and this screen.
+struct DeskLayout: Codable, Sendable, Equatable {
+    enum Part: String, Codable, Sendable, CaseIterable, Identifiable {
+        case library, settings, timeline
+        var id: String { rawValue }
+    }
+
+    var library: Double?, settings: Double?, timeline: Double?
+    /// The words and the steps of a reel need more room than the timeline, so they have a height of their own.
+    var words: Double?
+    /// Upright: heights of the timeline and of both panels below it, and the part of the width that the library has
+    var uprightTimeline: Double?, uprightPanels: Double?, share: Double?
+    var hidden: Set<Part> = []
+    /// The library stands beside the tools and the timeline too.
+    var isTall = false
+
+    static let strip = 24.0, grip = 14.0
+    static let least = (library: 200.0, settings: 240.0, timeline: 110.0, stage: 260.0, picture: 150.0)
+    static let key = "deskLayout"
+
+    var isUsual: Bool { self == DeskLayout() }
+    func shows(_ part: Part) -> Bool { !hidden.contains(part) }
+    mutating func turn(_ part: Part) { if hidden.remove(part) == nil { hidden.insert(part) } }
+
+    static func saved() -> DeskLayout { UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(DeskLayout.self, from: $0) } ?? DeskLayout() }
+    func save() { UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: Self.key) }
+
+    /// A size as it was dragged. Far below the least one the panel goes away and keeps the size it had before.
+    mutating func drag(_ part: Part, _ path: WritableKeyPath<DeskLayout, Double?>, to size: Double, least: Double, before: Double?) {
+        if size < least * 0.6 { self[keyPath: path] = before; hidden.insert(part) } else { self[keyPath: path] = max(size, least).rounded(); hidden.remove(part) }
+    }
+
+    /// Widths beside the picture, which always keeps some room, however small the window gets
+    /// - Parameter hasLibrary: narrow windows have room for one panel, the right one
+    func widths(_ window: Double, usual: PanelWidths, hasLibrary: Bool = true) -> PanelWidths {
+        var left = !hasLibrary ? 0 : shows(.library) ? max(library ?? usual.left, Self.least.library) : Self.strip
+        var right = shows(.settings) ? settings ?? usual.right : Self.strip
+        let over = left + right + Self.least.stage - window
+        guard over > 0, library != nil || settings != nil else { return PanelWidths(left: left, right: right) }
+        // Both give in proportion to what they have to spare.
+        let spare = (left: hasLibrary && shows(.library) ? left - Self.least.library : 0, right: shows(.settings) ? max(0, right - Self.least.settings) : 0)
+        let part = min(1, over / max(spare.left + spare.right, 1))
+        (left, right) = ((left - spare.left * part).rounded(), (right - spare.right * part).rounded())
+        return PanelWidths(left: left, right: right)
+    }
+
+    /// Height of the timeline or of what stands in its place
+    /// - Parameter bars: height of everything else but the picture
+    func height(_ window: Double, own: Double?, usual: Double, bars: Double) -> Double {
+        guard shows(.timeline) else { return Self.strip }
+        guard let own else { return usual }
+        return min(max(own, Self.least.timeline), max(Self.least.timeline, window - bars - Self.least.picture))
+    }
+
+    /// Height of both panels below the timeline of an upright iPad
+    func panels(_ window: Double, bars: Double) -> Double {
+        guard shows(.library) || shows(.settings) else { return Self.strip }
+        guard let uprightPanels else { return window * 0.31 }
+        return min(max(uprightPanels, 140), max(140, window - bars - Self.least.picture))
+    }
+
+    /// How many cards stand beside each other in a panel of this width
+    static func columns(_ width: Double?, card: Double, least: Int) -> Int { width.map { max(least, Int(($0 - 20) / card)) } ?? least }
+}
+
 /// What of the tools between picture and timeline fits into the window: in one row or two, with names or without.
 struct BarPlan: Sendable, Equatable {
     var rows = 1
@@ -51,6 +116,9 @@ struct BarPlan: Sendable, Equatable {
     var hasCompare = true
     /// Too narrow even for the pictures: the tools move sideways.
     var scrolls = false
+
+    /// Height of the whole bar
+    var height: Double { rows == 2 ? 101 : 50 }
 
     static let icon = 38.0, named = 48.0, tight = 44.0
 

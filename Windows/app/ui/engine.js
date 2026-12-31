@@ -25,7 +25,7 @@ class Engine {
     });
   }
   /** One order for the shared code; a problem is shown to the user. */
-  call(name, values = {}) { return this.wish('call', { name, values }).catch((error) => { this.fail(error.message); return null; }); }
+  call(name, values = {}) { this.onCall?.(name, values); return this.wish('call', { name, values }).catch((error) => { this.fail(error.message); return null; }); }
 
   hear(data) {
     if (data.id) {

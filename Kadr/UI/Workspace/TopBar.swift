@@ -33,9 +33,11 @@ struct TopBar: View {
                     Button {
                         // Behind the large preview there would be nothing to see of it.
                         if state.isPreviewLarge { (state.isPreviewLarge, state.showsBrowser) = (false, true) } else { state.showsBrowser.toggle() }
+                        state.reveal(.settings)
                     } label: { Image(systemName: "sidebar.left") }
                         .buttonStyle(.tool(active: state.showsBrowser)).accessibilityLabel(L.Bar.browser)
                 }
+                LayoutMenu(isWide: isWide, isUpright: isUpright)
                 Button { state.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                     .buttonStyle(.tool).disabled(!state.canUndo).accessibilityLabel(L.Bar.undo)
                 Button { state.redo() } label: { Image(systemName: "arrow.uturn.forward") }

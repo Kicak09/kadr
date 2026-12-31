@@ -113,4 +113,59 @@ final class CardColourTests: XCTestCase {
         let way = TextRules.evasion(of: CGRect(x: 0.1, y: 0.58, width: 0.8, height: 0.06), from: [title], top: 0.1, bottom: 0.9)
         XCTAssertGreaterThanOrEqual(0.58 + way - 0.6, 0.054)
     }
+
+    // MARK: Panels moved by hand
+
+    func testUntouchedPanelsStayAsTheyWere() {
+        let layout = DeskLayout()
+        for (width, height) in [(1180.0, 820.0), (1366, 1024), (1024, 768)] {
+            let usual = PanelWidths.fitting(width: width, height: height, ratio: 0.5625)
+            XCTAssertEqual(layout.widths(width, usual: usual), usual)
+            XCTAssertEqual(layout.height(height, own: nil, usual: 300, bars: 98), 300)
+        }
+        let narrow = PanelWidths.fitting(width: 500, height: 800, ratio: 1.778, hasLibrary: false)
+        XCTAssertEqual(layout.widths(500, usual: narrow, hasLibrary: false), narrow)
+        XCTAssertTrue(layout.isUsual)
+    }
+
+    func testThePictureAlwaysKeepsRoom() {
+        var layout = DeskLayout(library: 900, settings: 900, timeline: 2000)
+        for width in [1000.0, 1180, 1366] {
+            let usual = PanelWidths.fitting(width: width, height: 820, ratio: 1.778), panels = layout.widths(width, usual: usual)
+            XCTAssertGreaterThanOrEqual(width - panels.left - panels.right, DeskLayout.least.stage - 1)
+            XCTAssertGreaterThanOrEqual(panels.left, DeskLayout.least.library)
+            XCTAssertGreaterThanOrEqual(panels.right, DeskLayout.least.settings)
+        }
+        XCTAssertEqual(layout.height(820, own: layout.timeline, usual: 300, bars: 98), 820 - 98 - DeskLayout.least.picture)
+        layout.turn(.settings)
+        XCTAssertEqual(layout.widths(1180, usual: .init(left: 280, right: 300)).right, DeskLayout.strip)
+    }
+
+    func testAPanelDraggedToTheEdgeGoesAwayAndKeepsItsSize() {
+        var layout = DeskLayout(library: 420)
+        layout.drag(.library, \.library, to: 180, least: 200, before: 420)
+        XCTAssertEqual(layout.library, 200)
+        layout.drag(.library, \.library, to: 40, least: 200, before: 420)
+        XCTAssertFalse(layout.shows(.library))
+        XCTAssertEqual(layout.library, 420)
+        // The finger comes back.
+        layout.drag(.library, \.library, to: 300, least: 200, before: 420)
+        XCTAssertTrue(layout.shows(.library))
+        XCTAssertEqual(layout.library, 300)
+    }
+
+    func testTheArrangementIsKept() throws {
+        var layout = DeskLayout(library: 420, words: 500)
+        layout.isTall = true
+        layout.turn(.timeline)
+        XCTAssertEqual(try JSONDecoder().decode(DeskLayout.self, from: JSONEncoder().encode(layout)), layout)
+        XCTAssertFalse(layout.isUsual)
+    }
+
+    func testWidePanelsShowMoreCards() {
+        XCTAssertEqual(DeskLayout.columns(nil, card: 105, least: 3), 3)
+        XCTAssertEqual(DeskLayout.columns(280, card: 105, least: 3), 3)
+        XCTAssertEqual(DeskLayout.columns(560, card: 105, least: 3), 5)
+        XCTAssertEqual(DeskLayout.columns(236, card: 140, least: 2), 2)
+    }
 }

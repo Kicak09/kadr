@@ -1408,6 +1408,18 @@ final class ExportPipelineTests: XCTestCase {
         try await Task.sleep(for: .seconds(4))
         try await Self.capture(window, to: "\(folder)/44-source.png")
         state.selection = nil
+        // Panels moved by hand
+        for (name, tab, layout) in [
+            ("usual", BrowserTab.graphics, DeskLayout()), ("tall", .looks, DeskLayout(library: 460, timeline: 220, isTall: true)),
+            ("wide", .graphics, DeskLayout(library: 420, settings: 260)), ("sounds", .sounds, DeskLayout(timeline: 160)),
+            ("away", .graphics, DeskLayout(hidden: [.library, .settings, .timeline]))
+        ] {
+            state.browserTab = tab
+            state.layout = layout
+            try await Task.sleep(for: .seconds(3))
+            try await Self.capture(window, to: "\(folder)/45-windows-\(name).png")
+        }
+        state.layout = DeskLayout()
         // Upright: both panels below the timeline
         if scene.screen.bounds.height > scene.screen.bounds.width {
             window.transform = .identity
@@ -1419,6 +1431,12 @@ final class ExportPipelineTests: XCTestCase {
                 try await Task.sleep(for: .seconds(4))
                 try await Self.capture(window, to: "\(folder)/\(23 + index)-upright-\(page.rawValue).png")
             }
+            for (name, layout) in [("moved", DeskLayout(uprightTimeline: 180, uprightPanels: 520, share: 0.65)), ("no-settings", DeskLayout(hidden: [.settings])), ("away", DeskLayout(hidden: [.library, .settings, .timeline]))] {
+                state.layout = layout
+                try await Task.sleep(for: .seconds(3))
+                try await Self.capture(window, to: "\(folder)/46-upright-\(name).png")
+            }
+            state.layout = DeskLayout()
             state.page = .edit
             window.bounds = CGRect(x: 0, y: 0, width: scene.screen.bounds.height, height: scene.screen.bounds.width)
             window.center = CGPoint(x: scene.screen.bounds.midX, y: scene.screen.bounds.midY)

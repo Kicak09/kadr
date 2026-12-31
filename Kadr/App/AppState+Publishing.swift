@@ -104,7 +104,7 @@ extension AppState {
         sheet = nil
         if let time = check.time { showElement(startingAt: time, duration: 1) }
         guard let selection = check.selection else {
-            if check.problem == .sound { (page, self.selection, inspectorTab) = (.sound, nil, .audio) }
+            if check.problem == .sound { (page, self.selection, inspectorTab) = (.sound, nil, .audio); reveal(.settings) }
             return
         }
         self.selection = selection

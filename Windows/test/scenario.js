@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'esbuild';
 import { desk, large, rest } from './desk.js';
+import { layout } from './layout.js';
 import { making } from './making.js';
 import { seeing } from './seeing.js';
 
@@ -37,6 +38,7 @@ export async function scenario(page, { pick, choose = pick, kept, shots, shoot =
   const maker = await build({ entryPoints: [path.join(import.meta.dirname, 'film.js')], bundle: true, write: false, format: 'iife', target: 'chrome140' });
   await page.evaluate(maker.outputFiles[0].text);
   const tools = { call, state, until, button, shot, quiet, fine, step, pick, work, kept, near, pixels, isShort: only === 'short' };
+  if (only === 'layout') return layout(page, { ...tools, canStart: true });
   if (only === 'desk') return desk(page, { ...tools, pick: choose });
   if (only === 'large') return large(page, { ...tools, pick: choose });
   if (only === 'rest') return rest(page, { ...tools, pick: choose });
@@ -222,6 +224,7 @@ export async function scenario(page, { pick, choose = pick, kept, shots, shoot =
   assert.deepEqual(await state(() => engine.wish('facts').then((facts) => facts.errors)), []);
   await speech(page, tools);
   await making(page, { ...tools, pick: choose });
+  await layout(page, tools);
   await desk(page, { ...tools, pick: choose });
   await large(page, { ...tools, pick: choose, size: 2_300_000_000 });
   await rest(page, { ...tools, pick: choose });

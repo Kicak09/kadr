@@ -168,6 +168,19 @@ enum L {
         static var format: String { tr("bar.format", "Format") }
         static var timeline: String { tr("bar.timeline", "Oś czasu") }
         static var browser: String { tr("bar.browser", "Filtry, materiały i dźwięki") }
+        static var windows: String { tr("bar.windows", "Okna") }
+        static var tallLibrary: String { tr("bar.tallLibrary", "Biblioteka na całą wysokość") }
+        static var usualLayout: String { tr("bar.usualLayout", "Przywróć układ podstawowy") }
+        static func part(_ part: DeskLayout.Part) -> String {
+            switch part {
+            case .library: tr("bar.library", "Biblioteka")
+            case .settings: tr("bar.panelSettings", "Ustawienia")
+            case .timeline: timeline
+            }
+        }
+        static func showPart(_ part: DeskLayout.Part) -> String { tr("bar.showPart", "Pokaż: %@", self.part(part)) }
+        static func partSize(_ part: DeskLayout.Part) -> String { tr("bar.partSize", "Rozmiar: %@", self.part(part)) }
+        static var partSizeHint: String { tr("bar.partSizeHint", "Przeciągnij, żeby zmienić rozmiar. Dwa stuknięcia przywracają zwykły.") }
         static func page(_ page: WorkspacePage) -> String {
             switch page {
             case .edit: tr("page.edit", "Montaż")
@@ -1623,7 +1636,7 @@ enum L {
         static var title: String { tr("settings.title", "Projekty i ustawienia") }
         static var privacy: String { tr("settings.privacy", "Kadr działa w 100% na iPadzie. Sieć służy tylko do jednorazowego pobrania modelu mowy i do sprawdzenia aktualizacji, gdy sam o to poprosisz.") }
         static var shortcuts: String { tr("settings.shortcuts", "Skróty klawiszowe") }
-        static var shortcutsList: String { tr("settings.shortcutsList", "Spacja: odtwórz · J / K / L: 3 sekundy wstecz, zatrzymaj, odtwórz i przyspiesz · S: podziel · Q / W: utnij ujęcie od najbliższego cięcia do czerwonej linii i od niej do następnego · X lub Backspace: usuń · M: znacznik · ⌘Z / ⇧⌘Z: cofnij i ponów · ← / →: klatka · ⇧← / ⇧→: sekunda · ↑ / ↓: poprzednie i następne cięcie · [ / ]: oddal i przybliż oś · ⌘1 do ⌘5: strony · ⌘E: eksport · ⌘A: zaznacz wszystkie elementy · Esc: zakończ zaznaczanie") }
+        static var shortcutsList: String { tr("settings.shortcutsList", "Spacja: odtwórz · J / K / L: 3 sekundy wstecz, zatrzymaj, odtwórz i przyspiesz · S: podziel · Q / W: utnij ujęcie od najbliższego cięcia do czerwonej linii i od niej do następnego · X lub Backspace: usuń · M: znacznik · B / I / T: pokaż lub schowaj bibliotekę, ustawienia, oś czasu · ⌘Z / ⇧⌘Z: cofnij i ponów · ← / →: klatka · ⇧← / ⇧→: sekunda · ↑ / ↓: poprzednie i następne cięcie · [ / ]: oddal i przybliż oś · ⌘1 do ⌘5: strony · ⌘E: eksport · ⌘A: zaznacz wszystkie elementy · Esc: zakończ zaznaczanie") }
         static var transcription: String { tr("settings.transcription", "Napisy z mowy") }
     }
 

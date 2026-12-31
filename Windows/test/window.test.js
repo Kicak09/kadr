@@ -36,7 +36,8 @@ try {
   await page.evaluate(() => engine.wish('leave'));
   await page.close();
   const again = await open();
-  await again.waitForFunction(([name, count]) => window.engine?.isReady && engine.state.film?.name === name && engine.state.projects?.list.length === count && engine.state.player?.hasFilm, [name, count], { timeout: 60_000 });
+  // An empty film is not kept.
+  if (process.env.KADR_ONLY !== 'layout') await again.waitForFunction(([name, count]) => window.engine?.isReady && engine.state.film?.name === name && engine.state.projects?.list.length === count && engine.state.player?.hasFilm, [name, count], { timeout: 60_000 });
   console.log('all right');
 } catch (error) { console.error(error); code = 1; }
 await browser.close();

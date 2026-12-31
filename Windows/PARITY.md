@@ -122,6 +122,7 @@ Obie wersje mają ten sam rdzeń (model filmu, cięcia, napisy, grafiki, paczki,
 | Poprawiony sam dźwięk bez ruszania obrazu | `exportPassthrough` → `swapSound` | Działa: obraz jest kopiowany bit po bicie do pliku MOV. Warstwa Dolby Vision nie przechodzi, zostaje HDR (HLG) pod nią |
 | Projekt dla Final Cut i DaVinci (`.fcpxml`) | `exportText("fcpxml")` → `exportText` | Działa: nagrania są podane jako `file:///C:/…` |
 | Zapis w Zdjęciach | `storeInPhotos` `storeAllInPhotos` | Inaczej: każdy gotowy film sam trafia do folderu Kadr w folderze Wideo, a klatka do folderu Kadr w Obrazach |
+| Panele przesuwane, chowane i przywracane jednym przyciskiem | `DeskLayout`, `DeskBorders` → `app/ui/layout.jsx` | Działa tak samo; na iPadzie w pionie zmienia się też wysokość i podział obu paneli |
 
 ## Co zostaje otwarte
 

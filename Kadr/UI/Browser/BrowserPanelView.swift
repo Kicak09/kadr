@@ -97,9 +97,10 @@ struct BrowserCard<Overlay: View>: View {
 
 struct CardGrid<Content: View>: View {
     @ViewBuilder let content: Content
+    @Environment(\.panelWidth) private var panelWidth
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 12) { content }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: DeskLayout.columns(panelWidth, card: 140, least: 2)), spacing: 12) { content }
     }
 }
 

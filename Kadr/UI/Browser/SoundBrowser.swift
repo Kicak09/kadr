@@ -23,20 +23,14 @@ struct SoundBrowser: View {
         VStack(spacing: 0) {
             // One row of choices, so that the list gets the room. The field at the top of the panel searches the sounds too.
             Segments(selection: $state.panels.soundShelf, options: SoundShelf.allCases, label: L.Audio.shelf).padding(.horizontal, 10).padding(.top, 8)
-            HStack(spacing: 4) {
-                if categories.count > 1 { filter(L.Audio.kind, category, categories) { state.panels.soundCategory = $0 } }
-                if moods.count > 1 { filter(L.Audio.mood, mood, moods) { state.panels.soundMood = $0 } }
-                Spacer(minLength: 0)
-                Button { state.panels.onlyFavorites.toggle() } label: { Image(systemName: onlyFavorites ? "star.fill" : "star") }
-                    .buttonStyle(.tool(active: onlyFavorites)).accessibilityLabel(L.Audio.favorites)
-            }
-            .frame(minHeight: 44).padding(.leading, 10).padding(.trailing, 2)
-            UnderVoiceSwitch().padding(.horizontal, 10)
             if sounds.isEmpty {
+                choices(categories, category, moods, mood)
                 Text(all.isEmpty ? L.Audio.empty : L.Audio.noResults).font(StudioTheme.ui(12)).foregroundStyle(StudioTheme.secondary)
                     .multilineTextAlignment(.center).padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
+                    // They move away with the list: in a low panel the sounds need every point.
+                    choices(categories, category, moods, mood)
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(unique(sounds.map(section)), id: \.self) { name in
                             Text(name)
@@ -65,6 +59,22 @@ struct SoundBrowser: View {
             }
         }
         .onDisappear { state.stopListening() }
+    }
+
+    /// What narrows the list
+    private func choices(_ categories: [String], _ category: String?, _ moods: [String], _ mood: String?) -> some View {
+        let onlyFavorites = state.panels.onlyFavorites
+        return VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                if categories.count > 1 { filter(L.Audio.kind, category, categories) { state.panels.soundCategory = $0 } }
+                if moods.count > 1 { filter(L.Audio.mood, mood, moods) { state.panels.soundMood = $0 } }
+                Spacer(minLength: 0)
+                Button { state.panels.onlyFavorites.toggle() } label: { Image(systemName: onlyFavorites ? "star.fill" : "star") }
+                    .buttonStyle(.tool(active: onlyFavorites)).accessibilityLabel(L.Audio.favorites)
+            }
+            .frame(minHeight: 44).padding(.leading, 10).padding(.trailing, 2)
+            UnderVoiceSwitch().padding(.horizontal, 10)
+        }
     }
 
     /// Says what it chooses, and after a choice only what was chosen.
