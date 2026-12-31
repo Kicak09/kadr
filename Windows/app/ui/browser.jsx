@@ -56,6 +56,8 @@ function Graphics() {
   useEffect(() => { if (pack && shelfOf) { setShelf(shelfOf); setCategory(null); } }, [pack?.id, shelfOf]);
   const [look, setLook] = useState(null), [isMoving, setMoving] = useState(false), [picked, setPicked] = useState(null), [replaces, setReplaces] = useState(false), { desk } = useKadr('desk'), chosen = ui?.selection?.kind === 'overlay' && film?.overlays.find((one) => one.id === ui.selection.id && one.isGraphic && !one.effect && !one.chart && !one.writing);
   useEffect(() => { if (!chosen) setReplaces(false); }, [!!chosen]);
+  // The effects made of pictures open when they are wanted: the drawings need the room.
+  const [hasLights, setLights] = useState(false);
   // Another choice begins at its top.
   const list = useRef();
   useEffect(() => { if (list.current) list.current.scrollTop = 0; }, [category, look, shelf, isMoving, pack?.id]);
@@ -79,9 +81,9 @@ function Graphics() {
     {desk?.removal && <div class="fields"><p>{desk.removal}</p><Button icon="undo" onClick={() => engine.call('undoRemoval')}>Cofnij</Button></div>}
     {shelf === 'used' ? <Used /> : <div class="scroll" ref={list}>
       {kinds.length > 1 && <div class="chips"><button type="button" aria-pressed={!category} onClick={() => setCategory(null)}>Wszystkie</button>{shelf === 'everyday' && <button type="button" aria-pressed={isMoving} onClick={() => setMoving(!isMoving)}>Ruchome</button>}{kinds.map((one) => <button type="button" key={one.id} aria-pressed={category === one.id} onClick={() => setCategory(one.id)}>{one.name}</button>)}</div>}
-      {shelf === 'everyday' && !category && !picked && !mode.replaced && <><div class="chips plain" role="group" aria-label="Efekty na film"><b>Efekty</b>{library.names.effects.map((one) => <button type="button" key={one.id} onClick={() => engine.call('addEffect', { kind: one.id })}>{one.name}</button>)}
+      {shelf === 'everyday' && !category && !picked && !mode.replaced && <><div class="chips plain" role="group" aria-label="Efekty na film"><b>Efekty</b>{effects.length > 0 && <button type="button" aria-expanded={hasLights} aria-pressed={hasLights} onClick={() => setLights(!hasLights)}>Światło i faktury</button>}{library.names.effects.map((one) => <button type="button" key={one.id} onClick={() => engine.call('addEffect', { kind: one.id })}>{one.name}</button>)}
         <button type="button" onClick={() => engine.call('addEffect', { kind: 'blur', sparesPerson: true })}>Rozmyj tło za osobą</button><button type="button" onClick={() => engine.call('freezeFrame')}>Stopklatka</button></div>
-        {effects.length > 0 && <div class="tiles wide aside">{effects.map((effect) => <button type="button" class="tile" key={effect.pack + effect.id} title={effect.name} onClick={() => engine.call('addPackEffect', { pack: effect.pack, effect: effect.id })}><span class="ground dark"><Picture address={fileAddress(effect.picture)} /></span><small>{effect.name}</small></button>)}</div>}</>}
+        {hasLights && effects.length > 0 && <div class="tiles wide aside">{effects.map((effect) => <button type="button" class="tile" key={effect.pack + effect.id} title={effect.name} onClick={() => engine.call('addPackEffect', { pack: effect.pack, effect: effect.id })}><span class="ground dark"><Picture address={fileAddress(effect.picture)} /></span><small>{effect.name}</small></button>)}</div>}</>}
       {hasLooks && <Choice label="Styl rysunku" value={chosenLook ?? ''} options={[{ id: '', name: 'Wszystkie' }, ...looks.map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) }))]} onChange={(id) => setLook(id || null)} />}
       {shown.length ? <>{!hasLooks && <h3>{category ? kinds.find((one) => one.id === category)?.name : 'Grafiki'}</h3>}<Tiles items={shown}>{(item) => <Graphic key={item.key} item={item} mode={mode} />}</Tiles></> : <p class="quiet">Nic tu nie ma.</p>}
       {!picked && shown.length > 0 && <Button icon="check" onClick={() => setPicked(new Set())}>Zaznacz kilka do usunięcia</Button>}

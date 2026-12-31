@@ -79,7 +79,11 @@ export async function layout(page, { call, state, until, button, shot, fine, ste
   await page.locator('.browser').getByRole('tab', { name: 'Na co dzień' }).click();
   await page.waitForTimeout(200);
   const first = await state(() => document.querySelector('.browser .tiles:not(.aside) .tile').getBoundingClientRect().top), bottom = await state(() => document.querySelector('.browser').getBoundingClientRect().bottom);
-  assert.ok(bottom - first >= 40, `only ${Math.round(bottom - first)} points of the drawings are seen`);
+  // A window as on a laptop; in the least one they are a short movement away.
+  if (await state(() => innerHeight) >= 780) assert.ok(bottom - first >= 80, `only ${Math.round(bottom - first)} points of the drawings are seen`);
+  await button('Światło i faktury').click();
+  assert.ok(await page.locator('.browser .tiles.aside .tile').count() > 3);
+  await button('Światło i faktury').click();
   // The choices move away with the list: the first one can be reached without looking for it.
   await page.locator('.browser .scroll').first().evaluate((list) => { list.scrollTop = 200; });
   const list = await box('.browser .scroll'), library = await box('.browser');
