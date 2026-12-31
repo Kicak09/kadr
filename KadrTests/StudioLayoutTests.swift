@@ -137,6 +137,8 @@ final class CardColourTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(panels.right, DeskLayout.least.settings)
         }
         XCTAssertEqual(layout.height(820, own: layout.timeline, usual: 300, bars: 98), 820 - 98 - DeskLayout.least.picture)
+        // High panels upright leave less for the words, not for the picture.
+        XCTAssertEqual(layout.height(1180, own: nil, usual: 378, bars: 163 + 520), 1180 - 683 - DeskLayout.least.picture)
         layout.turn(.settings)
         XCTAssertEqual(layout.widths(1180, usual: .init(left: 280, right: 300)).right, DeskLayout.strip)
     }

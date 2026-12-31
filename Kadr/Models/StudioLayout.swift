@@ -88,8 +88,7 @@ struct DeskLayout: Codable, Sendable, Equatable {
     /// - Parameter bars: height of everything else but the picture
     func height(_ window: Double, own: Double?, usual: Double, bars: Double) -> Double {
         guard shows(.timeline) else { return Self.strip }
-        guard let own else { return usual }
-        return min(max(own, Self.least.timeline), max(Self.least.timeline, window - bars - Self.least.picture))
+        return min(max(own ?? usual, Self.least.timeline), max(Self.least.timeline, window - bars - Self.least.picture))
     }
 
     /// Height of both panels below the timeline of an upright iPad
