@@ -136,18 +136,19 @@ struct StudioWorkspaceView: View {
     /// Picture, timeline, and below them both panels side by side
     private func upright(_ size: CGSize, _ isTyping: Bool) -> some View {
         let plan = TransportBar.plan(size.width, state)
+        let path: WritableKeyPath<DeskLayout, Double?> = state.bottomMode == .transcript ? \.uprightWords : \.uprightTimeline
         let isEmpty = state.document.clips.isEmpty
         let hasBottom = !isEmpty || state.showsTimeline
         let usual = size.height * (state.bottomMode == .transcript ? 0.32 : 0.25)
         let panels = layout.panels(size.height, bars: 48 + plan.height + DeskLayout.grip + (hasBottom ? layout.shows(.timeline) ? DeskLayout.least.timeline : DeskLayout.strip : 0))
-        let bottom = isTyping && !state.writesBelow ? 0 : layout.height(size.height, own: layout.uprightTimeline, usual: usual, bars: 48 + plan.height + DeskLayout.grip + panels)
+        let bottom = isTyping && !state.writesBelow ? 0 : layout.height(size.height, own: layout[keyPath: path], usual: usual, bars: 48 + plan.height + DeskLayout.grip + panels)
         let hasPanels = layout.shows(.library) || layout.shows(.settings)
         let share = min(max(layout.share ?? 0.5, 0.25), 0.75)
         let left = isEmpty ? size.width : !layout.shows(.library) ? DeskLayout.strip : !layout.shows(.settings) ? size.width - DeskLayout.strip - 1 : (size.width * share).rounded()
         return VStack(spacing: 0) {
             if state.ink == nil { TopBar(isWide: false, isUpright: true) }
             PreviewArea()
-                .overlay(alignment: .bottom) { if !state.isPreviewLarge, hasBottom, !isTyping { bottomBorder(bottom, path: \.uprightTimeline) } }
+                .overlay(alignment: .bottom) { if !state.isPreviewLarge, hasBottom, !isTyping { bottomBorder(bottom, path: path) } }
             if let ink = state.ink { InkBar(session: ink) } else { TransportBar(plan: plan) }
             if !state.isPreviewLarge {
                 if hasBottom { bottomPanel(bottom) }

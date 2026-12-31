@@ -34,13 +34,17 @@ struct LayoutMenu: View {
             Section { restore }
         } label: { Image(systemName: "rectangle.3.group") }
             .menuStyle(.button).buttonStyle(.tool).accessibilityLabel(L.Bar.windows).help(L.Bar.windows)
-        if isWide, !isUpright, !state.layout.isUsual { restore.labelStyle(.iconOnly).buttonStyle(.tool).help(L.Bar.usualLayout) }
+        if isWide, !isUpright, !state.layout.isUsual {
+            // Only the picture: the bar has no room for the words.
+            Button { reset() } label: { Image(systemName: "arrow.counterclockwise") }.buttonStyle(.tool).accessibilityLabel(L.Bar.usualLayout).help(L.Bar.usualLayout)
+        }
     }
 
     private var restore: some View {
-        Button(L.Bar.usualLayout, systemImage: "arrow.counterclockwise") { withAnimation(StudioTheme.spring) { state.arrange { $0 = DeskLayout() } } }
-            .disabled(state.layout.isUsual)
+        Button(L.Bar.usualLayout, systemImage: "arrow.counterclockwise") { reset() }.disabled(state.layout.isUsual)
     }
+
+    private func reset() { withAnimation(StudioTheme.spring) { state.arrange { $0 = DeskLayout() } } }
 }
 
 /// A border that follows the finger. Far enough to the edge the panel goes away, and comes back when the finger does.

@@ -48,8 +48,8 @@ struct DeskLayout: Codable, Sendable, Equatable {
     var library: Double?, settings: Double?, timeline: Double?
     /// The words and the steps of a reel need more room than the timeline, so they have a height of their own.
     var words: Double?
-    /// Upright: heights of the timeline and of both panels below it, and the part of the width that the library has
-    var uprightTimeline: Double?, uprightPanels: Double?, share: Double?
+    /// Upright: heights of the timeline, of the words, and of both panels below it, and the part of the width that the library has
+    var uprightTimeline: Double?, uprightWords: Double?, uprightPanels: Double?, share: Double?
     var hidden: Set<Part> = []
     /// The library stands beside the tools and the timeline too.
     var isTall = false
